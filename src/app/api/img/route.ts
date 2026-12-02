@@ -13,17 +13,25 @@ export async function GET(req: NextRequest) {
   }
   if (url.protocol !== "https:" || !ALLOWED_IMAGE_HOSTS.includes(url.hostname)) return new Response("Forbidden host", { status: 403 });
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": "PultPresentationBuilder/1.0 (+image proxy)", Accept: "image/*" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(15_000),
-    });
+    let res: Response | null = null;
+    let target = url;
+    for (let hop = 0; hop < 4; hop++) {
+      res = await fetch(target, {
+        headers: { "User-Agent": "PultPresentationBuilder/1.0 (+image proxy)", Accept: "image/*" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res.status < 300 || res.status >= 400) break;
+      const loc = res.headers.get("location");
+      if (!loc) break;
+      target = new URL(loc, target);
+      if (target.protocol !== "https:" || !ALLOWED_IMAGE_HOSTS.includes(target.hostname)) return new Response("Forbidden redirect", { status: 403 });
+    }
+    if (!res) return new Response("Upstream error", { status: 502 });
     const type = res.headers.get("content-type") ?? "";
     if (!res.ok || !type.startsWith("image/")) return new Response("Upstream error", { status: 502 });
     const len = Number(res.headers.get("content-length") ?? 0);
     if (len > 20 * 1024 * 1024) return new Response("Too large", { status: 413 });
-    const final = new URL(res.url);
-    if (!ALLOWED_IMAGE_HOSTS.includes(final.hostname)) return new Response("Forbidden redirect", { status: 403 });
     const body = await res.arrayBuffer();
     if (body.byteLength > 20 * 1024 * 1024) return new Response("Too large", { status: 413 });
     return new Response(body, {

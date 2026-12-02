@@ -16,7 +16,7 @@ export const POST = handler(async (req) => {
   if (!rl.ok) throw new HttpError(429, "Tageslimit für KI-Vorlagen erreicht.");
   if (process.env.AI_PROVIDER === "mock") {
     const d = body.description.toLowerCase();
-    const dark = /dunkel|schwarz|nacht|dark/.test(d);
+    const dark = /dunk|schwarz|nacht|dark/.test(d);
     const accent = /rot|red/.test(d) ? "#E0362C" : /grün|green/.test(d) ? "#2B8A57" : /gelb|gold/.test(d) ? "#D9A520" : /lila|violett/.test(d) ? "#7A4CE0" : "#2E6BF0";
     const base = getBuiltinTheme(/minimal/.test(d) ? "salbei" : dark ? "nacht" : "kobalt");
     const t = themeFromAccent(accent, dark ? "dark" : "light", base);

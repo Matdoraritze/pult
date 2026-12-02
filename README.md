@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Pult – Präsentationen in Minuten statt Stunden
 
-## Getting Started
+Pult erstellt aus einem Thema eine vollständige, professionell gestaltete Präsentation:
+Recherche, Gliederung, Texte, Bilder, Diagramme und Design – danach Feinschliff im Editor
+und Export als **PowerPoint (bearbeitbar)** oder **PDF**.
 
-First, run the development server:
+## Funktionen
+
+- **Erstellung in einem Durchgang** mit echter Fortschrittsanzeige (Analyse → Recherche mit Websuche →
+  Gliederung → paralleles Schreiben → Design → Bilder → Qualitätsprüfung)
+- **Optionale Einstellungen**: Folienanzahl, Dauer, Zielgruppe, Stil, Design, Bilder
+- **16 Folienlayouts** (Titel, Agenda, Kapitel, Kernpunkte, Karten, Text+Bild, Vollbild, Zahlen,
+  Diagramm, Zeitachse, Prozess, Vergleich, Tabelle, Zitat, Zusammenfassung, Abschluss)
+- **12 Vorlagen** + eigene Vorlagen (manuell oder per KI aus einer Beschreibung), dauerhaft pro Konto
+- **Editor**: Text direkt auf der Folie bearbeiten, Layouts/Bilder/Farben ändern, Folien hinzufügen,
+  löschen, per Drag & Drop sortieren, KI-Aktionen pro Folie, Neugestaltung der ganzen Präsentation,
+  Rückgängig/Wiederholen, Autospeichern, Sprechernotizen, Tablet- und Smartphone-Layout
+- **Präsentationsmodus** mit Tastatur, Wischgesten, Vollbild und Notizen
+- **Export**: native PPTX (Textfelder, Formen, Tabellen, echte Diagramme, Notizen) und PDF
+- **Konten** mit sicherer Anmeldung (scrypt, serverseitige Sessions, Rate-Limits, CSRF-Schutz)
+
+## Architektur
+
+| Bereich | Technik |
+|---|---|
+| Web-App | Next.js 16 (App Router), React 19, Tailwind CSS 4 |
+| Datenbank | Postgres (Neon) mit Drizzle ORM, Migrationen in `drizzle/` |
+| KI | Claude API (`@anthropic-ai/sdk`), Structured Outputs, Streaming, Websuche, Refusal-Fallback |
+| Bilder | Wikimedia Commons, Openverse, optional Pexels/Unsplash, optional fal.ai/OpenAI; Proxy `/api/img` |
+| Folien-Engine | `src/lib/slides/` – ein Layout-Algorithmus für Web, PPTX und PDF (präzise Textvermessung) |
+| Export | `pptxgenjs` (PPTX), `html-to-image` + `jsPDF` (PDF) im Browser |
+
+Wichtige Verzeichnisse:
+
+- `src/lib/slides/` – Datenmodell, Vorlagen, Textvermessung, Layout-Engine, Diagramme
+- `src/lib/ai/` – Prompts, Schemas, Generierungs-Pipeline, Folien-KI, Offline-Generator
+- `src/components/editor/` – Editor
+- `src/app/api/` – API-Routen
+
+## Lokale Entwicklung
 
 ```bash
+cp .env.example .env.local   # DATABASE_URL setzen, AI_PROVIDER=mock für Offline-Betrieb
+npm install
+npm run db:migrate
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`scripts/fake-anthropic.mjs` simuliert die Claude-API (SSE), um den echten KI-Codepfad ohne API-Key zu testen:
+`ANTHROPIC_BASE_URL=http://127.0.0.1:4010 ANTHROPIC_API_KEY=dummy AI_PROVIDER=claude npm start`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deployment (Vercel)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Projekt importieren, Postgres über *Storage → Neon* verbinden (setzt `DATABASE_URL`).
+2. `ANTHROPIC_API_KEY` und `NEXT_PUBLIC_SITE_URL` als Umgebungsvariablen setzen.
+3. Deploy – der Build führt die Datenbank-Migrationen automatisch aus (`npm run build`).
 
-## Learn More
+Die Generierung nutzt Funktionen mit bis zu 300 s Laufzeit (Fluid Compute).
 
-To learn more about Next.js, take a look at the following resources:
+## Kosten (Richtwerte)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Mit `claude-opus-5-5` kostet eine Präsentation mit ca. 12 Folien inkl. Recherche grob 0,40–0,90 USD an API-Gebühren.
+Mit `AI_MODEL=claude-sonnet-5-5` etwa die Hälfte. Einzelne Folien-KI-Aktionen kosten wenige Cent.

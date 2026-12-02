@@ -3,16 +3,31 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
 
-const url = process.env.DATABASE_URL;
+/** Normalize hosted Postgres URLs (Neon, Supabase, …) for postgres.js. */
+export function dbUrl(raw = process.env.DATABASE_URL || process.env.POSTGRES_URL): { url: string; ssl: false | "require" } | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    u.searchParams.delete("channel_binding"); // not a server parameter; postgres.js would forward it
+    const local = ["localhost", "127.0.0.1", "::1"].includes(u.hostname);
+    const mode = u.searchParams.get("sslmode");
+    u.searchParams.delete("sslmode");
+    return { url: u.toString(), ssl: local && mode !== "require" ? false : "require" };
+  } catch {
+    return { url: raw, ssl: false };
+  }
+}
 
 type Db = ReturnType<typeof drizzle<typeof schema>>;
 const g = globalThis as unknown as { __pultSql?: postgres.Sql; __pultDb?: Db };
 
 function create(): Db {
-  if (!url) throw new Error("DATABASE_URL ist nicht gesetzt.");
+  const conf = dbUrl();
+  if (!conf) throw new Error("DATABASE_URL ist nicht gesetzt.");
   const sql =
     g.__pultSql ??
-    postgres(url, {
+    postgres(conf.url, {
+      ssl: conf.ssl,
       max: Number(process.env.DB_POOL_MAX ?? 5),
       idle_timeout: 20,
       connect_timeout: 15,

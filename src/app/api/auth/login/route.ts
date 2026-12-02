@@ -13,7 +13,7 @@ const Body = z.object({
 export const POST = handler(async (req) => {
   const body = await parseBody(req, Body, 10_000);
   const ip = clientIp(req);
-  const [a, b] = await Promise.all([rateLimit(`login-ip:${ip}`, 30, 900), rateLimit(`login-email:${body.email}`, 10, 900)]);
+  const [a, b] = await Promise.all([rateLimit(`login-ip:${ip}`, 200, 900), rateLimit(`login-email:${body.email}`, 10, 900)]);
   if (!a.ok || !b.ok) throw new HttpError(429, "Zu viele Anmeldeversuche. Bitte warte ein paar Minuten.");
   const [user] = await db.select().from(schema.users).where(eq(schema.users.email, body.email)).limit(1);
   const ok = user ? await verifyPassword(body.password, user.passwordHash) : (await verifyPassword(body.password, await getDummyHash()), false);

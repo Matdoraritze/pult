@@ -82,29 +82,41 @@ export async function streamJson<T>(o: JsonCallOptions): Promise<T> {
     fallbacks: "default",
     output_config: { effort: o.effort ?? "medium", format: { type: "json_schema", schema: o.schema } },
   };
-  try {
-    return await run<T>(base, o);
-  } catch (e) {
-    if (e instanceof Anthropic.BadRequestError && /schema|output_config|format|complex|compil/i.test(e.message)) {
-      console.warn("[ai] structured output rejected, retrying with prompt-only JSON:", e.message);
-      const fallback: BetaMessageStreamParams = {
-        ...base,
-        system: [
-          {
-            type: "text",
-            text: o.system + "\n\nRespond with a single JSON object only (no prose, no code fences) that matches this JSON schema:\n" + JSON.stringify(o.schema),
-          },
-        ],
-        output_config: { effort: o.effort ?? "medium" },
-      };
-      try {
-        return await run<T>(fallback, o);
-      } catch (e2) {
-        mapApiError(e2);
+  // Attempts in order: full features → without server-side fallback → prompt-only JSON.
+  const noFallback: BetaMessageStreamParams = { ...base, betas: undefined, fallbacks: undefined };
+  const promptOnly: BetaMessageStreamParams = {
+    ...noFallback,
+    system: [
+      {
+        type: "text",
+        text: o.system + "\n\nRespond with a single JSON object only (no prose, no code fences) that matches this JSON schema:\n" + JSON.stringify(o.schema),
+      },
+    ],
+    output_config: { effort: o.effort ?? "medium" },
+  };
+  const attempts = [base, noFallback, promptOnly];
+  let lastError: unknown;
+  let i = 0;
+  while (i < attempts.length) {
+    try {
+      return await run<T>(attempts[i], o);
+    } catch (e) {
+      lastError = e;
+      if (!(e instanceof Anthropic.BadRequestError)) break;
+      if (/schema|output_config|format|complex|compil/i.test(e.message) && i < 2) {
+        console.warn("[ai] structured output rejected, retrying with prompt-only JSON:", e.message);
+        i = 2;
+        continue;
       }
+      if (/fallback|beta/i.test(e.message) && i === 0) {
+        console.warn("[ai] server-side fallback rejected, retrying without:", e.message);
+        i = 1;
+        continue;
+      }
+      break;
     }
-    mapApiError(e);
   }
+  mapApiError(lastError);
 }
 
 async function run<T>(params: BetaMessageStreamParams, o: JsonCallOptions): Promise<T> {
@@ -178,6 +190,23 @@ export async function research(
     fallbacks: "default",
   };
   try {
+    return await researchOnce(params, onSearch, signal);
+  } catch (e) {
+    if (e instanceof Anthropic.BadRequestError && /fallback|beta/i.test(e.message)) {
+      try {
+        return await researchOnce({ ...params, betas: undefined, fallbacks: undefined }, onSearch, signal);
+      } catch (e2) {
+        e = e2;
+      }
+    }
+    if (e instanceof Error && e.name === "AbortError") throw e;
+    console.warn("[ai] research skipped:", e instanceof Error ? e.message : e);
+    return "";
+  }
+}
+
+async function researchOnce(params: BetaMessageStreamParams, onSearch: (query: string) => void, signal?: AbortSignal): Promise<string> {
+  {
     const stream = client().beta.messages.stream(params, { signal });
     const inputs = new Map<number, string>();
     for await (const ev of stream) {
@@ -200,9 +229,5 @@ export async function research(
       .map((b) => b.text)
       .join("")
       .slice(0, 12000);
-  } catch (e) {
-    if (e instanceof Error && e.name === "AbortError") throw e;
-    console.warn("[ai] research skipped:", e instanceof Error ? e.message : e);
-    return "";
   }
 }

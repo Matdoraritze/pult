@@ -13,7 +13,7 @@ const Body = z.object({
 
 export const POST = handler(async (req) => {
   const ip = clientIp(req);
-  const rl = await rateLimit(`register:${ip}`, 10, 3600);
+  const rl = await rateLimit(`register:${ip}`, 60, 3600);
   if (!rl.ok) throw new HttpError(429, "Zu viele Registrierungen. Bitte versuche es später erneut.");
   const body = await parseBody(req, Body, 10_000);
   const existing = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, body.email)).limit(1);

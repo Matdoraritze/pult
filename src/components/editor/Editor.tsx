@@ -393,7 +393,7 @@ export function Editor(props: EditorProps) {
             <Popover
               width={300}
               trigger={({ toggle, ref }) => (
-                <button ref={ref} onClick={toggle} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] font-medium text-ink hover:bg-canvas">
+                <button ref={ref} onClick={toggle} aria-label="KI-Aktionen" className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] font-medium text-ink hover:bg-canvas">
                   {aiBusy && aiBusy !== "layout" ? <Spinner className="text-accent" /> : <Wand2 size={15} className="text-accent" />}
                   KI
                   <ChevronDown size={13} className="text-ink-4" />
@@ -406,7 +406,7 @@ export function Editor(props: EditorProps) {
             <Popover
               width={330}
               trigger={({ toggle, ref }) => (
-                <button ref={ref} onClick={toggle} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] text-ink-2 hover:bg-canvas hover:text-ink">
+                <button ref={ref} onClick={toggle} aria-label="Layout ändern" className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] text-ink-2 hover:bg-canvas hover:text-ink">
                   {layoutBusy ? <Spinner /> : <LayoutTemplate size={15} />}
                   {LAYOUT_INFO.find((l) => l.id === slide.layout)?.label}
                   <ChevronDown size={13} className="text-ink-4" />
