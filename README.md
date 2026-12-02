@@ -92,8 +92,13 @@ Der E2E-Test ersetzt Wikipedia, Wikimedia und das GPU-Modell durch Testdaten
 
 ## Deployment
 
-Pult ist eine reine statische Seite. Der Ordner `out/` (mit einer `.nojekyll`-Datei) wird auf den
-Branch `gh-pages` gelegt, danach GitHub Pages für diesen Branch aktivieren.
+Pult ist eine rein statische Seite. Bei jedem Push auf `main` baut und veröffentlicht
+`.github/workflows/deploy.yml` sie automatisch auf GitHub Pages. Den Unterpfad leitet der Workflow
+aus dem Repo-Namen ab. Einmalig einzustellen: **Settings → Pages → Source: GitHub Actions**.
+
+Die Angaben fürs Impressum werden als Repository-Variablen hinterlegt
+(Settings → Secrets and variables → Actions → Variables). Für eine eigene Domain setzt du
+zusätzlich `SITE_URL`.
 
 ## Eigener Sync-Server (optional)
 
