@@ -97,8 +97,18 @@ Pult ist eine rein statische Seite. Bei jedem Push auf `main` baut und veröffen
 aus dem Repo-Namen ab. Einmalig einzustellen: **Settings → Pages → Source: GitHub Actions**.
 
 Die Angaben fürs Impressum werden als Repository-Variablen hinterlegt
-(Settings → Secrets and variables → Actions → Variables). Für eine eigene Domain setzt du
-zusätzlich `SITE_URL`.
+(Settings → Secrets and variables → Actions → Variables).
+
+**Eigene Domain:**
+
+1. Variable `CUSTOM_DOMAIN` setzen, z. B. `präsentation.com`. Umlaute sind erlaubt, der Workflow
+   wandelt sie um.
+2. Beim Domain-Anbieter vier A-Einträge auf die GitHub-Pages-Adressen setzen:
+   `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
+3. Für `www` einen CNAME-Eintrag auf `<user>.github.io` setzen.
+4. In **Settings → Pages** die Domain eintragen und „Enforce HTTPS“ aktivieren.
+
+Beim Sync-Server die neue Adresse in `ALLOWED_ORIGINS` aufnehmen.
 
 ## Eigener Sync-Server (optional)
 
