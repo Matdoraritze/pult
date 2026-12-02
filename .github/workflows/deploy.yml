@@ -1,5 +1,5 @@
-# Baut Pult als statische Seite und veröffentlicht sie auf GitHub Pages.
-# Einmalig in GitHub: Settings → Pages → Source: "GitHub Actions".
+# Baut Pult als statische Seite und veröffentlicht sie über den Branch gh-pages auf GitHub Pages.
+# (Settings → Pages → Source: "Deploy from a branch", Branch: gh-pages – stellt GitHub automatisch ein.)
 # Impressum-Angaben optional unter Settings → Secrets and variables → Actions → Variables
 # (LEGAL_NAME, LEGAL_STREET, LEGAL_CITY, LEGAL_COUNTRY, LEGAL_EMAIL) und für eine eigene Domain CUSTOM_DOMAIN.
 name: Deploy
@@ -10,9 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
@@ -48,16 +46,14 @@ jobs:
           LEGAL_CITY: ${{ vars.LEGAL_CITY }}
           LEGAL_COUNTRY: ${{ vars.LEGAL_COUNTRY }}
           LEGAL_EMAIL: ${{ vars.LEGAL_EMAIL }}
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: out
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Publish to gh-pages
+        run: |
+          cd out
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

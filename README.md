@@ -92,9 +92,9 @@ Der E2E-Test ersetzt Wikipedia, Wikimedia und das GPU-Modell durch Testdaten
 
 ## Deployment
 
-Pult ist eine rein statische Seite. Bei jedem Push auf `main` baut und veröffentlicht
-`.github/workflows/deploy.yml` sie automatisch auf GitHub Pages. Den Unterpfad leitet der Workflow
-aus dem Repo-Namen ab. Einmalig einzustellen: **Settings → Pages → Source: GitHub Actions**.
+Pult ist eine rein statische Seite. Bei jedem Push auf `main` baut `.github/workflows/deploy.yml`
+sie automatisch und legt das Ergebnis auf den Branch `gh-pages`. GitHub Pages veröffentlicht diesen
+Branch. Den Unterpfad leitet der Workflow aus dem Repo-Namen ab.
 
 Die Angaben fürs Impressum werden als Repository-Variablen hinterlegt
 (Settings → Secrets and variables → Actions → Variables).
