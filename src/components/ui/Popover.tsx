@@ -15,14 +15,14 @@ interface PopoverProps {
 /** Lightweight popover rendered in a portal, positioned below its trigger. */
 export function Popover({ trigger, children, align = "start", width = 280, className }: PopoverProps) {
   const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLElement | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; maxH: number } | null>(null);
 
   useLayoutEffect(() => {
-    if (!open || !anchor.current) return;
+    if (!open || !anchorEl) return;
     const place = () => {
-      const r = anchor.current!.getBoundingClientRect();
+      const r = anchorEl.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const w = Math.min(width, vw - 16);
@@ -40,13 +40,13 @@ export function Popover({ trigger, children, align = "start", width = 280, class
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, width, align]);
+  }, [open, width, align, anchorEl]);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (panel.current?.contains(t) || anchor.current?.contains(t)) return;
+      if (panel.current?.contains(t) || anchorEl?.contains(t)) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -56,11 +56,11 @@ export function Popover({ trigger, children, align = "start", width = 280, class
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, anchorEl]);
 
   return (
     <>
-      {trigger({ open, toggle: () => setOpen((o) => !o), ref: (el) => (anchor.current = el) })}
+      {trigger({ open, toggle: () => setOpen((o) => !o), ref: setAnchorEl })}
       {open && pos
         ? createPortal(
             <div

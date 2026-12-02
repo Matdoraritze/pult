@@ -29,7 +29,13 @@ export function Presenter({ id, title, slides, theme, start }: { id: string; tit
     hideTimer.current = setTimeout(() => setChrome(false), 2600);
   }, []);
 
+  const toggleFs = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show controls once on mount
     poke();
     const onKey = (e: KeyboardEvent) => {
       if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) {
@@ -53,11 +59,6 @@ export function Presenter({ id, title, slides, theme, start }: { id: string; tit
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [go, exit, slides.length]);
-
-  const toggleFs = () => {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else document.documentElement.requestFullscreen?.().catch(() => {});
-  };
 
   const slide = slides[i];
   return (

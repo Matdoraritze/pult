@@ -598,6 +598,7 @@ function IconBtn({ children, label, onClick, disabled }: { children: React.React
 
 function TitleInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [v, setV] = useState(value);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- follow external title changes (undo, reload)
   useEffect(() => setV(value), [value]);
   return (
     <input
@@ -730,6 +731,7 @@ function NewSlideDialog({ open, onClose, onSubmit, busy }: { open: boolean; onCl
   const [layout, setLayout] = useState<LayoutId | null>(null);
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- fresh form each time the dialog opens
       setText("");
       setLayout(null);
     }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { ArrowRight, Clock, Image as ImageIcon, Layers, Palette, Shapes, Users, Check, CornerDownLeft } from "lucide-react";
-import { Popover, MenuItem } from "@/components/ui/Popover";
+import { Popover } from "@/components/ui/Popover";
 import { Button } from "@/components/ui/Button";
 import { SlideCanvas } from "@/components/slides/SlideCanvas";
 import { BUILTIN_THEMES, getBuiltinTheme } from "@/lib/slides/themes";

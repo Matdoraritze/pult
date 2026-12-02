@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect -- dev-only QA page */
 "use client";
 
 import { useEffect, useMemo, useState } from "react";

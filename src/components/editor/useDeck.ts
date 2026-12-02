@@ -52,8 +52,11 @@ export function useDeck(init: { id: string; title: string; slides: Slide[]; them
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflight = useRef<Promise<boolean> | null>(null);
-  const [, force] = useState(0);
-  latest.current = snap;
+  const [hist, setHist] = useState({ past: 0, future: 0 });
+  const syncHist = () => setHist({ past: past.current.length, future: future.current.length });
+  useEffect(() => {
+    latest.current = snap;
+  }, [snap]);
 
   const doSave = useCallback(
     async (opts: { overwrite?: boolean } = {}): Promise<boolean> => {
@@ -114,8 +117,10 @@ export function useDeck(init: { id: string; title: string; slides: Slide[]; them
         }
         lastGroup.current = groupKey ? { key: groupKey, at: now } : null;
         future.current = [];
+        latest.current = next;
         return next;
       });
+      queueMicrotask(syncHist);
       schedule();
     },
     [schedule],
@@ -152,15 +157,16 @@ export function useDeck(init: { id: string; title: string; slides: Slide[]; them
     current: Math.min(current, Math.max(0, snap.slides.length - 1)),
     setCurrent,
     save,
-    canUndo: past.current.length > 0,
-    canRedo: future.current.length > 0,
+    canUndo: hist.past > 0,
+    canRedo: hist.future > 0,
     undo: () => {
       const prev = past.current.pop();
       if (!prev) return;
       future.current.push(latest.current);
       lastGroup.current = null;
+      latest.current = prev;
       setSnap(prev);
-      force((x) => x + 1);
+      syncHist();
       schedule();
     },
     redo: () => {
@@ -168,8 +174,9 @@ export function useDeck(init: { id: string; title: string; slides: Slide[]; them
       if (!next) return;
       past.current.push(latest.current);
       lastGroup.current = null;
+      latest.current = next;
       setSnap(next);
-      force((x) => x + 1);
+      syncHist();
       schedule();
     },
     setTitle: (t) => commit((s) => ({ ...s, title: t }), "title"),

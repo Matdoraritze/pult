@@ -217,6 +217,8 @@ export async function findImage(query: string, kind: "stock" | "archive", used: 
   const top = fresh.slice(0, 5).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
   const pick = top[0];
   used.add(pick.url);
-  const { thumb: _t, score: _s, ...ref } = pick;
+  const ref: ImageRef = { ...pick };
+  delete (ref as ImageCandidate).thumb;
+  delete (ref as ImageCandidate).score;
   return ref;
 }

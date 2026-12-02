@@ -35,17 +35,6 @@ export function ImagePicker({
   const [prompt, setPrompt] = useState(initialQuery ?? "");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (open) {
-      setQ(initialQuery ?? "");
-      setPrompt(initialQuery ?? "");
-      setResults(null);
-      setError(null);
-      if (initialQuery) search(initialQuery, kind);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialQuery]);
-
   const search = async (query: string, k = kind) => {
     if (!query.trim()) return;
     setBusy(true);
@@ -59,6 +48,19 @@ export function ImagePicker({
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (open) {
+      // reset the picker whenever it opens for a (possibly different) slide
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setQ(initialQuery ?? "");
+      setPrompt(initialQuery ?? "");
+      setResults(null);
+      setError(null);
+      if (initialQuery) search(initialQuery, kind);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialQuery]);
 
   const upload = async (file: File) => {
     setBusy(true);
@@ -165,7 +167,8 @@ export function ImagePicker({
                     <button
                       key={i}
                       onClick={() => {
-                        const { thumb: _t, ...ref } = r;
+                        const ref: ImageRef = { ...r };
+                        delete (ref as Candidate).thumb;
                         onPick(ref);
                         onClose();
                       }}
