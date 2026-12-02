@@ -1,0 +1,15 @@
+[
+ {"name": "linus_a", "seed": 7, "temp": 0.75,
+  "texts": ["Kein Problem. Ich hab deine Handschrift Punkt com.\n\nEinmal meine Buchstaben gezeichnet. Arbeitsblatt rein, Antworten eintippen, und jede Antwort landet in meiner Handschrift unter der richtigen Aufgabe.\n\nDruckschrift oder Schreibschrift, Füller oder Kuli. Alles einstellbar. Sogar Mindmaps, Zeitstrahlen und Tabellen. Und dann als PDF, oder radierbar in GoodNotes.\n\nDeine Handschrift Punkt com.\n\nDeine Aufgaben. Deine Handschrift. Einfacher."],
+  "instruct": "A 16-year-old German boy, native speaker of clear standard High German (Hochdeutsch) with no accent. Relaxed, laid-back and confident, slightly smug, with a smile in his voice, casual and natural like a cool student talking to a friend in class. Medium pitch, youthful timbre, moderate pace, crisp articulation."},
+ {"name": "jonas_a", "seed": 3, "temp": 0.8,
+  "texts": ["Linus! In zwei Minuten müssen wir unser Arbeitsblatt abgeben!", "Zwei Minuten? Locker."],
+  "instruct": ["A 15-year-old German boy, native Hochdeutsch speaker. Panicked and hectic, shouting loudly across a classroom, breathless, urgent and stressed, fast pace, slightly high pitch, comedic panic.",
+               "A 15-year-old German boy, native Hochdeutsch speaker. Now totally relaxed and cocky, leaning back, amused, casual and slow, slightly high youthful pitch."]},
+ {"name": "mia_a", "seed": 5, "temp": 0.8,
+  "texts": ["Warte mal, was ist das denn?"],
+  "instruct": "A 16-year-old German girl, native speaker of clear standard High German. Surprised, curious and amazed, leaning in to look at a friend's screen, natural and bright youthful voice, not exaggerated."},
+ {"name": "ben_a", "seed": 9, "temp": 0.8,
+  "texts": ["Zeig mal her!"],
+  "instruct": "A 16-year-old German boy, native Hochdeutsch speaker, excited and eager, friendly, youthful energetic voice, slightly deeper than average."}
+]

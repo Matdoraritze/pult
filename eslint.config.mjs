@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Werbespot-Produktion (Node-/Browser-Skripte, nicht Teil der App)
+    "werbespot/**",
   ]),
 ]);
 

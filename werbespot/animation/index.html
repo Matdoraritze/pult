@@ -1,0 +1,21 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>deinehandschrift.com Spot</title><link rel="stylesheet" href="style.css"></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+ <linearGradient id="ipadBack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9dce2"/><stop offset="1" stop-color="#a9aeb8"/></linearGradient>
+ <linearGradient id="scrGlare" x1="0" y1="0" x2="1" y2="1"><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".18"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <filter id="hblur1" x="-10%" y="0" width="120%" height="100%"><feGaussianBlur stdDeviation="12 0"/></filter>
+ <filter id="hblur2" x="-10%" y="0" width="120%" height="100%"><feGaussianBlur stdDeviation="26 0"/></filter>
+ <filter id="hblur3" x="-10%" y="0" width="120%" height="100%"><feGaussianBlur stdDeviation="44 0"/></filter>
+ <filter id="hblur4" x="-10%" y="0" width="120%" height="100%"><feGaussianBlur stdDeviation="64 0"/></filter>
+</defs></svg>
+<div id="stage"><div class="view" id="world"></div><div id="ui"></div><div class="grade vignette"></div><div class="grade warm"></div><div class="grade grain"></div><div id="ov"></div></div>
+<script src="engine.js"></script><script src="chars.js"></script><script src="world.js"></script><script src="ui.js"></script>
+<script src="data/timing.js"></script><script src="data/lipsync.js"></script><script src="data/captions.js"></script>
+<script src="scenes.js"></script>
+<script>
+buildWorld(document.getElementById('world')); buildUI(document.getElementById('ui')); buildOverlays(document.getElementById('ov'));
+assignSites(); buildShots();
+(function grain(){ const c=document.createElement('canvas'); c.width=c.height=256; const x=c.getContext('2d'); const d=x.createImageData(256,256);
+  let s=12345; for(let i=0;i<d.data.length;i+=4){ s=(s*1103515245+12345)&0x7fffffff; const v=(s>>16)&255; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=255; }
+  x.putImageData(d,0,0); document.querySelector('.grain').style.backgroundImage=`url(${c.toDataURL()})`; })();
+Promise.all(['500','600','700','800','900'].map(w=>document.fonts.load(w+' 60px Inter')).concat([document.fonts.load('700 60px Kalam')])).then(()=>{ window.READY = true; });
+</script></body></html>
