@@ -4,12 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/migrate.mjs && next build",
-    "start": "next start",
+    "build": "next build",
     "lint": "eslint",
     "typecheck": "tsc --noEmit -p .",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "node scripts/migrate.mjs",
+    "test:e2e": "node tests/e2e-static.cjs",
+    "server": "node server/pult-server.mjs",
     "fonts:metrics": "node scripts/build-font-metrics.mjs"
   },
   "dependencies": {
