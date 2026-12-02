@@ -1,14 +1,25 @@
-/** fetch with retries on 429/503 (honours Retry-After, capped). */
-export async function fetchRetry(url: string, init: RequestInit = {}, tries = 3): Promise<Response> {
+/**
+ * fetch with retries on 429/503 and on network errors (honours Retry-After, capped).
+ * A rate-limited CORS preflight surfaces as a network error in the browser, so those are retried too.
+ */
+export async function fetchRetry(url: string, init: RequestInit = {}, tries = 4): Promise<Response> {
   let last: Response | null = null;
+  let lastErr: unknown = null;
   for (let i = 0; i < tries; i++) {
-    const res = await fetch(url, init);
-    if (res.status !== 429 && res.status !== 503) return res;
-    last = res;
-    const ra = Number(res.headers.get("retry-after"));
-    const wait = Math.min(8000, Number.isFinite(ra) && ra > 0 ? ra * 1000 : 800 * 2 ** i);
-    await new Promise((r) => setTimeout(r, wait));
-    if (init.signal?.aborted) break;
+    let wait = 800 * 2 ** i;
+    try {
+      const res = await fetch(url, init);
+      if (res.status !== 429 && res.status !== 503) return res;
+      last = res;
+      const ra = Number(res.headers.get("retry-after"));
+      if (Number.isFinite(ra) && ra > 0) wait = ra * 1000;
+    } catch (e) {
+      if (init.signal?.aborted) throw e;
+      lastErr = e;
+    }
+    if (i === tries - 1 || init.signal?.aborted) break;
+    await new Promise((r) => setTimeout(r, Math.min(8000, wait)));
   }
-  return last!;
+  if (last) return last;
+  throw lastErr ?? new Error("Netzwerkfehler");
 }

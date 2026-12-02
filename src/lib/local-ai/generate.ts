@@ -186,11 +186,21 @@ export async function generateLocal(opts: { prompt: string; settings: CreateSett
 
     // research and model download in parallel
     emit({ type: "stage", stage: "research", status: "active" });
+    // findArticle returns null for "nothing found" and throws when Wikipedia is unreachable or rate-limited
+    let researchFailed = false;
     const researchTask = findArticle(topic, "de", signal)
-      .catch(() => null)
+      .catch(() => {
+        researchFailed = true;
+        return null;
+      })
       .then((a) => {
         if (a) emit({ type: "source", title: a.title, url: a.url });
-        emit({ type: "stage", stage: "research", status: a ? "done" : "skipped", message: a ? `Wikipedia: ${a.title}` : "Keine passende Quelle gefunden" });
+        emit({
+          type: "stage",
+          stage: "research",
+          status: a ? "done" : "skipped",
+          message: a ? `Wikipedia: ${a.title}` : researchFailed ? "Wikipedia gerade nicht erreichbar" : "Keine passende Quelle gefunden",
+        });
         return a;
       });
     let useAi = avail.ok;
@@ -206,7 +216,13 @@ export async function generateLocal(opts: { prompt: string; settings: CreateSett
         });
     } else emit({ type: "stage", stage: "model", status: "skipped", message: avail.reason });
     const [article] = await Promise.all([researchTask, modelTask]);
-    if (!useAi && !article) throw new LocalAiError("Zu diesem Thema wurde nichts gefunden, und die lokale KI ist auf diesem Gerät nicht verfügbar. Bitte formuliere das Thema anders.", "unsupported");
+    if (!useAi && !article)
+      throw new LocalAiError(
+        researchFailed
+          ? "Wikipedia ist gerade nicht erreichbar (keine Internetverbindung oder zu viele Anfragen). Ohne lokale KI braucht Pult Wikipedia – bitte versuche es in einer Minute noch einmal."
+          : "Zu diesem Thema wurde bei Wikipedia nichts gefunden, und die lokale KI ist auf diesem Gerät nicht verfügbar. Bitte formuliere das Thema anders.",
+        "unsupported",
+      );
 
     // structure
     const n = plannedCount(settings);
