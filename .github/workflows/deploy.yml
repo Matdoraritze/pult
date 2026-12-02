@@ -1,7 +1,7 @@
 # Baut Pult als statische Seite und veröffentlicht sie über den Branch gh-pages auf GitHub Pages.
 # (Settings → Pages → Source: "Deploy from a branch", Branch: gh-pages – stellt GitHub automatisch ein.)
 # Impressum-Angaben optional unter Settings → Secrets and variables → Actions → Variables
-# (LEGAL_NAME, LEGAL_STREET, LEGAL_CITY, LEGAL_COUNTRY, LEGAL_EMAIL) und für eine eigene Domain CUSTOM_DOMAIN.
+# (LEGAL_NAME, LEGAL_STREET, LEGAL_CITY, LEGAL_COUNTRY, LEGAL_EMAIL). Eigene Domain: Datei CNAME im Repo oder Variable CUSTOM_DOMAIN.
 name: Deploy
 
 on:
@@ -30,6 +30,8 @@ jobs:
         run: |
           REPO="${GITHUB_REPOSITORY#*/}"
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          # eigene Domain: Repo-Variable CUSTOM_DOMAIN oder die Datei CNAME im Repo
+          CUSTOM_DOMAIN="${CUSTOM_DOMAIN:-$(head -n1 CNAME 2>/dev/null | tr -d '[:space:]')}"
           if [[ -n "$CUSTOM_DOMAIN" ]]; then
             # eigene Domain (Umlaute erlaubt, z. B. präsentation.com): Seite liegt im Wurzelverzeichnis
             DOMAIN=$(python3 -c "import sys; print(sys.argv[1].strip().lower().encode('idna').decode())" "$CUSTOM_DOMAIN")
