@@ -1,82 +1,78 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
-import { Copy, MoreHorizontal, Play, Search, Trash2, CircleAlert } from "lucide-react";
-import { CreateBox, type UserTemplate } from "@/components/create/CreateBox";
+import { Copy, MoreHorizontal, Play, Search, Trash2, HardDrive } from "lucide-react";
+import { CreateBox } from "@/components/create/CreateBox";
 import { SlideCanvas } from "@/components/slides/SlideCanvas";
 import { Popover, MenuItem } from "@/components/ui/Popover";
 import { Dialog } from "@/components/ui/Dialog";
-import { Button, Spinner } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { api, ApiError } from "@/lib/client/api";
 import { relativeTime } from "@/lib/client/time";
-import type { Slide, Theme } from "@/lib/slides/types";
+import { errorMessage } from "@/lib/client/errors";
+import { deleteDeck, duplicateDeck, listDecks, requestPersistence, subscribe, type StoredDeck } from "@/lib/local/store";
 
-export interface DeckSummary {
-  id: string;
-  title: string;
-  theme: Theme;
-  status: "ready" | "generating" | "failed";
-  updatedAt: string;
-  slideCount: number;
-  firstSlide: Slide | null;
-}
-
-export function Dashboard({ userName, decks: initial, templates, initialThemeId }: { userName: string; decks: DeckSummary[]; templates: UserTemplate[]; initialThemeId?: string | null }) {
+export function Dashboard() {
   const router = useRouter();
+  const params = useSearchParams();
+  const initialThemeId = params.get("theme");
   const toast = useToast();
-  const [decks, setDecks] = useState(initial);
+  const [decks, setDecks] = useState<StoredDeck[] | null>(null);
   const [q, setQ] = useState("");
-  const [toDelete, setToDelete] = useState<DeckSummary | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [toDelete, setToDelete] = useState<StoredDeck | null>(null);
+
+  useEffect(() => {
+    const load = () =>
+      listDecks()
+        .then(setDecks)
+        .catch(() => setDecks([]));
+    load();
+    requestPersistence();
+    return subscribe((kind) => kind === "decks" && load());
+  }, []);
+
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return t ? decks.filter((d) => d.title.toLowerCase().includes(t)) : decks;
+    const list = decks ?? [];
+    return t ? list.filter((d) => d.title.toLowerCase().includes(t)) : list;
   }, [decks, q]);
-  const first = userName.split(" ")[0];
 
-  const duplicate = async (d: DeckSummary) => {
+  const duplicate = async (d: StoredDeck) => {
     try {
-      const r = await api<{ id: string }>(`/api/presentations/${d.id}/duplicate`, { method: "POST" });
+      await duplicateDeck(d.id);
       toast("Kopie erstellt", "success");
-      setDecks((xs) => [{ ...d, id: r.id, title: `${d.title} (Kopie)`, updatedAt: new Date().toISOString() }, ...xs]);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Kopieren fehlgeschlagen", "error");
+      toast(errorMessage(e, "Kopieren fehlgeschlagen"), "error");
     }
   };
   const remove = async () => {
     if (!toDelete) return;
-    setDeleting(true);
     try {
-      await api(`/api/presentations/${toDelete.id}`, { method: "DELETE" });
-      setDecks((xs) => xs.filter((x) => x.id !== toDelete.id));
+      await deleteDeck(toDelete.id);
       toast("Präsentation gelöscht", "success");
       setToDelete(null);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Löschen fehlgeschlagen", "error");
-    } finally {
-      setDeleting(false);
+      toast(errorMessage(e, "Löschen fehlgeschlagen"), "error");
     }
   };
 
+  const count = decks?.length ?? 0;
   return (
     <main className="mx-auto max-w-[1280px] px-4 pb-24 sm:px-6">
       <section className="mx-auto max-w-[780px] pb-14 pt-10 sm:pt-14">
-        <h1 className="mb-6 text-center text-[28px] font-semibold tracking-[-0.03em] sm:text-[34px]">
-          {decks.length ? `Was präsentierst du als Nächstes, ${first}?` : `Willkommen, ${first}. Welche Präsentation möchtest du erstellen?`}
-        </h1>
-        <CreateBox authed userTemplates={templates} autoFocus={decks.length === 0 || !!initialThemeId} initialThemeId={initialThemeId} />
+        <h1 className="mb-6 text-center text-[28px] font-semibold tracking-[-0.03em] sm:text-[34px]">{count ? "Was präsentierst du als Nächstes?" : "Welche Präsentation möchtest du erstellen?"}</h1>
+        <CreateBox autoFocus={!!initialThemeId || count === 0} initialThemeId={initialThemeId} />
       </section>
 
       <section aria-labelledby="decks-h">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
           <h2 id="decks-h" className="text-[17px] font-semibold tracking-[-0.01em]">
-            Deine Präsentationen <span className="ml-1 font-normal text-ink-4 tnum">{decks.length}</span>
+            Deine Präsentationen <span className="ml-1 font-normal text-ink-4 tnum">{count}</span>
           </h2>
-          {decks.length > 0 ? (
+          {count > 0 ? (
             <div className="flex h-9 w-full items-center gap-2 rounded-[8px] border border-line-2 px-2.5 focus-within:border-accent sm:w-64">
               <Search size={15} className="text-ink-4" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen" aria-label="Präsentationen durchsuchen" className="min-w-0 flex-1 bg-transparent text-[14px] outline-none focus-visible:outline-none" />
@@ -84,10 +80,16 @@ export function Dashboard({ userName, decks: initial, templates, initialThemeId 
           ) : null}
         </div>
 
-        {decks.length === 0 ? (
+        {decks === null ? (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="skeleton aspect-video rounded-[10px]" />
+            ))}
+          </div>
+        ) : count === 0 ? (
           <div className="rounded-[14px] border border-dashed border-line-2 px-6 py-16 text-center">
             <p className="text-[15px] font-medium">Noch keine Präsentationen</p>
-            <p className="mx-auto mt-1.5 max-w-[380px] text-[14px] text-ink-3">Gib oben ein Thema ein – deine erste Präsentation ist in etwa einer Minute fertig.</p>
+            <p className="mx-auto mt-1.5 max-w-[420px] text-[14px] text-ink-3">Gib oben ein Thema ein. Deine Präsentationen werden sicher in diesem Browser gespeichert.</p>
           </div>
         ) : filtered.length === 0 ? (
           <p className="py-10 text-center text-[14px] text-ink-3">Keine Treffer für „{q}“.</p>
@@ -95,32 +97,20 @@ export function Dashboard({ userName, decks: initial, templates, initialThemeId 
           <ul className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filtered.map((d) => (
               <li key={d.id} className="group relative">
-                <Link href={`/app/p/${d.id}`} className="block" aria-label={`${d.title} öffnen`}>
-                  <div className="relative overflow-hidden rounded-[10px] ring-1 ring-line transition-[box-shadow,transform] duration-200 group-hover:shadow-md group-hover:ring-line-2">
-                    {d.firstSlide && d.status === "ready" ? (
-                      <SlideCanvas slide={d.firstSlide} theme={d.theme} index={0} total={d.slideCount} deckTitle={d.title} />
+                <Link href={`/app/edit/?id=${d.id}`} className="block" aria-label={`${d.title} öffnen`}>
+                  <div className="relative overflow-hidden rounded-[10px] ring-1 ring-line transition-[box-shadow] duration-200 group-hover:shadow-md group-hover:ring-line-2">
+                    {d.slides[0] ? (
+                      <SlideCanvas slide={d.slides[0]} theme={d.theme} index={0} total={d.slides.length} deckTitle={d.title} />
                     ) : (
-                      <div className="flex aspect-video items-center justify-center bg-canvas text-[13px] text-ink-3">
-                        {d.status === "generating" ? (
-                          <span className="flex items-center gap-2">
-                            <Spinner /> Wird erstellt …
-                          </span>
-                        ) : d.status === "failed" ? (
-                          <span className="flex items-center gap-2 text-danger">
-                            <CircleAlert size={15} /> Erstellung fehlgeschlagen
-                          </span>
-                        ) : (
-                          "Leer"
-                        )}
-                      </div>
+                      <div className="flex aspect-video items-center justify-center bg-canvas text-[13px] text-ink-3">Leer</div>
                     )}
                   </div>
                 </Link>
                 <div className="mt-3 flex items-start justify-between gap-2">
-                  <Link href={`/app/p/${d.id}`} className="min-w-0">
+                  <Link href={`/app/edit/?id=${d.id}`} className="min-w-0">
                     <p className="truncate text-[14px] font-medium text-ink">{d.title}</p>
                     <p className="mt-0.5 text-[13px] text-ink-3">
-                      {relativeTime(d.updatedAt)} · {d.slideCount} {d.slideCount === 1 ? "Folie" : "Folien"}
+                      {relativeTime(new Date(d.updatedAt))} · {d.slides.length} {d.slides.length === 1 ? "Folie" : "Folien"}
                     </p>
                   </Link>
                   <Popover
@@ -139,7 +129,7 @@ export function Dashboard({ userName, decks: initial, templates, initialThemeId 
                   >
                     {(close) => (
                       <div>
-                        <MenuItem icon={<Play size={15} />} onClick={() => (close(), router.push(`/app/p/${d.id}/present`))}>
+                        <MenuItem icon={<Play size={15} />} onClick={() => (close(), router.push(`/app/present/?id=${d.id}`))}>
                           Präsentieren
                         </MenuItem>
                         <MenuItem icon={<Copy size={15} />} onClick={() => (close(), duplicate(d))}>
@@ -157,6 +147,15 @@ export function Dashboard({ userName, decks: initial, templates, initialThemeId 
             ))}
           </ul>
         )}
+        {count > 0 ? (
+          <p className="mt-10 flex items-center gap-2 text-[12px] text-ink-4">
+            <HardDrive size={14} /> Gespeichert in diesem Browser. Sicherung und Übertragung auf andere Geräte unter{" "}
+            <Link href="/app/settings/" className="underline underline-offset-2 hover:text-ink">
+              Einstellungen
+            </Link>
+            .
+          </p>
+        ) : null}
       </section>
 
       <Dialog
@@ -169,15 +168,13 @@ export function Dashboard({ userName, decks: initial, templates, initialThemeId 
             <Button variant="ghost" onClick={() => setToDelete(null)}>
               Abbrechen
             </Button>
-            <Button variant="danger" loading={deleting} onClick={remove}>
+            <Button variant="danger" onClick={remove}>
               Endgültig löschen
             </Button>
           </>
         }
       >
-        <p className="px-5 py-4 text-[14px] leading-[1.6] text-ink-2">
-          „{toDelete?.title}“ wird dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.
-        </p>
+        <p className="px-5 py-4 text-[14px] leading-[1.6] text-ink-2">„{toDelete?.title}“ wird dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.</p>
       </Dialog>
     </main>
   );

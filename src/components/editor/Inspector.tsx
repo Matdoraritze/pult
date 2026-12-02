@@ -238,7 +238,7 @@ export function DesignPanel({
         </div>
       </Section>
       {aiAvailable ? (
-        <Section title="Mit KI neu gestalten">
+        <Section title="Neu gestalten">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -250,7 +250,7 @@ export function DesignPanel({
               }
             }}
           >
-            <Field value={instr} onChange={setInstr} placeholder="z. B. seriöser, dunkler Look mit Gold-Akzenten" multiline rows={2} />
+            <Field value={instr} onChange={setInstr} placeholder="z. B. dunkel mit goldenen Akzenten (leer = Überraschung)" multiline rows={2} />
             <Button type="submit" variant="secondary" className="mt-2 w-full" loading={redesigning}>
               <Wand2 size={15} /> Gesamte Präsentation neu gestalten
             </Button>

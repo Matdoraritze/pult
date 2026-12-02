@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { Plus, Wand2, Pencil, Trash2, ArrowRight } from "lucide-react";
@@ -8,7 +8,9 @@ import { SlideCanvas } from "@/components/slides/SlideCanvas";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
-import { api, ApiError } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/errors";
+import { deleteTemplate, listTemplates, saveTemplate, subscribe } from "@/lib/local/store";
+import { themeFromDescription } from "@/lib/local-ai/design";
 import { BUILTIN_THEMES, SLIDE_FONTS } from "@/lib/slides/themes";
 import { isDark, mix, normalizeHex, readableOn } from "@/lib/slides/color";
 import { SAMPLE_CLIMATE } from "@/lib/slides/samples";
@@ -36,17 +38,22 @@ function Preview({ theme, count = 2, width }: { theme: Theme; count?: number; wi
   );
 }
 
-export function TemplatesView({ initial, aiAvailable }: { initial: TemplateItem[]; aiAvailable: boolean }) {
+export function TemplatesView() {
   const router = useRouter();
   const toast = useToast();
-  const [mine, setMine] = useState(initial);
+  const [mine, setMine] = useState<TemplateItem[]>([]);
+  useEffect(() => {
+    const load = () => listTemplates().then((ts) => setMine(ts.map((t) => ({ id: t.id, name: t.name, description: t.description, theme: t.theme })))).catch(() => {});
+    load();
+    return subscribe((k) => k === "templates" && load());
+  }, []);
   const [editing, setEditing] = useState<{ id: string | null; name: string; description: string; theme: Theme } | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiText, setAiText] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const use = (id: string) => router.push(`/app?theme=${encodeURIComponent(id)}`);
+  const use = (id: string) => router.push(`/app/?theme=${encodeURIComponent(id)}`);
 
   const save = async () => {
     if (!editing) return;
@@ -56,17 +63,11 @@ export function TemplatesView({ initial, aiAvailable }: { initial: TemplateItem[
     }
     setSaving(true);
     try {
-      if (editing.id) {
-        await api(`/api/templates/${editing.id}`, { method: "PATCH", body: { name: editing.name, description: editing.description, theme: editing.theme } });
-        setMine((xs) => xs.map((x) => (x.id === editing.id ? { ...x, name: editing.name, description: editing.description, theme: { ...editing.theme, id: x.id, name: editing.name } } : x)));
-      } else {
-        const r = await api<{ template: TemplateItem }>("/api/templates", { body: { name: editing.name, description: editing.description, theme: editing.theme } });
-        setMine((xs) => [r.template, ...xs]);
-      }
+      await saveTemplate({ id: editing.id ?? undefined, name: editing.name.trim(), description: editing.description, theme: editing.theme });
       toast("Vorlage gespeichert", "success");
       setEditing(null);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Speichern fehlgeschlagen", "error");
+      toast(errorMessage(e, "Speichern fehlgeschlagen"), "error");
     } finally {
       setSaving(false);
     }
@@ -75,11 +76,10 @@ export function TemplatesView({ initial, aiAvailable }: { initial: TemplateItem[
   const remove = async (t: TemplateItem) => {
     if (!confirm(`Vorlage „${t.name}“ löschen?`)) return;
     try {
-      await api(`/api/templates/${t.id}`, { method: "DELETE" });
-      setMine((xs) => xs.filter((x) => x.id !== t.id));
+      await deleteTemplate(t.id);
       toast("Vorlage gelöscht", "success");
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Löschen fehlgeschlagen", "error");
+      toast(errorMessage(e, "Löschen fehlgeschlagen"), "error");
     }
   };
 
@@ -87,11 +87,9 @@ export function TemplatesView({ initial, aiAvailable }: { initial: TemplateItem[
     if (aiText.trim().length < 3) return;
     setAiBusy(true);
     try {
-      const r = await api<{ theme: Theme }>("/api/ai/theme", { body: { description: aiText.trim() } });
+      const theme = themeFromDescription(aiText.trim());
       setAiOpen(false);
-      setEditing({ id: null, name: r.theme.name || "Eigene Vorlage", description: r.theme.description ?? aiText.trim().slice(0, 200), theme: r.theme });
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Die Vorlage konnte nicht erstellt werden.", "error");
+      setEditing({ id: null, name: "Eigene Vorlage", description: aiText.trim().slice(0, 200), theme });
     } finally {
       setAiBusy(false);
     }
@@ -108,11 +106,9 @@ export function TemplatesView({ initial, aiAvailable }: { initial: TemplateItem[
           <Button variant="secondary" onClick={() => setEditing({ id: null, name: "", description: "", theme: { ...BUILTIN_THEMES[0], id: "custom", name: "" } })}>
             <Plus size={16} /> Neue Vorlage
           </Button>
-          {aiAvailable ? (
-            <Button onClick={() => setAiOpen(true)}>
-              <Wand2 size={16} /> Mit KI erstellen
-            </Button>
-          ) : null}
+          <Button onClick={() => setAiOpen(true)}>
+            <Wand2 size={16} /> Aus Beschreibung
+          </Button>
         </div>
       </div>
 
@@ -175,7 +171,7 @@ export function TemplatesView({ initial, aiAvailable }: { initial: TemplateItem[
         </ul>
       </section>
 
-      <Dialog open={aiOpen} onClose={() => setAiOpen(false)} title="Vorlage mit KI erstellen" width={520}
+      <Dialog open={aiOpen} onClose={() => setAiOpen(false)} title="Vorlage aus einer Beschreibung erstellen" width={520}
         footer={
           <>
             <Button variant="ghost" onClick={() => setAiOpen(false)}>

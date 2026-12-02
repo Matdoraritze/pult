@@ -1,63 +1,102 @@
 # Pult – Präsentationen in Minuten statt Stunden
 
-Pult erstellt aus einem Thema eine vollständige, professionell gestaltete Präsentation:
-Recherche, Gliederung, Texte, Bilder, Diagramme und Design – danach Feinschliff im Editor
-und Export als **PowerPoint (bearbeitbar)** oder **PDF**.
+Pult erstellt aus einem Thema eine vollständige, gestaltete Präsentation mit Gliederung, Texten,
+Bildern und Design. Danach geht es in den Editor zum Feinschliff, und am Ende steht der Export als
+**PowerPoint (bearbeitbar)** oder **PDF**.
+
+**Pult läuft komplett im Browser.** Es gibt keinen Server, keine Datenbank, keine API-Schlüssel und
+keine laufenden Kosten. Die Website ist eine statische Seite (z. B. auf GitHub Pages).
+
+## So funktioniert es
+
+| Bereich | Umsetzung |
+|---|---|
+| KI | Lokales Sprachmodell (Qwen 3.5, 2B/4B/9B) über [WebLLM](https://github.com/mlc-ai/web-llm) auf der Grafikkarte (WebGPU), in einem Web Worker. Das Modell wird einmalig von Hugging Face geladen und im Browser zwischengespeichert. |
+| Recherche | Wikipedia-API direkt aus dem Browser. Die Fakten kommen aus dem Artikel, das Modell formuliert sie nur um. |
+| Bilder | Freie Bilder von Wikimedia Commons (mit Urheber und Lizenz), eigene Uploads oder lokal erzeugte abstrakte Grafiken. |
+| Ohne WebGPU | **Basis-Modus**: Die Folien werden regelbasiert aus dem Wikipedia-Artikel erstellt. |
+| Speicher | IndexedDB im Browser. Sicherung als JSON-Datei (Export und Import in den Einstellungen). |
+| Konten & Sync | Optional: eigener Pult-Server (`server/`) auf einmal gekaufter Hardware, z. B. einem Raspberry Pi. |
+| Folien-Engine | `src/lib/slides/`: ein Layout-Algorithmus (1920×1080) für Web, PPTX und PDF, mit präziser Textvermessung. |
+| Export | `pptxgenjs` (PPTX mit Textfeldern, Tabellen, echten Diagrammen und Notizen) sowie `html-to-image` + `jsPDF` (PDF). |
+
+### Erstellung (`src/lib/local-ai/generate.ts`)
+
+Kleine Modelle sind bei langen, freien Aufgaben unzuverlässig. Deshalb gibt der Code den Rahmen vor:
+
+1. **Struktur im Code:** Titel, Agenda, Kapiteltrenner, Zusammenfassung und Abschluss legt der Code
+   passend zur Folienzahl fest.
+2. **Gliederung:** Das Modell liefert genau so viele Inhaltsfolien wie geplant (JSON-Schema mit fester Länge).
+3. **Folien:** Jede Folie wird einzeln geschrieben, mit eigenem kompaktem Schema je Layout und dem
+   passenden Wikipedia-Abschnitt als Quelle.
+4. **Nachbearbeitung:** Zeichenlimits je Layout, automatisches Kürzen bei Überlauf, abwechslungsreiche
+   Layouts, Bilder.
+
+Die Fortschrittsanzeige zeigt echte Schritte: Modell-Download in Prozent, Recherchequelle und jede
+fertige Folie live.
 
 ## Funktionen
 
-- **Erstellung in einem Durchgang** mit echter Fortschrittsanzeige (Analyse → Recherche mit Websuche →
-  Gliederung → paralleles Schreiben → Design → Bilder → Qualitätsprüfung)
-- **Optionale Einstellungen**: Folienanzahl, Dauer, Zielgruppe, Stil, Design, Bilder
-- **16 Folienlayouts** (Titel, Agenda, Kapitel, Kernpunkte, Karten, Text+Bild, Vollbild, Zahlen,
-  Diagramm, Zeitachse, Prozess, Vergleich, Tabelle, Zitat, Zusammenfassung, Abschluss)
-- **12 Vorlagen** + eigene Vorlagen (manuell oder per KI aus einer Beschreibung), dauerhaft pro Konto
-- **Editor**: Text direkt auf der Folie bearbeiten, Layouts/Bilder/Farben ändern, Folien hinzufügen,
-  löschen, per Drag & Drop sortieren, KI-Aktionen pro Folie, Neugestaltung der ganzen Präsentation,
-  Rückgängig/Wiederholen, Autospeichern, Sprechernotizen, Tablet- und Smartphone-Layout
+- **Optionale Einstellungen:** Folienzahl, Dauer, Zielgruppe, Stil, Design/Farbe, Bilder
+- **16 Layouts:** Titel, Agenda, Kapitel, Kernpunkte, Karten, Text+Bild, Vollbild, Zahlen, Diagramm,
+  Zeitachse, Prozess, Vergleich, Tabelle, Zitat, Zusammenfassung, Abschluss
+- **12 Vorlagen** plus eigene Vorlagen (manuell oder aus einer Beschreibung)
+- **Editor:**
+  - Text direkt auf der Folie bearbeiten
+  - Layouts, Bilder und Farben ändern
+  - Folien per Drag & Drop sortieren
+  - KI-Aktionen pro Folie: verbessern, kürzen, ausführlicher, einfacher, formeller, visueller, eigener Auftrag, neue Folie
+  - ganze Präsentation neu gestalten
+  - Rückgängig/Wiederholen, Autospeichern, Sprechernotizen
+  - Layout für Tablet und Smartphone
 - **Präsentationsmodus** mit Tastatur, Wischgesten, Vollbild und Notizen
-- **Export**: native PPTX (Textfelder, Formen, Tabellen, echte Diagramme, Notizen) und PDF
-- **Konten** mit sicherer Anmeldung (scrypt, serverseitige Sessions, Rate-Limits, CSRF-Schutz)
-
-## Architektur
-
-| Bereich | Technik |
-|---|---|
-| Web-App | Next.js 16 (App Router), React 19, Tailwind CSS 4 |
-| Datenbank | Postgres (Neon) mit Drizzle ORM, Migrationen in `drizzle/` |
-| KI | Claude API (`@anthropic-ai/sdk`), Structured Outputs, Streaming, Websuche, Refusal-Fallback |
-| Bilder | Wikimedia Commons, Openverse, optional Pexels/Unsplash, optional fal.ai/OpenAI; Proxy `/api/img` |
-| Folien-Engine | `src/lib/slides/` – ein Layout-Algorithmus für Web, PPTX und PDF (präzise Textvermessung) |
-| Export | `pptxgenjs` (PPTX), `html-to-image` + `jsPDF` (PDF) im Browser |
-
-Wichtige Verzeichnisse:
-
-- `src/lib/slides/` – Datenmodell, Vorlagen, Textvermessung, Layout-Engine, Diagramme
-- `src/lib/ai/` – Prompts, Schemas, Generierungs-Pipeline, Folien-KI, Offline-Generator
-- `src/components/editor/` – Editor
-- `src/app/api/` – API-Routen
 
 ## Lokale Entwicklung
 
 ```bash
-cp .env.example .env.local   # DATABASE_URL setzen, AI_PROVIDER=mock für Offline-Betrieb
 npm install
-npm run db:migrate
-npm run dev
+npm run dev            # http://localhost:3000
 ```
 
-`scripts/fake-anthropic.mjs` simuliert die Claude-API (SSE), um den echten KI-Codepfad ohne API-Key zu testen:
-`ANTHROPIC_BASE_URL=http://127.0.0.1:4010 ANTHROPIC_API_KEY=dummy AI_PROVIDER=claude npm start`.
+Statischer Build (Ausgabe in `out/`):
 
-## Deployment (Vercel)
+```bash
+NEXT_PUBLIC_BASE_PATH=/pult NEXT_PUBLIC_SITE_URL=https://<user>.github.io/pult npm run build
+```
 
-1. Projekt importieren, Postgres über *Storage → Neon* verbinden (setzt `DATABASE_URL`).
-2. `ANTHROPIC_API_KEY` und `NEXT_PUBLIC_SITE_URL` als Umgebungsvariablen setzen.
-3. Deploy – der Build führt die Datenbank-Migrationen automatisch aus (`npm run build`).
+`NEXT_PUBLIC_BASE_PATH` ist der Unterpfad auf GitHub Pages (`/<repo>`). Bei einer eigenen Domain
+lässt du ihn leer.
 
-Die Generierung nutzt Funktionen mit bis zu 300 s Laufzeit (Fluid Compute).
+Angaben für Impressum und Datenschutz beim Build (siehe `.env.example`):
+`LEGAL_NAME`, `LEGAL_STREET`, `LEGAL_CITY`, `LEGAL_COUNTRY`, `LEGAL_EMAIL`.
 
-## Kosten (Richtwerte)
+### Tests
 
-Mit `claude-opus-5-5` kostet eine Präsentation mit ca. 12 Folien inkl. Recherche grob 0,40–0,90 USD an API-Gebühren.
-Mit `AI_MODEL=claude-sonnet-5-5` etwa die Hälfte. Einzelne Folien-KI-Aktionen kosten wenige Cent.
+```bash
+npx serve out -l 8080          # oder: python3 -m http.server (mit Unterordner pult/ → out/)
+node server/pult-server.mjs    # optional, für den Sync-Test (ALLOWED_ORIGINS=http://localhost:8080)
+node tests/e2e-static.cjs http://localhost:8080/pult http://localhost:8787
+```
+
+Der E2E-Test ersetzt Wikipedia, Wikimedia und das GPU-Modell durch Testdaten
+(`window.__PULT_TEST_LLM__`). Er prüft:
+
+- Erstellung im KI- und im Basis-Modus
+- Bearbeiten und Speichern
+- KI-Aktionen und Bildsuche
+- PPTX- und PDF-Export
+- Präsentationsmodus
+- Vorlagen
+- Sicherung und Wiederherstellung
+- Sync zwischen zwei Geräten
+
+## Deployment
+
+Pult ist eine reine statische Seite. Der Ordner `out/` (mit einer `.nojekyll`-Datei) wird auf den
+Branch `gh-pages` gelegt, danach GitHub Pages für diesen Branch aktivieren.
+
+## Eigener Sync-Server (optional)
+
+Siehe [`server/README.md`](server/README.md). Der Server ist eine einzelne Datei ohne Abhängigkeiten
+(Node.js ≥ 22.13, SQLite) und eignet sich für einen Raspberry Pi. Über einen kostenlosen Cloudflare
+Tunnel ist er per HTTPS erreichbar.

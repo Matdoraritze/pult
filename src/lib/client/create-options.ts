@@ -31,8 +31,8 @@ export const DESIGN_QUICK: { id: string; label: string; swatch: [string, string]
 ];
 export const IMAGE_OPTIONS: { id: NonNullable<GenerationSettings["images"]>; label: string; hint: string }[] = [
   { id: "auto", label: "Mit Bildern", hint: "Passende Bilder automatisch" },
-  { id: "web", label: "Bilder aus dem Internet", hint: "Freie Fotos, mit Quellenangabe" },
-  { id: "ai", label: "KI-generierte Bilder", hint: "Neu erzeugte, einzigartige Bilder" },
+  { id: "web", label: "Bilder aus dem Internet", hint: "Freie Fotos von Wikimedia Commons" },
+  { id: "ai", label: "Abstrakte Grafiken", hint: "Lokal erzeugt, in den Farben der Vorlage" },
   { id: "none", label: "Ohne Bilder", hint: "Nur Text, Grafiken und Diagramme" },
 ];
 export const EXAMPLES = [

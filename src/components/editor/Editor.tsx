@@ -34,7 +34,11 @@ import { Popover, MenuItem } from "@/components/ui/Popover";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
-import { api, ApiError } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/errors";
+import { saveTemplate as storeTemplate, type StoredDeck } from "@/lib/local/store";
+import { editSlideLocal } from "@/lib/local-ai/edit";
+import { isLocalAiAvailable } from "@/lib/local-ai/engine";
+import { redesignTheme } from "@/lib/local-ai/design";
 import type { ImageRef, LayoutId, Slide, Theme } from "@/lib/slides/types";
 import { renderSlide, sectionNumbers } from "@/lib/slides/layout";
 import { blankSlide, LAYOUT_INFO } from "@/lib/slides/blank";
@@ -44,14 +48,8 @@ import { DesignPanel, LayoutPicker, NotesPanel, SlidePanel } from "./Inspector";
 import { ImagePicker } from "./ImagePicker";
 
 export interface EditorProps {
-  id: string;
-  title: string;
-  slides: Slide[];
-  theme: Theme;
-  version: number;
+  deck: StoredDeck;
   userTemplates: { id: string; name: string; theme: Theme }[];
-  aiAvailable: boolean;
-  aiImages: boolean;
 }
 
 type Tab = "slide" | "design" | "notes";
@@ -113,7 +111,15 @@ function mergeBlank(s: Slide, layout: LayoutId): Slide {
 export function Editor(props: EditorProps) {
   const router = useRouter();
   const toast = useToast();
-  const deck = useDeck({ id: props.id, title: props.title, slides: props.slides, theme: props.theme, version: props.version });
+  const deck = useDeck(props.deck);
+  const [aiAvailable, setAiAvailable] = useState(true);
+  const [aiNote, setAiNote] = useState<string | null>(null);
+  useEffect(() => {
+    isLocalAiAvailable().then((r) => {
+      setAiAvailable(r.ok);
+      if (!r.ok) setAiNote(r.reason ?? null);
+    });
+  }, []);
   const { slides, theme, current } = deck;
   const slide = slides[current];
   const [tab, setTab] = useState<Tab>("slide");
@@ -131,29 +137,41 @@ export function Editor(props: EditorProps) {
 
   const runAi = useCallback(
     async (action: string, opts: { instruction?: string; layout?: LayoutId } = {}) => {
-      if (!props.aiAvailable) {
-        toast("Die KI ist auf dieser Installation noch nicht eingerichtet.", "error");
-        return;
+      if (!aiAvailable) {
+        toast(aiNote ? `Lokale KI nicht verfügbar: ${aiNote}` : "Die lokale KI ist auf diesem Gerät nicht verfügbar.", "error");
+        throw new Error("unavailable");
       }
       setAiBusy(action);
+      let announced = false;
       try {
-        await deck.flush();
-        const r = await api<{ slide: Slide }>("/api/ai/slide", { body: { presentationId: props.id, index: current, action, ...opts } });
+        const slide = await editSlideLocal({
+          deckTitle: deck.title,
+          slides,
+          index: current,
+          action,
+          ...opts,
+          onProgress: (p) => {
+            if (!p.fromCache && !announced) {
+              announced = true;
+              toast("Das KI-Modell wird einmalig heruntergeladen …", "info");
+            }
+          },
+        });
         if (action === "new") {
-          deck.insertSlide(current, r.slide);
+          deck.insertSlide(current, slide);
           toast("Neue Folie eingefügt", "success");
         } else {
-          deck.replaceSlide(current, r.slide);
+          deck.replaceSlide(current, slide);
           toast(action === "layout" ? "Layout umgewandelt" : "Folie überarbeitet – mit ⌘Z rückgängig machen", "success");
         }
       } catch (e) {
-        toast(e instanceof ApiError ? e.message : "Die KI-Aktion ist fehlgeschlagen.", "error");
+        toast(errorMessage(e, "Die KI-Aktion ist fehlgeschlagen."), "error");
         throw e;
       } finally {
         setAiBusy(null);
       }
     },
-    [deck, current, props.aiAvailable, props.id, toast],
+    [deck, current, slides, aiAvailable, aiNote, toast],
   );
 
   const changeLayout = async (layout: LayoutId) => {
@@ -162,7 +180,7 @@ export function Editor(props: EditorProps) {
       deck.patchSlide(current, { layout });
       return;
     }
-    if (props.aiAvailable) {
+    if (aiAvailable) {
       setLayoutBusy(layout);
       try {
         await runAi("layout", { layout });
@@ -201,7 +219,7 @@ export function Editor(props: EditorProps) {
 
   const present = async () => {
     await deck.flush();
-    router.push(`/app/p/${props.id}/present?start=${current}`);
+    router.push(`/app/present/?id=${props.deck.id}&start=${current}`);
   };
 
   // keyboard shortcuts
@@ -252,32 +270,33 @@ export function Editor(props: EditorProps) {
 
   const saveTemplate = async (name: string) => {
     try {
-      const r = await api<{ template: { id: string; name: string; theme: Theme } }>("/api/templates", { body: { name, theme } });
-      setUserTemplates((xs) => [r.template, ...xs]);
-      deck.setTheme({ ...theme, id: r.template.id, name });
+      const t = await storeTemplate({ name, theme });
+      setUserTemplates((xs) => [{ id: t.id, name: t.name, theme: t.theme }, ...xs]);
+      deck.setTheme(t.theme);
       toast(`Vorlage „${name}“ gespeichert`, "success");
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Speichern fehlgeschlagen", "error");
+      toast(errorMessage(e, "Speichern fehlgeschlagen"), "error");
       throw e;
     }
   };
 
   const redesign = async (instruction: string) => {
-    try {
-      await deck.flush();
-      const r = await api<{ theme: Theme; layouts: { index: number; layout: LayoutId }[] }>("/api/ai/redesign", { body: { presentationId: props.id, instruction } });
-      deck.applyAll((s) => ({
-        ...s,
-        theme: r.theme,
-        slides: s.slides.map((sl, i) => {
-          const l = r.layouts.find((x) => x.index === i);
-          return l ? { ...sl, layout: l.layout } : sl;
-        }),
-      }));
-      toast(`Neu gestaltet: „${r.theme.name}“${r.layouts.length ? ` · ${r.layouts.length} Layouts angepasst` : ""}`, "success");
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Neugestaltung fehlgeschlagen", "error");
-    }
+    const t = redesignTheme(theme, instruction);
+    // refresh the visual rhythm: alternate list-like layouts where the content allows it
+    const cycle: LayoutId[] = ["cards", "process", "bullets"];
+    let k = 0;
+    deck.applyAll((st) => ({
+      ...st,
+      theme: t,
+      slides: st.slides.map((sl) => {
+        if (sl.layout === "bullets" && (sl.items?.length ?? 0) >= 3 && (sl.items?.length ?? 0) <= 4 && !sl.image) {
+          const l = cycle[k++ % cycle.length];
+          return contentFits(sl, l) ? { ...sl, layout: l } : sl;
+        }
+        return sl;
+      }),
+    }));
+    toast(`Neu gestaltet: „${t.name}“ – mit ⌘Z rückgängig machen`, "success");
   };
 
   const onPickImage = (img: ImageRef) => deck.patchSlide(current, { image: img });
@@ -286,7 +305,7 @@ export function Editor(props: EditorProps) {
     t === "slide" && slide ? (
       <SlidePanel slide={slide} theme={theme} onText={(p, v) => deck.setText(current, p, v)} onPatch={(p) => deck.patchSlide(current, p)} onLayout={changeLayout} layoutBusy={layoutBusy} onPickImage={() => setPicker(true)} />
     ) : t === "design" ? (
-      <DesignPanel theme={theme} userTemplates={userTemplates} onTheme={deck.setTheme} onSaveTemplate={saveTemplate} onRedesign={redesign} aiAvailable={props.aiAvailable} />
+      <DesignPanel theme={theme} userTemplates={userTemplates} onTheme={deck.setTheme} onSaveTemplate={saveTemplate} onRedesign={redesign} aiAvailable />
     ) : slide ? (
       <NotesPanel slide={slide} onText={(p, v) => deck.setText(current, p, v)} />
     ) : null;
@@ -308,7 +327,7 @@ export function Editor(props: EditorProps) {
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas">
       {/* top bar */}
       <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-paper px-2 sm:gap-2 sm:px-3">
-        <Link href="/app" onClick={() => deck.flush()} className="rounded-[7px] p-2 text-ink-3 hover:bg-canvas hover:text-ink" aria-label="Zur Übersicht">
+        <Link href="/app/" onClick={() => deck.flush()} className="rounded-[7px] p-2 text-ink-3 hover:bg-canvas hover:text-ink" aria-label="Zur Übersicht">
           <ArrowLeft size={18} />
         </Link>
         <TitleInput value={deck.title} onChange={deck.setTitle} />
@@ -561,7 +580,7 @@ export function Editor(props: EditorProps) {
         </div>
       ) : null}
 
-      <ImagePicker open={picker} onClose={() => setPicker(false)} onPick={onPickImage} initialQuery={slide.image?.query || slide.imageQuery || slide.title} aiAvailable={props.aiImages} />
+      <ImagePicker key={picker ? `open-${current}` : "closed"} open={picker} onClose={() => setPicker(false)} onPick={onPickImage} initialQuery={slide.image?.query || slide.imageQuery || slide.title} theme={theme} />
       <NewSlideDialog
         open={newDialog}
         onClose={() => setNewDialog(false)}

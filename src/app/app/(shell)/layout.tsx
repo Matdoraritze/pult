@@ -1,11 +1,9 @@
-import { getCurrentUser } from "@/lib/auth";
 import { AppHeader } from "@/components/app/AppHeader";
 
-export default async function ShellLayout({ children }: { children: React.ReactNode }) {
-  const user = (await getCurrentUser())!;
+export default function ShellLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-paper">
-      <AppHeader user={{ name: user.name, email: user.email }} />
+      <AppHeader />
       {children}
     </div>
   );

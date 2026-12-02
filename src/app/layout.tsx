@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { fontVariables } from "@/lib/fonts";
 import { ToastProvider } from "@/components/ui/Toast";
+import { SyncAgent } from "@/components/app/SyncAgent";
 import "./globals.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -32,7 +33,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="de" className={`${fontVariables} h-full`}>
       <body className="min-h-full">
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          {children}
+          <SyncAgent />
+        </ToastProvider>
       </body>
     </html>
   );

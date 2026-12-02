@@ -1,29 +1,26 @@
 import Link from "next/link";
-import { getCurrentUser } from "@/lib/auth";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { CreateBox } from "@/components/create/CreateBox";
 import { HeroStrip, LayoutGrid, ThemeGrid } from "@/components/site/Showcase";
 import { buttonClass } from "@/components/ui/Button";
 
-export default async function Home() {
-  const user = await getCurrentUser().catch(() => null);
-  const authed = !!user;
+export default function Home() {
   return (
     <>
-      <SiteHeader authed={authed} />
+      <SiteHeader />
       <main>
         <section className="mx-auto max-w-[820px] px-4 pb-12 pt-14 sm:px-6 sm:pt-20">
           <p className="mb-5 text-center text-[13px] font-medium text-ink-3">
-            <span className="rounded-full border border-line px-3 py-1">Für Referate, Unterricht und Meetings</span>
+            <span className="rounded-full border border-line px-3 py-1">Kostenlos · ohne Anmeldung · läuft in deinem Browser</span>
           </p>
           <h1 className="text-balance text-center text-[38px] font-semibold leading-[1.04] tracking-[-0.035em] text-ink sm:text-[56px]">
             Welche Präsentation möchtest du erstellen?
           </h1>
-          <p className="mx-auto mb-9 mt-5 max-w-[600px] text-balance text-center text-[16px] leading-[1.55] text-ink-3 sm:text-[17px]">
-            Gib ein Thema ein. Pult plant die Gliederung, schreibt die Folien und wählt Bilder und Diagramme aus – fertig gestaltet in rund einer Minute.
+          <p className="mx-auto mb-9 mt-5 max-w-[620px] text-balance text-center text-[16px] leading-[1.55] text-ink-3 sm:text-[17px]">
+            Gib ein Thema ein. Pult recherchiert, gliedert und gestaltet die Folien – mit einer KI, die direkt auf deinem Gerät läuft. Deine Inhalte verlassen deinen Rechner nicht.
           </p>
-          <CreateBox authed={authed} autoFocus />
+          <CreateBox autoFocus />
         </section>
 
         <section aria-label="Beispiel" className="pb-20">
@@ -37,7 +34,7 @@ export default async function Home() {
             <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
               {[
                 ["Thema eingeben", "Ein Satz genügt. Folienanzahl, Dauer, Zielgruppe, Stil und Design kannst du festlegen – oder Pult entscheiden lassen."],
-                ["Pult arbeitet", "Recherche, Gliederung, Texte, Bilder, Diagramme und Design entstehen in einem Durchgang. Du siehst jeden Schritt, während er passiert."],
+                ["Pult arbeitet – lokal", "Pult liest die passenden Fakten auf Wikipedia, plant die Gliederung und schreibt jede Folie. Das KI-Modell lädt beim ersten Mal einmalig herunter und läuft danach direkt auf deinem Gerät."],
                 ["Anpassen und exportieren", "Im Editor änderst du Texte, Bilder, Layouts und Farben direkt auf der Folie. Danach exportierst du als PowerPoint oder PDF."],
               ].map(([t, d], i) => (
                 <li key={t} className="border-t border-ink pt-5">
@@ -55,10 +52,10 @@ export default async function Home() {
             <div>
               <h2 className="text-[30px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[36px]">Jede Folie mit dem passenden Layout.</h2>
               <p className="mt-4 text-[15px] leading-[1.65] text-ink-3">
-                Zeitachsen für Geschichte, Diagramme für Daten, Vergleiche für Debatten. Pult wählt aus 16 Folientypen und passt Schriftgrößen automatisch an, damit nichts überläuft.
+                Zeitachsen für Geschichte, Kennzahlen für Fakten, Vergleiche für Debatten. Pult wählt aus 16 Folientypen und passt Schriftgrößen automatisch an, damit nichts überläuft.
               </p>
               <ul className="mt-6 space-y-2.5 text-[14px] text-ink-2">
-                {["Abwechslungsreiche Layouts statt Aufzählungswüste", "Echte Diagramme – in PowerPoint weiter bearbeitbar", "Sprechernotizen passend zur Vortragsdauer", "Bildquellen und Lizenzen werden mitgeführt"].map((x) => (
+                {["Abwechslungsreiche Layouts statt Aufzählungswüste", "Fakten aus Wikipedia statt erfundener Zahlen", "Sprechernotizen passend zur Vortragsdauer", "Bildquellen und Lizenzen werden mitgeführt"].map((x) => (
                   <li key={x} className="flex gap-2.5">
                     <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                     {x}
@@ -79,7 +76,7 @@ export default async function Home() {
                   Jede Vorlage ist ein vollständiges Designsystem aus Farben, Schriften und Formen. Beschreibe deine eigene in einem Satz, speichere sie und nutze sie für jede neue Präsentation.
                 </p>
               </div>
-              <Link href={authed ? "/app/templates" : "/register?next=/app/templates"} className={buttonClass("secondary", "md")}>
+              <Link href="/app/templates/" className={buttonClass("secondary", "md")}>
                 Vorlagen ansehen
               </Link>
             </div>
@@ -98,8 +95,8 @@ export default async function Home() {
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row md:justify-end">
-              <Link href={authed ? "/app" : "/register"} className={buttonClass("secondary", "lg", "border-transparent")}>
-                Jetzt kostenlos ausprobieren
+              <Link href="/app/" className={buttonClass("secondary", "lg", "border-transparent")}>
+                Jetzt kostenlos loslegen
               </Link>
             </div>
           </div>

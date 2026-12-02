@@ -1,18 +1,15 @@
 import type { NextConfig } from "next";
 
-const securityHeaders = [
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
-];
+// Static export: the whole app runs in the browser and can be hosted for free
+// (GitHub Pages). Set NEXT_PUBLIC_BASE_PATH="/pult" when served from a sub path.
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
 const nextConfig: NextConfig = {
-  // Classic dynamic rendering: every authenticated page reads the session cookie.
-  cacheComponents: false,
+  output: "export",
+  basePath: basePath || undefined,
+  trailingSlash: true,
+  images: { unoptimized: true },
   poweredByHeader: false,
-  serverExternalPackages: ["sharp", "postgres"],
   turbopack: {
     rules: {
       "*.css": {
@@ -20,9 +17,6 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
-  },
-  async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
 

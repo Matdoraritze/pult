@@ -11,7 +11,7 @@ export function SiteFooter() {
         </div>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-ink-3">
           <Link href="/#vorlagen" className="hover:text-ink">Vorlagen</Link>
-          <Link href="/login" className="hover:text-ink">Anmelden</Link>
+          <Link href="/app/settings/" className="hover:text-ink">Einstellungen</Link>
           <Link href="/impressum" className="hover:text-ink">Impressum</Link>
           <Link href="/datenschutz" className="hover:text-ink">Datenschutz</Link>
           <span>© {new Date().getFullYear()} Pult</span>

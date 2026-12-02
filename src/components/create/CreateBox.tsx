@@ -10,7 +10,8 @@ import { SlideCanvas } from "@/components/slides/SlideCanvas";
 import { BUILTIN_THEMES, getBuiltinTheme } from "@/lib/slides/themes";
 import type { Slide, Theme } from "@/lib/slides/types";
 import { AUDIENCES, DESIGN_QUICK, DURATION_OPTIONS, EXAMPLES, IMAGE_OPTIONS, SLIDE_OPTIONS, STYLES, type CreateSettings } from "@/lib/client/create-options";
-import { PENDING_KEY } from "@/lib/client/api";
+import { PENDING_KEY } from "@/lib/client/pending";
+import { listTemplates, subscribe } from "@/lib/local/store";
 
 const PREVIEW_SLIDE: Slide = { id: "p", layout: "title", title: "Titel", subtitle: "Untertitel" };
 
@@ -21,19 +22,21 @@ export interface UserTemplate {
 }
 
 export function CreateBox({
-  authed,
-  userTemplates = [],
   initialThemeId,
   autoFocus,
   compact,
 }: {
-  authed: boolean;
-  userTemplates?: UserTemplate[];
   initialThemeId?: string | null;
   autoFocus?: boolean;
   compact?: boolean;
 }) {
   const router = useRouter();
+  const [userTemplates, setUserTemplates] = useState<UserTemplate[]>([]);
+  useEffect(() => {
+    const load = () => listTemplates().then((ts) => setUserTemplates(ts.map((t) => ({ id: t.id, name: t.name, theme: t.theme })))).catch(() => {});
+    load();
+    return subscribe((kind) => kind === "templates" && load());
+  }, []);
   const [prompt, setPrompt] = useState("");
   const [s, setS] = useState<CreateSettings>({ images: "auto", themeId: initialThemeId ?? null });
   const [busy, setBusy] = useState(false);
@@ -59,7 +62,7 @@ export function CreateBox({
     setError(null);
     setBusy(true);
     sessionStorage.setItem(PENDING_KEY, JSON.stringify({ prompt: text, settings: s, at: Date.now() }));
-    router.push(authed ? "/app/new" : "/register?next=/app/new");
+    router.push("/app/new/");
   };
 
   const designLabel = useMemo(() => {

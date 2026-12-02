@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { getDeck, type StoredDeck } from "@/lib/local/store";
+import { Spinner } from "@/components/ui/Button";
 import clsx from "clsx";
 import { ChevronLeft, ChevronRight, Maximize, Minimize, StickyNote, X } from "lucide-react";
 import { SlideCanvas } from "@/components/slides/SlideCanvas";
@@ -20,7 +22,7 @@ export function Presenter({ id, title, slides, theme, start }: { id: string; tit
   const go = useCallback((d: number) => setI((x) => Math.max(0, Math.min(slides.length - 1, x + d))), [slides.length]);
   const exit = useCallback(() => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    router.push(`/app/p/${id}`);
+    router.push(`/app/edit/?id=${id}`);
   }, [id, router]);
 
   const poke = useCallback(() => {
@@ -119,4 +121,26 @@ export function Presenter({ id, title, slides, theme, start }: { id: string; tit
       </div>
     </div>
   );
+}
+
+export function PresentPage() {
+  const params = useSearchParams();
+  const id = params.get("id");
+  const start = Number(params.get("start")) || 0;
+  const router = useRouter();
+  const [deck, setDeck] = useState<StoredDeck | null>(null);
+  useEffect(() => {
+    if (!id) {
+      router.replace("/app/");
+      return;
+    }
+    getDeck(id).then((d) => (d && d.slides.length ? setDeck(d) : router.replace("/app/")));
+  }, [id, router]);
+  if (!deck)
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-black">
+        <Spinner className="h-6 w-6 text-white/60" />
+      </div>
+    );
+  return <Presenter id={deck.id} title={deck.title} slides={deck.slides} theme={deck.theme} start={Math.max(0, Math.min(deck.slides.length - 1, start))} />;
 }

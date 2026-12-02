@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Slide, Theme } from "@/lib/slides/types";
 import { setByPath } from "@/lib/slides/path";
 import { newId } from "@/lib/slides/validate";
+import { getDeck, putDeck, type StoredDeck } from "@/lib/local/store";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict" | "offline";
 
@@ -40,11 +41,10 @@ export interface DeckApi {
   reload: () => void;
 }
 
-export function useDeck(init: { id: string; title: string; slides: Slide[]; theme: Theme; version: number }): DeckApi {
+export function useDeck(init: StoredDeck): DeckApi {
   const [snap, setSnap] = useState<Snapshot>({ title: init.title, slides: init.slides, theme: init.theme });
   const [current, setCurrentState] = useState(0);
   const [save, setSave] = useState<SaveState>("saved");
-  const version = useRef(init.version);
   const past = useRef<Snapshot[]>([]);
   const future = useRef<Snapshot[]>([]);
   const lastGroup = useRef<{ key: string; at: number } | null>(null);
@@ -64,26 +64,15 @@ export function useDeck(init: { id: string; title: string; slides: Slide[]; them
       if (!dirty.current && !opts.overwrite) return true;
       dirty.current = false;
       setSave("saving");
-      const body = { title: latest.current.title, slides: latest.current.slides, theme: latest.current.theme, baseVersion: opts.overwrite ? undefined : version.current };
       const p = (async () => {
         try {
-          const res = await fetch(`/api/presentations/${init.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-          if (res.status === 409) {
-            const d = await res.json().catch(() => ({}));
-            if (d.code === "version_conflict") {
-              dirty.current = true;
-              setSave("conflict");
-              return false;
-            }
-          }
-          if (!res.ok) throw new Error(String(res.status));
-          const d = await res.json();
-          version.current = d.version;
+          const base = (await getDeck(init.id)) ?? init;
+          await putDeck({ ...base, title: latest.current.title, slides: latest.current.slides, theme: latest.current.theme });
           setSave(dirty.current ? "dirty" : "saved");
           return true;
         } catch {
           dirty.current = true;
-          setSave(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error");
+          setSave("error");
           return false;
         } finally {
           inflight.current = null;
@@ -92,7 +81,7 @@ export function useDeck(init: { id: string; title: string; slides: Slide[]; them
       inflight.current = p;
       return p;
     },
-    [init.id],
+    [init],
   );
 
   const schedule = useCallback(() => {
@@ -101,7 +90,7 @@ export function useDeck(init: { id: string; title: string; slides: Slide[]; them
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       doSave();
-    }, 900);
+    }, 600);
   }, [doSave]);
 
   const commit = useCallback(

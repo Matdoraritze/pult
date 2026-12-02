@@ -2,15 +2,43 @@
 
 import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
-import { Search, Upload, Wand2 } from "lucide-react";
+import { Search, Upload, Shapes } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button, Spinner } from "@/components/ui/Button";
-import { api, ApiError } from "@/lib/client/api";
+import { searchWikimedia, type ImageCandidate } from "@/lib/images/search";
+import { generativeImage } from "@/lib/images/generative";
 import { imageSrc } from "@/lib/slides/image-url";
-import type { ImageRef } from "@/lib/slides/types";
+import type { ImageRef, Theme } from "@/lib/slides/types";
 
-interface Candidate extends ImageRef {
-  thumb?: string;
+type Candidate = ImageCandidate;
+
+/** Resize an uploaded file in the browser and return it as a data URL (stored inline). */
+async function fileToDataUrl(file: File, max = 1800): Promise<{ url: string; width: number; height: number }> {
+  const src = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error("Dieses Bildformat wird nicht unterstützt."));
+      i.src = src;
+    });
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * scale);
+    const h = Math.round(img.naturalHeight * scale);
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d")!;
+    const png = file.type === "image/png";
+    if (!png) {
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.drawImage(img, 0, 0, w, h);
+    return { url: png ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.85), width: w, height: h };
+  } finally {
+    URL.revokeObjectURL(src);
+  }
 }
 
 export function ImagePicker({
@@ -18,60 +46,47 @@ export function ImagePicker({
   onClose,
   onPick,
   initialQuery,
-  aiAvailable,
+  theme,
 }: {
   open: boolean;
   onClose: () => void;
   onPick: (img: ImageRef) => void;
   initialQuery?: string;
-  aiAvailable: boolean;
+  aiAvailable?: boolean;
+  theme: Theme;
 }) {
-  const [tab, setTab] = useState<"search" | "upload" | "ai">("search");
+  const [tab, setTab] = useState<"search" | "upload" | "graphic">("search");
+  const [seed, setSeed] = useState(0);
   const [q, setQ] = useState(initialQuery ?? "");
-  const [kind, setKind] = useState<"stock" | "archive">("stock");
   const [results, setResults] = useState<Candidate[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState(initialQuery ?? "");
   const fileRef = useRef<HTMLInputElement>(null);
+  const prompt = initialQuery ?? "";
 
-  const search = async (query: string, k = kind) => {
+  const search = async (query: string) => {
     if (!query.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ results: Candidate[] }>(`/api/images/search?q=${encodeURIComponent(query)}&kind=${k}`);
-      setResults(r.results);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Die Suche ist fehlgeschlagen.");
+      setResults(await searchWikimedia(query, 24));
+    } catch {
+      setError("Die Bildsuche ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal.");
     } finally {
       setBusy(false);
     }
   };
 
-  useEffect(() => {
-    if (open) {
-      // reset the picker whenever it opens for a (possibly different) slide
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setQ(initialQuery ?? "");
-      setPrompt(initialQuery ?? "");
-      setResults(null);
-      setError(null);
-      if (initialQuery) search(initialQuery, kind);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialQuery]);
-
   const upload = async (file: File) => {
+    if (file.size > 25 * 1024 * 1024) {
+      setError("Das Bild ist zu groß (max. 25 MB).");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/assets", { method: "POST", body: fd });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error ?? "Upload fehlgeschlagen");
-      onPick(d.image);
+      const r = await fileToDataUrl(file);
+      onPick({ url: r.url, provider: "upload", width: r.width, height: r.height, alt: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) });
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload fehlgeschlagen");
@@ -80,25 +95,20 @@ export function ImagePicker({
     }
   };
 
-  const generate = async () => {
-    if (prompt.trim().length < 3) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await api<{ image: ImageRef }>("/api/images/generate", { body: { prompt } });
-      onPick(r.image);
-      onClose();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Das Bild konnte nicht erstellt werden.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  // The picker is remounted per opening (see Editor), so search right away for the slide's topic.
+  const autoSearched = useRef(false);
+  useEffect(() => {
+    if (!open || autoSearched.current || !initialQuery?.trim()) return;
+    autoSearched.current = true;
+    const t = setTimeout(() => void search(initialQuery), 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialQuery]);
 
   const tabs = [
     { id: "search" as const, label: "Suchen", icon: <Search size={15} /> },
     { id: "upload" as const, label: "Hochladen", icon: <Upload size={15} /> },
-    { id: "ai" as const, label: "KI-Bild", icon: <Wand2 size={15} /> },
+    { id: "graphic" as const, label: "Grafik", icon: <Shapes size={15} /> },
   ];
 
   return (
@@ -132,26 +142,11 @@ export function ImagePicker({
                 className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-2 px-3 text-[14px] outline-none focus:border-accent focus-visible:outline-none"
                 autoFocus
               />
-              <div className="flex gap-2">
-                <select
-                  value={kind}
-                  onChange={(e) => {
-                    const k = e.target.value as "stock" | "archive";
-                    setKind(k);
-                    if (q) search(q, k);
-                  }}
-                  className="h-10 rounded-[8px] border border-line-2 bg-paper px-2 text-[14px]"
-                  aria-label="Bildart"
-                >
-                  <option value="stock">Fotos</option>
-                  <option value="archive">Archiv & Wissen</option>
-                </select>
-                <Button type="submit" loading={busy}>
-                  Suchen
-                </Button>
-              </div>
+              <Button type="submit" loading={busy}>
+                Suchen
+              </Button>
             </form>
-            <p className="mt-2 text-[12px] text-ink-4">Freie Bilder von Wikimedia Commons, Openverse und Stockfoto-Diensten. Urheber und Lizenz werden gespeichert.</p>
+            <p className="mt-2 text-[12px] text-ink-4">Freie Bilder von Wikimedia Commons. Urheber und Lizenz werden mit dem Bild gespeichert.</p>
             <div className="mt-4 min-h-[240px]">
               {busy && !results ? (
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
@@ -202,7 +197,7 @@ export function ImagePicker({
               <>
                 <Upload size={22} className="text-ink-3" />
                 <p className="mt-3 text-[15px] font-medium">Bild hierher ziehen</p>
-                <p className="mt-1 text-[13px] text-ink-3">JPG, PNG, WebP oder HEIC, bis 12 MB</p>
+                <p className="mt-1 text-[13px] text-ink-3">JPG, PNG oder WebP – bleibt auf deinem Gerät</p>
                 <Button variant="secondary" className="mt-4" onClick={() => fileRef.current?.click()}>
                   Datei auswählen
                 </Button>
@@ -222,36 +217,28 @@ export function ImagePicker({
           </div>
         ) : (
           <div className="min-h-[260px]">
-            {aiAvailable ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  generate();
-                }}
-              >
-                <label className="mb-1.5 block text-[13px] font-medium text-ink-2" htmlFor="ai-prompt">
-                  Beschreibe das Bild
-                </label>
-                <textarea
-                  id="ai-prompt"
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  rows={4}
-                  placeholder="z. B. Windräder auf einem Feld im Morgenlicht, Luftaufnahme"
-                  className="w-full resize-none rounded-[8px] border border-line-2 p-3 text-[14px] outline-none focus:border-accent focus-visible:outline-none"
-                />
-                <div className="mt-3 flex items-center justify-between gap-3">
-                  <p className="text-[12px] text-ink-4">Das Bild wird neu erzeugt und in deinem Konto gespeichert.</p>
-                  <Button type="submit" loading={busy}>
-                    Bild erzeugen
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <div className="rounded-[10px] bg-canvas p-6 text-[14px] leading-[1.6] text-ink-2">
-                KI-generierte Bilder sind auf dieser Installation noch nicht aktiviert. Nutze die Bildsuche oder lade ein eigenes Bild hoch.
-              </div>
-            )}
+            <p className="mb-3 text-[13px] text-ink-3">Abstrakte Grafiken in den Farben deiner Vorlage – lokal erzeugt, ohne Urheberrechtsfragen.</p>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, i) => {
+                const g = generativeImage(`${prompt || "pult"}-${seed}-${i}`, theme);
+                return (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      onPick(g);
+                      onClose();
+                    }}
+                    className="overflow-hidden rounded-[6px] ring-1 ring-line hover:ring-2 hover:ring-accent"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={g.url} alt="" className="aspect-[16/10] w-full object-cover" />
+                  </button>
+                );
+              })}
+            </div>
+            <Button variant="secondary" size="sm" className="mt-3" onClick={() => setSeed((x) => x + 1)}>
+              Neue Varianten
+            </Button>
           </div>
         )}
         {error ? <p className="mt-3 rounded-[8px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p> : null}
