@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url>
+<loc>https://xn--deineprsentation-1nb.org/</loc>
+<changefreq>monthly</changefreq>
+<priority>0.5</priority>
+</url>
+<url>
+<loc>https://xn--deineprsentation-1nb.org/app/</loc>
+<changefreq>monthly</changefreq>
+<priority>0.5</priority>
+</url>
+<url>
+<loc>https://xn--deineprsentation-1nb.org/app/templates/</loc>
+<changefreq>monthly</changefreq>
+<priority>0.5</priority>
+</url>
+<url>
+<loc>https://xn--deineprsentation-1nb.org/impressum/</loc>
+<changefreq>monthly</changefreq>
+<priority>0.5</priority>
+</url>
+<url>
+<loc>https://xn--deineprsentation-1nb.org/datenschutz/</loc>
+<changefreq>monthly</changefreq>
+<priority>0.5</priority>
+</url>
+</urlset>
