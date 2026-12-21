@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Eigenständiges Projekt mit eigenem Build (Vite), siehe vocab-runner/README.md
+    "vocab-runner/**",
   ]),
 ]);
 

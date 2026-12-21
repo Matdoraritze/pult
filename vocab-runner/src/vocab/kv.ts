@@ -1,0 +1,106 @@
+// Schlüssel-Wert-Speicher im Browser: IndexedDB, wenn verfügbar; sonst localStorage; in Tests nur im Speicher.
+
+export interface KV {
+  readonly kind: 'indexeddb' | 'localstorage' | 'memory';
+  get<T>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown): Promise<void>;
+  del(key: string): Promise<void>;
+  keys(): Promise<string[]>;
+}
+
+const DB_NAME = 'vocab-runner';
+const STORE = 'kv';
+const LS_PREFIX = 'vocab-runner:';
+
+function req<T>(r: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+async function openIdb(): Promise<KV> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.onblocked = () => reject(new Error('IndexedDB blockiert'));
+  });
+  const tx = (mode: IDBTransactionMode) => db.transaction(STORE, mode).objectStore(STORE);
+  return {
+    kind: 'indexeddb',
+    get: <T>(key: string) => req(tx('readonly').get(key)) as Promise<T | undefined>,
+    set: async (key, value) => void (await req(tx('readwrite').put(value, key))),
+    del: async (key) => void (await req(tx('readwrite').delete(key))),
+    keys: async () => (await req(tx('readonly').getAllKeys())).map(String),
+  };
+}
+
+function localStorageKv(): KV {
+  return {
+    kind: 'localstorage',
+    async get<T>(key: string) {
+      const raw = localStorage.getItem(LS_PREFIX + key);
+      return raw == null ? undefined : (JSON.parse(raw) as T);
+    },
+    async set(key, value) {
+      localStorage.setItem(LS_PREFIX + key, JSON.stringify(value));
+    },
+    async del(key) {
+      localStorage.removeItem(LS_PREFIX + key);
+    },
+    async keys() {
+      const out: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k?.startsWith(LS_PREFIX)) out.push(k.slice(LS_PREFIX.length));
+      }
+      return out;
+    },
+  };
+}
+
+export function memoryKv(): KV {
+  const m = new Map<string, string>();
+  return {
+    kind: 'memory',
+    async get<T>(key: string) {
+      const raw = m.get(key);
+      return raw == null ? undefined : (JSON.parse(raw) as T);
+    },
+    async set(key, value) {
+      m.set(key, JSON.stringify(value));
+    },
+    async del(key) {
+      m.delete(key);
+    },
+    async keys() {
+      return [...m.keys()];
+    },
+  };
+}
+
+export async function openKv(): Promise<KV> {
+  if (typeof indexedDB !== 'undefined') {
+    try {
+      const kv = await openIdb();
+      // Probe: manche Browser (z. B. ältere private Fenster) öffnen die DB, verweigern aber das Schreiben.
+      await kv.set('__probe', 1);
+      await kv.del('__probe');
+      return kv;
+    } catch {
+      /* weiter mit localStorage */
+    }
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LS_PREFIX + '__probe', '1');
+      localStorage.removeItem(LS_PREFIX + '__probe');
+      return localStorageKv();
+    }
+  } catch {
+    /* weiter im Speicher */
+  }
+  return memoryKv();
+}

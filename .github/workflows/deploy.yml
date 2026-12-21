@@ -1,5 +1,6 @@
 # Baut Pult als statische Seite und veröffentlicht sie über den Branch gh-pages auf GitHub Pages.
 # (Settings → Pages → Source: "Deploy from a branch", Branch: gh-pages – stellt GitHub automatisch ein.)
+# Vocab Runner (Ordner vocab-runner/, eigene Vite-App) wird mitgebaut und liegt danach unter /vocab-runner/.
 # Impressum-Angaben optional unter Settings → Secrets and variables → Actions → Variables
 # (LEGAL_NAME, LEGAL_STREET, LEGAL_CITY, LEGAL_COUNTRY, LEGAL_EMAIL). Eigene Domain: Datei CNAME im Repo oder Variable CUSTOM_DOMAIN.
 name: Deploy
@@ -25,6 +26,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vocab-runner/package-lock.json
       - run: npm ci
       - name: Build
         run: |
@@ -48,6 +52,20 @@ jobs:
           LEGAL_CITY: ${{ vars.LEGAL_CITY }}
           LEGAL_COUNTRY: ${{ vars.LEGAL_COUNTRY }}
           LEGAL_EMAIL: ${{ vars.LEGAL_EMAIL }}
+      # Texterkennung (PaddleOCR-Modelle, ~46 MB): einmal laden, danach aus dem Cache (Prüfsummen stehen in local-ocr.js)
+      - name: Vocab Runner – OCR-Modelle aus dem Cache
+        uses: actions/cache@v4
+        with:
+          path: vocab-runner/public/ocr/paddle
+          key: vocab-runner-ocr-${{ hashFiles('vocab-runner/src/ocr/handschrift/local-ocr.js') }}
+      - name: Vocab Runner – testen und bauen (→ /vocab-runner/)
+        working-directory: vocab-runner
+        run: |
+          npm ci
+          npm test
+          npm run build
+          mkdir -p ../out/vocab-runner
+          cp -R dist/. ../out/vocab-runner/
       - name: Publish to gh-pages
         run: |
           cd out

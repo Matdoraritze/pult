@@ -1,0 +1,73 @@
+// Schlichte Linien-Icons (24 × 24), angelehnt an die Systemsymbole von iOS.
+import type { JSX, SVGAttributes } from 'preact';
+
+type P = SVGAttributes<SVGSVGElement>;
+
+const base = (children: JSX.Element | JSX.Element[], p: P, fill = false) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill={fill ? 'currentColor' : 'none'}
+    stroke={fill ? 'none' : 'currentColor'}
+    stroke-width="1.9"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+    {...p}
+  >
+    {children}
+  </svg>
+);
+
+export const IconBack = (p: P) => base(<path d="M15 4.5 7.5 12l7.5 7.5" stroke-width="2.4" />, p);
+export const IconChevron = (p: P) => (
+  <svg viewBox="0 0 8 14" class="chev" aria-hidden="true" {...p}>
+    <path d="M1.2 1.2 6.8 7l-5.6 5.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+);
+export const IconPlay = (p: P) => base(<path d="M8 5.2v13.6c0 .7.8 1.2 1.4.8l10.3-6.8c.6-.4.6-1.2 0-1.6L9.4 4.4C8.8 4 8 4.5 8 5.2Z" />, p, true);
+export const IconPause = (p: P) => base([<rect x="6" y="4.5" width="4" height="15" rx="1.4" />, <rect x="14" y="4.5" width="4" height="15" rx="1.4" />], p, true);
+export const IconBook = (p: P) =>
+  base(
+    [
+      <path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5c-.8 0-1.5.5-1.5 1.2V5.5Z" />,
+      <path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5.5 1.5 1.2V5.5Z" />,
+    ],
+    p,
+  );
+export const IconChart = (p: P) => base([<path d="M5 20V11" />, <path d="M12 20V4" />, <path d="M19 20v-6" />], p);
+export const IconGear = (p: P) =>
+  base(
+    [
+      <circle cx="12" cy="12" r="3.2" />,
+      <path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.6 7.6 0 0 0-2.6-1.5L14 2.4h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4.9 2-3.4-2-1.6Z" />,
+    ],
+    p,
+  );
+export const IconCamera = (p: P) =>
+  base([<path d="M3.5 8.5c0-1.1.9-2 2-2h2.2l1.5-2.2h5.6l1.5 2.2h2.2c1.1 0 2 .9 2 2v9c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2v-9Z" />, <circle cx="12" cy="12.8" r="3.6" />], p);
+export const IconPhoto = (p: P) =>
+  base([<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />, <circle cx="9" cy="10" r="1.8" />, <path d="m20.5 16-5-5-8.5 8.5" />], p);
+export const IconKeyboard = (p: P) =>
+  base([<rect x="2.5" y="6" width="19" height="12" rx="2.5" />, <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9" />], p);
+export const IconPlus = (p: P) => base(<path d="M12 5v14M5 12h14" stroke-width="2.2" />, p);
+export const IconTrash = (p: P) =>
+  base([<path d="M4.5 6.5h15" />, <path d="M9.5 6.5V4.8c0-.4.4-.8.8-.8h3.4c.4 0 .8.4.8.8v1.7" />, <path d="M6.5 6.5l.9 12.2c.1 1 .9 1.8 1.9 1.8h5.4c1 0 1.8-.8 1.9-1.8l.9-12.2" />], p);
+export const IconCheck = (p: P) => base(<path d="m5 12.5 4.5 4.5L19 7.5" stroke-width="2.6" />, p);
+export const IconX = (p: P) => base(<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke-width="2.4" />, p);
+export const IconSwap = (p: P) => base([<path d="M7 4.5 3.5 8 7 11.5" />, <path d="M3.5 8H16" />, <path d="m17 12.5 3.5 3.5-3.5 3.5" />, <path d="M20.5 16H8" />], p);
+export const IconSearch = (p: P) => base([<circle cx="10.5" cy="10.5" r="6.5" />, <path d="m15.5 15.5 5 5" />], p);
+export const IconInfo = (p: P) => base([<circle cx="12" cy="12" r="9" />, <path d="M12 11v5.5M12 7.5h.01" stroke-width="2.2" />], p);
+export const IconText = (p: P) => base([<path d="M5 6h14M5 10.5h14M5 15h9M5 19.5h6" />], p);
+export const IconDownload = (p: P) => base([<path d="M12 4v11" />, <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />, <path d="M4.5 19.5h15" />], p);
+export const IconUpload = (p: P) => base([<path d="M12 15V4" />, <path d="M7.5 8.5 12 4l4.5 4.5" />, <path d="M4.5 19.5h15" />], p);
+export const IconRefresh = (p: P) => base([<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />, <path d="M19.5 4.5v4h-4" />], p);
+export const IconSparkle = (p: P) => base(<path d="M12 3.5 13.9 10l6.6 2-6.6 2L12 20.5 10.1 14l-6.6-2 6.6-2L12 3.5Z" />, p, true);
+export const IconArrow = ({ to, ...p }: Omit<P, 'to'> & { to: 'left' | 'right' | 'up' | 'down' }) => {
+  const rot = { up: 0, right: 90, down: 180, left: 270 }[to];
+  return base([<path d="M12 19V5.5" />, <path d="m6.5 11 5.5-5.5 5.5 5.5" />], { ...(p as P), style: `transform: rotate(${rot}deg)` });
+};
+export const IconHand = (p: P) =>
+  base(<path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4.5a5.5 5.5 0 0 1-5.5 5.5h-.8a5.5 5.5 0 0 1-4.3-2.1L4.6 15.6a1.6 1.6 0 0 1 2.4-2.1L9 15.5" />, p);
+export const IconCrown = (p: P) => base(<path d="M4 18.5h16M4.5 15.5 3.5 7l5 4 3.5-6 3.5 6 5-4-1 8.5h-15Z" />, p);
+export const IconPencil = (p: P) => base([<path d="M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5l-4 1Z" />, <path d="m14 7 3 3" />], p);
+export const IconCrop = (p: P) => base([<path d="M6.5 3v13.5c0 .6.4 1 1 1H21" />, <path d="M3 6.5h13.5c.6 0 1 .4 1 1V21" />], p);
