@@ -107,6 +107,19 @@ export class GeoBuilder {
     if (!skip.includes('z')) this.quad(ox, oy, oz - hd, -hw, 0, 0, 0, hh, 0, side, bottom, mm);
   }
 
+  /** Waagerechte Scheibe (Normale +y) mit Verlauf von der Mitte zum Rand – z. B. ein weicher Schatten am Boden. */
+  disc(cx: number, cy: number, cz: number, rx: number, rz: number, segs: number, center: ColorLike, rim: ColorLike) {
+    const cc = toColor(center, new Color());
+    const rc = toColor(rim, new Color());
+    const base = this.count;
+    this.vert(cx, cy, cz, 0, 1, 0, cc);
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      this.vert(cx + Math.cos(a) * rx, cy, cz + Math.sin(a) * rz, 0, 1, 0, rc);
+    }
+    for (let i = 0; i < segs; i++) this.idx.push(base, base + 1 + ((i + 1) % segs), base + 1 + i);
+  }
+
   /** Fremde Geometrie (Zylinder, Kugel …) mit Transformation und einer Farbe übernehmen. */
   geometry(g: BufferGeometry, m: Matrix4, color: ColorLike, opts: { ao?: number; aoHeight?: number } = {}) {
     const p = g.getAttribute('position');

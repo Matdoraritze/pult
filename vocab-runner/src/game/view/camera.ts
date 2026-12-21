@@ -18,6 +18,9 @@ export class CameraRig {
   /** 1 = Startbildschirm-Ansicht (von vorn), 0 = Spielansicht. */
   attract = 1;
   attractTarget = 1;
+  /** 1 = Figurenauswahl: näher an der Figur, sie steht im oberen Bildteil (unten liegt die Auswahl). */
+  showcase = 0;
+  showcaseTarget = 0;
   private orbit = 0;
   private tmp = new Vector3();
   private look = new Vector3();
@@ -60,6 +63,7 @@ export class CameraRig {
 
   update(dt: number, px: number, py: number, s: number, speedFrac: number, crashed: boolean) {
     this.attract = damp(this.attract, this.attractTarget, this.attractTarget > this.attract ? 3 : 2.2, dt);
+    this.showcase = damp(this.showcase, this.showcaseTarget, 3.2, dt);
     this.x = damp(this.x, px * 0.72, 7, dt);
     this.y = damp(this.y, py * 0.32, 5, dt);
     this.shakeT += dt;
@@ -83,12 +87,15 @@ export class CameraRig {
     // Startbildschirm: schräg von vorn auf die Figur, langsam schwenkend
     const a = smoothstep(0, 1, this.attract);
     if (a > 0.001) {
-      const ang = 0.55 + Math.sin(this.orbit) * 0.25;
-      const ax = px + Math.sin(ang) * 4.6;
-      const ay = 1.55;
-      const az = -s - Math.cos(ang) * 4.6;
+      const sc = smoothstep(0, 1, this.showcase);
+      const ang = lerp(0.55 + Math.sin(this.orbit) * 0.25, 0.32 + Math.sin(this.orbit * 1.7) * 0.42, sc);
+      // Figurenauswahl: etwas weiter weg und tiefer schauen – die ganze Figur steht über dem Auswahlfeld
+      const dist = lerp(4.6, 5.5, sc);
+      const ax = px + Math.sin(ang) * dist;
+      const ay = lerp(1.55, 1.3, sc);
+      const az = -s - Math.cos(ang) * dist;
       this.cam.position.set(lerp(gx, ax, a), lerp(gy, ay, a), lerp(gz, az, a));
-      this.look.set(lerp(lx, px, a), lerp(ly, 1.05, a), lerp(lz, -s - 0.4, a));
+      this.look.set(lerp(lx, px, a), lerp(ly, lerp(1.05, -0.1, sc), a), lerp(lz, -s - 0.4, a));
     } else {
       this.cam.position.set(gx, gy, gz);
       this.look.set(lx, ly, lz);

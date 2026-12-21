@@ -71,3 +71,52 @@ export const IconHand = (p: P) =>
 export const IconCrown = (p: P) => base(<path d="M4 18.5h16M4.5 15.5 3.5 7l5 4 3.5-6 3.5 6 5-4-1 8.5h-15Z" />, p);
 export const IconPencil = (p: P) => base([<path d="M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5l-4 1Z" />, <path d="m14 7 3 3" />], p);
 export const IconCrop = (p: P) => base([<path d="M6.5 3v13.5c0 .6.4 1 1 1H21" />, <path d="M3 6.5h13.5c.6 0 1 .4 1 1V21" />], p);
+
+// ---------------------------------------------------------------- Power-ups (gefüllte Symbole für die Anzeige im Spiel)
+
+export const IconMagnet = (p: P) =>
+  base(
+    [
+      <path d="M6 4.5h3.6v7.6a2.4 2.4 0 0 0 4.8 0V4.5H18v7.8a6 6 0 0 1-12 0V4.5Z" fill="currentColor" stroke="none" />,
+      <path d="M6 4.5h3.6v3H6zM14.4 4.5H18v3h-3.6z" fill="#fff" stroke="none" opacity="0.9" />,
+    ],
+    p,
+  );
+export const IconShieldFill = (p: P) =>
+  base(
+    [
+      <path d="M12 2.8 19.5 5.6v5.9c0 4.7-3.2 8.3-7.5 9.7-4.3-1.4-7.5-5-7.5-9.7V5.6L12 2.8Z" fill="currentColor" stroke="none" />,
+      <path d="m8.6 12 2.3 2.3 4.5-4.6" stroke="#fff" stroke-width="2.2" />,
+    ],
+    p,
+  );
+export const IconDouble = (p: P) =>
+  base(
+    [
+      <circle cx="12" cy="12" r="8.6" fill="currentColor" stroke="none" />,
+      <path d="m7.6 9.6 3.6 4.8M11.2 9.6l-3.6 4.8" stroke="#fff" stroke-width="1.9" />,
+      <path d="M13.4 10.2c.3-.8 1-1.2 1.9-1.2 1 0 1.8.7 1.8 1.6 0 1.6-3.7 2.6-3.7 4.4h3.9" stroke="#fff" stroke-width="1.8" />,
+    ],
+    p,
+  );
+export const IconBoost = (p: P) =>
+  base(<path d="M13.6 2.6 5.4 13.2h5.3l-1.3 8.2 8.2-10.6h-5.3l1.3-8.2Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" />, p);
+export const IconFlame = (p: P) =>
+  base(
+    [
+      <path d="M12 21.5c-3.9 0-6.6-2.6-6.6-6.1 0-3.4 2.4-5.2 3.7-7.8.4 1.6 1.4 2.6 2.5 3.1-.2-3 1-5.6 3.4-7.9.3 3.2 1.9 5.1 2.9 6.9.9 1.4 1.4 2.8 1.4 4.4 0 4.2-3.1 7.4-7.3 7.4Z" fill="currentColor" stroke="none" />,
+      <path d="M12 21.5c-1.7 0-2.9-1.2-2.9-2.8 0-1.9 1.6-2.9 2.5-4.5 1 1.5 3.2 2.5 3.2 4.6 0 1.5-1.2 2.7-2.8 2.7Z" fill="#fff" stroke="none" opacity="0.55" />,
+    ],
+    p,
+  );
+export const IconLock = (p: P) => base([<rect x="5" y="10.5" width="14" height="10" rx="2.5" />, <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />], p);
+export const IconTrophy = (p: P) =>
+  base(
+    [
+      <path d="M7.5 4.5h9v4.6a4.5 4.5 0 0 1-9 0V4.5Z" />,
+      <path d="M7.5 6.5H5.3a2.3 2.3 0 0 0 2.7 4M16.5 6.5h2.2a2.3 2.3 0 0 1-2.7 4" />,
+      <path d="M12 13.6v3.2M8.5 19.8h7M9.6 19.8l.6-3h3.6l.6 3" />,
+    ],
+    p,
+  );
+export const IconPerson = (p: P) => base([<circle cx="12" cy="7.5" r="3.5" />, <path d="M5 20.5c.6-3.9 3.4-6.5 7-6.5s6.4 2.6 7 6.5" />], p);

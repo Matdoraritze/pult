@@ -4,6 +4,7 @@ import { Engine } from '../game/engine';
 import { useStore } from '../vocab/store';
 import { ToastHost } from './kit';
 import { useRoute } from './router';
+import { Characters } from './screens/Characters';
 import { Home, type EngineState } from './screens/Home';
 import { Import } from './screens/Import';
 import { ListDetail } from './screens/ListDetail';
@@ -11,6 +12,7 @@ import { Lists } from './screens/Lists';
 import { Play } from './screens/Play';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
+import { Trophies } from './screens/Trophies';
 
 declare global {
   interface Window {
@@ -21,6 +23,7 @@ declare global {
 export function App() {
   const route = useRoute();
   const ready = useStore((s) => s.ready);
+  const character = useStore((s) => s.profile.character);
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
@@ -46,10 +49,14 @@ export function App() {
     return () => e.dispose();
   }, []);
 
-  const onStage = route.name === 'home' || route.name === 'play';
+  const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
   useEffect(() => {
     engine?.setActive(onStage);
   }, [engine, onStage]);
+  // gewählte Figur auf der Bühne (die Figurenauswahl zeigt zusätzlich ihre Vorschau)
+  useEffect(() => {
+    if (route.name !== 'characters') engine?.setCharacter(character);
+  }, [engine, character, route.name]);
 
   return (
     <>
@@ -61,6 +68,8 @@ export function App() {
       {ready && route.name === 'import' && <Import id={route.id} key={route.id} />}
       {ready && route.name === 'stats' && <Stats />}
       {ready && route.name === 'settings' && <Settings />}
+      {ready && route.name === 'characters' && <Characters engine={engine} />}
+      {ready && route.name === 'trophies' && <Trophies />}
       <ToastHost />
     </>
   );

@@ -14,21 +14,32 @@ import {
 } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
-import { LANE_X, TEMPO, VIEW_AHEAD } from './config';
+import { CHUNK_LEN, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, VIEW_AHEAD, nextComboAt, prevComboAt, type ComboBonus, type PowerKind } from './config';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
 import { GameSim, type AnswerLog, type SimEvent } from './sim';
 import { clamp, hashString, lerp } from './util';
+import { Ambient } from './view/ambient';
 import { CameraRig } from './view/camera';
 import { Character } from './view/character';
 import { Fx } from './view/fx';
-import { Gates } from './view/gates';
+import { Gates, READ_PX } from './view/gates';
 import { LIGHT, SKY } from './view/palette';
+import { POWER_COLOR, PowerAura, PowerItems } from './view/powerups';
 import { Props } from './view/props';
-import { blobTexture, dotTexture, stationSignAtlas, trackTexture } from './view/textures';
+import { blobTexture, dotTexture, glowTexture, stationSignAtlas, trackTexture } from './view/textures';
 import { World } from './view/world';
+import type { RunProgress } from '../vocab/achievements';
 import type { Tempo } from '../vocab/types';
+
+export interface ActivePower {
+  kind: PowerKind;
+  /** Restzeit in Sekunden. */
+  left: number;
+  /** Gesamtdauer in Sekunden. */
+  total: number;
+}
 
 export interface HudState {
   score: number;
@@ -37,6 +48,11 @@ export interface HudState {
   streak: number;
   lives: number;
   distance: number;
+  /** Aktive Power-ups (Reihenfolge fest: Magnet, Schild, x2, Booster). */
+  powers: ActivePower[];
+  /** Combo-Fortschritt: von prev bis next richtige Antworten in Folge. */
+  comboPrev: number;
+  comboNext: number;
 }
 
 export interface RunResult {
@@ -48,6 +64,14 @@ export interface RunResult {
   bestStreak: number;
   durationSec: number;
   answers: AnswerLog[];
+  /** Eingesammelte Power-ups und wie oft der Schild einen Aufprall abgefangen hat. */
+  powerups: number;
+  powerKinds: PowerKind[];
+  shieldSaves: number;
+  /** Erreichte Combo-Stufen und die Bonus-Münzen daraus. */
+  combos: number;
+  comboCoins: number;
+  magnetCoins: number;
 }
 
 export interface EngineCallbacks {
@@ -55,7 +79,14 @@ export interface EngineCallbacks {
   onQuestion?(g: GateSlot): void;
   /** true = die Antworten sind in der Welt groß genug, die Hilfszeile oben darf ausblenden. */
   onBoardsReadable?(g: GateSlot, readable: boolean): void;
-  onAnswer?(g: GateSlot, info: { streak: number; multiplier: number }): void;
+  onAnswer?(g: GateSlot, info: { streak: number; multiplier: number; points: number }): void;
+  /** Power-up eingesammelt (total: Laufzeit in Sekunden). */
+  onPower?(kind: PowerKind, total: number): void;
+  /** Power-up abgelaufen oder (Schild) verbraucht. */
+  onPowerEnd?(kind: PowerKind, used: boolean): void;
+  onCombo?(bonus: ComboBonus): void;
+  /** Falsche Antwort hat eine Combo beendet. */
+  onComboLost?(streak: number): void;
   onCrash?(livesLeft: number): void;
   onRecover?(): void;
   onOver?(r: RunResult): void;
@@ -88,6 +119,9 @@ export class Engine {
   readonly props: Props;
   readonly gates: Gates;
   readonly fx: Fx;
+  readonly powerItems: PowerItems;
+  readonly powerAura: PowerAura;
+  readonly ambient: Ambient;
   readonly controls: Controls;
   sim: GameSim;
   mode: Mode = 'attract';
@@ -117,6 +151,9 @@ export class Engine {
   private fogBase = new Color(SKY.fog);
   private fogTunnel = new Color(SKY.tunnelFog);
   private startClock = 0;
+  private powerKinds: PowerKind[] = [];
+  private fxT = 0;
+  private isTunnel = (s: number) => this.world.isTunnel(s);
 
   constructor(private container: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
@@ -136,6 +173,9 @@ export class Engine {
     this.props = new Props(this.world.mats.lit, this.world.mats.glow, blobTexture());
     this.gates = new Gates(this.world.mats.lit, this.world.mats.glow, FONT_STACK, aniso);
     this.fx = new Fx(dotTexture());
+    this.powerItems = new PowerItems(glowTexture());
+    this.powerAura = new PowerAura();
+    this.ambient = new Ambient(this.world.mats.lit);
 
     this.fog = new Fog(SKY.fog, 42, VIEW_AHEAD - 8);
     this.scene.fog = this.fog;
@@ -146,8 +186,8 @@ export class Engine {
 
     this.shadow = new Mesh(new PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, color: 0x2a221c }));
     this.shadow.renderOrder = 1;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.fx.group);
-    this.scene.add(this.world.root, this.simRoot);
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.fx.group);
+    this.scene.add(this.world.root, this.simRoot, this.ambient.group);
 
     this.sim = this.attractSim();
     this.controls = new Controls(container, {
@@ -171,7 +211,7 @@ export class Engine {
   async init() {
     this.world.prebuild();
     const warm = new Group();
-    warm.add(this.world.allVariantMeshes(), this.gates.warm());
+    warm.add(this.world.allVariantMeshes(), this.gates.warm(), this.powerItems.warm(), this.powerAura.warm(), this.ambient.warm());
     warm.position.set(0, -500, 0);
     this.scene.add(warm);
     this.world.update(this.offset + this.sim.P, 0, 0);
@@ -215,6 +255,7 @@ export class Engine {
     this.sim.runner.reset(this.nearLane());
     this.hidden.clear();
     this.readableSent.clear();
+    this.powerKinds = [];
     this.firstActionSent = false;
     this.mode = 'run';
     this.rig.attractTarget = 0;
@@ -329,6 +370,12 @@ export class Engine {
       bestStreak: s.bestStreak,
       durationSec: Math.round(s.clock),
       answers: s.answers,
+      powerups: s.powerupsCollected,
+      powerKinds: [...this.powerKinds],
+      shieldSaves: s.shieldSaves,
+      combos: s.combos,
+      comboCoins: s.comboCoins,
+      magnetCoins: s.magnetCoins,
     };
   }
 
@@ -368,7 +415,11 @@ export class Engine {
     this.shadow.scale.set(hs * (r.sliding ? 1.3 : 1), 1, hs * (r.sliding ? 1.9 : 1.15));
     (this.shadow.material as MeshBasicMaterial).opacity = 0.85 * hs;
 
-    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden);
+    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, { x: r.x, y: r.y });
+    this.powerItems.update(sdt, P, s.spawner.powerups);
+    this.powerAura.update({ dt: sdt, x: r.x, y: r.y, z: -P, sliding: r.sliding, power: s.power });
+    this.powerTrails(sdt);
+    this.gates.ppm = this.container.clientHeight / (2 * Math.tan((this.rig.cam.fov * Math.PI) / 360));
     this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt);
     this.fx.update(sdt);
 
@@ -377,15 +428,27 @@ export class Engine {
     this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed');
     const cam = this.rig.cam;
     this.world.update(absS, cam.position.x, cam.position.z);
+    this.ambient.update({
+      dt: sdt,
+      camX: cam.position.x,
+      camZ: cam.position.z,
+      camS: -cam.position.z,
+      tunnelAt: this.isTunnel,
+      chunks: this.world.chunks,
+      chunkLen: CHUNK_LEN,
+    });
 
-    // Licht: im Tunnel dunkler, Nebel enger und dunkler
-    const tun = this.world.tunnelFactor(absS - this.rig.followDistance * 0.5);
+    // Licht: im Tunnel dunkler, Nebel enger und dunkler – maßgeblich ist, wo die Kamera ist
+    const camS = -cam.position.z;
+    const tun = this.world.tunnelFactor(camS);
+    this.world.updateExitGlow(camS);
     this.hemi.intensity = lerp(1.55, 0.75, tun);
     this.sun.intensity = lerp(2.35, 0.55, tun);
     this.fog.color.copy(this.fogBase).lerp(this.fogTunnel, tun);
     this.fog.near = lerp(42, 18, tun);
     this.fog.far = lerp(VIEW_AHEAD - 8, 110, tun);
     this.world.setDim(lerp(1, 0.35, tun));
+    this.ambient.setDim(lerp(1, 0.35, tun));
     this.sun.position.set(cam.position.x + 16, 30, -absS + 12);
     this.sun.target.position.set(cam.position.x, 0, -absS);
 
@@ -403,8 +466,8 @@ export class Engine {
     const g = this.sim.plan.gates.find((x) => x.state === 'asked');
     if (!g || this.readableSent.has(g.id)) return;
     const depth = g.s - this.sim.P + this.rig.followDistance;
-    const px = this.gates.textPixels(g, depth, this.rig.cam.fov, this.container.clientHeight);
-    if (px >= 17) {
+    const px = this.gates.screenTextPx(g, depth, this.rig.cam.fov, this.container.clientHeight);
+    if (px >= READ_PX + 2) {
       this.readableSent.add(g.id);
       this.cb.onBoardsReadable?.(g, true);
     }
@@ -412,7 +475,32 @@ export class Engine {
 
   private emitHud() {
     const s = this.sim;
-    this.cb.onHud?.({ score: Math.round(s.score), coins: s.coins, multiplier: s.multiplier, streak: s.streak, lives: s.lives, distance: Math.round(s.P) });
+    const powers: ActivePower[] = [];
+    for (const k of POWER_KINDS) if (s.power[k] > 0) powers.push({ kind: k, left: s.power[k], total: POWER[k].duration });
+    this.cb.onHud?.({
+      score: Math.round(s.score),
+      coins: s.coins,
+      multiplier: s.multiplier,
+      streak: s.streak,
+      lives: s.lives,
+      distance: Math.round(s.P),
+      powers,
+      comboPrev: prevComboAt(s.streak),
+      comboNext: nextComboAt(s.streak),
+    });
+  }
+
+  /** Münz-Multiplikator glitzert an der Figur, der Punkte-Booster zieht eine Leuchtspur. */
+  private powerTrails(dt: number) {
+    const s = this.sim;
+    if (dt <= 0 || s.state !== 'running') return;
+    this.fxT += dt;
+    const r = s.runner;
+    while (this.fxT > 1 / 30) {
+      this.fxT -= 1 / 30;
+      if (s.power.double > 0 && Math.random() < 0.45) this.fx.sparkle(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P);
+      if (s.power.boost > 0) this.fx.trail(r.x, r.y, -s.P);
+    }
   }
 
   private handle(events: SimEvent[]) {
@@ -420,12 +508,48 @@ export class Engine {
     for (const e of events) {
       switch (e.type) {
         case 'coin':
-          this.props.pop(e.coin, s.runner.x);
-          this.fx.coin(LANE_X[e.coin.lane], e.coin.y, -e.coin.s);
+          this.props.pop(e.coin, s.runner.x, e.magnet);
+          if (e.magnet) this.fx.coin(s.runner.x, s.runner.y + 1.0, -s.P - 0.3);
+          else this.fx.coin(LANE_X[e.coin.lane], e.coin.y, -e.coin.s);
           this.sfx.coin();
           break;
+        case 'power': {
+          const p = e.p;
+          this.powerItems.pop(p);
+          this.fx.power(LANE_X[p.lane], p.y, -p.s, POWER_COLOR[p.kind]);
+          this.sfx.power(p.kind);
+          this.rig.fovKick(0.6);
+          if (this.haptics) haptic([14, 30, 14]);
+          if (!this.powerKinds.includes(p.kind)) this.powerKinds.push(p.kind);
+          this.cb.onPower?.(p.kind, POWER[p.kind].duration);
+          this.emitHud();
+          break;
+        }
+        case 'power-end':
+          if (!e.used) this.sfx.powerEnd();
+          this.cb.onPowerEnd?.(e.kind, e.used);
+          this.emitHud();
+          break;
+        case 'shield-hit':
+          this.fx.shieldBreak(s.runner.x, 1.0, -s.P - 0.6);
+          this.fx.puff(LANE_X[e.o.lane], 1.0, -Math.max(e.o.s, s.P + 1));
+          this.sfx.shield();
+          this.rig.shake(0.22);
+          if (this.haptics) haptic([20, 30, 40]);
+          break;
+        case 'combo':
+          this.fx.combo(s.runner.x, -s.P, e.bonus.level);
+          this.sfx.combo(e.bonus.level);
+          this.rig.fovKick(1 + e.bonus.level * 0.3);
+          if (this.haptics) haptic([12, 24, 12, 24, 30]);
+          this.cb.onCombo?.({ ...e.bonus, points: e.bonus.points * s.boost });
+          this.emitHud();
+          break;
+        case 'combo-lost':
+          this.cb.onComboLost?.(e.streak);
+          break;
         case 'gate-armed':
-          this.gates.arm(e.gate);
+          this.gates.arm(e.gate, this.world.signRoom(this.offset + e.gate.s));
           break;
         case 'question':
           this.gates.ask(e.gate);
@@ -445,7 +569,7 @@ export class Engine {
             this.sfx.wrong();
             if (this.haptics) haptic([30, 50, 30]);
           }
-          this.cb.onAnswer?.(g, { streak: s.streak, multiplier: s.multiplier });
+          this.cb.onAnswer?.(g, { streak: s.streak, multiplier: s.multiplier, points: g.correct ? SCORE.correct * s.multiplier * s.boost : 0 });
           this.emitHud();
           break;
         }
@@ -548,6 +672,33 @@ export class Engine {
     }
   }
 
+  /** Stand der laufenden Runde für die Erfolge (noch nicht im Profil verbucht). */
+  runProgress(): RunProgress {
+    const s = this.sim;
+    return {
+      coins: s.coins,
+      distance: Math.round(s.P),
+      score: Math.round(s.score),
+      bestStreak: s.bestStreak,
+      powerups: s.powerupsCollected,
+      powerKinds: [...this.powerKinds],
+      shieldSaves: s.shieldSaves,
+      combos: s.combos,
+    };
+  }
+
+  /** Figur wechseln (Auswahl im Menü) – sofort sichtbar, auch mitten im Startbildschirm. */
+  setCharacter(id: string) {
+    this.character.setLook(id);
+  }
+
+  /** Vorschau in der Figurenauswahl: Springen oder Rutschen auf dem Startbildschirm vorführen. */
+  preview(a: Action) {
+    if (this.mode !== 'attract') return;
+    this.attractTimer = 2.5;
+    this.sim.input(a);
+  }
+
   /** Für Tests und Fehlersuche. */
   debugInfo() {
     const s = this.sim;
@@ -568,6 +719,14 @@ export class Engine {
       wrong: s.wrong,
       gates: s.plan.gates.map((g) => ({ s: g.s, state: g.state, correctIndex: g.question?.correctIndex ?? -1, chosen: g.chosen, correct: g.correct })),
       obstacles: s.spawner.obstacles.length,
+      streak: s.streak,
+      bestStreak: s.bestStreak,
+      combos: s.combos,
+      power: { ...s.power },
+      powerups: s.spawner.powerups.filter((p) => !p.taken).map((p) => ({ s: p.s, lane: p.lane, kind: p.kind })),
+      powerupsCollected: s.powerupsCollected,
+      shieldSaves: s.shieldSaves,
+      character: this.character.lookId,
       pixelRatio: this.perf.ratio,
       calls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,

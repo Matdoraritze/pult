@@ -3,7 +3,9 @@ import { useState } from 'preact/hooks';
 import { lang } from '../../vocab/languages';
 import { setActiveList, useStore } from '../../vocab/store';
 import type { VocabList } from '../../vocab/types';
-import { IconBook, IconChart, IconCheck, IconChevron, IconCrown, IconGear, IconInfo, IconPlay, IconPlus } from '../icons';
+import { CHARACTERS } from '../../game/characters';
+import { ACHIEVEMENTS } from '../../vocab/achievements';
+import { IconBook, IconChart, IconCheck, IconChevron, IconCrown, IconGear, IconInfo, IconPerson, IconPlay, IconPlus, IconTrophy } from '../icons';
 import { LangTag, Sheet, num, plural } from '../kit';
 import { canPlay } from '../quiz-provider';
 import { go } from '../router';
@@ -22,19 +24,27 @@ export function Home(props: { engineState: EngineState }) {
   const playable = canPlay(list);
   const loading = props.engineState === 'loading';
   const failed = props.engineState === 'failed';
+  const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
+  // Hinweis-Punkt: eine neue Figur ist bezahlbar
+  const canUnlock = CHARACTERS.some((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
 
   return (
     <main class="home" aria-label="Start">
       <div class="home-top">
-        <span class="pill-stat" title="Rekord">
-          <IconCrown class="pill-icon" />
-          <span class="tabular">{num(profile.highscore)}</span>
-          <small>Rekord</small>
-        </span>
-        <span class="pill-stat" title="Münzen">
-          <i class="coin" />
-          <span class="tabular">{num(profile.coins)}</span>
-        </span>
+        <div class="home-stats">
+          <span class="pill-stat" title="Rekord">
+            <IconCrown class="pill-icon" />
+            <span class="tabular">{num(profile.highscore)}</span>
+            <small>Rekord</small>
+          </span>
+          <span class="pill-stat" title="Münzen">
+            <i class="coin" />
+            <span class="tabular">{num(profile.coins)}</span>
+          </span>
+        </div>
+        <button class="round-btn light" onClick={() => go({ name: 'settings' })} aria-label="Einstellungen">
+          <IconGear />
+        </button>
       </div>
 
       <div class="home-bottom">
@@ -106,13 +116,21 @@ export function Home(props: { engineState: EngineState }) {
               <IconBook />
               Vokabeln
             </button>
+            <button onClick={() => go({ name: 'characters' })} aria-label={canUnlock ? 'Figuren – neue Figur verfügbar' : 'Figuren'}>
+              <IconPerson />
+              Figuren
+              {canUnlock && <i class="nav-dot" aria-hidden="true" />}
+            </button>
+            <button onClick={() => go({ name: 'trophies' })} aria-label={`Erfolge – ${trophies} von ${ACHIEVEMENTS.length}`}>
+              <IconTrophy />
+              Erfolge
+              <small class="nav-count">
+                {trophies}/{ACHIEVEMENTS.length}
+              </small>
+            </button>
             <button onClick={() => go({ name: 'stats' })}>
               <IconChart />
               Statistik
-            </button>
-            <button onClick={() => go({ name: 'settings' })}>
-              <IconGear />
-              Einstellungen
             </button>
           </nav>
         </div>
