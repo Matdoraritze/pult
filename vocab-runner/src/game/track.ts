@@ -1,0 +1,262 @@
+// Hindernisse und Münzen entlang der Strecke – reine Logik (testbar).
+// Der Erzeuger baut Reihe für Reihe einen garantiert lösbaren Weg („Pfad“): Pro Reihe darf der Pfad höchstens
+// eine Spur wechseln, Bahnen stehen nie auf dem Pfad, Sprung- und Rutschhindernisse nur mit genug Abstand.
+import { KEEP_BEHIND, LANE_X, PLAYER, START_CLEAR, VIEW_AHEAD } from './config';
+import { lerp, weighted, type Rng } from './util';
+
+export type ObstacleKind = 'barrier' | 'overhead' | 'tram';
+
+export interface ObstacleSpec {
+  len: number;
+  /** Halbe Breite der Trefferbox (etwas kleiner als das Modell – fühlt sich fairer an). */
+  halfW: number;
+  y0: number;
+  y1: number;
+}
+
+export const SPEC: Record<ObstacleKind, ObstacleSpec> = {
+  barrier: { len: 0.4, halfW: 0.98, y0: 0, y1: 0.92 },
+  overhead: { len: 0.5, halfW: 1.02, y0: 1.22, y1: 3.4 },
+  tram: { len: 10.6, halfW: 1.04, y0: 0, y1: 3.5 },
+};
+
+export interface Obstacle {
+  id: number;
+  kind: ObstacleKind;
+  lane: number;
+  /** Vordere Kante (wird zuerst erreicht). Bei fahrenden Bahnen der Treffpunkt. */
+  s: number;
+  len: number;
+  /** 0 = steht. Sonst fährt sie entgegen: vordere Kante = s + k·(s − Position der Figur). */
+  k: number;
+  variant: number;
+  hit: boolean;
+}
+
+export interface Coin {
+  id: number;
+  s: number;
+  lane: number;
+  y: number;
+  taken: boolean;
+  bonus?: boolean;
+}
+
+export interface PathPoint {
+  s: number;
+  lane: number;
+  action: 'none' | 'jump' | 'slide';
+}
+
+export const nearEdge = (o: Obstacle, playerS: number) => (o.k ? o.s + o.k * (o.s - playerS) : o.s);
+
+export interface SpawnContext {
+  /** Erwartete Geschwindigkeit, wenn die Figur s erreicht. */
+  speedAt(s: number): number;
+  /** Schwierigkeit 0–1 bei s. */
+  difficultyAt(s: number): number;
+  /** Gesperrter Bereich (Tore), der [s0, s1] schneidet. */
+  reserved(s0: number, s1: number): { s0: number; s1: number } | null;
+  /** Steht zwischen s0 und s1 ein Tor? (Fahrweg entgegenkommender Bahnen) */
+  gateIn(s0: number, s1: number): boolean;
+}
+
+export const COIN_Y = 0.95;
+
+export class Spawner {
+  obstacles: Obstacle[] = [];
+  coins: Coin[] = [];
+  /** Der garantierte Weg (nur für Tests und Fehlersuche). */
+  path: PathPoint[] = [];
+  frontier: number;
+  private pathLane = 1;
+  /** Bis hier ist eine Spur durch eine Bahn belegt (für die Wegplanung). */
+  private blockedUntil = [0, 0, 0];
+  /** Bis hier darf in einer Spur nichts Neues stehen (Fahrweg entgegenkommender Bahnen). */
+  private keepClearUntil = [0, 0, 0];
+  private lastActionS = -1e9;
+  private gentle = true;
+  private nextId = 1;
+  readonly keepPath: boolean;
+
+  constructor(
+    private rng: Rng,
+    private ctx: SpawnContext,
+    opts: { start?: number; keepPath?: boolean } = {},
+  ) {
+    this.frontier = opts.start ?? START_CLEAR;
+    this.keepPath = !!opts.keepPath;
+  }
+
+  fill(upTo: number) {
+    let guard = 0;
+    while (this.frontier < upTo && guard++ < 200) this.row();
+  }
+
+  /** Entfernt alles, was weit genug hinter der Figur liegt. */
+  prune(playerS: number) {
+    const limit = playerS - KEEP_BEHIND;
+    this.obstacles = this.obstacles.filter((o) => nearEdge(o, playerS) + o.len > limit);
+    this.coins = this.coins.filter((c) => c.s > limit && !(c.taken && c.s < playerS - 2));
+    if (this.keepPath) return;
+    while (this.path.length > 64) this.path.shift();
+  }
+
+  /** Nach einem Sturz: Bereich frei räumen. Gibt die entfernten Hindernisse zurück. */
+  clear(s0: number, s1: number, playerS: number): Obstacle[] {
+    const gone: Obstacle[] = [];
+    this.obstacles = this.obstacles.filter((o) => {
+      const a = nearEdge(o, playerS);
+      const hit = a < s1 && a + o.len > s0;
+      if (hit) gone.push(o);
+      return !hit;
+    });
+    return gone;
+  }
+
+  /** Bonusmünzen nach einer richtigen Antwort (im hindernisfreien Bereich hinter dem Tor). */
+  bonusTrail(lane: number, s0: number, count: number, spacing = 2.1): Coin[] {
+    const out: Coin[] = [];
+    for (let i = 0; i < count; i++) {
+      const c: Coin = { id: this.nextId++, s: s0 + i * spacing, lane, y: COIN_Y, taken: false, bonus: true };
+      out.push(c);
+      this.coins.push(c);
+    }
+    return out;
+  }
+
+  private place(kind: ObstacleKind, lane: number, s: number, len = SPEC[kind].len, k = 0): Obstacle {
+    const o: Obstacle = { id: this.nextId++, kind, lane, s, len, k, variant: Math.floor(this.rng() * 4), hit: false };
+    this.obstacles.push(o);
+    return o;
+  }
+
+  private coin(lane: number, s: number, y = COIN_Y) {
+    this.coins.push({ id: this.nextId++, s, lane, y, taken: false });
+  }
+
+  private trail(lane: number, from: number, to: number, spacing = 2.1) {
+    if (to - from < spacing * 2) return;
+    const n = Math.floor((to - from) / spacing);
+    const off = from + ((to - from) - n * spacing) / 2;
+    for (let i = 0; i <= n; i++) this.coin(lane, off + i * spacing);
+  }
+
+  private row() {
+    const { rng, ctx } = this;
+    const s0 = this.frontier;
+    const v = ctx.speedAt(s0);
+    const d = ctx.difficultyAt(s0);
+    const gapT = lerp(1.3, 0.85, d) + rng() * lerp(0.45, 0.25, d);
+    const s = s0 + gapT * v;
+
+    const zone = ctx.reserved(s - v * 0.5, s + 1);
+    if (zone) {
+      // Torbereich: frei lassen. Danach kann die Figur in jeder Spur sein → erste Reihe sanft.
+      this.frontier = Math.max(zone.s1, s0 + 1);
+      this.gentle = true;
+      return;
+    }
+
+    const prevLane = this.pathLane;
+    const lead = v * 0.5;
+    const cands = [prevLane - 1, prevLane, prevLane + 1].filter((l) => l >= 0 && l <= 2 && this.blockedUntil[l] <= s - lead);
+    const lane = cands.length ? weighted(rng, cands.map((l) => [l, l === prevLane ? 1 : 1.35] as [number, number])) : prevLane;
+    const shifted = lane !== prevLane;
+
+    // Pfadspur: eventuell springen oder rutschen
+    let action: PathPoint['action'] = 'none';
+    const actionGap = s - this.lastActionS > v * 1.0;
+    if (!this.gentle && actionGap && (!shifted || gapT > 1.0) && this.keepClearUntil[lane] <= s && rng() < lerp(0.2, 0.55, d)) {
+      action = rng() < 0.55 ? 'jump' : 'slide';
+      this.place(action === 'jump' ? 'barrier' : 'overhead', lane, s);
+      this.lastActionS = s;
+    }
+
+    // Übrige Spuren
+    const wall = action !== 'none' && !this.gentle && rng() < 0.12 + 0.25 * d;
+    let blocks = 0;
+    const others = [0, 1, 2].filter((l) => l !== lane);
+    if (rng() < 0.5) others.reverse();
+    for (const l of others) {
+      if (this.blockedUntil[l] > s || this.keepClearUntil[l] > s) {
+        blocks++;
+        continue;
+      }
+      if (wall) {
+        this.place(action === 'jump' ? 'barrier' : 'overhead', l, s);
+        continue;
+      }
+      const maxBlocks = this.gentle ? 1 : 2;
+      const canBlock = blocks < maxBlocks;
+      const kind = weighted<string>(rng, [
+        ['none', lerp(1.3, 0.35, d)],
+        ['barrier', canBlock ? 0.5 : 0.4],
+        ['overhead', canBlock ? 0.42 : 0.3],
+        ['tram', canBlock ? lerp(0.55, 1.15, d) : 0],
+        ['moving', canBlock && d > 0.22 && !this.gentle ? lerp(0.05, 0.5, d) : 0],
+      ]);
+      if (kind === 'none') continue;
+      if (kind === 'barrier' || kind === 'overhead') {
+        this.place(kind, l, s);
+        continue;
+      }
+      const double = d > 0.35 && rng() < 0.3;
+      const len = SPEC.tram.len * (double ? 2 : 1);
+      if (kind === 'tram') {
+        if (ctx.reserved(s - 2, s + len + 4)) continue;
+        this.place('tram', l, s, len);
+        this.blockedUntil[l] = s + len + v * 0.25;
+      } else {
+        const k = lerp(0.35, 0.7, d) * (0.85 + rng() * 0.3);
+        const travel = (k * VIEW_AHEAD) / (1 + k) + len + 6;
+        if (ctx.reserved(s - 2, s + len / (1 + k) + 4) || ctx.gateIn(s - 2, s + travel)) continue;
+        this.place('tram', l, s, len, k);
+        this.blockedUntil[l] = s + len / (1 + k) + v * 0.3;
+        this.keepClearUntil[l] = s + travel;
+      }
+      blocks++;
+    }
+
+    // Münzen entlang des Pfads, über Sprunghindernisse im Bogen, unter Rutschhindernissen tief
+    if (rng() < lerp(0.8, 0.55, d)) this.trail(lane, Math.max(s0 + 2.5, this.blockedUntil[lane] + 2), s - (action === 'none' ? 1.5 : 4.8));
+    if (action === 'jump') {
+      for (let i = -3; i <= 3; i++) {
+        const t = i / 3.6;
+        this.coin(lane, s + i * 1.55, COIN_Y + 1.55 * (1 - t * t));
+      }
+    } else if (action === 'slide') {
+      for (let i = -2; i <= 2; i++) this.coin(lane, s + i * 1.6, 0.48);
+    }
+    // gelegentlich eine Münzreihe in einer freien Nachbarspur
+    if (!wall && rng() < 0.18) {
+      const free = others.filter((l) => this.blockedUntil[l] < s0 && this.keepClearUntil[l] < s0 && !this.obstacles.some((o) => o.lane === l && o.s > s0 - 1 && o.s < s + 1));
+      if (free.length) this.trail(free[Math.floor(rng() * free.length)], s0 + 3, s - 3);
+    }
+
+    this.path.push({ s, lane, action });
+    this.pathLane = lane;
+    this.gentle = false;
+    this.frontier = s;
+  }
+}
+
+/** Trefferprüfung Figur ↔ Hindernis. */
+export interface Hit {
+  o: Obstacle;
+  frontal: boolean;
+}
+
+export function testHit(o: Obstacle, playerS: number, prevS: number, x: number, y: number, h: number): Hit | null {
+  const spec = SPEC[o.kind];
+  const near = nearEdge(o, playerS);
+  if (playerS + PLAYER.halfD < near || playerS - PLAYER.halfD > near + o.len) return null;
+  const dx = Math.abs(x - LANE_X[o.lane]);
+  const reach = spec.halfW + PLAYER.halfW;
+  if (dx >= reach) return null;
+  if (y + h <= spec.y0 || y >= spec.y1) return null;
+  const wasBefore = prevS + PLAYER.halfD <= nearEdge(o, prevS) + 0.06;
+  // Nur die Kante gestreift (mitten im Spurwechsel) → seitliches Anstoßen statt Sturz
+  const frontal = wasBefore && reach - dx > 0.38;
+  return { o, frontal };
+}

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Texterkennung: wird von scripts/prepare-ocr-assets.mjs bereitgestellt (~66 MB, nicht im Repository)
+public/ocr/
+test-results/
+*.log

@@ -1,0 +1,589 @@
+// Verbindet Spiellogik (GameSim) und Darstellung (three.js): Hauptschleife, Ereignisse, Licht, Leistung.
+import {
+  Color,
+  DirectionalLight,
+  Fog,
+  Group,
+  HemisphereLight,
+  Mesh,
+  MeshBasicMaterial,
+  NeutralToneMapping,
+  PlaneGeometry,
+  Scene,
+  WebGLRenderer,
+} from 'three';
+import { Sfx, haptic } from './audio';
+import { autopilotStep } from './autopilot';
+import { LANE_X, TEMPO, VIEW_AHEAD } from './config';
+import { Controls } from './input';
+import type { GateSlot, QuizProvider } from './quiz';
+import type { Action } from './runner';
+import { GameSim, type AnswerLog, type SimEvent } from './sim';
+import { clamp, hashString, lerp } from './util';
+import { CameraRig } from './view/camera';
+import { Character } from './view/character';
+import { Fx } from './view/fx';
+import { Gates } from './view/gates';
+import { LIGHT, SKY } from './view/palette';
+import { Props } from './view/props';
+import { blobTexture, dotTexture, stationSignAtlas, trackTexture } from './view/textures';
+import { World } from './view/world';
+import type { Tempo } from '../vocab/types';
+
+export interface HudState {
+  score: number;
+  coins: number;
+  multiplier: number;
+  streak: number;
+  lives: number;
+  distance: number;
+}
+
+export interface RunResult {
+  score: number;
+  coins: number;
+  distance: number;
+  correct: number;
+  wrong: number;
+  bestStreak: number;
+  durationSec: number;
+  answers: AnswerLog[];
+}
+
+export interface EngineCallbacks {
+  onHud?(h: HudState): void;
+  onQuestion?(g: GateSlot): void;
+  /** true = die Antworten sind in der Welt groß genug, die Hilfszeile oben darf ausblenden. */
+  onBoardsReadable?(g: GateSlot, readable: boolean): void;
+  onAnswer?(g: GateSlot, info: { streak: number; multiplier: number }): void;
+  onCrash?(livesLeft: number): void;
+  onRecover?(): void;
+  onOver?(r: RunResult): void;
+  /** Pause an/aus – auch durch Esc/P, App-Wechsel oder Fensterwechsel. */
+  onPauseChange?(paused: boolean): void;
+  onFirstAction?(): void;
+}
+
+export interface RunOptions {
+  tempo: Tempo;
+  interval: number;
+  quiz: QuizProvider | null;
+  sound: boolean;
+  haptics: boolean;
+  seed?: number;
+}
+
+export const FONT_STACK = `-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", Roboto, system-ui, sans-serif`;
+
+/** quit: Lauf abgebrochen – Bild bleibt stehen, bis es weitergeht. */
+type Mode = 'attract' | 'run' | 'paused' | 'over' | 'quit';
+
+export class Engine {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly rig = new CameraRig();
+  readonly sfx = new Sfx();
+  readonly world: World;
+  readonly character = new Character();
+  readonly props: Props;
+  readonly gates: Gates;
+  readonly fx: Fx;
+  readonly controls: Controls;
+  sim: GameSim;
+  mode: Mode = 'attract';
+  cb: EngineCallbacks = {};
+  /** Nur für automatische Tests: Figur läuft selbst (richtige/falsche/abwechselnde Antworten). */
+  autopilot: null | 'correct' | 'wrong' | 'alternate' = null;
+  private autoCount = 0;
+
+  private simRoot = new Group();
+  private offset = 0;
+  private hemi: HemisphereLight;
+  private sun: DirectionalLight;
+  private fog: Fog;
+  private shadow: Mesh;
+  private raf = 0;
+  private last = 0;
+  private active = true;
+  private hudT = 0;
+  private time = 0;
+  private hidden = new Set<number>();
+  private haptics = true;
+  private firstActionSent = false;
+  private readableSent = new Set<number>();
+  private attractTimer = 0;
+  private perf = { ema: 16, slowFor: 0, fastFor: 0, ratio: 1, max: 2 };
+  private resizeObs: ResizeObserver;
+  private fogBase = new Color(SKY.fog);
+  private fogTunnel = new Color(SKY.tunnelFog);
+  private startClock = 0;
+
+  constructor(private container: HTMLElement) {
+    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
+    this.perf.max = Math.min(window.devicePixelRatio || 1, 2);
+    this.perf.ratio = this.perf.max;
+    this.renderer.setPixelRatio(this.perf.ratio);
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.setClearColor(new Color(SKY.horizon));
+    const canvas = this.renderer.domElement;
+    canvas.className = 'game-canvas';
+    canvas.setAttribute('aria-label', 'Spielfeld');
+    container.appendChild(canvas);
+
+    const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    this.world = new World(1, trackTexture(aniso), stationSignAtlas(FONT_STACK));
+    this.props = new Props(this.world.mats.lit, this.world.mats.glow, blobTexture());
+    this.gates = new Gates(this.world.mats.lit, this.world.mats.glow, FONT_STACK, aniso);
+    this.fx = new Fx(dotTexture());
+
+    this.fog = new Fog(SKY.fog, 42, VIEW_AHEAD - 8);
+    this.scene.fog = this.fog;
+    this.hemi = new HemisphereLight(LIGHT.hemiSky, LIGHT.hemiGround, 1.55);
+    this.sun = new DirectionalLight(LIGHT.sun, 2.35);
+    this.sun.position.set(16, 30, 12);
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+
+    this.shadow = new Mesh(new PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, color: 0x2a221c }));
+    this.shadow.renderOrder = 1;
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.fx.group);
+    this.scene.add(this.world.root, this.simRoot);
+
+    this.sim = this.attractSim();
+    this.controls = new Controls(container, {
+      onAction: (a) => this.action(a),
+      onPause: () => {
+        if (this.mode === 'run') this.pause();
+        else if (this.mode === 'paused') this.resume();
+      },
+    });
+    this.controls.enabled = false;
+
+    this.resizeObs = new ResizeObserver(() => this.resize());
+    this.resizeObs.observe(container);
+    this.resize();
+    document.addEventListener('visibilitychange', this.onVisibility);
+    window.addEventListener('blur', this.onBlur);
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  }
+
+  /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
+  async init() {
+    this.world.prebuild();
+    const warm = new Group();
+    warm.add(this.world.allVariantMeshes(), this.gates.warm());
+    warm.position.set(0, -500, 0);
+    this.scene.add(warm);
+    this.world.update(this.offset + this.sim.P, 0, 0);
+    this.rig.update(0, 0, 0, this.offset, 0, false);
+    try {
+      await this.renderer.compileAsync(this.scene, this.rig.cam);
+    } catch {
+      this.renderer.compile(this.scene, this.rig.cam);
+    }
+    this.renderer.render(this.scene, this.rig.cam);
+    this.scene.remove(warm);
+    this.loop(performance.now());
+  }
+
+  private attractSim() {
+    return new GameSim({ tempo: 'relaxed', interval: 10, seed: 7, quiz: null, obstacles: false });
+  }
+
+  /** Startbildschirm: Figur joggt durch die Stadt. */
+  startAttract() {
+    if (this.mode === 'attract') return;
+    this.offset += this.sim.P + 40;
+    this.sim = this.attractSim();
+    this.hidden.clear();
+    this.mode = 'attract';
+    this.rig.attractTarget = 1;
+    this.controls.enabled = false;
+    this.clearGates();
+  }
+
+  startRun(o: RunOptions) {
+    this.sfx.enabled = o.sound;
+    this.sfx.unlock();
+    this.haptics = o.haptics;
+    const params = new URLSearchParams(location.search);
+    const seed = o.seed ?? (params.get('seed') ? hashString(params.get('seed')!) : (Math.random() * 2 ** 31) | 0);
+    // nahtlos aus der aktuellen Position weiterlaufen
+    this.offset += this.sim.P;
+    this.clearGates();
+    this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz });
+    this.sim.runner.reset(this.nearLane());
+    this.hidden.clear();
+    this.readableSent.clear();
+    this.firstActionSent = false;
+    this.mode = 'run';
+    this.rig.attractTarget = 0;
+    this.controls.enabled = true;
+    this.startClock = performance.now();
+    this.emitHud();
+  }
+
+  private nearLane() {
+    const x = this.sim.runner.x;
+    let best = 1;
+    for (let i = 0; i < 3; i++) if (Math.abs(LANE_X[i] - x) < Math.abs(LANE_X[best] - x)) best = i;
+    return best;
+  }
+
+  private clearGates() {
+    for (const g of this.sim.plan.gates) g.state = 'passed';
+    this.gates.update(0, Number.POSITIVE_INFINITY);
+  }
+
+  pause() {
+    if (this.mode !== 'run') return;
+    this.mode = 'paused';
+    this.controls.enabled = false;
+    this.sfx.suspend();
+    this.cb.onPauseChange?.(true);
+  }
+
+  resume() {
+    if (this.mode !== 'paused') return;
+    this.mode = 'run';
+    this.controls.enabled = true;
+    this.sfx.resume();
+    this.last = performance.now();
+    this.cb.onPauseChange?.(false);
+  }
+
+  /** Lauf abbrechen (z. B. „Beenden“ im Pausenmenü) → Ergebnis wie bei Spielende. */
+  quit(): RunResult {
+    const r = this.result();
+    if (this.mode === 'run' || this.mode === 'paused') {
+      this.mode = 'quit';
+      this.controls.enabled = false;
+      this.sfx.suspend();
+    }
+    return r;
+  }
+
+  /** Rendern an/aus (z. B. während Vokabelverwaltung oder Texterkennung – spart Akku und Speicher). */
+  setActive(on: boolean) {
+    if (on === this.active) return;
+    this.active = on;
+    if (on) {
+      this.last = performance.now();
+      this.loop(this.last);
+    } else cancelAnimationFrame(this.raf);
+  }
+
+  input(a: Action) {
+    this.action(a);
+  }
+
+  private action(a: Action) {
+    if (this.mode !== 'run') return;
+    if (!this.firstActionSent) {
+      this.firstActionSent = true;
+      this.cb.onFirstAction?.();
+    }
+    this.sim.input(a);
+  }
+
+  private onVisibility = () => {
+    if (document.visibilityState === 'hidden') {
+      this.pause();
+      this.sfx.suspend();
+    }
+  };
+
+  private onBlur = () => {
+    if (this.mode === 'run' && !matchMedia('(pointer: coarse)').matches) this.pause();
+  };
+
+  private resize() {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.rig.setAspect(w / h);
+    this.fx.setScale(h * this.renderer.getPixelRatio(), this.rig.fovBase);
+    // Größenänderung leert die Zeichenfläche – sofort neu zeichnen, sonst blitzt ein leeres Bild auf
+    if (this.active) this.renderer.render(this.scene, this.rig.cam);
+  }
+
+  private loop = (now: number) => {
+    if (!this.active) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const raw = this.last ? (now - this.last) / 1000 : 1 / 60;
+    this.last = now;
+    const dt = Math.min(raw, 1 / 20);
+    // Auflösung vor dem Zeichnen anpassen (danach würde das fertige Bild gelöscht)
+    this.adapt(raw);
+    this.frame(dt);
+  };
+
+  private result(): RunResult {
+    const s = this.sim;
+    return {
+      score: Math.round(s.score),
+      coins: s.coins,
+      distance: Math.round(s.P),
+      correct: s.correct,
+      wrong: s.wrong,
+      bestStreak: s.bestStreak,
+      durationSec: Math.round(s.clock),
+      answers: s.answers,
+    };
+  }
+
+  private frame(dt: number) {
+    this.time += dt;
+    const s = this.sim;
+    if (this.mode === 'run' || this.mode === 'over' || this.mode === 'attract') {
+      if (this.mode === 'attract') this.attractPilot(dt);
+      else if (this.mode === 'run' && this.autopilot) this.testPilot();
+      s.step(dt);
+      this.handle(s.events);
+      s.events.length = 0;
+    }
+    const sdt = this.mode === 'paused' || this.mode === 'quit' ? 0 : dt * s.timeScale;
+    const r = s.runner;
+    const P = s.P;
+
+    this.simRoot.position.z = -this.offset;
+    this.character.update({
+      dt: sdt,
+      speed: s.speed,
+      run: s.state === 'over' ? 0 : clamp(s.speed / 6, 0, 1),
+      airborne: r.airborne,
+      vy: r.vy,
+      airTime: r.airTime,
+      sliding: r.sliding,
+      groundTime: r.groundTime,
+      vx: r.vx,
+      stumble: r.stumble,
+      crashT: s.state === 'crashed' || s.state === 'over' ? s.crashT : -1,
+      blink: s.invulnerable > 0 && Math.floor(this.time * 14) % 2 === 0,
+      relaxed: this.mode === 'attract',
+    });
+    this.character.mesh.position.set(r.x, r.y, -P);
+    const hs = 1 - Math.min(0.6, r.y / 3);
+    this.shadow.position.set(r.x, 0.03, -P + 0.05);
+    this.shadow.scale.set(hs * (r.sliding ? 1.3 : 1), 1, hs * (r.sliding ? 1.9 : 1.15));
+    (this.shadow.material as MeshBasicMaterial).opacity = 0.85 * hs;
+
+    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden);
+    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt);
+    this.fx.update(sdt);
+
+    const absS = this.offset + P;
+    const speedFrac = clamp((s.speed - TEMPO.normal.v0) / (TEMPO.normal.vmax - TEMPO.normal.v0), 0, 1);
+    this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed');
+    const cam = this.rig.cam;
+    this.world.update(absS, cam.position.x, cam.position.z);
+
+    // Licht: im Tunnel dunkler, Nebel enger und dunkler
+    const tun = this.world.tunnelFactor(absS - this.rig.followDistance * 0.5);
+    this.hemi.intensity = lerp(1.55, 0.75, tun);
+    this.sun.intensity = lerp(2.35, 0.55, tun);
+    this.fog.color.copy(this.fogBase).lerp(this.fogTunnel, tun);
+    this.fog.near = lerp(42, 18, tun);
+    this.fog.far = lerp(VIEW_AHEAD - 8, 110, tun);
+    this.world.setDim(lerp(1, 0.35, tun));
+    this.sun.position.set(cam.position.x + 16, 30, -absS + 12);
+    this.sun.target.position.set(cam.position.x, 0, -absS);
+
+    this.legend();
+    this.hudT += dt;
+    if (this.hudT > 0.066 && this.mode === 'run') {
+      this.hudT = 0;
+      this.emitHud();
+    }
+    this.renderer.render(this.scene, cam);
+  }
+
+  private legend() {
+    if (this.mode !== 'run') return;
+    const g = this.sim.plan.gates.find((x) => x.state === 'asked');
+    if (!g || this.readableSent.has(g.id)) return;
+    const depth = g.s - this.sim.P + this.rig.followDistance;
+    const px = this.gates.textPixels(g, depth, this.rig.cam.fov, this.container.clientHeight);
+    if (px >= 17) {
+      this.readableSent.add(g.id);
+      this.cb.onBoardsReadable?.(g, true);
+    }
+  }
+
+  private emitHud() {
+    const s = this.sim;
+    this.cb.onHud?.({ score: Math.round(s.score), coins: s.coins, multiplier: s.multiplier, streak: s.streak, lives: s.lives, distance: Math.round(s.P) });
+  }
+
+  private handle(events: SimEvent[]) {
+    const s = this.sim;
+    for (const e of events) {
+      switch (e.type) {
+        case 'coin':
+          this.props.pop(e.coin, s.runner.x);
+          this.fx.coin(LANE_X[e.coin.lane], e.coin.y, -e.coin.s);
+          this.sfx.coin();
+          break;
+        case 'gate-armed':
+          this.gates.arm(e.gate);
+          break;
+        case 'question':
+          this.gates.ask(e.gate);
+          this.sfx.question();
+          this.cb.onQuestion?.(e.gate);
+          break;
+        case 'answer': {
+          const g = e.gate;
+          this.gates.resolve(g);
+          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct);
+          this.sfx.gate();
+          if (g.correct) {
+            this.sfx.correct();
+            this.rig.fovKick(1);
+            if (this.haptics) haptic(18);
+          } else {
+            this.sfx.wrong();
+            if (this.haptics) haptic([30, 50, 30]);
+          }
+          this.cb.onAnswer?.(g, { streak: s.streak, multiplier: s.multiplier });
+          this.emitHud();
+          break;
+        }
+        case 'bump':
+          this.sfx.bump();
+          this.rig.shake(0.16);
+          if (this.haptics) haptic(25);
+          break;
+        case 'crash':
+          this.sfx.crash();
+          this.rig.shake(0.42);
+          this.fx.impact(s.runner.x, 1.0, -s.P - 0.6);
+          if (this.haptics) haptic([50, 40, 80]);
+          this.cb.onCrash?.(e.livesLeft);
+          this.emitHud();
+          break;
+        case 'recover':
+          for (const o of e.cleared) this.fx.puff(LANE_X[o.lane], 1.0, -Math.max(o.s, s.P + 1));
+          this.cb.onRecover?.();
+          break;
+        case 'over':
+          this.mode = 'over';
+          this.controls.enabled = false;
+          this.cb.onOver?.(this.result());
+          break;
+        case 'runner':
+          switch (e.e) {
+            case 'jump':
+              this.sfx.jump();
+              break;
+            case 'land':
+              this.sfx.land();
+              this.fx.land(s.runner.x, -s.P);
+              this.rig.shake(0.03);
+              break;
+            case 'slide':
+              this.sfx.slide();
+              this.fx.slide(s.runner.x, -s.P);
+              break;
+            case 'lane':
+              this.sfx.lane();
+              break;
+            case 'edge':
+              this.rig.shake(0.05);
+              break;
+            case 'bump':
+              break;
+          }
+          break;
+      }
+    }
+  }
+
+  private testPilot() {
+    const mode = this.autopilot;
+    autopilotStep(this.sim, (q) => {
+      const right = mode === 'correct' || (mode === 'alternate' && this.autoCount % 2 === 0);
+      return right ? q.correctIndex : (q.correctIndex + 1) % 3;
+    });
+    this.autoCount = this.sim.correct + this.sim.wrong;
+  }
+
+  /** Startbildschirm: gelegentlich Spur wechseln oder springen, damit die Szene lebt. */
+  private attractPilot(dt: number) {
+    this.attractTimer -= dt;
+    if (this.attractTimer > 0) return;
+    this.attractTimer = 1.6 + Math.random() * 2.2;
+    const r = this.sim.runner;
+    const roll = Math.random();
+    if (roll < 0.45) this.sim.input(r.lane === 0 ? 'right' : r.lane === 2 ? 'left' : Math.random() < 0.5 ? 'left' : 'right');
+    else if (roll < 0.7) this.sim.input('jump');
+  }
+
+  /** Bildrate beobachten und die Auflösung anpassen (ältere Handys). */
+  private adapt(raw: number) {
+    const ms = raw * 1000;
+    if (ms > 250) return; // Tab war im Hintergrund
+    const p = this.perf;
+    p.ema = p.ema * 0.95 + ms * 0.05;
+    if (p.ema > 21) {
+      p.slowFor += raw;
+      p.fastFor = 0;
+    } else if (p.ema < 13.5) {
+      p.fastFor += raw;
+      p.slowFor = 0;
+    } else {
+      p.slowFor = Math.max(0, p.slowFor - raw);
+      p.fastFor = Math.max(0, p.fastFor - raw);
+    }
+    if (p.slowFor > 1.5 && p.ratio > 1) {
+      p.ratio = Math.max(1, Math.round((p.ratio - 0.25) * 4) / 4);
+      p.slowFor = 0;
+      this.renderer.setPixelRatio(p.ratio);
+      this.resize();
+    } else if (p.fastFor > 6 && p.ratio < p.max) {
+      p.ratio = Math.min(p.max, p.ratio + 0.25);
+      p.fastFor = 0;
+      this.renderer.setPixelRatio(p.ratio);
+      this.resize();
+    }
+  }
+
+  /** Für Tests und Fehlersuche. */
+  debugInfo() {
+    const s = this.sim;
+    return {
+      mode: this.mode,
+      P: s.P,
+      speed: s.speed,
+      lane: s.runner.lane,
+      x: s.runner.x,
+      y: s.runner.y,
+      airborne: s.runner.airborne,
+      sliding: s.runner.sliding,
+      state: s.state,
+      score: s.score,
+      coins: s.coins,
+      lives: s.lives,
+      correct: s.correct,
+      wrong: s.wrong,
+      gates: s.plan.gates.map((g) => ({ s: g.s, state: g.state, correctIndex: g.question?.correctIndex ?? -1, chosen: g.chosen, correct: g.correct })),
+      obstacles: s.spawner.obstacles.length,
+      pixelRatio: this.perf.ratio,
+      calls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      clock: s.clock,
+      sinceStart: (performance.now() - this.startClock) / 1000,
+    };
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.active = false;
+    this.resizeObs.disconnect();
+    this.controls.dispose();
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    window.removeEventListener('blur', this.onBlur);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

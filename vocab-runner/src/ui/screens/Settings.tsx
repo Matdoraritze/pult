@@ -1,0 +1,210 @@
+// Einstellungen: Fragen, Spiel, Texterkennung, Daten (Sicherung), Über.
+import { useEffect, useState } from 'preact/hooks';
+import { LOCAL_OCR_MB, localOcrCached, localOcrSupported, preloadLocalOcr } from '../../ocr/handschrift/local-ocr.js';
+import { lang } from '../../vocab/languages';
+import { activeList, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
+import type { Direction, Tempo } from '../../vocab/types';
+import { IconDownload, IconUpload } from '../icons';
+import { Screen, Segmented, Stepper, Switch, toast } from '../kit';
+import { back } from '../router';
+
+declare const __APP_VERSION__: string;
+
+const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
+
+export function Settings() {
+  const settings = useStore((s) => s.profile.settings);
+  const storage = useStore((s) => s.storage);
+  useStore((s) => s.profile.activeListId);
+  const list = activeList();
+  const src = lang(list?.sourceLang ?? 'en').short, tgt = lang(list?.targetLang ?? 'de').short;
+
+  return (
+    <Screen title="Einstellungen" back={() => back({ name: 'home' })} backLabel="Start">
+      <h2 class="section-title">Fragen</h2>
+      <div class="group">
+        <div class="row">
+          <span class="row-main">
+            <span class="row-title">Abstand</span>
+            <span class="row-sub">Zeit von Frage zu Frage</span>
+          </span>
+          <Stepper label="Abstand zwischen Fragen" value={settings.questionInterval} min={7} max={20} format={(v) => `${v} s`} onChange={(v) => updateSettings({ questionInterval: v })} />
+        </div>
+        <div class="row row-stack">
+          <span class="row-title">Abfragerichtung</span>
+          <Segmented<Direction>
+            label="Abfragerichtung"
+            value={settings.direction}
+            onChange={(v) => updateSettings({ direction: v })}
+            options={[
+              { value: 'forward', label: `${src} → ${tgt}` },
+              { value: 'reverse', label: `${tgt} → ${src}` },
+              { value: 'mixed', label: 'Gemischt' },
+            ]}
+          />
+        </div>
+      </div>
+      <p class="section-note">Gefragt wird das Wort oben im Bild, die drei möglichen Antworten stehen auf den Toren.</p>
+
+      <h2 class="section-title">Spiel</h2>
+      <div class="group">
+        <div class="row row-stack">
+          <span class="row-title">Tempo</span>
+          <Segmented<Tempo>
+            label="Tempo"
+            value={settings.tempo}
+            onChange={(v) => updateSettings({ tempo: v })}
+            options={[
+              { value: 'relaxed', label: 'Entspannt' },
+              { value: 'normal', label: 'Normal' },
+              { value: 'fast', label: 'Schnell' },
+            ]}
+          />
+        </div>
+        <label class="row" for="set-sound">
+          <span class="row-main row-title">Töne</span>
+          <Switch id="set-sound" label="Töne" checked={settings.sound} onChange={(v) => updateSettings({ sound: v })} />
+        </label>
+        {canVibrate && (
+          <label class="row" for="set-haptic">
+            <span class="row-main row-title">Vibration</span>
+            <Switch id="set-haptic" label="Vibration" checked={settings.haptics} onChange={(v) => updateSettings({ haptics: v })} />
+          </label>
+        )}
+      </div>
+
+      <OcrSection />
+
+      <h2 class="section-title">Daten</h2>
+      <div class="group">
+        <div class="row">
+          <span class="row-main">
+            <span class="row-title">Speicherort</span>
+            <span class="row-sub">{storageText(storage)}</span>
+          </span>
+        </div>
+        <button class="row" onClick={download}>
+          <span class="row-icon" style="background: var(--blue)">
+            <IconDownload />
+          </span>
+          <span class="row-main row-title">Sicherung exportieren</span>
+        </button>
+        <label class="row">
+          <span class="row-icon" style="background: var(--green)">
+            <IconUpload />
+          </span>
+          <span class="row-main row-title">Sicherung importieren</span>
+          <input type="file" accept="application/json,.json" class="sr-only" onChange={upload} />
+        </label>
+      </div>
+      <p class="section-note">Alles bleibt in diesem Browser – kein Konto, kein Server. Mit einer Sicherung kannst du deine Listen auf ein anderes Gerät mitnehmen.</p>
+
+      <h2 class="section-title">Über</h2>
+      <div class="group">
+        <div class="row">
+          <span class="row-main row-title">Version</span>
+          <span class="row-value tabular">{typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0'}</span>
+        </div>
+        <a class="row" href="ocr/LIZENZEN.txt" target="_blank" rel="noopener">
+          <span class="row-main">
+            <span class="row-title">Lizenzen</span>
+            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, Preact, Inter</span>
+          </span>
+        </a>
+      </div>
+      <p class="section-note">Die Texterkennung stammt aus dem Projekt Handschrift und läuft vollständig auf dem Gerät.</p>
+    </Screen>
+  );
+}
+
+function storageText(s: string) {
+  if (s === 'indexeddb') return 'In diesem Browser (IndexedDB)';
+  if (s === 'localstorage') return 'In diesem Browser (lokaler Speicher)';
+  if (s === 'memory') return 'Nur bis zum Schließen – der Browser erlaubt kein Speichern (privater Modus?)';
+  return 'Wird geöffnet …';
+}
+
+async function download() {
+  await flush();
+  const blob = new Blob([exportBackup()], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `vocab-runner-sicherung-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function upload(e: Event) {
+  const input = e.currentTarget as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const r = importBackup(await file.text());
+    toast(r.lists ? `${r.lists} ${r.lists === 1 ? 'Liste' : 'Listen'} übernommen` : 'Alles war schon aktuell');
+  } catch (err) {
+    toast((err as Error).message || 'Die Sicherung konnte nicht gelesen werden.');
+  }
+}
+
+function OcrSection() {
+  const supported = localOcrSupported();
+  const [state, setState] = useState<'checking' | 'cached' | 'missing' | 'loading' | 'error'>('checking');
+  const [pct, setPct] = useState(0);
+  useEffect(() => {
+    if (!supported) return;
+    let alive = true;
+    void localOcrCached().then((c) => alive && setState(c ? 'cached' : 'missing'));
+    return () => void (alive = false);
+  }, []);
+  const load = async () => {
+    setState('loading');
+    setPct(0);
+    try {
+      await preloadLocalOcr({
+        onProgress: (p: { loaded?: number; total?: number }) => {
+          if (p.total) setPct(Math.round(((p.loaded ?? 0) / p.total) * 100));
+        },
+      });
+      setState('cached');
+    } catch {
+      setState('error');
+    }
+  };
+  return (
+    <>
+      <h2 class="section-title">Texterkennung</h2>
+      <div class="group">
+        <div class="row">
+          <span class="row-main">
+            <span class="row-title">Erkennungsmodelle</span>
+            <span class="row-sub wrap">
+              {!supported
+                ? 'Dieser Browser nutzt den einfacheren Ersatzweg (Tesseract).'
+                : state === 'cached'
+                  ? 'Bereit – funktioniert auch offline'
+                  : state === 'loading'
+                    ? `Wird geladen … ${pct} %`
+                    : state === 'error'
+                      ? 'Laden fehlgeschlagen – bitte Verbindung prüfen'
+                      : `Wird beim ersten Foto geladen (einmalig ca. ${LOCAL_OCR_MB} MB)`}
+            </span>
+          </span>
+          {supported && (state === 'missing' || state === 'error') && (
+            <button class="btn btn-secondary btn-sm" onClick={load}>
+              Jetzt laden
+            </button>
+          )}
+        </div>
+      </div>
+      {state === 'loading' && (
+        <div class="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <i style={`width:${pct}%`} />
+        </div>
+      )}
+    </>
+  );
+}
