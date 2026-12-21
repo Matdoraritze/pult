@@ -1001,11 +1001,24 @@ export class ZoneSequence {
   private last: ZoneKind = 'city';
   private rng: Rng;
   private lastVariant = new Map<ChunkKind, number>();
+  private quiet = true;
 
   constructor(seed: number) {
     this.rng = makeRng(seed ^ 0x5bd1e995);
     // Start in der Innenstadt
     for (let i = 0; i < 9; i++) this.queue.push({ kind: 'city', zone: 'city' });
+  }
+
+  /** Ruhige Kulisse (Startbildschirm, Figurenauswahl): keine Tunnel planen – im Dunkeln sieht man die Figur nicht. */
+  set calm(on: boolean) {
+    this.quiet = on;
+    // Ein geplanter, aber noch nicht begonnener Tunnel entfällt; ein begonnener muss zu Ende gebaut werden.
+    if (on && this.queue[0]?.kind === 'tunnelIn') this.queue.length = 0;
+  }
+
+  /** Steht als Nächstes noch ein Stück eines begonnenen Tunnels an? */
+  get inTunnel(): boolean {
+    return this.queue[0]?.zone === 'tunnel';
   }
 
   next(s0: number): ChunkInfo {
@@ -1022,7 +1035,7 @@ export class ZoneSequence {
 
   private plan() {
     const r = this.rng;
-    const options: ZoneKind[] = (['station', 'tunnel', 'bridge', 'park', 'city'] as ZoneKind[]).filter((z) => z !== this.last);
+    const options = (['station', 'tunnel', 'bridge', 'park', 'city'] as ZoneKind[]).filter((z) => z !== this.last && !(this.quiet && z === 'tunnel'));
     const zone = this.last !== 'city' && r() < 0.45 ? 'city' : pick(r, options);
     const n = (a: number, b: number) => Math.floor(range(r, a, b + 1));
     const push = (kind: ChunkKind, count = 1) => {
@@ -1217,12 +1230,28 @@ export class World {
       this.chunks.shift();
     }
     if (!this.live.length) this.nextS = Math.floor(min / L) * L;
-    while (this.nextS < playerS + VIEW_AHEAD + L) {
-      const info = this.seq.next(this.nextS);
-      this.live.push({ info, group: this.acquire(info) });
-      this.chunks.push(info);
-      this.nextS += L;
-    }
+    while (this.nextS < playerS + VIEW_AHEAD + L) this.append();
+  }
+
+  /** Den nächsten Abschnitt an die Strecke anbauen. */
+  private append() {
+    const info = this.seq.next(this.nextS);
+    this.live.push({ info, group: this.acquire(info) });
+    this.chunks.push(info);
+    this.nextS += L;
+  }
+
+  /** Ruhige Kulisse ohne neue Tunnel ein- oder ausschalten. */
+  set calm(on: boolean) {
+    this.seq.calm = on;
+  }
+
+  /** Ruhige Kulisse einschalten und die erste Stelle ab s liefern, ab der es keinen Tunnel mehr gibt. */
+  openAir(s: number): number {
+    this.seq.calm = true;
+    while (this.seq.inTunnel) this.append();
+    for (const l of this.live) if (l.info.zone === 'tunnel') s = Math.max(s, l.info.s0 + L + 30);
+    return s;
   }
 
   private acquire(info: ChunkInfo): Group {
@@ -1235,9 +1264,13 @@ export class World {
       if (v.glow) g.add(new Mesh(v.glow, this.mats.glow));
       if (v.sign) g.add(new Mesh(v.sign, this.mats.sign));
       g.userData.key = key;
+      // Abschnitte stehen fest: Matrizen nur beim Aufstellen berechnen, nicht in jedem Bild
+      g.matrixAutoUpdate = false;
+      for (const m of g.children) m.matrixAutoUpdate = false;
     }
     g.scale.x = info.mirror ? -1 : 1;
     g.position.set(0, 0, -info.s0);
+    g.updateMatrix();
     this.root.add(g);
     return g;
   }
@@ -1325,15 +1358,16 @@ export class World {
     (this.exitGlow.material as MeshBasicMaterial).opacity = a;
   }
 
-  /** Für die Vorab-Übersetzung der Shader: alle Abschnittsarten einmal in die Szene hängen. */
+  /** Alle Abschnittsvarianten einmal in die Szene hängen – für Shader und zum Hochladen vor dem ersten Lauf. */
   allVariantMeshes(): Group {
     const g = new Group();
-    for (const kind of Object.keys(VARIANTS) as ChunkKind[]) {
-      const v = this.variant(kind, 0);
-      g.add(new Mesh(v.lit, this.mats.lit));
-      if (v.glow) g.add(new Mesh(v.glow, this.mats.glow));
-      if (v.sign) g.add(new Mesh(v.sign, this.mats.sign));
-    }
+    for (const kind of Object.keys(VARIANTS) as ChunkKind[])
+      for (let i = 0; i < VARIANTS[kind]; i++) {
+        const v = this.variant(kind, i);
+        g.add(new Mesh(v.lit, this.mats.lit));
+        if (v.glow) g.add(new Mesh(v.glow, this.mats.glow));
+        if (v.sign) g.add(new Mesh(v.sign, this.mats.sign));
+      }
     g.add(new Mesh(this.exitGlow.geometry, this.exitGlow.material));
     return g;
   }

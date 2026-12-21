@@ -22,6 +22,8 @@ export class CameraRig {
   showcase = 0;
   showcaseTarget = 0;
   private orbit = 0;
+  /** Höhe der Figur, der die Kamera im Menü folgt – ein Sprung bleibt so ganz im Bild. */
+  private menuY = 0;
   private tmp = new Vector3();
   private look = new Vector3();
 
@@ -66,6 +68,7 @@ export class CameraRig {
     this.showcase = damp(this.showcase, this.showcaseTarget, 3.2, dt);
     this.x = damp(this.x, px * 0.72, 7, dt);
     this.y = damp(this.y, py * 0.32, 5, dt);
+    this.menuY = damp(this.menuY, py, 9, dt);
     this.shakeT += dt;
     this.shakeAmp *= Math.exp(-dt * 7);
     this.kick *= Math.exp(-dt * 4);
@@ -92,10 +95,11 @@ export class CameraRig {
       // Figurenauswahl: etwas weiter weg und tiefer schauen – die ganze Figur steht über dem Auswahlfeld
       const dist = lerp(4.6, 5.5, sc);
       const ax = px + Math.sin(ang) * dist;
-      const ay = lerp(1.55, 1.3, sc);
+      const ay = lerp(1.55, 1.3, sc) + this.menuY * lerp(0.25, 0.5, sc);
       const az = -s - Math.cos(ang) * dist;
+      const lookAt = lerp(1.05, -0.1, sc) + this.menuY * lerp(0.4, 0.85, sc);
       this.cam.position.set(lerp(gx, ax, a), lerp(gy, ay, a), lerp(gz, az, a));
-      this.look.set(lerp(lx, px, a), lerp(ly, lerp(1.05, -0.1, sc), a), lerp(lz, -s - 0.4, a));
+      this.look.set(lerp(lx, px, a), lerp(ly, lookAt, a), lerp(lz, -s - 0.4, a));
     } else {
       this.cam.position.set(gx, gy, gz);
       this.look.set(lx, ly, lz);

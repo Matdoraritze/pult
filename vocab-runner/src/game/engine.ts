@@ -11,6 +11,7 @@ import {
   PlaneGeometry,
   Scene,
   WebGLRenderer,
+  type Object3D,
 } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
@@ -170,12 +171,15 @@ export class Engine {
 
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.world = new World(1, trackTexture(aniso), stationSignAtlas(FONT_STACK));
-    this.props = new Props(this.world.mats.lit, this.world.mats.glow, blobTexture());
+    // Eigene Materialien für instanzierte Objekte: Teilen sie sich eins mit den Häusern, muss three.js in jedem Bild
+    // mehrmals zwischen zwei Programmvarianten desselben Materials umschalten (kostet spürbar Rechenzeit)
+    const litInst = this.world.mats.lit.clone();
+    this.props = new Props(litInst, this.world.mats.glow.clone(), blobTexture());
     this.gates = new Gates(this.world.mats.lit, this.world.mats.glow, FONT_STACK, aniso);
     this.fx = new Fx(dotTexture());
     this.powerItems = new PowerItems(glowTexture());
     this.powerAura = new PowerAura();
-    this.ambient = new Ambient(this.world.mats.lit);
+    this.ambient = new Ambient(litInst);
 
     this.fog = new Fog(SKY.fog, 42, VIEW_AHEAD - 8);
     this.scene.fog = this.fog;
@@ -221,9 +225,30 @@ export class Engine {
     } catch {
       this.renderer.compile(this.scene, this.rig.cam);
     }
-    this.renderer.render(this.scene, this.rig.cam);
+    this.upload();
     this.scene.remove(warm);
+    this.renderer.render(this.scene, this.rig.cam);
     this.loop(performance.now());
+  }
+
+  /**
+   * Alles einmal wirklich zeichnen, auch gerade Unsichtbares: So liegen Geometrien, Texturen und Programme vor dem
+   * ersten Lauf auf der Grafikkarte. Sonst passiert das beim ersten Auftauchen mitten im Spiel – und ruckelt.
+   */
+  private upload() {
+    for (const t of this.gates.textures()) this.renderer.initTexture(t);
+    const changed: [Object3D, boolean, boolean][] = [];
+    this.scene.traverse((o) => {
+      if (o.visible && !o.frustumCulled) return;
+      changed.push([o, o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    this.renderer.render(this.scene, this.rig.cam);
+    for (const [o, visible, culled] of changed) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+    }
   }
 
   private attractSim() {
@@ -233,7 +258,8 @@ export class Engine {
   /** Startbildschirm: Figur joggt durch die Stadt. */
   startAttract() {
     if (this.mode === 'attract') return;
-    this.offset += this.sim.P + 40;
+    // unter freiem Himmel weiterlaufen: Die Figur soll im Menü nicht im Tunnel verschwinden
+    this.offset = this.world.openAir(this.offset + this.sim.P + 40);
     this.sim = this.attractSim();
     this.hidden.clear();
     this.mode = 'attract';
@@ -250,6 +276,7 @@ export class Engine {
     const seed = o.seed ?? (params.get('seed') ? hashString(params.get('seed')!) : (Math.random() * 2 ** 31) | 0);
     // nahtlos aus der aktuellen Position weiterlaufen
     this.offset += this.sim.P;
+    this.world.calm = false;
     this.clearGates();
     this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz });
     this.sim.runner.reset(this.nearLane());

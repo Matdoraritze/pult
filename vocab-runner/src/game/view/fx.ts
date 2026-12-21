@@ -28,6 +28,8 @@ class ParticleSystem {
   private baseSize: Float32Array;
   private grav: Float32Array;
   private next = 0;
+  /** lebt gerade ein Funke? Sonst wird weder gerechnet noch gezeichnet. */
+  private alive = false;
   readonly material: ShaderMaterial;
 
   constructor(private capacity: number, tex: Texture, blending: Blending) {
@@ -72,10 +74,13 @@ class ParticleSystem {
     this.points = new Points(g, this.material);
     this.points.frustumCulled = false;
     this.points.renderOrder = 6;
+    this.points.visible = false;
   }
 
   burst(x: number, y: number, z: number, n: number, color: Color, o: { speed?: number; up?: number; life?: number; size?: number; gravity?: number; spread?: number; back?: number } = {}) {
     const speed = o.speed ?? 3;
+    this.alive = true;
+    this.points.visible = true;
     for (let i = 0; i < n; i++) {
       const k = this.next;
       this.next = (this.next + 1) % this.capacity;
@@ -98,15 +103,18 @@ class ParticleSystem {
   }
 
   update(dt: number) {
+    if (!this.alive) return;
+    let alive = false;
+    const drag = Math.exp(-2.2 * dt);
     for (let k = 0; k < this.capacity; k++) {
       if (this.life[k] <= 0) {
         this.alpha[k] = 0;
         continue;
       }
+      alive = true;
       this.life[k] -= dt;
       const t = Math.max(0, this.life[k] / this.maxLife[k]);
       this.vel[k * 3 + 1] -= this.grav[k] * dt;
-      const drag = Math.exp(-2.2 * dt);
       this.vel[k * 3] *= drag;
       this.vel[k * 3 + 2] *= drag;
       this.pos[k * 3] += this.vel[k * 3] * dt;
@@ -115,6 +123,9 @@ class ParticleSystem {
       this.alpha[k] = t * t * (3 - 2 * t);
       this.size[k] = this.baseSize[k] * (0.6 + 0.4 * t);
     }
+    this.alive = alive;
+    this.points.visible = alive;
+    if (!alive) return;
     const g = this.points.geometry;
     g.getAttribute('position').needsUpdate = true;
     g.getAttribute('pcolor').needsUpdate = true;
@@ -141,6 +152,17 @@ export class Fx {
     this.sparks = new ParticleSystem(360, dot, AdditiveBlending);
     this.dust = new ParticleSystem(160, dot, NormalBlending);
     this.group.add(this.sparks.points, this.dust.points);
+    for (let i = 0; i < 3; i++) this.newRing();
+  }
+
+  private newRing(): Ring {
+    const mat = new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
+    const r: Ring = { mesh: new Mesh(this.ringGeo, mat), t: 0, active: false, size: 1 };
+    r.mesh.renderOrder = 7;
+    r.mesh.visible = false;
+    this.rings.push(r);
+    this.group.add(r.mesh);
+    return r;
   }
 
   setScale(viewportPxHeight: number, fovDeg: number) {
@@ -211,13 +233,7 @@ export class Fx {
   }
 
   private ring(x: number, y: number, z: number, c: Color, size = 1) {
-    let r = this.rings.find((q) => !q.active);
-    if (!r) {
-      r = { mesh: new Mesh(this.ringGeo, new MeshBasicMaterial({ color: c, transparent: true, blending: AdditiveBlending, depthWrite: false })), t: 0, active: false, size: 1 };
-      r.mesh.renderOrder = 7;
-      this.rings.push(r);
-      this.group.add(r.mesh);
-    }
+    const r = this.rings.find((q) => !q.active) ?? this.newRing();
     (r.mesh.material as MeshBasicMaterial).color.copy(c);
     r.mesh.position.set(x, y, z);
     r.size = size;

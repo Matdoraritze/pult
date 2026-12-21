@@ -112,9 +112,14 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
   const character = typeof p.character === 'string' && characters.includes(p.character) ? p.character : DEFAULT_CHARACTER;
   const achievements: Record<string, number> = {};
   if (p.achievements && typeof p.achievements === 'object') for (const [k, v] of Object.entries(p.achievements)) if (num0(v)) achievements[k] = v as number;
-  const highscores = Array.isArray(p.highscores)
-    ? p.highscores.filter((h): h is HighscoreEntry => !!h && typeof h === 'object' && num0(h.score) > 0).slice(0, MAX_HIGHSCORES)
-    : [];
+  const highscores: HighscoreEntry[] = (Array.isArray(p.highscores) ? (p.highscores as (Partial<HighscoreEntry> | null)[]) : [])
+    .filter((h): h is Partial<HighscoreEntry> => !!h && num0(h.score) > 0)
+    .map((h) => ({ score: num0(h.score), distance: num0(h.distance), correct: num0(h.correct), at: num0(h.at), character: String(h.character ?? DEFAULT_CHARACTER) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_HIGHSCORES);
+  // Ältere Spielstände kennen nur den Rekord selbst: Er eröffnet die Bestenliste (ohne Datum und Strecke)
+  const record = num0(p.highscore);
+  if (!highscores.length && record) highscores.push({ score: record, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
   return {
     ...d,
     ...p,
@@ -127,7 +132,7 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
     powerKinds: [...new Set(strings(p.powerKinds))],
     shieldSaves: num0(p.shieldSaves),
     combos: num0(p.combos),
-    bestDistance: num0(p.bestDistance),
+    bestDistance: Math.max(num0(p.bestDistance), num0(p.lastRun?.distance)),
     highscores,
   };
 }
@@ -376,7 +381,7 @@ export function resetStats() {
   const fresh = defaultProfile();
   commit(
     {
-      // Münzen, gekaufte Figuren und Erfolge bleiben – zurückgesetzt wird nur die Statistik
+      // Münzen, freigeschaltete Figuren und Erfolge bleiben – zurückgesetzt wird nur die Statistik
       profile: {
         ...fresh,
         settings: p.settings,

@@ -91,7 +91,7 @@ export interface HighscoreEntry {
 
 export interface Profile {
   highscore: number;
-  /** Münzen im Geldbeutel (Spielwährung, für einen späteren Shop). */
+  /** Münzen im Geldbeutel (Spielwährung – damit schaltet man Figuren frei). */
   coins: number;
   coinsCollected: number;
   gamesPlayed: number;

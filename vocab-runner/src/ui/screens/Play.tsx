@@ -601,7 +601,7 @@ function Summary({ s, unlocks, onAgain, onDone }: { s: RunSummary; unlocks: Achi
                 <Badge a={a} size={36} />
                 <span class="row-main">
                   <span class="row-title">{a.name}</span>
-                  <span class="row-sub">{a.desc}</span>
+                  <span class="row-sub wrap">{a.desc}</span>
                 </span>
                 {a.reward > 0 && (
                   <span class="reward-coins">
@@ -617,7 +617,7 @@ function Summary({ s, unlocks, onAgain, onDone }: { s: RunSummary; unlocks: Achi
                 </span>
                 <span class="row-main">
                   <span class="row-title">{affordable.name} freischalten</span>
-                  <span class="row-sub">
+                  <span class="row-sub wrap">
                     {num(profile.coins)} Münzen reichen für {affordable.name} ({num(affordable.price)})
                   </span>
                 </span>

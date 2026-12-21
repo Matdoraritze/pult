@@ -16,9 +16,12 @@ const shade = (c: number, k: number) => {
 export function Avatar({ look: L, size = 56 }: { look: Look; size?: number }) {
   const skin = hex(L.skin);
   const human = L.head !== 'robot' && L.head !== 'helmet' && L.head !== 'fox';
+  // helle Figuren (Roboter, Raumanzug) brauchen einen kräftigeren Hintergrund, sonst verschwinden sie auf Weiß
+  const pale = Math.min((L.top >> 16) & 255, (L.top >> 8) & 255, L.top & 255) > 200;
+  const backdrop = pale ? tint(L.accent, 0.5) : tint(L.top, 0.78);
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true" class="avatar">
-      <circle cx="32" cy="32" r="32" fill={tint(L.top, 0.78)} />
+      <circle cx="32" cy="32" r="32" fill={backdrop} />
       <clipPath id={`av-${L.top}-${L.head}`}>
         <circle cx="32" cy="32" r="32" />
       </clipPath>

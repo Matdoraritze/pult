@@ -149,11 +149,11 @@ class Pool {
     this.used++;
   }
   end() {
-    this.mesh.count = this.used;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.glow) {
-      this.glow.count = this.used;
-      this.glow.instanceMatrix.needsUpdate = true;
+    for (const m of [this.mesh, this.glow]) {
+      if (!m) continue;
+      m.count = this.used;
+      m.visible = this.used > 0; // leere Sammlungen gar nicht erst zum Zeichnen anmelden
+      m.instanceMatrix.needsUpdate = true;
     }
   }
 }
@@ -255,6 +255,7 @@ export class Props {
     }
     for (const p of [this.barrier, this.overhead, this.tram]) p.end();
     this.shadows.count = sh;
+    this.shadows.visible = sh > 0;
     this.shadows.instanceMatrix.needsUpdate = true;
 
     // Münzen
@@ -286,6 +287,7 @@ export class Props {
       this.coins.setMatrixAt(n++, tmpM);
     }
     this.coins.count = n;
+    this.coins.visible = n > 0;
     this.coins.instanceMatrix.needsUpdate = true;
   }
 }

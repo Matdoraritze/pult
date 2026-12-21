@@ -19,6 +19,7 @@ import {
   type BufferGeometry,
   type MeshLambertMaterial,
   type Material,
+  type Texture,
 } from 'three';
 import { KEEP_BEHIND, LANE_X, VIEW_AHEAD } from '../config';
 import type { GateSlot } from '../quiz';
@@ -32,8 +33,11 @@ export const BOARD_H = 1.42;
 /** Unterkante der Tafeln – Drehpunkt der Fernvergrößerung. */
 export const BOARD_BOTTOM = 3.84;
 export const BOARD_Y = BOARD_BOTTOM + BOARD_H / 2;
+/** Zeichenmaß einer Tafel (alle Angaben unten beziehen sich darauf) … */
 const CW = 640;
 const CH = Math.round((CW * BOARD_H) / BOARD_W);
+/** … und wie viele Bildpunkte die Textur davon hat: 512 × 300 reichen bis 7 m Abstand, danach blenden die Tafeln aus. */
+const RES = 0.8;
 const PAD_X = 28;
 const PAD_Y = 24;
 /** Ab dieser Schrifthöhe (CSS-Pixel, Großbuchstabenhöhe) gilt eine Tafel als gut lesbar. */
@@ -122,6 +126,12 @@ function curtainMaterial() {
 
 type Uniform = { value: number };
 
+/** Umklappen einer Tafel, wenn die Frage erscheint: erst zu, dann (mit Text) wieder auf (Sekunden). */
+const FOLD = 0.11;
+const UNFOLD = 0.15;
+/** Helligkeit der Tafel, die weder gewählt noch richtig war. */
+const DIM = 0.4;
+
 /** Tiefenvorsprung (siehe DEPTH_BIAS) für ein beliebiges Standardmaterial – Lage und Größe im Bild bleiben gleich. */
 function withDepthBias<T extends Material>(m: T, bias: Uniform, key: string): T {
   m.onBeforeCompile = (sh) => {
@@ -150,68 +160,100 @@ export interface BoardStyle {
   edge: string;
 }
 
-const STYLE: Record<'idle' | 'active' | 'good' | 'bad' | 'dim', BoardStyle> = {
+const STYLE: Record<'idle' | 'active' | 'good' | 'bad', BoardStyle> = {
   idle: { bg: '#0b1424', fg: '#56637b', edge: '#233049' },
   active: { bg: '#0b1424', fg: '#ffffff', edge: '#33425f' },
   good: { bg: '#178a43', fg: '#ffffff', edge: '#2fb764' },
   bad: { bg: '#b3261e', fg: '#ffffff', edge: '#d9473d' },
-  dim: { bg: '#0a111e', fg: '#7c879b', edge: '#1c2639' },
 };
 
+function boardCanvas(): [CanvasRenderingContext2D, HTMLCanvasElement] {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(CW * RES);
+  canvas.height = Math.round(CH * RES);
+  const g = canvas.getContext('2d')!;
+  g.scale(canvas.width / CW, canvas.height / CH);
+  return [g, canvas];
+}
+
+function boardTexture(canvas: HTMLCanvasElement, anisotropy: number) {
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  tex.minFilter = LinearMipmapLinearFilter;
+  return tex;
+}
+
+/** Grundfläche einer Tafel: Farbe, feine Kante, oberer Glanz. */
+function paintBase(g: CanvasRenderingContext2D, s: BoardStyle) {
+  g.clearRect(0, 0, CW, CH);
+  const r = 22;
+  g.fillStyle = s.bg;
+  g.beginPath();
+  g.roundRect(0, 0, CW, CH, r);
+  g.fill();
+  g.strokeStyle = s.edge;
+  g.lineWidth = 6;
+  g.beginPath();
+  g.roundRect(4, 4, CW - 8, CH - 8, r - 3);
+  g.stroke();
+  const sheen = g.createLinearGradient(0, 0, 0, CH * 0.5);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.06)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = sheen;
+  g.fillRect(7, 7, CW - 14, CH * 0.5);
+  g.fillStyle = s.fg;
+}
+
+/** Die leere Tafel mit drei Punkten (vor der Frage) – eine Textur für alle, einmal gezeichnet und hochgeladen. */
+function idleTexture(anisotropy: number) {
+  const [g, canvas] = boardCanvas();
+  paintBase(g, STYLE.idle);
+  for (let i = -1; i <= 1; i++) {
+    g.beginPath();
+    g.arc(CW / 2 + i * 50, CH / 2, 11, 0, Math.PI * 2);
+    g.fill();
+  }
+  return boardTexture(canvas, anisotropy);
+}
+
 class Board {
-  readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
   readonly tex: CanvasTexture;
   readonly mesh: Mesh;
+  readonly mat: MeshBasicMaterial;
   /** Großbuchstabenhöhe der aktuellen Schrift in Metern (für die Lesbarkeit). */
   cap = NOMINAL_CAP;
+  /** Text, der beim Umklappen erscheint (null = steht schon da). */
+  next: string | null = null;
+  /** Zeitpunkt, zu dem der Text erschienen ist. */
+  turnedAt = -1;
 
-  constructor(private font: string, geo: PlaneGeometry, anisotropy: number, bias: Uniform) {
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = CW;
-    this.canvas.height = CH;
-    this.ctx = this.canvas.getContext('2d')!;
-    this.tex = new CanvasTexture(this.canvas);
-    this.tex.colorSpace = SRGBColorSpace;
-    this.tex.anisotropy = anisotropy;
-    this.tex.minFilter = LinearMipmapLinearFilter;
-    this.mesh = new Mesh(geo, boardMaterial(this.tex, bias));
-    this.draw(null, 'idle');
+  constructor(private font: string, geo: PlaneGeometry, anisotropy: number, bias: Uniform, private idle: CanvasTexture) {
+    const [g, canvas] = boardCanvas();
+    this.ctx = g;
+    this.tex = boardTexture(canvas, anisotropy);
+    this.mat = boardMaterial(idle, bias);
+    this.mesh = new Mesh(geo, this.mat);
   }
 
-  draw(text: string | null, style: keyof typeof STYLE, mark?: 'good' | 'bad') {
+  showIdle() {
+    this.mat.map = this.idle;
+    this.mat.color.setScalar(1);
+    this.mesh.scale.set(1, 1, 1);
+    this.cap = NOMINAL_CAP;
+    this.next = null;
+    this.turnedAt = -1;
+  }
+
+  draw(text: string, style: 'active' | 'good' | 'bad', mark?: 'good' | 'bad') {
     const g = this.ctx;
-    const s = STYLE[style];
-    g.clearRect(0, 0, CW, CH);
-    const r = 22;
-    g.fillStyle = s.bg;
-    g.beginPath();
-    g.roundRect(0, 0, CW, CH, r);
-    g.fill();
-    // feine Kante + oberer Glanz
-    g.strokeStyle = s.edge;
-    g.lineWidth = 6;
-    g.beginPath();
-    g.roundRect(4, 4, CW - 8, CH - 8, r - 3);
-    g.stroke();
-    const sheen = g.createLinearGradient(0, 0, 0, CH * 0.5);
-    sheen.addColorStop(0, 'rgba(255,255,255,0.06)');
-    sheen.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = sheen;
-    g.fillRect(7, 7, CW - 14, CH * 0.5);
-    g.fillStyle = s.fg;
+    this.next = null;
+    this.mat.map = this.tex;
+    this.mat.color.setScalar(1);
+    paintBase(g, STYLE[style]);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    if (!text) {
-      for (let i = -1; i <= 1; i++) {
-        g.beginPath();
-        g.arc(CW / 2 + i * 50, CH / 2, 11, 0, Math.PI * 2);
-        g.fill();
-      }
-      this.cap = NOMINAL_CAP;
-      this.tex.needsUpdate = true;
-      return;
-    }
     const markW = mark ? 104 : 0;
     const maxW = CW - PAD_X * 2 - markW;
     const maxH = CH - PAD_Y * 2;
@@ -280,6 +322,8 @@ interface Instance {
   resolvedAt: number;
   /** Echtzeit der Auswertung (läuft auch in der Zeitlupe normal weiter). */
   resolvedReal: number;
+  /** Tafeln, die in den nächsten Bildern neu gezeichnet werden (eine je Bild). */
+  todo: (() => void)[];
 }
 
 export class Gates {
@@ -294,7 +338,10 @@ export class Gates {
   private panelGeo = panelGeometry();
   private boardGeo = new PlaneGeometry(BOARD_W, BOARD_H);
   private curtainGeo = new PlaneGeometry(2.26, 3.3);
-  private chevronMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
+  private idle: CanvasTexture;
+  // forceSinglePass: sonst zeichnet three.js doppelseitige durchsichtige Flächen zweimal und löst dafür in jedem Bild
+  // das Programm neu auf
+  private chevronMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: DoubleSide, forceSinglePass: true });
   private chevronGeo: BufferGeometry;
 
   constructor(
@@ -307,6 +354,7 @@ export class Gates {
     this.frameLit = new Mesh(f.lit, litMat);
     this.frameGlow = new Mesh(f.glow, glowMat);
     this.chevronGeo = Gates.chevrons();
+    this.idle = idleTexture(anisotropy);
   }
 
   /** Pfeile am Boden vor den Toren: „^“ aus zwei flachen Balken, Spitze in Laufrichtung (−z). */
@@ -350,11 +398,11 @@ export class Gates {
     const curtains: Mesh[] = [];
     const mats: ShaderMaterial[] = [];
     LANE_X.forEach((x) => {
-      const b = new Board(this.font, this.boardGeo, this.anisotropy, bias);
+      const b = new Board(this.font, this.boardGeo, this.anisotropy, bias, this.idle);
       b.mesh.position.set(x, BOARD_H / 2, 0.02);
       b.mesh.rotation.x = -0.06;
       b.mesh.renderOrder = 3;
-      boardMats.push(b.mesh.material as Material);
+      boardMats.push(b.mat);
       boardGroup.add(b.mesh);
       boards.push(b);
       const mat = curtainMaterial();
@@ -366,9 +414,8 @@ export class Gates {
       mats.push(mat);
     });
     const chevrons = new Mesh(this.chevronGeo, this.chevronMat);
-    chevrons.material.side = DoubleSide;
     group.add(chevrons);
-    const inst: Instance = { group, boardGroup, boards, curtains, mats, frameMats, boardMats, chevrons, gate: null, room: 1, k: 1, bias, askedAt: -1, resolvedAt: -1, resolvedReal: -1 };
+    const inst: Instance = { group, boardGroup, boards, curtains, mats, frameMats, boardMats, chevrons, gate: null, room: 1, k: 1, bias, askedAt: -1, resolvedAt: -1, resolvedReal: -1, todo: [] };
     this.pool.push(inst);
     return inst;
   }
@@ -389,11 +436,9 @@ export class Gates {
     inst.askedAt = -1;
     inst.resolvedAt = -1;
     inst.resolvedReal = -1;
+    inst.todo.length = 0;
     inst.group.position.set(0, 0, -g.s);
-    inst.boards.forEach((b) => {
-      b.draw(null, 'idle');
-      b.mesh.scale.set(1, 1, 1);
-    });
+    for (const b of inst.boards) b.showIdle();
     inst.mats.forEach((m) => {
       m.uniforms.color.value.set(GATE.idle);
       m.uniforms.strength.value = 0.35;
@@ -402,12 +447,15 @@ export class Gates {
     this.group.add(inst.group);
   }
 
-  /** Frage erscheint: Antworten auf die Tafeln (kurzes Umklappen). */
+  /**
+   * Frage erscheint: Die Tafeln klappen nacheinander um; gezeichnet wird jede erst, wenn sie gerade zugeklappt ist.
+   * So kommt nie mehr als eine neue Textur je Bild auf die Grafikkarte (drei auf einmal ruckeln auf Handys).
+   */
   ask(g: GateSlot) {
     const inst = this.find(g);
     if (!inst || !g.question) return;
     inst.askedAt = this.time;
-    g.question.answers.forEach((a, i) => inst.boards[i].draw(a, 'active'));
+    g.question.answers.forEach((a, i) => (inst.boards[i].next = a));
   }
 
   /** Durchgelaufen: gewähltes Tor grün oder rot, das richtige zusätzlich grün. */
@@ -418,9 +466,13 @@ export class Gates {
     inst.resolvedReal = this.real;
     const ci = g.question.correctIndex;
     g.question.answers.forEach((a, i) => {
-      if (i === g.chosen) inst.boards[i].draw(a, g.correct ? 'good' : 'bad', g.correct ? 'good' : 'bad');
-      else if (i === ci) inst.boards[i].draw(a, 'good', 'good');
-      else inst.boards[i].draw(a, 'dim');
+      const b = inst.boards[i];
+      b.next = null;
+      b.mesh.scale.y = 1;
+      // die gewählte sofort, die richtige ein Bild später, die dritte wird nur abgedunkelt (kein neues Bild nötig)
+      if (i === g.chosen) b.draw(a, g.correct ? 'good' : 'bad', g.correct ? 'good' : 'bad');
+      else if (i === ci) inst.todo.push(() => b.draw(a, 'good', 'good'));
+      else b.mat.color.setScalar(DIM);
       const m = inst.mats[i];
       if (i === g.chosen) m.uniforms.color.value.set(g.correct ? GATE.good : GATE.bad);
       else if (i === ci) m.uniforms.color.value.set(GATE.good);
@@ -443,7 +495,8 @@ export class Gates {
   /** Höhe der kleinsten Schrift auf dem Bildschirm (CSS-Pixel) – fürs Ausblenden der Hilfszeile oben und für Tests. */
   screenTextPx(g: GateSlot, depth: number, fovDeg: number, viewportH: number): number {
     const inst = this.find(g);
-    if (!inst) return 0;
+    // solange noch eine Tafel umklappt, steht dort nichts zu lesen
+    if (!inst || inst.boards.some((b) => b.next !== null)) return 0;
     return ((this.cap(inst) * inst.k) / (2 * Math.max(0.1, depth) * Math.tan((fovDeg * Math.PI) / 360))) * viewportH;
   }
 
@@ -463,8 +516,10 @@ export class Gates {
       if (g.s < playerS - KEEP_BEHIND) {
         this.group.remove(inst.group);
         inst.gate = null;
+        inst.todo.length = 0;
         continue;
       }
+      inst.todo.shift()?.();
       const depth = g.s - cameraS;
       // Ausblenden, bevor die Kamera die Tafeln erreicht – und kurz nach dem Durchlaufen (gerade in der Zeitlupe
       // sollen sie nicht groß im Bild hängen, dann gehört der Blick der Lernkarte und der Figur)
@@ -481,14 +536,7 @@ export class Gates {
       inst.k = damp(inst.k, this.wantScale(inst, depth), 6, realDt);
       inst.boardGroup.scale.setScalar(inst.k);
       inst.bias.value = DEPTH_BIAS + Math.max(0, depth) * (1 - 1 / inst.k);
-      // Umklappen beim Erscheinen der Frage
-      if (inst.askedAt >= 0) {
-        inst.boards.forEach((b, i) => {
-          const t = this.time - inst.askedAt - i * 0.07;
-          const k = t < 0 ? 1 : t < 0.12 ? 1 - smoothstep(0, 0.12, t) : t < 0.26 ? smoothstep(0.12, 0.26, t) : 1;
-          b.mesh.scale.y = Math.max(0.02, k);
-        });
-      }
+      if (inst.askedAt >= 0 && inst.resolvedAt < 0) this.turn(inst);
       const asked = inst.askedAt >= 0;
       inst.mats.forEach((m, i) => {
         m.uniforms.time.value = this.time + i * 0.3;
@@ -501,14 +549,35 @@ export class Gates {
     }
   }
 
+  /** Umklappen beim Erscheinen der Frage: zu, Text wechseln (höchstens eine Tafel je Bild), auf. */
+  private turn(inst: Instance) {
+    let drawn = false;
+    inst.boards.forEach((b, i) => {
+      const t = this.time - inst.askedAt - i * 0.07;
+      if (b.next !== null && t >= FOLD && !drawn) {
+        b.draw(b.next, 'active');
+        b.turnedAt = this.time;
+        drawn = true;
+      }
+      const k = b.next !== null ? (t < 0 ? 1 : 1 - smoothstep(0, FOLD, t)) : smoothstep(0, UNFOLD, this.time - b.turnedAt);
+      b.mesh.scale.y = Math.max(0.02, k);
+    });
+  }
+
   /** Für Tests und Fehlersuche: Zustand der sichtbaren Tore. */
   debug() {
     return this.pool.filter((p) => p.gate).map((p) => ({ id: p.gate!.id, room: p.room, k: +p.k.toFixed(3), cap: +this.cap(p).toFixed(3) }));
   }
 
-  /** Für die Vorab-Übersetzung der Shader. */
+  /** Zwei Tore vorab anlegen (mehr sind nie gleichzeitig in Sicht) – für Shader und Texturen vor dem ersten Lauf. */
   warm(): Group {
-    const inst = this.make();
-    return inst.group;
+    const g = new Group();
+    for (let i = 0; i < 2; i++) g.add(this.make().group);
+    return g;
+  }
+
+  /** Alle Tafel-Texturen (zum Hochladen vor dem ersten Lauf). */
+  textures(): Texture[] {
+    return [this.idle, ...this.pool.flatMap((p) => p.boards.map((b) => b.tex))];
   }
 }
