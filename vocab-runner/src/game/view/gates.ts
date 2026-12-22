@@ -1,32 +1,31 @@
-// Die drei Antworttore: ein Portal über allen Spuren mit großen Anzeigetafeln (wie am Bahnsteig) und Lichtvorhängen.
-// Die Tafeln sind echte Objekte der Welt (Perspektive, Verdeckung, Licht). Damit man sie auch auf dem Handy früh lesen
-// kann: große, kräftige Schrift (lange Wörter getrennt bzw. leicht schmaler gesetzt), Leuchttafeln ohne Dunst, und in
-// der Ferne wachsen die Tafeln sanft – nur so weit, wie die Umgebung Platz lässt (im Tunnel gar nicht).
+// Die drei Antworttore: ein eisernes Portal über allen Spuren mit großen Anzeigetafeln und Lichtvorhängen.
+// Die Tafeln sind echte Objekte der Welt (Perspektive, Verdeckung, Krümmung). Damit man sie auch auf dem Handy früh
+// lesen kann: große, kräftige Schrift (lange Wörter getrennt bzw. leicht schmaler gesetzt), Leuchttafeln ohne Dunst und
+// immer gleich hell, und in der Ferne wachsen sie sanft – nur so weit, wie die Umgebung Platz lässt (im Tunnel gar nicht).
+// Die Spur, auf der man gerade läuft, leuchtet heller: So sieht man, welche Antwort man wählt.
 import {
   AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
   CanvasTexture,
   Color,
-  DoubleSide,
   Group,
   LinearMipmapLinearFilter,
   Mesh,
-  MeshBasicMaterial,
   PlaneGeometry,
   ShaderMaterial,
   SRGBColorSpace,
-  UniformsLib,
-  UniformsUtils,
-  type BufferGeometry,
-  type MeshLambertMaterial,
-  type Material,
+  Vector3,
   type Texture,
 } from 'three';
 import { KEEP_BEHIND, LANE_X, VIEW_AHEAD } from '../config';
 import type { GateSlot } from '../quiz';
 import { damp, smoothstep } from '../util';
 import { layoutBoardText } from './board-text';
-import { GeoBuilder } from './builder';
-import { GATE, METAL } from './palette';
+import { buildGate, buildPanels } from './models/gate';
+import { BEND_GLSL, BIAS_GLSL, LIGHT_GLSL, register, shared, solidMaterial } from './shading';
+import { CAST_MOVING } from './shadows';
+import { Kit } from './world/kit';
 
 export const BOARD_W = 2.42;
 export const BOARD_H = 1.42;
@@ -51,78 +50,13 @@ const DEPTH_BIAS = 0.7;
 /** Großbuchstabenhöhe der Pünktchen-Anzeige (vor der Frage) für die Fernvergrößerung. */
 const NOMINAL_CAP = 0.36;
 
-function frameGeometry() {
-  const lit = new GeoBuilder();
-  const glow = new GeoBuilder();
-  for (const side of [-1, 1]) {
-    const x = side * 4.12;
-    lit.box(x, 0, 0, 0.44, 5.42, 0.56, GATE.frame, { ao: 0.78, top: GATE.frameDark });
-    lit.box(x, 0, 0, 0.7, 0.18, 0.8, METAL.dark);
-    glow.quad(x - side * 0.225, 2.2, 0, 0, 0, side * 0.06, 0, 1.9, 0, 0xdff4ff);
-  }
-  for (const x of [-1.25, 1.25]) {
-    lit.box(x, 0.0, 0, 0.11, 3.42, 0.2, GATE.frame, { ao: 0.85 });
-    glow.quad(x, 1.75, 0.105, 0.022, 0, 0, 0, 1.55, 0, 0xdff4ff);
-  }
-  // Querträger unter den Tafeln, schmaler Träger dahinter (hält die Tafeln)
-  lit.box(0, 3.42, 0, 8.7, 0.34, 0.56, GATE.frame, { top: 0xf1f3f5, ao: 0.9 });
-  lit.box(0, 5.24, -0.26, 8.3, 0.16, 0.18, GATE.frameDark);
-  // Leuchtband an der Unterkante des Trägers
-  glow.quad(0, 3.415, 0.1, 4.2, 0, 0, 0, 0, 0.03, 0xffffff);
-  return { lit: lit.build(), glow: glow.build() };
-}
-
-/** Rückseiten der Tafeln (wachsen mit den Tafeln). Ursprung: Mitte, Unterkante der Tafeln. */
-function panelGeometry() {
-  const b = new GeoBuilder();
-  for (const x of LANE_X) b.box(x, -0.05, -0.08, BOARD_W + 0.07, BOARD_H + 0.1, 0.12, GATE.boardEdge, { top: GATE.frameDark });
-  return b.build();
-}
-
-function curtainMaterial() {
-  return new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: DoubleSide,
-    blending: AdditiveBlending,
-    uniforms: UniformsUtils.merge([
-      UniformsLib.fog,
-      {
-        color: { value: new Color(GATE.idle) },
-        strength: { value: 0 },
-        flash: { value: 0 },
-        time: { value: 0 },
-        fade: { value: 1 },
-      },
-    ]),
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      #include <fog_pars_vertex>
-      void main() {
-        vUv = uv;
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 color; uniform float strength; uniform float flash; uniform float time; uniform float fade;
-      varying vec2 vUv;
-      #include <fog_pars_fragment>
-      void main() {
-        float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
-        float vert = mix(0.85, 0.12, vUv.y);
-        float lines = 0.78 + 0.22 * sin((vUv.y * 26.0 - time * 2.2) * 3.14159);
-        float side = pow(1.0 - edge, 3.0) * 0.6;
-        float a = (vert * lines * edge + side) * (0.22 + 0.55 * flash) * strength * fade;
-        gl_FragColor = vec4(color * a, 1.0);
-        #ifdef USE_FOG
-          float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-          gl_FragColor.rgb *= 1.0 - fogFactor;
-        #endif
-      }`,
-    fog: true,
-  });
-}
+/** Farben der Lichtvorhänge (linear, dürfen heller als 1 sein) */
+const LIGHT = {
+  idle: new Color(0.55, 0.72, 0.95),
+  asked: new Color(0.95, 0.88, 0.7),
+  good: new Color(0.16, 1.25, 0.42),
+  bad: new Color(1.5, 0.2, 0.12),
+};
 
 type Uniform = { value: number };
 
@@ -132,40 +66,210 @@ const UNFOLD = 0.15;
 /** Helligkeit der Tafel, die weder gewählt noch richtig war. */
 const DIM = 0.4;
 
-/** Tiefenvorsprung (siehe DEPTH_BIAS) für ein beliebiges Standardmaterial – Lage und Größe im Bild bleiben gleich. */
-function withDepthBias<T extends Material>(m: T, bias: Uniform, key: string): T {
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.depthBias = bias;
-    sh.vertexShader = `uniform float depthBias;\n${sh.vertexShader}`.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-      {
-        vec4 biased = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + depthBias, 1.0);
-        gl_Position.z = biased.z / biased.w * gl_Position.w;
-      }`,
-    );
-  };
-  m.customProgramCacheKey = () => key;
-  return m;
-}
-
-/** Leuchttafel: unbeleuchtet (selbstleuchtend), ohne Dunst, mit Tiefenvorsprung. */
-function boardMaterial(map: CanvasTexture, bias: Uniform) {
-  return withDepthBias(new MeshBasicMaterial({ map, toneMapped: false, fog: false, transparent: true }), bias, 'board-bias');
-}
-
 export interface BoardStyle {
-  bg: string;
+  top: string;
+  bottom: string;
   fg: string;
-  edge: string;
+  line: string;
 }
 
 const STYLE: Record<'idle' | 'active' | 'good' | 'bad', BoardStyle> = {
-  idle: { bg: '#0b1424', fg: '#56637b', edge: '#233049' },
-  active: { bg: '#0b1424', fg: '#ffffff', edge: '#33425f' },
-  good: { bg: '#178a43', fg: '#ffffff', edge: '#2fb764' },
-  bad: { bg: '#b3261e', fg: '#ffffff', edge: '#d9473d' },
+  idle: { top: '#1a2731', bottom: '#0d151c', fg: '#6f8290', line: 'rgba(214,176,104,0.45)' },
+  active: { top: '#172430', bottom: '#0b1219', fg: '#ffffff', line: 'rgba(224,186,112,0.75)' },
+  good: { top: '#1f8f4d', bottom: '#146b37', fg: '#ffffff', line: 'rgba(214,255,226,0.7)' },
+  bad: { top: '#b93a2e', bottom: '#8b271e', fg: '#ffffff', line: 'rgba(255,222,214,0.65)' },
 };
+
+/** Leuchttafel: immer gleich hell (Belichtung wird herausgerechnet), ohne Dunst, mit Tiefenvorsprung. */
+function boardMaterial(map: Texture, bias: Uniform, fade: Uniform) {
+  return register(
+    new ShaderMaterial({
+      transparent: true,
+      defines: { BIAS: 1 },
+      uniforms: shared({ uMap: { value: map }, uBias: bias, uFade: fade, uDim: { value: 1 }, uSel: { value: 0 }, uFlash: { value: new Vector3() } }),
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+${BIAS_GLSL}
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectBiased(bendWorld((modelMatrix * vec4(position, 1.0)).xyz));
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+#ifndef DIRECT
+uniform float uExposure;
+#endif
+uniform sampler2D uMap;
+uniform float uFade, uDim, uSel;
+uniform vec3 uFlash;
+varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(uMap, vUv).rgb * uDim;
+  // Lichtkante: zeigt die gewählte Spur und die Auflösung
+  vec2 e = min(vUv, 1.0 - vUv) * vec2(${BOARD_W.toFixed(2)}, ${BOARD_H.toFixed(2)});
+  float d = min(e.x, e.y);
+  float rim = exp(-d * 26.0) * 1.1 + exp(-d * 7.0) * 0.16;
+  c += (vec3(1.0, 0.74, 0.34) * uSel + uFlash) * rim;
+  gl_FragColor = finish(c * (1.2 / uExposure));
+  gl_FragColor.a = uFade;
+}`,
+    }),
+  );
+}
+
+/** Lichtvorhänge aller drei Spuren in einem Netz: Farbe, Stärke und Aufleuchten je Spur. */
+function curtainMaterial(fade: Uniform) {
+  return register(
+    new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: shared({ uFade: fade, uCol: { value: [new Color(), new Color(), new Color()] }, uK: { value: new Vector3() }, uHit: { value: new Vector3(-1, -1, -1) } }),
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+attribute float aLane;
+uniform vec3 uCol[3];
+uniform vec3 uK, uHit;
+varying vec2 vQ;
+varying vec3 vP;
+flat varying vec4 vC;
+flat varying float vH, vL;
+void main() {
+  int i = int(aLane + 0.5);
+  vC = vec4(uCol[i], uK[i]);
+  vH = uHit[i];
+  vL = aLane;
+  vQ = uv;
+  vP = bendWorld((modelMatrix * vec4(position, 1.0)).xyz);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+uniform float uFade;
+varying vec2 vQ;
+varying vec3 vP;
+flat varying vec4 vC;
+flat varying float vH, vL;
+float h2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+void main() {
+  float x = vQ.x * 2.0 - 1.0, y = vQ.y;
+  float t = uTime;
+  // feine senkrechte Lichtfäden, die langsam wandern
+  float w = 0.5 + 0.5 * sin(x * 9.0 + sin(y * 2.4 - t * 0.7 + vL) * 1.3 + t * 0.35);
+  w *= 0.6 + 0.4 * sin(x * 23.0 - t * 0.6 + y * 3.0 + vL * 2.0);
+  float body = (0.10 + 0.30 * w * w) * pow(1.0 - y, 1.7);
+  // Lichtkante an den Pfosten und am Boden
+  float side = exp(-(1.0 - abs(x)) * 15.0) * (0.55 + 0.45 * (1.0 - y));
+  float foot = exp(-y * 20.0) * 0.9;
+  // aufsteigende Lichtpunkte
+  vec2 g = vec2(x * 5.0, y * 6.0 - t * 0.55);
+  vec2 id = floor(g);
+  vec2 f = fract(g) - vec2(0.25 + 0.5 * h2(id), 0.5);
+  float mote = smoothstep(0.10, 0.0, length(f * vec2(1.0, 0.8))) * step(0.72, h2(id + 7.0)) * (1.0 - y);
+  float a = (body + side * 0.5 + foot * 0.55 + mote * 0.8) * vC.w;
+  // Durchlaufen: eine Welle von der Mitte nach außen
+  if (vH >= 0.0) {
+    float r = length(vec2(x, (y - 0.32) * 1.45));
+    float k = vH * 2.6;
+    a += exp(-pow((r - k) * 5.0, 2.0)) * max(0.0, 1.0 - vH * 1.3) * 1.6 + exp(-vH * 6.0) * 0.7 * (1.0 - y);
+  }
+  float len = length(vP - cameraPosition);
+  a *= exp(-pow(max(0.0, len - uFogP.x) * uFogP.y * 0.7, 1.6)) * uFade;
+  vec3 c = vC.rgb * a;
+#ifdef DIRECT
+  gl_FragColor = vec4(c * 0.6, 1.0);
+#else
+  gl_FragColor = vec4(c, 1.0);
+#endif
+}`,
+    }),
+  );
+}
+
+/** Pfeile auf der Fahrbahn: eine Lichtwelle läuft zum Tor hin. */
+function chevronMaterial(k: { value: Vector3 }) {
+  return register(
+    new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: shared({ uK: k }),
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+attribute vec3 aInfo;
+uniform vec3 uK;
+varying vec3 vI;
+varying vec3 vP;
+flat varying float vS;
+void main() {
+  vI = aInfo;
+  vS = uK[int(aInfo.x + 0.5)];
+  vP = bendWorld((modelMatrix * vec4(position, 1.0)).xyz);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec3 vI;
+varying vec3 vP;
+flat varying float vS;
+void main() {
+  float wave = 0.35 + 0.65 * pow(0.5 + 0.5 * cos(vI.y * 1.7 + uTime * 6.0), 3.0);
+  float edge = smoothstep(1.0, 0.72, abs(vI.z));
+  float a = wave * edge * vS * exp(-length(vP - cameraPosition) * 0.012);
+#ifdef DIRECT
+  a *= 0.6;
+#endif
+  gl_FragColor = vec4(vec3(1.25, 1.05, 0.72) * a, 1.0);
+}`,
+    }),
+  );
+}
+
+function curtainGeometry(): BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const lane: number[] = [];
+  const idx: number[] = [];
+  LANE_X.forEach((x, i) => {
+    const b = i * 4;
+    pos.push(x - 1.17, 0.03, 0, x + 1.17, 0.03, 0, x + 1.17, 3.36, 0, x - 1.17, 3.36, 0);
+    uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+    lane.push(i, i, i, i);
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('aLane', new BufferAttribute(new Float32Array(lane), 1));
+  g.setIndex(idx);
+  return g;
+}
+
+/** Pfeile „^“ vor den Toren, Spitze in Laufrichtung (−z). */
+function chevronGeometry(): BufferGeometry {
+  const pos: number[] = [];
+  const info: number[] = [];
+  const idx: number[] = [];
+  LANE_X.forEach((x, lane) => {
+    for (let row = 0; row < 4; row++) {
+      const z = 4.6 + row * 2.3;
+      for (const s of [-1, 1]) {
+        const b = pos.length / 3;
+        // schräger Balken von der Spitze nach außen
+        pos.push(x, 0.05, z - 0.42, x, 0.05, z - 0.14, x + s * 0.46, 0.05, z + 0.22, x + s * 0.46, 0.05, z - 0.06);
+        for (const e of [-1, 1, 1, -1]) info.push(lane, row, e);
+        if (s > 0) idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+        else idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+      }
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('aInfo', new BufferAttribute(new Float32Array(info), 3));
+  g.setIndex(idx);
+  return g;
+}
 
 function boardCanvas(): [CanvasRenderingContext2D, HTMLCanvasElement] {
   const canvas = document.createElement('canvas');
@@ -184,24 +288,18 @@ function boardTexture(canvas: HTMLCanvasElement, anisotropy: number) {
   return tex;
 }
 
-/** Grundfläche einer Tafel: Farbe, feine Kante, oberer Glanz. */
+/** Grundfläche einer Tafel: Emaille mit leichtem Verlauf und feiner Messinglinie. */
 function paintBase(g: CanvasRenderingContext2D, s: BoardStyle) {
-  g.clearRect(0, 0, CW, CH);
-  const r = 22;
-  g.fillStyle = s.bg;
+  const bg = g.createLinearGradient(0, 0, 0, CH);
+  bg.addColorStop(0, s.top);
+  bg.addColorStop(1, s.bottom);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, CW, CH);
+  g.strokeStyle = s.line;
+  g.lineWidth = 3;
   g.beginPath();
-  g.roundRect(0, 0, CW, CH, r);
-  g.fill();
-  g.strokeStyle = s.edge;
-  g.lineWidth = 6;
-  g.beginPath();
-  g.roundRect(4, 4, CW - 8, CH - 8, r - 3);
+  g.roundRect(11, 11, CW - 22, CH - 22, 12);
   g.stroke();
-  const sheen = g.createLinearGradient(0, 0, 0, CH * 0.5);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.06)');
-  sheen.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = sheen;
-  g.fillRect(7, 7, CW - 14, CH * 0.5);
   g.fillStyle = s.fg;
 }
 
@@ -220,8 +318,7 @@ function idleTexture(anisotropy: number) {
 class Board {
   readonly ctx: CanvasRenderingContext2D;
   readonly tex: CanvasTexture;
-  readonly mesh: Mesh;
-  readonly mat: MeshBasicMaterial;
+  readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   /** Großbuchstabenhöhe der aktuellen Schrift in Metern (für die Lesbarkeit). */
   cap = NOMINAL_CAP;
   /** Text, der beim Umklappen erscheint (null = steht schon da). */
@@ -229,17 +326,22 @@ class Board {
   /** Zeitpunkt, zu dem der Text erschienen ist. */
   turnedAt = -1;
 
-  constructor(private font: string, geo: PlaneGeometry, anisotropy: number, bias: Uniform, private idle: CanvasTexture) {
+  constructor(private font: string, geo: PlaneGeometry, anisotropy: number, bias: Uniform, fade: Uniform, private idle: CanvasTexture) {
     const [g, canvas] = boardCanvas();
     this.ctx = g;
     this.tex = boardTexture(canvas, anisotropy);
-    this.mat = boardMaterial(idle, bias);
-    this.mesh = new Mesh(geo, this.mat);
+    this.mesh = new Mesh(geo, boardMaterial(idle, bias, fade));
+  }
+
+  get u() {
+    return this.mesh.material.uniforms;
   }
 
   showIdle() {
-    this.mat.map = this.idle;
-    this.mat.color.setScalar(1);
+    this.u.uMap.value = this.idle;
+    this.u.uDim.value = 1;
+    this.u.uSel.value = 0;
+    (this.u.uFlash.value as Vector3).set(0, 0, 0);
     this.mesh.scale.set(1, 1, 1);
     this.cap = NOMINAL_CAP;
     this.next = null;
@@ -249,8 +351,8 @@ class Board {
   draw(text: string, style: 'active' | 'good' | 'bad', mark?: 'good' | 'bad') {
     const g = this.ctx;
     this.next = null;
-    this.mat.map = this.tex;
-    this.mat.color.setScalar(1);
+    this.u.uMap.value = this.tex;
+    this.u.uDim.value = 1;
     paintBase(g, STYLE[style]);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -301,15 +403,15 @@ class Board {
 
 interface Instance {
   group: Group;
-  /** Tafeln mit Rückseiten – wachsen in der Ferne (Drehpunkt: Mitte der Unterkante). */
+  /** Tafeln mit Gehäusen – wachsen in der Ferne (Drehpunkt: Mitte der Unterkante). */
   boardGroup: Group;
   boards: Board[];
-  curtains: Mesh[];
-  mats: ShaderMaterial[];
-  /** Rahmen: wird ausgeblendet, wenn die Kamera das Tor erreicht (sonst verdeckt er die Figur). */
-  frameMats: Material[];
-  /** Tafeln und Rückseiten: zusätzlich in der Ferne sanft eingeblendet (sie haben keinen Dunst). */
-  boardMats: Material[];
+  curtain: Mesh<BufferGeometry, ShaderMaterial>;
+  /** Gestell und Gehäuse: durchsichtig nur, solange sie vor der Kamera ausblenden (sonst verdeckten sie die Figur). */
+  solids: Mesh<BufferGeometry, ShaderMaterial>[];
+  frameFade: Uniform;
+  /** Tafeln und Gehäuse: zusätzlich in der Ferne sanft eingeblendet (sie haben keinen Dunst). */
+  boardFade: Uniform;
   chevrons: Mesh;
   gate: GateSlot | null;
   /** Wie stark die Tafeln hier wachsen dürfen (1 = gar nicht). */
@@ -318,6 +420,8 @@ interface Instance {
   k: number;
   /** Tiefenvorsprung der Tafeln (Meter, Blickrichtung). */
   bias: Uniform;
+  /** wie sehr jede Spur gerade gewählt ist (0–1) */
+  sel: [number, number, number];
   askedAt: number;
   resolvedAt: number;
   /** Echtzeit der Auswertung (läuft auch in der Zeitlupe normal weiter). */
@@ -331,89 +435,53 @@ export class Gates {
   private pool: Instance[] = [];
   private time = 0;
   private real = 0;
-  private frameLit;
-  private frameGlow;
-  private panelGeo = panelGeometry();
+  private frameGeo: BufferGeometry;
+  private panelGeo: BufferGeometry;
   private boardGeo = new PlaneGeometry(BOARD_W, BOARD_H);
-  private curtainGeo = new PlaneGeometry(2.26, 3.3);
+  private curtainGeo = curtainGeometry();
+  private chevronGeo = chevronGeometry();
   private idle: CanvasTexture;
-  // forceSinglePass: sonst zeichnet three.js doppelseitige durchsichtige Flächen zweimal und löst dafür in jedem Bild
-  // das Programm neu auf
-  private chevronMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: DoubleSide, forceSinglePass: true });
-  private chevronGeo: BufferGeometry;
 
   constructor(
-    private litMat: MeshLambertMaterial,
-    glowMat: Material,
     private font: string,
     private anisotropy: number,
   ) {
-    const f = frameGeometry();
-    this.frameLit = new Mesh(f.lit, litMat);
-    this.frameGlow = new Mesh(f.glow, glowMat);
-    this.chevronGeo = Gates.chevrons();
+    const k = new Kit(5, false);
+    buildGate(k);
+    this.frameGeo = k.g.build();
+    const p = new Kit(5, false);
+    buildPanels(p, LANE_X, BOARD_W, BOARD_H);
+    this.panelGeo = p.g.build();
     this.idle = idleTexture(anisotropy);
-  }
-
-  /** Pfeile am Boden vor den Toren: „^“ aus zwei flachen Balken, Spitze in Laufrichtung (−z). */
-  private static chevrons() {
-    const cb = new GeoBuilder();
-    for (const x of LANE_X) {
-      for (const dz of [5.5, 8.5, 11.5]) {
-        const tip = [x, dz - 0.2];
-        for (const side of [-1, 1]) {
-          const end = [x + side * 0.34, dz + 0.14];
-          const cx = (tip[0] + end[0]) / 2, cz = (tip[1] + end[1]) / 2;
-          const vx = (end[0] - tip[0]) / 2, vz = (end[1] - tip[1]) / 2;
-          const len = Math.hypot(vx, vz);
-          const ux = (-vz / len) * 0.065, uz = (vx / len) * 0.065;
-          cb.quad(cx, 0.045, cz, ux, 0, uz, vx, 0, vz, 0xffffff);
-        }
-      }
-    }
-    return cb.build();
   }
 
   private make(): Instance {
     const group = new Group();
-    const frameMats: Material[] = [];
-    for (const src of [this.frameLit, this.frameGlow]) {
-      const m = src.clone();
-      m.material = (src.material as Material).clone();
-      m.material.transparent = true;
-      frameMats.push(m.material);
-      group.add(m);
-    }
+    const frameFade: Uniform = { value: 1 };
+    const boardFade: Uniform = { value: 1 };
+    const bias: Uniform = { value: DEPTH_BIAS };
+    const frame = new Mesh(this.frameGeo, solidMaterial({ fade: frameFade }));
+    frame.layers.enable(CAST_MOVING);
+    group.add(frame);
     const boardGroup = new Group();
     boardGroup.position.set(0, BOARD_BOTTOM, 0);
     group.add(boardGroup);
-    const bias: Uniform = { value: DEPTH_BIAS };
-    const panelMat = withDepthBias(this.litMat.clone(), bias, 'panel-bias');
-    panelMat.transparent = true;
-    const boardMats: Material[] = [panelMat];
-    boardGroup.add(new Mesh(this.panelGeo, panelMat));
-    const boards: Board[] = [];
-    const curtains: Mesh[] = [];
-    const mats: ShaderMaterial[] = [];
-    LANE_X.forEach((x) => {
-      const b = new Board(this.font, this.boardGeo, this.anisotropy, bias, this.idle);
-      b.mesh.position.set(x, BOARD_H / 2, 0.02);
-      b.mesh.rotation.x = -0.06;
+    const panel = new Mesh(this.panelGeo, solidMaterial({ fade: boardFade, bias }));
+    boardGroup.add(panel);
+    const boards = LANE_X.map((x) => {
+      const b = new Board(this.font, this.boardGeo, this.anisotropy, bias, boardFade, this.idle);
+      b.mesh.position.set(x, BOARD_H / 2, 0.012);
       b.mesh.renderOrder = 3;
-      boardMats.push(b.mat);
       boardGroup.add(b.mesh);
-      boards.push(b);
-      const mat = curtainMaterial();
-      const c = new Mesh(this.curtainGeo, mat);
-      c.position.set(x, 1.72, 0);
-      c.renderOrder = 5;
-      group.add(c);
-      curtains.push(c);
-      mats.push(mat);
+      return b;
     });
-    const chevrons = new Mesh(this.chevronGeo, this.chevronMat);
-    group.add(chevrons);
-    const inst: Instance = { group, boardGroup, boards, curtains, mats, frameMats, boardMats, chevrons, gate: null, room: 1, k: 1, bias, askedAt: -1, resolvedAt: -1, resolvedReal: -1, todo: [] };
+    const curtain = new Mesh(this.curtainGeo, curtainMaterial(frameFade));
+    curtain.renderOrder = 5;
+    const chevrons = new Mesh(this.chevronGeo, chevronMaterial({ value: new Vector3() }));
+    chevrons.renderOrder = 2;
+    group.add(curtain, chevrons);
+    for (const m of [frame, panel, curtain, chevrons, ...boards.map((b) => b.mesh)]) m.frustumCulled = false;
+    const inst: Instance = { group, boardGroup, boards, curtain, solids: [frame, panel], frameFade, boardFade, chevrons, gate: null, room: 1, k: 1, bias, sel: [0, 0, 0], askedAt: -1, resolvedAt: -1, resolvedReal: -1, todo: [] };
     this.pool.push(inst);
     return inst;
   }
@@ -435,13 +503,13 @@ export class Gates {
     inst.resolvedAt = -1;
     inst.resolvedReal = -1;
     inst.todo.length = 0;
+    inst.sel = [0, 0, 0];
     inst.group.position.set(0, 0, -g.s);
     for (const b of inst.boards) b.showIdle();
-    inst.mats.forEach((m) => {
-      m.uniforms.color.value.set(GATE.idle);
-      m.uniforms.strength.value = 0.35;
-      m.uniforms.flash.value = 0;
-    });
+    const u = inst.curtain.material.uniforms;
+    for (const c of u.uCol.value as Color[]) c.copy(LIGHT.idle);
+    (u.uK.value as Vector3).set(0.35, 0.35, 0.35);
+    (u.uHit.value as Vector3).set(-1, -1, -1);
     this.group.add(inst.group);
   }
 
@@ -463,6 +531,7 @@ export class Gates {
     inst.resolvedAt = this.time;
     inst.resolvedReal = this.real;
     const ci = g.question.correctIndex;
+    const col = inst.curtain.material.uniforms.uCol.value as Color[];
     g.question.answers.forEach((a, i) => {
       const b = inst.boards[i];
       b.next = null;
@@ -470,10 +539,16 @@ export class Gates {
       // die gewählte sofort, die richtige ein Bild später, die dritte wird nur abgedunkelt (kein neues Bild nötig)
       if (i === g.chosen) b.draw(a, g.correct ? 'good' : 'bad', g.correct ? 'good' : 'bad');
       else if (i === ci) inst.todo.push(() => b.draw(a, 'good', 'good'));
-      else b.mat.color.setScalar(DIM);
-      const m = inst.mats[i];
-      if (i === g.chosen) m.uniforms.color.value.set(g.correct ? GATE.good : GATE.bad);
-      else if (i === ci) m.uniforms.color.value.set(GATE.good);
+      else b.u.uDim.value = DIM;
+      const flash = b.u.uFlash.value as Vector3;
+      if (i === g.chosen) {
+        col[i].copy(g.correct ? LIGHT.good : LIGHT.bad);
+        if (g.correct) flash.set(0.5, 1.6, 0.8);
+        else flash.set(1.6, 0.5, 0.4);
+      } else if (i === ci) {
+        col[i].copy(LIGHT.good);
+        flash.set(0.3, 1.0, 0.5);
+      }
     });
   }
 
@@ -504,8 +579,9 @@ export class Gates {
    * @param cameraS  Position der Kamera auf der Strecke: Tore kurz vor der Kamera werden ausgeblendet,
    *                 damit sie nach dem Durchlaufen nicht die Figur verdecken.
    * @param realDt   Echtzeit – für das Ausblenden nach dem Durchlaufen
+   * @param playerX  Lage der Figur quer zur Strecke: Ihre Spur leuchtet heller
    */
-  update(dt: number, playerS: number, cameraS = playerS - 9, realDt = dt) {
+  update(dt: number, playerS: number, cameraS = playerS - 9, realDt = dt, playerX = 0) {
     this.time += dt;
     this.real += realDt;
     for (const inst of this.pool) {
@@ -527,23 +603,39 @@ export class Gates {
       // Leuchttafeln haben keinen Dunst: ganz hinten sanft einblenden statt aufploppen
       const far = 1 - smoothstep(VIEW_AHEAD - 45, VIEW_AHEAD - 5, depth);
       inst.group.visible = fade > 0.005;
-      for (const m of inst.frameMats) m.opacity = fade;
-      for (const m of inst.boardMats) m.opacity = fade * far;
-      for (const m of inst.mats) m.uniforms.fade.value = fade;
+      inst.frameFade.value = fade;
+      inst.boardFade.value = fade * far;
       if (!inst.group.visible) continue;
+      inst.solids[0].material.transparent = fade < 0.995;
+      inst.solids[1].material.transparent = fade * far < 0.995;
       inst.k = damp(inst.k, this.wantScale(inst, depth), 6, realDt);
       inst.boardGroup.scale.setScalar(inst.k);
       inst.bias.value = DEPTH_BIAS + Math.max(0, depth) * (1 - 1 / inst.k);
       if (inst.askedAt >= 0 && inst.resolvedAt < 0) this.turn(inst);
       const asked = inst.askedAt >= 0;
-      inst.mats.forEach((m, i) => {
-        m.uniforms.time.value = this.time + i * 0.3;
-        const target = inst.resolvedAt >= 0 ? (i === g.chosen || (g.question && i === g.question.correctIndex) ? 1 : 0.25) : asked ? 1 : 0.35;
-        m.uniforms.strength.value += (target - m.uniforms.strength.value) * Math.min(1, dt * 6);
-        const since = inst.resolvedAt >= 0 ? this.time - inst.resolvedAt : -1;
-        m.uniforms.flash.value = since >= 0 && (i === g.chosen || (g.question && i === g.question.correctIndex)) ? Math.max(0.25, 1 - since * 1.2) : 0;
-      });
-      inst.chevrons.visible = asked && inst.resolvedAt < 0;
+      const open = asked && inst.resolvedAt < 0;
+      const cu = inst.curtain.material.uniforms;
+      const col = cu.uCol.value as Color[];
+      const kk = cu.uK.value as Vector3;
+      const hit = cu.uHit.value as Vector3;
+      const ck = (inst.chevrons.material as ShaderMaterial).uniforms.uK.value as Vector3;
+      const since = inst.resolvedAt >= 0 ? this.real - inst.resolvedReal : -1;
+      // die eigene Spur erst hervorheben, wenn das Tor das nächste Ziel ist
+      const focus = open ? 1 - smoothstep(45, 75, g.s - playerS) : 0;
+      for (let i = 0; i < 3; i++) {
+        const mine = Math.max(0, 1 - Math.abs(LANE_X[i] - playerX) / 1.6);
+        inst.sel[i] = damp(inst.sel[i], focus * mine, 14, realDt);
+        const s = inst.sel[i];
+        const right = i === g.chosen || (!!g.question && i === g.question.correctIndex);
+        const target = inst.resolvedAt >= 0 ? (right ? 1.1 : 0.12) : asked ? 0.5 + 0.75 * s : 0.3;
+        kk.setComponent(i, damp(kk.getComponent(i), target, 8, realDt));
+        if (open) col[i].lerp(LIGHT.asked, 1 - Math.exp(-5 * realDt));
+        hit.setComponent(i, since >= 0 && right ? since : -1);
+        inst.boards[i].u.uSel.value = s * 0.9;
+        ck.setComponent(i, open ? 0.35 + 0.65 * s : 0);
+        if (since >= 0) (inst.boards[i].u.uFlash.value as Vector3).multiplyScalar(Math.exp(-3 * realDt));
+      }
+      inst.chevrons.visible = open;
     }
   }
 

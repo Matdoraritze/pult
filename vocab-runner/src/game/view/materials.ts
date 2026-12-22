@@ -177,6 +177,10 @@ void main() {
         vec2 g = vec2(q.x / 0.13, (q.y - 1.35) / 0.36);
         float bt = h2(floor(g));
         if (q.y > 1.35 && q.y < 2.07) c = mix(c * 0.6, vec3(0.2 + bt * 0.6, 0.35 + 0.3 * fract(bt * 7.0), 0.18), step(0.25, fract(g.x)) * step(fract(g.y), 0.7));
+      } else if (kind > 3.5) {
+        // gegenüber: die Fenster der anderen Wagenseite
+        vec2 g = vec2(fract(q.x / 1.45 + 0.1), q.y);
+        c = mix(vec3(0.62, 0.52, 0.38), vec3(0.98, 1.06, 1.12), step(0.08, g.x) * step(g.x, 0.92) * step(0.05, g.y) * step(g.y, 0.95));
       } else {
         // Wohnung und Büro: Bild an der Wand, Tür
         vec2 r2 = abs(q.xy - vec2(size.x * (0.25 + 0.5 * hue), 1.15)) - vec2(0.34, 0.26);
@@ -200,6 +204,26 @@ void main() {
         vec2 lp = vec2((fract(e.x / 1.5 + 0.5) - 0.5) * 1.5, e.y - (size.y - 0.62));
         float bulb = smoothstep(0.17, 0.13, length(lp * vec2(1.0, 1.5)));
         c = mix(c, vec3(9.0, 6.4, 3.6) * (0.35 + 0.9 * uLamp.z), bulb);
+      }
+    }
+    if (kind > 3.5) {
+      // Fahrgastraum: Sitzreihen, Haltestangen, einige Fahrgäste
+      float tc = 0.55 / d.z;
+      vec2 e = p + d.xy * tc;
+      if (tc < tm) {
+        float cell = floor(e.x / 0.78);
+        vec2 f = vec2(fract(e.x / 0.78) * 0.78 - 0.39, e.y);
+        float who = h2(vec2(cell, floor(seed * 977.0)));
+        if (who > 0.42) {
+          float cc = h1(cell * 3.7 + seed * 31.0);
+          vec3 coat = cc < 0.25 ? vec3(0.10, 0.14, 0.24) : cc < 0.5 ? vec3(0.34, 0.24, 0.14) : cc < 0.75 ? vec3(0.13, 0.22, 0.17) : vec3(0.36, 0.13, 0.11);
+          vec2 b2 = (f - vec2(0.0, 0.02)) / vec2(0.23, 0.34);
+          if (dot(b2, b2) < 1.0) { c = coat; q.z = 0.6; }
+          vec2 hd = (f - vec2(0.0, 0.44)) / vec2(0.105, 0.135);
+          if (dot(hd, hd) < 1.0) { c = mix(vec3(0.72, 0.50, 0.38), vec3(0.42, 0.27, 0.19), h1(who * 9.0)); q.z = 0.6; if (hd.y > 0.25) c = vec3(0.16, 0.10, 0.07) * (0.6 + who); }
+        }
+        if (f.y < 0.12 && abs(f.x) > 0.27) { c = vec3(0.10, 0.28, 0.25); q.z = 0.6; }
+        if (abs(f.x - 0.37) < 0.014) { c = vec3(0.95, 0.78, 0.42); q.z = 0.5; }
       }
     }
     // Licht im Raum: tagsüber vom Fenster, abends von der Lampe
@@ -408,6 +432,52 @@ void main() {
   Light L = lightAt(vW, n);
   vec3 col = shade(alb, n, 0.5 * (1.0 - vMat.y), 0.0, vAo, vW, v, L);
   col += alb * vMat.w * (0.25 + 1.5 * uLamp.z + 1.2 * L.inside);
+  gl_FragColor = finish(applyFog(col, vP, vW));
+}`,
+    }),
+  );
+}
+
+/**
+ * Münzen und Goldteile: poliertes Metall unter gedachtem Studiolicht – so funkeln sie in jeder Umgebung gleich gut,
+ * auch im Tunnel. aTint färbt das Metall.
+ */
+export function goldMaterial(): ShaderMaterial {
+  return register(
+    new ShaderMaterial({
+      uniforms: shared(),
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+${PACKED_VERTEX}
+varying vec3 vW, vP, vN, vTint;
+void main() {
+  mat4 m = objectMatrix();
+  vec4 w = m * vec4(position.xyz, 1.0);
+  vW = w.xyz;
+  vP = bendWorld(w.xyz);
+  vN = mat3(m) * normalize(aNrm.xyz);
+  vTint = aTint.rgb;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec3 vW, vP, vN, vTint;
+void main() {
+  vec3 n = normalize(vN);
+  vec3 v = normalize(cameraPosition - vP);
+  vec3 r = reflect(-v, n);
+  float td = tunnelDepth(vW);
+  float open = daylight(td);
+  float lum = mix(0.62, dot(uAmbSky + uAmbSun, vec3(0.5)) + dot(uSunCol, vec3(0.12)), open);
+  lum = 0.55 + 0.45 * min(1.4, lum);
+  // Studio: heller Himmel, warmer Boden, zwei Lichtleisten
+  vec3 env = mix(vec3(0.42, 0.24, 0.10), vec3(1.05, 0.98, 0.86), smoothstep(-0.45, 0.7, r.y));
+  env += vec3(2.6, 2.35, 1.9) * smoothstep(0.80, 0.98, dot(r, normalize(vec3(0.42, 0.62, 0.66))));
+  env += vec3(1.2, 1.1, 0.95) * smoothstep(0.10, 0.0, abs(r.x * 0.85 + r.y * 0.4 + 0.25)) * smoothstep(-0.2, 0.3, r.z);
+  vec3 gold = vec3(1.0, 0.66, 0.20) * vTint;
+  float fr = pow(1.0 - max(0.0, dot(n, v)), 4.0);
+  vec3 col = env * mix(gold, vec3(1.0, 0.9, 0.7), fr * 0.6) * lum;
+  col += gold * 0.12;
   gl_FragColor = finish(applyFog(col, vP, vW));
 }`,
     }),

@@ -17,6 +17,10 @@ import { buildPark, buildParkEdge, parkBase } from '../../src/game/view/world/pa
 import { buildStation } from '../../src/game/view/world/station';
 import { buildTunnel } from '../../src/game/view/world/tunnel';
 import { Kit } from '../../src/game/view/world/kit';
+import { goldMaterial } from '../../src/game/view/materials';
+import { coinGeo } from '../../src/game/view/models/coin';
+import { buildBarrier, buildCart, buildOverhead, buildTarp } from '../../src/game/view/models/obstacles';
+import { LIVERIES, buildTram } from '../../src/game/view/models/tram';
 import { signTexture } from '../../src/game/view/world/signs';
 
 const q = new URLSearchParams(location.search);
@@ -124,7 +128,49 @@ function zone(scene: Scene) {
   console.log('Bauzeit', Math.round(performance.now() - t0), 'ms', 'nah', n0, 'fern', n1);
 }
 
-const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone };
+/** Modelle nebeneinander: ?modell=bahn,sperre,wagen,balken,plane,muenze&fern=1 */
+function modelle(scene: Scene) {
+  const far = q.has('fern');
+  const g = new Kit(1, false);
+  g.g.use('pflaster').quad([-30, 0, 20], [30, 0, 20], [30, 0, -40], [-30, 0, -40]);
+  place(scene, g, 0);
+  const list = (q.get('modell') ?? 'bahn0').split(',');
+  const gap = Number(q.get('abstand') ?? 2.9);
+  list.forEach((name, i) => {
+    const k = new Kit(3, far);
+    const v = parseInt(name.replace(/\D/g, '')) || 0;
+    const n = name.replace(/\d/g, '');
+    if (n === 'bahn') buildTram(k, LIVERIES[v]);
+    if (n === 'sperre') buildBarrier(k);
+    if (n === 'wagen') buildCart(k);
+    if (n === 'balken') buildOverhead(k);
+    if (n === 'plane') buildTarp(k);
+    console.log(name, 'fest', k.g.triangles, 'Glas', k.glass.triangles, 'Schilder', k.sign.triangles);
+    const x = (i - (list.length - 1) / 2) * gap;
+    if (n === 'muenze') {
+      const m = new Mesh(coinGeo(far).build(), goldMaterial());
+      m.position.set(x, 0.95, -0.5);
+      m.rotation.y = 0.5 + i * 0.5;
+      m.layers.enable(CAST_STATIC);
+      scene.add(m);
+      console.log('Münze', coinGeo(far).triangles);
+      return;
+    }
+    const place1 = (geo: Geo, m: Mats[keyof Mats], cast: number) => {
+      if (!geo.ni) return;
+      const mesh = new Mesh(geo.build(), m);
+      mesh.position.set(x, 0, 0);
+      if (cast) mesh.layers.enable(cast);
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+    };
+    place1(k.g, mats.solid, CAST_STATIC);
+    place1(k.glass, mats.glass, 0);
+    place1(k.sign, mats.sign, 0);
+  });
+}
+
+const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, modelle };
 
 async function main() {
   const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });

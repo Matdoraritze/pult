@@ -335,18 +335,38 @@ export function unregister(m: ShaderMaterial) {
   registry.delete(m);
 }
 
-/** Alles Feste: Gebäude, Boden, Möbel, Züge, Hindernisse. Farbe und Relief kommen aus den Oberflächen-Schichten. */
-export function solidMaterial(opts: { glow?: boolean } & ShaderMaterialParameters = {}): ShaderMaterial {
-  const { glow, ...rest } = opts;
+/** Tiefenvorsprung: rückt nur in der Tiefe nach vorn, Lage und Größe im Bild bleiben gleich. */
+export const BIAS_GLSL = /* glsl */ `
+#ifdef BIAS
+uniform float uBias;
+vec4 projectBiased(vec3 p) {
+  vec4 v = viewMatrix * vec4(p, 1.0);
+  vec4 o = projectionMatrix * v;
+  vec4 q = projectionMatrix * vec4(v.xy, min(v.z + uBias, -0.25), 1.0);
+  o.z = q.z / q.w * o.w;
+  return o;
+}
+#else
+vec4 projectBiased(vec3 p) { return projectionMatrix * viewMatrix * vec4(p, 1.0); }
+#endif
+`;
+
+/**
+ * Alles Feste: Gebäude, Boden, Möbel, Züge, Hindernisse. Farbe und Relief kommen aus den Oberflächen-Schichten.
+ * fade: Deckkraft (Tore blenden vor der Kamera aus), bias: Tiefenvorsprung in Metern.
+ */
+export function solidMaterial(opts: { fade?: { value: number }; bias?: { value: number } } & ShaderMaterialParameters = {}): ShaderMaterial {
+  const { fade, bias, ...rest } = opts;
   return register(
     new ShaderMaterial({
-      uniforms: shared(),
+      uniforms: shared({ ...(fade ? { uFade: fade } : {}), ...(bias ? { uBias: bias } : {}) }),
       side: FrontSide,
       ...rest,
-      defines: { ...(glow ? { GLOW: 1 } : {}) },
+      defines: { ...(fade ? { FADE: 1 } : {}), ...(bias ? { BIAS: 1 } : {}) },
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
 ${PACKED_VERTEX}
+${BIAS_GLSL}
 varying vec3 vW, vP, vN, vT, vTint;
 varying vec2 vUv;
 varying float vAo;
@@ -372,10 +392,13 @@ void main() {
 #endif
   vAo = aTint.a;
   vMat = vec4(floor(aMat.x * 255.0 + 0.5), aMat.yzw);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = projectBiased(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+#ifdef FADE
+uniform float uFade;
+#endif
 uniform mediump sampler2DArray uAlb;
 uniform mediump sampler2DArray uNrm;
 varying vec3 vW, vP, vN, vT, vTint;
@@ -418,6 +441,9 @@ void main() {
   }
   col += alb * (vMat.w * vMat.w * 9.0);
   gl_FragColor = finish(applyFog(col, vP, vW));
+#ifdef FADE
+  gl_FragColor.a = uFade;
+#endif
 }`,
     }),
   );

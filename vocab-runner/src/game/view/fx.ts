@@ -1,262 +1,373 @@
-// Kleine Effekte: Funken (Münzen, Tore), Staub (Landung, Rutschen), Ringwelle beim Durchlaufen eines Tores.
+// Funken, Staub, Glanzpunkte und Druckwellen. Jedes Teilchen wird beim Entstehen einmal eingetragen, seine Bahn
+// rechnet danach die Grafikkarte aus – so kosten auch viele Teilchen fast nichts, und alles ist ein Zeichenaufruf.
 import {
-  AdditiveBlending,
   BufferAttribute,
-  BufferGeometry,
-  Color,
+  CustomBlending,
   DynamicDrawUsage,
   Group,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   Mesh,
-  MeshBasicMaterial,
-  NormalBlending,
-  Points,
-  RingGeometry,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   ShaderMaterial,
-  type Blending,
-  type Texture,
+  type Color,
 } from 'three';
+import type { PowerKind } from '../config';
+import { POWER_LIGHT } from './powerups';
+import { BEND_GLSL, LIGHT_GLSL, register, shared } from './shading';
 
-class ParticleSystem {
-  readonly points: Points;
-  private pos: Float32Array;
-  private vel: Float32Array;
-  private col: Float32Array;
-  private size: Float32Array;
-  private alpha: Float32Array;
-  private life: Float32Array;
-  private maxLife: Float32Array;
-  private baseSize: Float32Array;
-  private grav: Float32Array;
+type RGB = readonly [number, number, number];
+
+/** Arten: Funke (Strich), Staub, Stern, stehende Welle, Bodenwelle, Splitter (1 = weicher Lichtpunkt, zurzeit frei) */
+const SPARK = 0;
+const DUST = 2;
+const STAR = 3;
+const WAVE = 4;
+const GROUND = 5;
+const SHARD = 6;
+
+const GOLD: RGB = [2.4, 1.5, 0.42];
+const WHITE: RGB = [2.2, 2.1, 1.9];
+const STONE: RGB = [0.62, 0.56, 0.48];
+
+interface Emit {
+  kind: number;
+  color: RGB;
+  size: number;
+  life: number;
+  /** Grundgeschwindigkeit */
+  v?: RGB;
+  /** zufällige Geschwindigkeit in alle Richtungen */
+  spread?: number;
+  /** Streuung am Ort */
+  jitter?: number;
+  gravity?: number;
+  drag?: number;
+}
+
+class Particles {
+  readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private next = 0;
-  /** lebt gerade ein Funke? Sonst wird weder gerechnet noch gezeichnet. */
-  private alive = false;
-  readonly material: ShaderMaterial;
+  private time = 0;
+  private until = -1;
+  private u = { uNow: { value: 0 } };
+  /** Anteil der Teilchen (Grafikstufe) */
+  amount = 1;
 
-  constructor(private capacity: number, tex: Texture, blending: Blending) {
-    const g = new BufferGeometry();
-    this.pos = new Float32Array(capacity * 3);
-    this.vel = new Float32Array(capacity * 3);
-    this.col = new Float32Array(capacity * 3);
-    this.size = new Float32Array(capacity);
-    this.alpha = new Float32Array(capacity);
-    this.life = new Float32Array(capacity);
-    this.maxLife = new Float32Array(capacity).fill(1);
-    this.baseSize = new Float32Array(capacity);
-    this.grav = new Float32Array(capacity);
-    g.setAttribute('position', new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage));
-    g.setAttribute('pcolor', new BufferAttribute(this.col, 3).setUsage(DynamicDrawUsage));
-    g.setAttribute('psize', new BufferAttribute(this.size, 1).setUsage(DynamicDrawUsage));
-    g.setAttribute('palpha', new BufferAttribute(this.alpha, 1).setUsage(DynamicDrawUsage));
-    this.material = new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending,
-      uniforms: { map: { value: tex }, scale: { value: 400 } },
-      vertexShader: /* glsl */ `
-        attribute vec3 pcolor; attribute float psize; attribute float palpha;
-        uniform float scale;
-        varying vec3 vC; varying float vA;
-        void main() {
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mv;
-          gl_PointSize = psize * scale / max(0.5, -mv.z);
-          vC = pcolor; vA = palpha;
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D map; varying vec3 vC; varying float vA;
-        void main() {
-          float a = texture2D(map, gl_PointCoord).a * vA;
-          if (a < 0.01) discard;
-          gl_FragColor = vec4(vC, a);
-          #include <colorspace_fragment>
-        }`,
-    });
-    this.points = new Points(g, this.material);
-    this.points.frustumCulled = false;
-    this.points.renderOrder = 6;
-    this.points.visible = false;
+  constructor(private cap: number) {
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    for (let i = 0; i < 4; i++) {
+      const a = new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage);
+      if (i === 0) (a.array as Float32Array).fill(-1e3);
+      g.setAttribute(`a${i}`, a);
+    }
+    g.instanceCount = cap;
+    this.mesh = new Mesh(
+      g,
+      register(
+        new ShaderMaterial({
+          uniforms: shared(this.u),
+          transparent: true,
+          depthWrite: false,
+          blending: CustomBlending,
+          blendSrc: OneFactor,
+          blendDst: OneMinusSrcAlphaFactor,
+          vertexShader: /* glsl */ `
+${BEND_GLSL}
+attribute vec4 a0, a1, a2, a3;
+uniform float uNow;
+varying vec2 vQ;
+varying vec3 vC, vP;
+varying float vT;
+flat varying float vK, vR;
+void main() {
+  // a0 Ort+Beginn, a1 Tempo+Dauer, a2 Farbe+Größe, a3 Schwerkraft, Luftwiderstand, Art, Zufall
+  float t = uNow - a0.w;
+  float q = t / a1.w;
+  vQ = position.xy;
+  vC = a2.rgb;
+  vT = q;
+  vK = a3.z;
+  vR = a3.w;
+  if (t < 0.0 || q >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vP = vec3(0.0); return; }
+  float k = max(a3.y, 0.01);
+  float e = exp(-k * t);
+  float f = (1.0 - e) / k;
+  vec3 p = a0.xyz + a1.xyz * f - vec3(0.0, a3.x, 0.0) * ((t - f) / k);
+  vec3 vel = a1.xyz * e - vec3(0.0, a3.x * f, 0.0);
+  p.y = max(p.y, 0.03);
+  float s = a2.w;
+  vec3 w = (modelMatrix * vec4(p, 1.0)).xyz;
+  if (vK > 3.5 && vK < 5.5) {
+    // Wellen stehen quer zur Strecke oder liegen am Boden
+    s *= 0.25 + 0.75 * (1.0 - pow(1.0 - q, 2.6));
+    w += (vK < 4.5 ? vec3(position.xy, 0.0) : vec3(position.x, 0.0, -position.y)) * s;
+    vP = bendWorld(w);
+    gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+    return;
+  }
+  vP = bendWorld(w);
+  vec4 v = viewMatrix * vec4(vP, 1.0);
+  if (vK < 0.5) {
+    // Funken ziehen sich in Flugrichtung in die Länge
+    s *= 1.0 - q * q;
+    vec2 d = (mat3(viewMatrix) * mat3(modelMatrix) * vel).xy;
+    float l = length(d);
+    vec2 r = l > 0.001 ? d / l : vec2(1.0, 0.0);
+    float len = s + min(l * 0.035, 0.42);
+    v.xy += r * position.x * len + vec2(-r.y, r.x) * position.y * s * 0.42;
+  } else if (vK > 5.5) {
+    // Splitter taumeln
+    float a = vR * 6.28 + t * (5.0 + 6.0 * vR);
+    vec2 c = vec2(cos(a), sin(a));
+    vec2 o = vec2(position.x, position.y * cos(a * 1.3 + vR * 9.0)) * s * (1.0 - q * 0.5);
+    v.xy += vec2(o.x * c.x - o.y * c.y, o.x * c.y + o.y * c.x);
+  } else {
+    if (vK > 1.5 && vK < 2.5) s *= 0.55 + 0.9 * sqrt(q);
+    else s *= sin(3.14159 * pow(q, 0.6)) * 0.85 + 0.15;
+    float a = vR * 6.28 + (vK > 2.5 ? t * 2.0 : t * 0.4 * (vR - 0.5));
+    vec2 c = vec2(cos(a), sin(a));
+    v.xy += vec2(position.x * c.x - position.y * c.y, position.x * c.y + position.y * c.x) * s;
+  }
+  gl_Position = projectionMatrix * v;
+}`,
+          fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec2 vQ;
+varying vec3 vC, vP;
+varying float vT;
+flat varying float vK, vR;
+void main() {
+  float d2 = dot(vQ, vQ);
+  float fade = 1.0 - vT;
+  float a;
+  vec4 o;
+  if (vK > 1.5 && vK < 2.5) {
+    // Staub: weiche Wölkchen im Licht der Umgebung
+    if (d2 > 1.0) discard;
+    float n = sin(vQ.x * 4.1 + vR * 40.0) * sin(vQ.y * 3.7 + vR * 23.0) + 0.5 * sin(vQ.x * 9.0 - vR * 11.0) * sin(vQ.y * 8.0 + vR * 31.0);
+    a = smoothstep(1.0, 0.0, d2 + n * 0.22) * fade * fade * smoothstep(0.0, 0.12, vT) * 0.42;
+    float td = tunnelDepth(vP);
+    vec3 light = (uAmbSky * 0.8 + uAmbSun * 0.5 + uSunCol * (0.16 + 0.10 * vQ.y)) * daylight(td) + TUBE * 0.45 * smoothstep(-1.0, 3.0, td);
+    vec3 c = finish(vC * light).rgb;
+    o = vec4(c * a, a);
+  } else {
+    if (vK < 0.5) a = exp(-vQ.y * vQ.y * 5.0) * smoothstep(1.0, 0.1, abs(vQ.x)) * fade * 1.5;
+    else if (vK < 1.5) a = (exp(-d2 * 4.5) - 0.011) * step(d2, 1.0) * fade;
+    else if (vK < 3.5) {
+      float ray = exp(-abs(vQ.x) * 22.0) * exp(-abs(vQ.y) * 3.0) + exp(-abs(vQ.y) * 22.0) * exp(-abs(vQ.x) * 3.0);
+      a = (exp(-d2 * 60.0) * 2.0 + ray * (1.0 - min(d2, 1.0))) * smoothstep(0.0, 0.1, vT) * fade;
+    } else if (vK < 5.5) {
+      float r = sqrt(d2);
+      a = (smoothstep(0.90, 0.985, r) * smoothstep(1.0, 0.985, r) + 0.045 * smoothstep(0.35, 0.95, r) * step(r, 1.0)) * fade * fade;
+    } else {
+      // Splitter: glänzende Scherben
+      vec2 q = vQ;
+      if (q.y < -0.7 || q.y > 0.9 - abs(q.x + 0.25 * sin(vR * 50.0)) * 1.8) discard;
+      a = fade * (0.55 + 0.45 * sin(vT * 26.0 + vR * 30.0));
+    }
+#ifdef DIRECT
+    a *= 0.55;
+#endif
+    o = vec4(vC * a, 0.0);
+  }
+  gl_FragColor = o;
+}`,
+        }),
+      ),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 8;
+    this.mesh.visible = false;
   }
 
-  burst(x: number, y: number, z: number, n: number, color: Color, o: { speed?: number; up?: number; life?: number; size?: number; gravity?: number; spread?: number; back?: number } = {}) {
-    const speed = o.speed ?? 3;
-    this.alive = true;
-    this.points.visible = true;
+  emit(n: number, x: number, y: number, z: number, o: Emit, always = false) {
+    n = always ? n : Math.max(1, Math.round(n * this.amount));
+    const j = o.jitter ?? 0.1;
+    const sp = o.spread ?? 0;
+    const v = o.v ?? [0, 0, 0];
+    const attr = [0, 1, 2, 3].map((i) => this.mesh.geometry.getAttribute(`a${i}`) as InstancedBufferAttribute);
+    const [A, B, C, D] = attr.map((q) => q.array as Float32Array);
     for (let i = 0; i < n; i++) {
-      const k = this.next;
-      this.next = (this.next + 1) % this.capacity;
+      const k = this.next * 4;
+      this.next = (this.next + 1) % this.cap;
+      // gleichmäßig auf einer Kugel verteilt
+      const c = Math.random() * 2 - 1;
       const a = Math.random() * Math.PI * 2;
-      const r = Math.random();
-      const sp = (o.spread ?? 1) * speed * (0.4 + 0.6 * r);
-      this.pos[k * 3] = x + (Math.random() - 0.5) * 0.2;
-      this.pos[k * 3 + 1] = y + (Math.random() - 0.5) * 0.2;
-      this.pos[k * 3 + 2] = z + (Math.random() - 0.5) * 0.2;
-      this.vel[k * 3] = Math.cos(a) * sp;
-      this.vel[k * 3 + 1] = (o.up ?? 1.5) * (0.5 + Math.random()) + Math.sin(a) * sp * 0.4;
-      this.vel[k * 3 + 2] = Math.sin(a) * sp + (o.back ?? 0);
-      this.col[k * 3] = color.r;
-      this.col[k * 3 + 1] = color.g;
-      this.col[k * 3 + 2] = color.b;
-      this.life[k] = this.maxLife[k] = (o.life ?? 0.6) * (0.7 + Math.random() * 0.6);
-      this.baseSize[k] = (o.size ?? 0.25) * (0.7 + Math.random() * 0.6);
-      this.grav[k] = o.gravity ?? 6;
+      const r = Math.sqrt(1 - c * c);
+      const m = sp * (0.35 + 0.65 * Math.random());
+      const life = always ? o.life : o.life * (0.65 + 0.7 * Math.random());
+      A[k] = x + (Math.random() - 0.5) * 2 * j;
+      A[k + 1] = y + (Math.random() - 0.5) * 2 * j;
+      A[k + 2] = z + (Math.random() - 0.5) * 2 * j;
+      A[k + 3] = this.time;
+      B[k] = v[0] + Math.cos(a) * r * m;
+      B[k + 1] = v[1] + c * m;
+      B[k + 2] = v[2] + Math.sin(a) * r * m;
+      B[k + 3] = life;
+      C[k] = o.color[0];
+      C[k + 1] = o.color[1];
+      C[k + 2] = o.color[2];
+      C[k + 3] = always ? o.size : o.size * (0.65 + 0.7 * Math.random());
+      D[k] = o.gravity ?? 0;
+      D[k + 1] = o.drag ?? 1.5;
+      D[k + 2] = o.kind;
+      D[k + 3] = Math.random();
+      this.until = Math.max(this.until, this.time + life);
     }
+    for (const q of attr) q.needsUpdate = true;
   }
 
   update(dt: number) {
-    if (!this.alive) return;
-    let alive = false;
-    const drag = Math.exp(-2.2 * dt);
-    for (let k = 0; k < this.capacity; k++) {
-      if (this.life[k] <= 0) {
-        this.alpha[k] = 0;
-        continue;
-      }
-      alive = true;
-      this.life[k] -= dt;
-      const t = Math.max(0, this.life[k] / this.maxLife[k]);
-      this.vel[k * 3 + 1] -= this.grav[k] * dt;
-      this.vel[k * 3] *= drag;
-      this.vel[k * 3 + 2] *= drag;
-      this.pos[k * 3] += this.vel[k * 3] * dt;
-      this.pos[k * 3 + 1] += this.vel[k * 3 + 1] * dt;
-      this.pos[k * 3 + 2] += this.vel[k * 3 + 2] * dt;
-      this.alpha[k] = t * t * (3 - 2 * t);
-      this.size[k] = this.baseSize[k] * (0.6 + 0.4 * t);
+    this.time += dt;
+    // Uhr zurückstellen, sobald nichts mehr fliegt (hält die Rechengenauigkeit auf der Grafikkarte)
+    if (this.time > this.until && this.time > 60) {
+      const a = this.mesh.geometry.getAttribute('a0') as InstancedBufferAttribute;
+      (a.array as Float32Array).fill(-1e3);
+      a.needsUpdate = true;
+      this.time = 0;
+      this.until = -1;
     }
-    this.alive = alive;
-    this.points.visible = alive;
-    if (!alive) return;
-    const g = this.points.geometry;
-    g.getAttribute('position').needsUpdate = true;
-    g.getAttribute('pcolor').needsUpdate = true;
-    g.getAttribute('psize').needsUpdate = true;
-    g.getAttribute('palpha').needsUpdate = true;
+    this.u.uNow.value = this.time;
+    this.mesh.visible = this.time <= this.until;
   }
 }
 
-interface Ring {
-  mesh: Mesh;
-  t: number;
-  active: boolean;
-  size: number;
-}
+const rgb = (c: Color, k = 1): RGB => [c.r * k, c.g * k, c.b * k];
 
 export class Fx {
   readonly group = new Group();
-  readonly sparks: ParticleSystem;
-  readonly dust: ParticleSystem;
-  private rings: Ring[] = [];
-  private ringGeo = new RingGeometry(0.82, 1.0, 48);
+  private p = new Particles(640);
 
-  constructor(dot: Texture) {
-    this.sparks = new ParticleSystem(360, dot, AdditiveBlending);
-    this.dust = new ParticleSystem(160, dot, NormalBlending);
-    this.group.add(this.sparks.points, this.dust.points);
-    for (let i = 0; i < 3; i++) this.newRing();
+  constructor() {
+    this.group.add(this.p.mesh);
   }
 
-  private newRing(): Ring {
-    const mat = new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
-    const r: Ring = { mesh: new Mesh(this.ringGeo, mat), t: 0, active: false, size: 1 };
-    r.mesh.renderOrder = 7;
-    r.mesh.visible = false;
-    this.rings.push(r);
-    this.group.add(r.mesh);
-    return r;
-  }
-
-  setScale(viewportPxHeight: number, fovDeg: number) {
-    const s = viewportPxHeight / (2 * Math.tan((fovDeg * Math.PI) / 360));
-    this.sparks.material.uniforms.scale.value = s;
-    this.dust.material.uniforms.scale.value = s;
-  }
-
-  coin(x: number, y: number, z: number) {
-    this.sparks.burst(x, y, z, 7, new Color(0xffd35a), { speed: 2.2, up: 1.4, life: 0.4, size: 0.16, gravity: 3 });
-  }
-
-  land(x: number, z: number, strong = 1) {
-    this.dust.burst(x, 0.08, z + 0.2, Math.round(6 * strong), new Color(0xcfc6b8), { speed: 1.6 * strong, up: 0.6, life: 0.45, size: 0.3, gravity: 1.2, back: 3 });
-  }
-
-  slide(x: number, z: number) {
-    this.dust.burst(x, 0.1, z + 0.3, 3, new Color(0xd6cdbf), { speed: 1.0, up: 0.5, life: 0.35, size: 0.26, gravity: 1, back: 4 });
-  }
-
-  impact(x: number, y: number, z: number) {
-    this.sparks.burst(x, y, z, 26, new Color(0xffffff), { speed: 5, up: 2.5, life: 0.5, size: 0.2, gravity: 9 });
-    this.dust.burst(x, 0.3, z, 14, new Color(0xbdb4a6), { speed: 3, up: 1.2, life: 0.7, size: 0.5, gravity: 2 });
-  }
-
-  puff(x: number, y: number, z: number) {
-    this.dust.burst(x, y, z, 10, new Color(0xe9e3da), { speed: 2.4, up: 1.6, life: 0.6, size: 0.7, gravity: 0.5 });
-  }
-
-  gate(x: number, z: number, good: boolean) {
-    const c = new Color(good ? 0x5ee08a : 0xff6a5f);
-    this.sparks.burst(x, 1.6, z, good ? 34 : 16, c, { speed: good ? 4.2 : 2.6, up: 2.2, life: 0.75, size: 0.22, gravity: 4 });
-    this.ring(x, 1.6, z, c);
-  }
-
-  /** Power-up eingesammelt: Funkenkranz und Ringwelle in seiner Farbe. */
-  power(x: number, y: number, z: number, color: number) {
-    const c = new Color(color);
-    this.sparks.burst(x, y, z, 30, c, { speed: 3.6, up: 1.8, life: 0.6, size: 0.2, gravity: 2.5 });
-    this.sparks.burst(x, y, z, 10, new Color(0xffffff), { speed: 2.2, up: 1.2, life: 0.45, size: 0.16, gravity: 1.5 });
-    this.ring(x, y, z, c, 1.25);
-  }
-
-  /** Schild fängt einen Aufprall ab: Splitter in Blau und Weiß. */
-  shieldBreak(x: number, y: number, z: number) {
-    this.sparks.burst(x, y, z, 40, new Color(0x64d2ff), { speed: 5.5, up: 2.4, life: 0.65, size: 0.22, gravity: 6 });
-    this.sparks.burst(x, y, z, 16, new Color(0xffffff), { speed: 4, up: 2, life: 0.4, size: 0.18, gravity: 5 });
-    this.ring(x, y, z, new Color(0x64d2ff), 1.6);
-    this.dust.burst(x, 0.4, z - 0.8, 12, new Color(0xe9e3da), { speed: 2.6, up: 1.4, life: 0.6, size: 0.6, gravity: 0.6 });
-  }
-
-  /** Combo-Stufe erreicht: goldener Kranz um die Figur, je höher die Stufe, desto mehr. */
-  combo(x: number, z: number, level: number) {
-    const gold = new Color(0xffd35a);
-    this.sparks.burst(x, 1.2, z, 24 + level * 16, gold, { speed: 3.2 + level * 0.8, up: 3 + level * 0.5, life: 0.9, size: 0.22, gravity: 3.5 });
-    this.sparks.burst(x, 1.2, z, 10 + level * 6, new Color(0xffffff), { speed: 2.5, up: 2.5, life: 0.6, size: 0.15, gravity: 2 });
-    this.ring(x, 1.0, z, gold, 1.2 + level * 0.25);
-  }
-
-  /** Münz-Multiplikator: kleines Glitzern am Körper. */
-  sparkle(x: number, y: number, z: number) {
-    this.sparks.burst(x + (Math.random() - 0.5) * 0.7, y + 0.3 + Math.random() * 1.3, z + (Math.random() - 0.5) * 0.4, 1, new Color(0xffd35a), { speed: 0.4, up: 0.5, life: 0.5, size: 0.13, gravity: -0.4 });
-  }
-
-  /** Punkte-Booster: Leuchtspur an den Füßen, nach hinten gezogen. */
-  trail(x: number, y: number, z: number) {
-    this.sparks.burst(x + (Math.random() - 0.5) * 0.35, y + 0.15 + Math.random() * 0.5, z + 0.25, 1, new Color(0xbf5af2), { speed: 0.3, up: 0.1, life: 0.42, size: 0.2, gravity: 0, back: 7 });
-  }
-
-  private ring(x: number, y: number, z: number, c: Color, size = 1) {
-    const r = this.rings.find((q) => !q.active) ?? this.newRing();
-    (r.mesh.material as MeshBasicMaterial).color.copy(c);
-    r.mesh.position.set(x, y, z);
-    r.size = size;
-    r.t = 0;
-    r.active = true;
-    r.mesh.visible = true;
+  /** Menge der Teilchen (Grafikstufe) */
+  set amount(k: number) {
+    this.p.amount = k;
   }
 
   update(dt: number) {
-    this.sparks.update(dt);
-    this.dust.update(dt);
-    for (const r of this.rings) {
-      if (!r.active) continue;
-      r.t += dt;
-      const k = r.t / 0.55;
-      if (k >= 1) {
-        r.active = false;
-        r.mesh.visible = false;
-        continue;
-      }
-      const s = (1.0 + k * 1.6) * r.size;
-      r.mesh.scale.set(s, s, s);
-      (r.mesh.material as MeshBasicMaterial).opacity = (1 - k) * (1 - k) * 0.9;
+    this.p.update(dt);
+  }
+
+  /** Eine Druckwelle: quer zur Strecke oder am Boden. */
+  private wave(x: number, y: number, z: number, color: RGB, size: number, life = 0.5, ground = false) {
+    this.p.emit(1, x, y, z, { kind: ground ? GROUND : WAVE, color, size, life, jitter: 0 }, true);
+  }
+
+  coin(x: number, y: number, z: number) {
+    this.p.emit(5, x, y, z, { kind: SPARK, color: GOLD, size: 0.05, life: 0.42, v: [0, 1.6, -3], spread: 2.6, gravity: 5 });
+    this.p.emit(1, x, y, z, { kind: STAR, color: [3, 2.3, 1.1], size: 0.42, life: 0.3, v: [0, 1.2, -4], jitter: 0.05 }, true);
+  }
+
+  /** Abdruck beim Absprung. */
+  jump(x: number, z: number) {
+    this.p.emit(5, x, 0.1, z + 0.15, { kind: DUST, color: STONE, size: 0.2, life: 0.4, v: [0, 0.4, 2.2], spread: 0.9, drag: 3 });
+  }
+
+  land(x: number, z: number, strong = 1) {
+    const n = Math.round(7 * strong);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+      this.p.emit(1, x + Math.cos(a) * 0.2, 0.1, z + 0.1 + Math.sin(a) * 0.15, { kind: DUST, color: STONE, size: 0.24, life: 0.5, v: [Math.cos(a) * 2.1 * strong, 0.45, Math.sin(a) * 1.4 + 1.4], drag: 3.4, jitter: 0.04 }, true);
     }
+  }
+
+  /** Rutschen: Staubfahne und ein paar Funken vom Boden. */
+  slide(x: number, z: number, sparks = true) {
+    this.p.emit(2, x, 0.12, z + 0.45, { kind: DUST, color: STONE, size: 0.24, life: 0.45, v: [0, 0.55, 3], spread: 0.8, drag: 2.4 });
+    if (sparks) this.p.emit(2, x, 0.06, z + 0.3, { kind: SPARK, color: [2.6, 1.5, 0.5], size: 0.03, life: 0.3, v: [0, 1.1, 5], spread: 1.6, gravity: 8 });
+  }
+
+  /** Schrittstaub. */
+  step(x: number, z: number, k = 1) {
+    this.p.emit(1, x, 0.07, z + 0.12, { kind: DUST, color: STONE, size: 0.13 * k, life: 0.34, v: [0, 0.35, 1.6], spread: 0.35, drag: 3, jitter: 0.03 });
+  }
+
+  impact(x: number, y: number, z: number) {
+    this.p.emit(20, x, y, z, { kind: SPARK, color: WHITE, size: 0.07, life: 0.5, v: [0, 2, 1.5], spread: 6, gravity: 11 });
+    this.p.emit(12, x, 0.5, z, { kind: DUST, color: STONE, size: 0.5, life: 0.75, v: [0, 1.1, 1], spread: 2.2, drag: 2.2 });
+    this.wave(x, y, z + 0.1, [1.6, 1.4, 1.2], 1.5, 0.32);
+  }
+
+  puff(x: number, y: number, z: number) {
+    this.p.emit(10, x, y, z, { kind: DUST, color: [0.8, 0.77, 0.7], size: 0.62, life: 0.65, v: [0, 1.1, 0], spread: 2.2, drag: 2, jitter: 0.4 });
+  }
+
+  gate(x: number, z: number, good: boolean) {
+    const c: RGB = good ? [0.3, 2.3, 0.8] : [2.4, 0.4, 0.25];
+    this.p.emit(good ? 26 : 12, x, 1.5, z, { kind: SPARK, color: c, size: 0.065, life: 0.7, v: [0, 2.6, -4], spread: good ? 5 : 3, gravity: 7, jitter: 0.5 });
+    if (good) {
+      this.p.emit(10, x, 1.7, z, { kind: STAR, color: [1.6, 2.6, 1.7], size: 0.34, life: 0.75, v: [0, 1.6, -5], spread: 2.2, gravity: 1.5, jitter: 0.7 });
+      this.wave(x, 1.5, z - 1.5, [0.35, 1.5, 0.65], 2.1, 0.45);
+      this.wave(x, 0.06, z - 1.5, [0.3, 1.2, 0.55], 2.4, 0.5, true);
+    } else this.wave(x, 1.6, z, [1.6, 0.3, 0.2], 1.8, 0.45);
+  }
+
+  /** Power-up eingesammelt: Splitter der Glaskugel, Funken und zwei Druckwellen in seiner Farbe. */
+  power(kind: PowerKind, x: number, y: number, z: number) {
+    const c = POWER_LIGHT[kind];
+    this.p.emit(14, x, y, z, { kind: SHARD, color: rgb(c, 1.6), size: 0.1, life: 0.7, v: [0, 2.2, -5], spread: 3.6, gravity: 6, jitter: 0.3 });
+    this.p.emit(18, x, y, z, { kind: SPARK, color: rgb(c, 3), size: 0.06, life: 0.6, v: [0, 1.8, -5], spread: 5, gravity: 3 });
+    this.p.emit(8, x, y, z, { kind: STAR, color: WHITE, size: 0.32, life: 0.5, v: [0, 1.4, -6], spread: 2, jitter: 0.4 });
+    this.wave(x, y, z - 0.2, rgb(c, 1.7), 2.1, 0.5);
+    this.wave(x, 0.06, z, rgb(c, 1.5), 2.8, 0.6, true);
+  }
+
+  /** Schild fängt einen Aufprall ab: Die Hülle zerspringt. */
+  shieldBreak(x: number, y: number, z: number) {
+    const c: RGB = [0.5, 1.5, 3];
+    this.p.emit(30, x, y, z, { kind: SHARD, color: [0.45, 1.2, 2.4], size: 0.15, life: 0.85, v: [0, 2.4, -1], spread: 5.5, gravity: 8, jitter: 0.6 });
+    this.p.emit(24, x, y, z, { kind: SPARK, color: c, size: 0.075, life: 0.6, v: [0, 2, 0], spread: 7, gravity: 6 });
+    this.wave(x, y, z, [0.5, 1.3, 2.4], 3.2, 0.5);
+    this.wave(x, 0.06, z, [0.4, 1.1, 2.2], 4, 0.65, true);
+    this.puff(x, 0.5, z - 0.9);
+  }
+
+  /** Combo-Stufe erreicht: goldener Funkenregen um die Figur, je höher die Stufe, desto mehr. */
+  combo(x: number, z: number, level: number) {
+    this.p.emit(16 + level * 14, x, 0.9, z, { kind: SPARK, color: GOLD, size: 0.06, life: 0.95, v: [0, 5 + level * 0.7, -5], spread: 2.6 + level * 0.6, gravity: 9, jitter: 0.3 });
+    this.p.emit(6 + level * 5, x, 1.3, z, { kind: STAR, color: [2.8, 2.2, 1.2], size: 0.36, life: 0.8, v: [0, 1.6, -6], spread: 2.6, gravity: 1, jitter: 0.6 });
+    this.wave(x, 0.06, z, [1.7, 1.15, 0.4], 2.6 + level * 0.6, 0.65, true);
+  }
+
+  /** Große Serie: Lichtkranz in mehreren Ringen und Funkenregen von oben (Stufe 1–3). */
+  streak(x: number, z: number, stage: number) {
+    const hue: RGB[] = [GOLD, [0.7, 1.9, 2.6], [2.5, 0.8, 2.3]];
+    const c = hue[Math.min(2, stage - 1)];
+    for (let i = 0; i < 1 + stage; i++) this.p.emit(1, x, 1.1, z - i * 0.5, { kind: WAVE, color: i % 2 ? WHITE : c, size: 2.4 + i * 1.1, life: 0.7 + i * 0.16, v: [0, 0, -4], jitter: 0 }, true);
+    this.wave(x, 0.06, z, c, 5 + stage, 0.9, true);
+    this.p.emit(26 + stage * 16, x, 1.2, z, { kind: SPARK, color: c, size: 0.075, life: 1.3, v: [0, 5.5, -4], spread: 4.5 + stage, gravity: 7, jitter: 0.4 });
+    this.p.emit(12 + stage * 9, x, 2, z - 1, { kind: STAR, color: [2.8, 2.5, 1.9], size: 0.44, life: 1.3, v: [0, 1.2, -4], spread: 3.4, gravity: 0.6, jitter: 1.4 });
+  }
+
+  /** Münz-Verdoppler: Glitzern am Körper. */
+  sparkle(x: number, y: number, z: number) {
+    this.p.emit(1, x + (Math.random() - 0.5) * 0.9, y + 0.3 + Math.random() * 1.5, z + (Math.random() - 0.5) * 0.4, { kind: STAR, color: [2.6, 1.8, 0.6], size: 0.2, life: 0.6, v: [0, 0.5, -2], drag: 0.6, jitter: 0 });
+  }
+
+  /** Geschwindigkeitsboost: Lichtstriche ziehen an der Figur vorbei. */
+  streaks(x: number, y: number, z: number, speed: number) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 1.1 + Math.random() * 1.9;
+    const px = x + Math.cos(a) * r;
+    const py = Math.max(0.15, y + 1.2 + Math.sin(a) * r * 0.9);
+    this.p.emit(1, px, py, z - 9, { kind: SPARK, color: Math.random() < 0.6 ? [1.0, 0.5, 2.1] : [1.5, 1.5, 1.9], size: 0.035, life: 0.5, v: [0, 0, speed * 0.55], drag: 0.05, jitter: 0 }, true);
+  }
+
+  /** Start des Boosts: Stoßwelle nach hinten. */
+  launch(x: number, y: number, z: number) {
+    for (let i = 0; i < 3; i++) this.p.emit(1, x, y + 1, z + 0.4 + i * 0.7, { kind: WAVE, color: [0.9, 0.45, 1.9], size: 1.3 + i * 0.5, life: 0.45 + i * 0.1, v: [0, 0, -2], jitter: 0 }, true);
+    this.p.emit(12, x, 0.3, z + 0.5, { kind: DUST, color: STONE, size: 0.4, life: 0.7, v: [0, 0.8, 3], spread: 1.8, drag: 2 });
+  }
+
+  /** Neue Bestmarke, Erfolg: goldenes Konfetti. */
+  confetti(x: number, y: number, z: number) {
+    for (const c of [GOLD, [2.2, 0.5, 0.35], [0.4, 1.3, 1.9], [1.9, 1.8, 1.6]] as RGB[]) this.p.emit(8, x, y, z, { kind: SHARD, color: c, size: 0.075, life: 1.4, v: [0, 5, -4], spread: 3.4, gravity: 6.5, drag: 1.1, jitter: 0.4 });
   }
 }

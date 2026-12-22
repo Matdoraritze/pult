@@ -3,7 +3,7 @@ import type { CanvasTexture } from 'three';
 import { canvasTexture } from '../canvas';
 
 const W = 1024;
-const H = 1024;
+const H = 1280;
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 interface Item {
@@ -44,6 +44,32 @@ const shop =
     const t = style === 'groß' ? text : text.toUpperCase();
     fit(g, t, style === 'fein' ? 26 : 38, style === 'fein' ? 500 : 750, w - 60, style === 'groß' ? '0px' : style === 'weit' ? '6px' : '9px');
     g.fillText(t, w / 2, h / 2 + 2);
+  };
+
+/** Schräge Warnstreifen. */
+const stripes =
+  (a: string, b: string): Draw =>
+  (g, w, h) => {
+    g.fillStyle = b;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = a;
+    const n = 7;
+    const s = w / n;
+    for (let i = -1; i <= n; i++) {
+      g.beginPath();
+      g.moveTo(i * s, h);
+      g.lineTo(i * s + s / 2, h);
+      g.lineTo(i * s + s / 2 + h * 0.8, 0);
+      g.lineTo(i * s + h * 0.8, 0);
+      g.fill();
+    }
+    // Gebrauchsspuren
+    g.globalAlpha = 0.1;
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = i % 2 ? '#000' : '#fff';
+      g.fillRect((i * 97) % w, (i * 53) % h, 3 + ((i * 31) % 16), 1);
+    }
+    g.globalAlpha = 1;
   };
 
 const poster =
@@ -291,6 +317,74 @@ const ITEMS = {
   st1: { w: 384, h: 56, draw: plate('#173a63', '#ffffff', 'Am Stadtpark') },
   st2: { w: 384, h: 56, draw: plate('#173a63', '#ffffff', 'Rathausplatz') },
   st3: { w: 384, h: 56, draw: plate('#173a63', '#ffffff', 'Alte Brücke') },
+  // Züge und Hindernisse
+  ziel1: { w: 256, h: 48, draw: plate('#141618', '#ffb52e', '3  Altstadt') },
+  ziel2: { w: 256, h: 48, draw: plate('#141618', '#ffb52e', '7  Hafen') },
+  ziel3: { w: 256, h: 48, draw: plate('#141618', '#ffb52e', '12  Bibliothek') },
+  schranke: { w: 256, h: 40, draw: stripes('#c8281e', '#fbf7ef') },
+  warn: { w: 256, h: 44, draw: stripes('#1d1c1a', '#f7bd27') },
+  baustelle: {
+    w: 256,
+    h: 104,
+    draw: (g, w, h) => {
+      g.fillStyle = '#fff3e2';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#c8401d';
+      g.fillRect(0, 0, w, 12);
+      g.fillRect(0, h - 12, w, 12);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      fit(g, 'Baustelle', 50, 800, w - 26);
+      g.fillText('Baustelle', w / 2, h / 2 + 3);
+    },
+  },
+  drunter: {
+    w: 128,
+    h: 118,
+    draw: (g, w, h) => {
+      g.fillStyle = '#1c62b0';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 5;
+      g.strokeRect(6, 6, w - 12, h - 12);
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.moveTo(w / 2 - 13, 22);
+      g.lineTo(w / 2 + 13, 22);
+      g.lineTo(w / 2 + 13, 56);
+      g.lineTo(w / 2 + 34, 56);
+      g.lineTo(w / 2, 96);
+      g.lineTo(w / 2 - 34, 56);
+      g.lineTo(w / 2 - 13, 56);
+      g.fill();
+    },
+  },
+  mal2: {
+    w: 96,
+    h: 96,
+    draw: (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      circle(g, w / 2, h / 2, 46, '#f3d79a');
+      circle(g, w / 2, h / 2, 40, '#7c1f1a');
+      g.fillStyle = '#ffffff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = font(46, 850);
+      g.fillText('×2', w / 2, h / 2 + 3);
+    },
+  },
+  nummer: {
+    w: 72,
+    h: 72,
+    draw: (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = '#f7dfa4';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = font(38, 800);
+      g.fillText('108', w / 2, h / 2);
+    },
+  },
 } satisfies Record<string, Item>;
 
 export type SignName = keyof typeof ITEMS;

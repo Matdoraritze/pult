@@ -95,6 +95,8 @@ export class World {
   keep = 130;
   /** neue Netze sind aufgetaucht: Schattenkarte muss neu gezeichnet werden */
   changed = true;
+  /** Bildbogen aller Schilder (auch für Züge und Hindernisse) */
+  readonly signs = { value: signTexture() };
   private mats: Record<PartName, ShaderMaterial>;
   private live: ChunkView[] = [];
   private free: ChunkView[] = [];
@@ -107,7 +109,7 @@ export class World {
   private m4 = new Matrix4();
 
   constructor(seed: number, smoothLeaves: boolean) {
-    const sign = signMaterial({ value: signTexture() });
+    const sign = signMaterial(this.signs);
     this.mats = { g: solidMaterial(), glass: glassMaterial(), clear: clearMaterial(), water: waterMaterial(), leaf: leafMaterial(smoothLeaves), sign, signMirrored: sign };
     this.seq = new ZoneSequence(seed);
     this.warm.position.y = -900;

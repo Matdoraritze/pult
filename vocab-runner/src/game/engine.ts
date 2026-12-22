@@ -1,36 +1,25 @@
 // Verbindet Spiellogik (GameSim) und Darstellung (three.js): Hauptschleife, Ereignisse, Licht, Leistung.
-import {
-  DirectionalLight,
-  Group,
-  HemisphereLight,
-  Mesh,
-  MeshBasicMaterial,
-  MeshLambertMaterial,
-  NoToneMapping,
-  PlaneGeometry,
-  Scene,
-  WebGLRenderer,
-  type Object3D,
-} from 'three';
+import { DirectionalLight, Group, HemisphereLight, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMapping, Scene, Vector3, WebGLRenderer } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
-import { CHUNK_LEN, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, type ComboBonus, type PowerKind } from './config';
+import { LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, type ComboBonus, type PowerKind } from './config';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
 import { GameSim, type AnswerLog, type SimEvent } from './sim';
-import { clamp, elapsed, hashString, lerp, smoothstep } from './util';
+import { clamp, elapsed, hashString, smoothstep } from './util';
 import { Ambient } from './view/ambient';
+import { PowerAura } from './view/aura';
 import { CameraRig } from './view/camera';
 import { Character } from './view/character';
 import { Fx } from './view/fx';
 import { Gates, READ_PX } from './view/gates';
+import { Halos } from './view/halos';
 import { LIGHT, SKY } from './view/palette';
-import { POWER_COLOR, PowerAura, PowerItems } from './view/powerups';
-import { Props } from './view/props';
-import { blobTexture, dotTexture, glowTexture } from './view/textures';
+import { PowerItems } from './view/powerups';
+import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
 import { Stage } from './view/stage';
-import { autoQuality, type GraphicsSetting, type QualityName } from './view/quality';
+import { autoQuality, below, learn, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
 import type { RunProgress } from '../vocab/achievements';
 import type { Tempo } from '../vocab/types';
@@ -124,6 +113,7 @@ export class Engine {
   readonly fx: Fx;
   readonly powerItems: PowerItems;
   readonly powerAura: PowerAura;
+  readonly halos = new Halos(140);
   readonly ambient: Ambient;
   readonly controls: Controls;
   sim: GameSim;
@@ -148,14 +138,15 @@ export class Engine {
   private firstActionSent = false;
   private readableSent = new Set<number>();
   private attractTimer = 0;
-  private perf = { ema: 16, slowFor: 0, fastFor: 0, ratio: 1, max: 2 };
+  private perf = { ema: 16, slowFor: 0, fastFor: 0, sinceUp: 99, ratio: 1, max: 2, min: 1, cap: 2 };
   private resizeObs: ResizeObserver;
   private startClock = 0;
   private powerKinds: PowerKind[] = [];
   /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
   private powerOrder: readonly PowerKind[] = POWER_KINDS;
   private fxT = 0;
-  private isTunnel = (s: number) => this.world.isTunnel(s);
+  /** Schuhe und Hände: Anfangspunkte der Leuchtspuren */
+  private heads = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   /** Das Gerät hat den Grafikspeicher entzogen (knapper Speicher, App im Hintergrund): Das Bild ist so lange leer. */
   private lost = false;
   /** Grafik verloren (false) bzw. wieder da (true). */
@@ -170,9 +161,6 @@ export class Engine {
     this.renderer.toneMapping = NoToneMapping;
     this.setting = graphics;
     this.stage = new Stage(this.renderer, this.scene, this.pickQuality());
-    this.perf.max = Math.min(window.devicePixelRatio || 1, this.stage.quality.ratio);
-    this.perf.ratio = this.perf.max;
-    this.renderer.setPixelRatio(this.perf.ratio);
     this.renderer.setClearColor(SKY.horizon);
     const canvas = this.renderer.domElement;
     canvas.className = 'game-canvas';
@@ -181,27 +169,27 @@ export class Engine {
 
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.world = new World(1, this.stage.quality.samples > 0);
-    this.world.near = this.stage.quality.near;
-    const lit = new MeshLambertMaterial({ vertexColors: true });
-    const glow = new MeshBasicMaterial({ vertexColors: true });
     // Eigene Materialien für instanzierte Objekte: Teilen sie sich eins mit den Häusern, muss three.js in jedem Bild
     // mehrmals zwischen zwei Programmvarianten desselben Materials umschalten (kostet spürbar Rechenzeit)
-    const litInst = lit.clone();
-    this.props = new Props(litInst, glow.clone(), blobTexture());
-    this.gates = new Gates(lit, glow, FONT_STACK, aniso);
-    this.fx = new Fx(dotTexture());
-    this.powerItems = new PowerItems(glowTexture());
-    this.powerAura = new PowerAura();
-    this.ambient = new Ambient(litInst);
+    const mats = propMaterials(this.world.signs);
+    this.props = new Props(mats, this.halos);
+    this.gates = new Gates(FONT_STACK, aniso);
+    this.fx = new Fx();
+    this.powerItems = new PowerItems(mats, this.halos);
+    this.powerAura = new PowerAura(mats.gold, this.halos);
+    this.ambient = new Ambient(mats);
+    this.applyQuality();
+    this.renderer.setPixelRatio(this.perf.ratio);
 
     this.hemi = new HemisphereLight(LIGHT.hemiSky, LIGHT.hemiGround, 1.55);
     this.sun = new DirectionalLight(LIGHT.sun, 2.35);
     this.sun.position.set(16, 30, 12);
     this.scene.add(this.hemi, this.sun, this.sun.target);
 
-    this.shadow = new Mesh(new PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, color: 0x2a221c }));
+    this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.fx.group);
+    this.shadow.frustumCulled = false;
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
 
     this.sim = this.attractSim();
@@ -231,19 +219,20 @@ export class Engine {
     this.onGraphics?.(false);
   };
 
-  private onRestored = () => {
+  private onRestored = async () => {
     // three.js hat sich da schon neu eingerichtet (dabei die Hintergrundfarbe vergessen); alles wieder hochladen
-    this.lost = false;
     this.renderer.setClearColor(SKY.horizon);
+    await this.stage.restore();
+    this.world.uploadAll(true);
     this.upload();
+    this.lost = false;
     this.onGraphics?.(true);
   };
 
   /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
   async init() {
     await Promise.all([this.stage.load(), this.world.prepare(this.offset + this.sim.P)]);
-    const warm = new Group();
-    warm.add(this.gates.warm(), this.powerItems.warm(), this.powerAura.warm(), this.ambient.warm());
+    const warm = this.gates.warm();
     warm.position.set(0, -500, 0);
     this.scene.add(warm);
     this.rig.update(0, 0, 0, this.offset, 0, false);
@@ -267,18 +256,28 @@ export class Engine {
    */
   private upload() {
     for (const t of this.gates.textures()) this.renderer.initTexture(t);
-    const changed: [Object3D, boolean, boolean][] = [];
+    const back: (() => void)[] = [];
+    const tiny = new Matrix4().makeScale(1e-4, 1e-4, 1e-4);
     this.scene.traverse((o) => {
-      if (o.visible && !o.frustumCulled) return;
-      changed.push([o, o.visible, o.frustumCulled]);
+      const { visible, frustumCulled } = o;
+      back.push(() => Object.assign(o, { visible, frustumCulled }));
       o.visible = true;
       o.frustumCulled = false;
+      // leere Gruppen gleicher Dinge: ein winziges Stück zeichnen, sonst überspringt der Treiber sie
+      if (o instanceof InstancedMesh && o.count === 0) {
+        o.count = 1;
+        o.setMatrixAt(0, tiny);
+        o.instanceMatrix.needsUpdate = true;
+        back.push(() => void (o.count = 0));
+      }
+      const g = (o as Mesh).geometry;
+      if (g instanceof InstancedBufferGeometry && g.instanceCount === 0) {
+        g.instanceCount = 1;
+        back.push(() => void (g.instanceCount = 0));
+      }
     });
     this.stage.render(this.rig.cam);
-    for (const [o, visible, culled] of changed) {
-      o.visible = visible;
-      o.frustumCulled = culled;
-    }
+    for (const f of back) f();
   }
 
   private attractSim() {
@@ -290,6 +289,7 @@ export class Engine {
     if (this.mode === 'attract') return;
     // unter freiem Himmel weiterlaufen: Die Figur soll im Menü nicht im Tunnel verschwinden
     this.offset = this.world.openAir(this.offset + this.sim.P + 90);
+    this.stage.setMood(0);
     this.sim = this.attractSim();
     this.hidden.clear();
     this.mode = 'attract';
@@ -403,7 +403,6 @@ export class Engine {
     const pr = this.renderer.getPixelRatio();
     this.stage.setSize(Math.floor(w * pr), Math.floor(h * pr));
     this.rig.setView(w / h, h);
-    this.fx.setScale(h * this.renderer.getPixelRatio(), this.rig.fovBase);
     // Größenänderung leert die Zeichenfläche – sofort neu zeichnen, sonst blitzt ein leeres Bild auf
     if (this.active && this.raf) this.stage.render(this.rig.cam);
   }
@@ -472,15 +471,22 @@ export class Engine {
     });
     this.character.mesh.position.set(r.x, r.y, -P);
     const hs = 1 - Math.min(0.6, r.y / 3);
-    this.shadow.position.set(r.x, 0.03, -P + 0.05);
-    this.shadow.scale.set(hs * (r.sliding ? 1.3 : 1), 1, hs * (r.sliding ? 1.9 : 1.15));
-    (this.shadow.material as MeshBasicMaterial).opacity = 0.85 * hs;
+    this.shadow.position.set(r.x, 0.035, -P + 0.05);
+    this.shadow.scale.set(1.15 * hs * (r.sliding ? 1.3 : 1), 1, 1.15 * hs * (r.sliding ? 1.9 : 1.15));
 
-    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, { x: r.x, y: r.y });
-    this.powerItems.update(sdt, P, s.spawner.powerups);
-    this.powerAura.update({ dt: sdt, x: r.x, y: r.y, z: -P, sliding: r.sliding, power: s.power });
+    this.halos.begin();
+    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, r, this.stage.mood.lamps);
+    this.powerItems.update(sdt, P, s.spawner.powerups, r);
+    const lift = r.y + (r.sliding ? 0.1 : 0);
+    const beat = Math.sin(this.time * 14);
+    this.heads[0].set(r.x - 0.16, lift + 0.18 + 0.16 * Math.max(0, beat), -P + 0.12 - beat * 0.25);
+    this.heads[1].set(r.x + 0.16, lift + 0.18 + 0.16 * Math.max(0, -beat), -P + 0.12 + beat * 0.25);
+    this.heads[2].set(r.x - 0.36, lift + 1.0, -P + 0.1 + beat * 0.2);
+    this.heads[3].set(r.x + 0.36, lift + 1.0, -P + 0.1 - beat * 0.2);
+    this.powerAura.update({ dt: sdt, x: r.x, y: r.y, z: -P, sliding: r.sliding, power: s.power, heads: this.heads });
     this.powerTrails(sdt);
-    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt);
+    this.halos.end();
+    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x);
     this.fx.update(sdt);
 
     const absS = this.offset + P;
@@ -491,26 +497,10 @@ export class Engine {
     cam.updateMatrixWorld();
     this.world.keep = this.mode === 'attract' ? 130 : 30;
     this.world.update(absS, cam);
-    this.ambient.update({
-      dt: sdt,
-      camX: cam.position.x,
-      camZ: cam.position.z,
-      camS: -cam.position.z,
-      tunnelAt: this.isTunnel,
-      chunks: this.world.chunks,
-      chunkLen: CHUNK_LEN,
-    });
+    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), chunks: this.world.chunks });
 
     this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: 0 });
     this.world.changed = false;
-    const camS = -cam.position.z;
-    const tun = this.world.tunnelFactor(camS);
-    this.hemi.intensity = lerp(1.55, 0.75, tun);
-    this.sun.intensity = lerp(2.35, 0.55, tun);
-    this.ambient.setDim(lerp(1, 0.35, tun));
-    this.sun.position.set(cam.position.x + 16, 30, -absS + 12);
-    this.sun.target.position.set(cam.position.x, 0, -absS);
-
     this.legend();
     this.hudT += dt;
     if (this.hudT > 0.066 && this.mode === 'run') {
@@ -525,6 +515,35 @@ export class Engine {
     const forced = new URLSearchParams(location.search).get('grafik') as QualityName | null;
     if (forced === 'low' || forced === 'medium' || forced === 'high') return forced;
     return this.setting === 'auto' ? autoQuality(this.renderer.getContext()) : this.setting;
+  }
+
+  /** Werte der Grafikstufe übernehmen (Auflösung, Reichweite, Menge an Teilchen). */
+  private applyQuality() {
+    const q = this.stage.quality;
+    const p = this.perf;
+    p.max = Math.min(window.devicePixelRatio || 1, q.ratio);
+    p.min = Math.min(p.max, q.minRatio);
+    p.ratio = p.max;
+    p.cap = p.max;
+    this.world.near = q.near;
+    this.fx.amount = q.particles;
+    this.stage.frugal = false;
+  }
+
+  /** Grafikstufe aus den Einstellungen – wirkt sofort, auch mitten im Startbildschirm. */
+  async setGraphics(setting: GraphicsSetting) {
+    this.setting = setting;
+    await this.changeQuality(this.pickQuality());
+  }
+
+  private async changeQuality(name: QualityName) {
+    if (name === this.stage.quality.name) return;
+    const job = this.stage.setQuality(name);
+    this.applyQuality();
+    this.renderer.setPixelRatio(this.perf.ratio);
+    this.resize();
+    await job;
+    if (!this.lost) this.upload();
   }
 
   /**
@@ -577,8 +596,8 @@ export class Engine {
     const r = s.runner;
     while (this.fxT > 1 / 30) {
       this.fxT -= 1 / 30;
-      if (s.power.double > 0 && Math.random() < 0.45) this.fx.sparkle(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P);
-      if (s.power.boost > 0) this.fx.trail(r.x, r.y, -s.P);
+      if (s.power.double > 0 && Math.random() < 0.4) this.fx.sparkle(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P);
+      if (s.power.boost > 0 && Math.random() < 0.7) this.fx.streaks(r.x, r.y, -s.P, s.speed);
     }
   }
 
@@ -595,7 +614,8 @@ export class Engine {
         case 'power': {
           const p = e.p;
           this.powerItems.pop(p);
-          this.fx.power(LANE_X[p.lane], p.y, -p.s, POWER_COLOR[p.kind]);
+          this.fx.power(p.kind, LANE_X[p.lane], p.y, -p.s);
+          if (p.kind === 'boost') this.fx.launch(s.runner.x, s.runner.y, -s.P);
           this.sfx.power(p.kind);
           this.rig.fovKick(0.6);
           if (this.haptics) haptic([14, 30, 14]);
@@ -612,6 +632,7 @@ export class Engine {
           break;
         case 'shield-hit':
           this.fx.shieldBreak(s.runner.x, 1.0, -s.P - 0.6);
+          this.powerAura.shatter();
           this.fx.puff(LANE_X[e.o.lane], 1.0, -Math.max(e.o.s, s.P + 1));
           this.sfx.shield();
           this.rig.shake(0.22);
@@ -679,6 +700,7 @@ export class Engine {
           switch (e.e) {
             case 'jump':
               this.sfx.jump();
+              this.fx.jump(s.runner.x, -s.P);
               break;
             case 'land':
               this.sfx.land();
@@ -723,7 +745,11 @@ export class Engine {
     else if (roll < 0.7) this.sim.input('jump');
   }
 
-  /** Bildrate beobachten und die Auflösung anpassen (ältere Handys). */
+  /**
+   * Bildrate beobachten: Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Überstrahlen und
+   * Lichtstrahlen, zuletzt gilt (nur bei „Automatisch“) die nächstkleinere Grafikstufe – die aber erst zwischen zwei
+   * Läufen, weil dafür neue Bilder geladen werden.
+   */
   private adapt(raw: number) {
     const ms = raw * 1000;
     if (ms > 250) return; // Tab war im Hintergrund
@@ -732,24 +758,49 @@ export class Engine {
     if (p.ema > 21) {
       p.slowFor += raw;
       p.fastFor = 0;
-    } else if (p.ema < 13.5) {
+    } else if (p.ema < 17.6) {
       p.fastFor += raw;
-      p.slowFor = 0;
+      p.slowFor = Math.max(0, p.slowFor - raw);
     } else {
       p.slowFor = Math.max(0, p.slowFor - raw);
       p.fastFor = Math.max(0, p.fastFor - raw);
     }
-    if (p.slowFor > 1.5 && p.ratio > 1) {
-      p.ratio = Math.max(1, Math.round((p.ratio - 0.25) * 4) / 4);
+    p.sinceUp += raw;
+    if (p.slowFor > 1.5) {
       p.slowFor = 0;
-      this.renderer.setPixelRatio(p.ratio);
-      this.resize();
-    } else if (p.fastFor > 6 && p.ratio < p.max) {
-      p.ratio = Math.min(p.max, p.ratio + 0.25);
+      if (p.ratio > p.min) {
+        // gerade erst angehoben und schon zu langsam: diese Auflösung nicht noch einmal versuchen
+        if (p.sinceUp < 10) p.cap = Math.max(p.min, p.ratio - 0.25);
+        this.setRatio(Math.max(p.min, p.ratio - 0.25));
+      } else if (!this.stage.frugal && this.stage.quality.bloom) this.stage.frugal = true;
+      else if (this.setting === 'auto') {
+        const q = below(this.stage.quality.name);
+        if (q && this.nextQuality !== q) {
+          this.nextQuality = q;
+          learn(q);
+        }
+      }
+    } else if (p.fastFor > 9) {
       p.fastFor = 0;
-      this.renderer.setPixelRatio(p.ratio);
-      this.resize();
+      if (this.stage.frugal) this.stage.frugal = false;
+      else if (p.ratio < p.cap) {
+        p.sinceUp = 0;
+        this.setRatio(Math.min(p.cap, p.ratio + 0.25));
+      }
     }
+    if (this.nextQuality && this.mode === 'attract') {
+      const q = this.nextQuality;
+      this.nextQuality = null;
+      void this.changeQuality(q);
+    }
+  }
+
+  private nextQuality: QualityName | null = null;
+
+  private setRatio(r: number) {
+    this.perf.ratio = r;
+    this.renderer.setPixelRatio(r);
+    this.resize();
   }
 
   /** Stand der laufenden Runde für die Erfolge (noch nicht im Profil verbucht). */
