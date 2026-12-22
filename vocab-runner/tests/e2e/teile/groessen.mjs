@@ -1,0 +1,244 @@
+// Bildschirmgrößen vom kleinen Handy bis zum Computer, hoch und quer.
+import { PHONE, assert, check, focus, info, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
+
+export default async function ({ browser, BASE }) {
+  const sizes = await browser.newContext({ ...PHONE, deviceScaleFactor: 1 });
+  const page = await sizes.newPage();
+  focus(page);
+  const problems = [];
+  watch(page, problems);
+
+  /** Größe ändern wie beim Drehen des Handys und warten, bis Oberfläche und Bühne sie übernommen haben. */
+  async function resizeTo(w, h) {
+    await page.setViewportSize({ width: w, height: h });
+    await until(() => page.evaluate(([w, h]) => innerWidth === w && innerHeight === h && window.__engine.container.clientWidth === w, [w, h]), 5000, `Größe ${w}×${h} nicht übernommen`);
+    await sleep(150);
+  }
+
+  await check('Start und Figurenauswahl: Figur ganz im freien Teil, alles bedienbar', async () => {
+    await page.goto(BASE);
+    await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+    const tested = [];
+    for (const [route, panel, buttons] of [
+      ['#/', '.home-card', '.home button'],
+      ['#/figuren', '.chars-panel', '.chars-top button, .chars-preview button, .chars-panel > .btn'],
+    ]) {
+      await page.goto(BASE + route);
+      await page.waitForSelector(panel, { timeout: 10000 });
+      await until(() => page.evaluate(() => !!window.__engine && window.__engine.mode === 'attract'), 30000, 'Bühne nicht bereit');
+      for (const [w, h] of [[320, 568], [390, 844], [768, 1024], [844, 390], [1280, 720]]) {
+        await resizeTo(w, h);
+        const r = await page.evaluate(
+          ([panel, buttons]) => {
+            const e = window.__engine;
+            e.setActive(false);
+            window.__draw(false);
+            const V = e.rig.cam.position.constructor;
+            const at = (y) => {
+              const c = e.rig.cam;
+              c.updateMatrixWorld(true);
+              const v = new V(e.sim.runner.x, y, -(e.offset + e.sim.P)).project(c);
+              return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
+            };
+            const p = document.querySelector(panel).getBoundingClientRect();
+            const wide = innerWidth / innerHeight >= 1.25;
+            const free = wide ? { l: p.right, r: innerWidth, t: 0, b: innerHeight } : { l: 0, r: innerWidth, t: 0, b: p.top };
+            const out = { head: 1e9, foot: -1e9, jumpHead: 1e9, left: 1e9, right: -1e9, small: 1e9 };
+            for (let i = 0; i < 60 * 20; i++) {
+              if (i % 300 === 200) e.preview('jump');
+              e.frame(1 / 60);
+              if (i < 150) continue; // Kamera kommt an
+              const { y, airborne } = e.sim.runner;
+              const [x, head] = at(y + 1.78);
+              const [, foot] = at(y);
+              out.jumpHead = Math.min(out.jumpHead, head);
+              out.left = Math.min(out.left, x);
+              out.right = Math.max(out.right, x);
+              // im Sprung und kurz danach holt die Kamera erst auf
+              if (airborne || e.sim.runner.groundTime < 0.3) continue;
+              out.head = Math.min(out.head, head);
+              out.foot = Math.max(out.foot, foot);
+              out.small = Math.min(out.small, foot - head);
+            }
+            window.__draw(true);
+            e.setActive(true);
+            const outside = [...document.querySelectorAll(buttons)].filter((b) => {
+              const q = b.getBoundingClientRect();
+              return q.width > 0 && (q.left < 0 || q.right > innerWidth + 0.5 || q.top < 0 || q.bottom > innerHeight + 0.5);
+            });
+            return { ...out, free, outside: outside.map((b) => b.textContent.trim() || b.getAttribute('aria-label')) };
+          },
+          [panel, buttons],
+        );
+        const at = `${route} bei ${w}×${h}`;
+        assert(r.head >= r.free.t && r.foot <= r.free.b, `${at}: Figur ${Math.round(r.head)}–${Math.round(r.foot)}, frei bis ${Math.round(r.free.b)}`);
+        assert(r.left > r.free.l + 30 && r.right < r.free.r - 30, `${at}: Figur bei x ${Math.round(r.left)}–${Math.round(r.right)}`);
+        assert(r.jumpHead >= 0, `${at}: Kopf beim Sprung ${Math.round(-r.jumpHead)} px über dem Bildrand`);
+        assert(r.small > h * 0.2, `${at}: Figur nur ${Math.round(r.small)} px hoch`);
+        assert(!r.outside.length, `${at}: nicht ganz im Bild: ${r.outside.join(', ')}`);
+        if (w === 844) await shotSettled(page, route === '#/' ? '21-start-quer' : '22-figuren-quer');
+        if (route === '#/') tested.push(`${w}×${h}`);
+      }
+    }
+    return tested.join(', ');
+  });
+
+  await check('Handy im Querformat: Antworttafeln frei und früh lesbar', async () => {
+    await resizeTo(844, 390);
+    await page.goto(`${BASE}#/`);
+    await page.click('.play-btn:not([disabled])');
+    await until(async () => (await info(page)).mode === 'run', 10000, 'Spiel läuft nicht');
+    const r = await page.evaluate(async () => {
+      const e = window.__engine;
+      e.setActive(false);
+      e.autopilot = 'correct';
+      e.cb.onFirstAction?.();
+      window.__draw(false);
+      const cam = e.rig.cam;
+      const V = cam.position.constructor;
+      const seen = new Map();
+      let worst = 0;
+      let frames = 0;
+      for (let i = 0; i < 60 * 80; i++) {
+        e.sim.spawner.obstacles.length = 0;
+        e.frame(1 / 60);
+        const g = e.sim.plan.gates.find((x) => x.state === 'asked');
+        if (!g) continue;
+        const t = (g.s - e.sim.P) / Math.max(1, e.sim.speed);
+        const px = e.gates.screenTextPx(g, g.s - e.sim.P + e.rig.followDistance, cam.fov, innerHeight);
+        const o = seen.get(g.id) ?? { t8: 0, t11: 0, done: false };
+        if (!o.t8 && px >= 8) o.t8 = t;
+        if (!o.t11 && px >= 11) o.t11 = t;
+        if (t < 0.3) o.done = true;
+        seen.set(g.id, o);
+        if (i % 6 || t > 3.5 || t < 0.9) continue;
+        await new Promise((ok) => setTimeout(ok)); // Oberfläche nachziehen lassen
+        const card = document.querySelector('.qcard')?.getBoundingClientRect();
+        const inst = e.gates.pool.find((x) => x.gate === g);
+        if (!card || !inst) continue;
+        inst.boardGroup.updateWorldMatrix(true, true);
+        cam.updateMatrixWorld(true);
+        for (const b of inst.boards) {
+          const pts = [[-1.21, -0.71], [1.21, 0.71]].map(([x, y]) => new V(x, y, 0).applyMatrix4(b.mesh.matrixWorld).project(cam));
+          const [x0, x1] = pts.map((v) => ((v.x + 1) / 2) * innerWidth);
+          const [y1, y0] = pts.map((v) => ((1 - v.y) / 2) * innerHeight);
+          const hit = Math.max(0, Math.min(x1, card.right) - Math.max(x0, card.left)) * Math.max(0, Math.min(y1, card.bottom) - Math.max(y0, card.top));
+          worst = Math.max(worst, hit / ((x1 - x0) * (y1 - y0)));
+          frames++;
+        }
+      }
+      window.__draw(true);
+      return { worst, frames, gates: [...seen.values()].filter((o) => o.done) };
+    });
+    const med = (k) => r.gates.map((g) => g[k]).sort((a, b) => a - b)[Math.floor(r.gates.length / 2)];
+    assert(r.gates.length >= 5 && r.frames > 100, `nur ${r.gates.length} Tore, ${r.frames} Messungen`);
+    assert(r.worst < 0.1, `Fragekarte verdeckt ${Math.round(r.worst * 100)} % einer Tafel`);
+    assert(med('t8') >= 2.6 && med('t11') >= 1.7, `zu spät lesbar: ab ${med('t8').toFixed(1)} s, groß ab ${med('t11').toFixed(1)} s`);
+    return `ab ${med('t8').toFixed(1)} s lesbar, ab ${med('t11').toFixed(1)} s groß, höchstens ${Math.round(r.worst * 100)} % einer Tafel verdeckt`;
+  });
+
+  /** Überschneidungen aller sichtbaren Anzeigen miteinander und mit der Figur (alle Spuren, langsam und schnell). */
+  const overlaps = () =>
+    page.evaluate(() => {
+      const e = window.__engine;
+      const { rig } = e;
+      const cam = rig.cam;
+      const V = cam.position.constructor;
+      const s = e.offset + e.sim.P;
+      const boxes = {};
+      for (const [lane, x] of [['links', -2.5], ['in der Mitte', 0], ['rechts', 2.5]]) {
+        for (const speed of [0, 1]) {
+          for (rig.focusTarget of [0, 1]) {
+            for (let i = 0; i < 150; i++) rig.update(1 / 60, x, 0, s, speed, false);
+            cam.updateMatrixWorld(true);
+            const xs = [];
+            const ys = [];
+            for (const dx of [-0.35, 0.35]) {
+              for (const y of [0, 1.8]) {
+                const v = new V(x + dx, y, -s).project(cam);
+                xs.push(((v.x + 1) / 2) * innerWidth);
+                ys.push(((1 - v.y) / 2) * innerHeight);
+              }
+            }
+            boxes[`Figur ${lane}${speed ? ', schnell' : ''}${rig.focusTarget ? ', vor dem Tor' : ''}`] = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+          }
+        }
+      }
+      let shown = 0;
+      for (const sel of ['.hud-score', '.hud-right', '.qcard', '.combo-banner', '.toast-life', '.ach-toast', '.hud-combo', ...[1, 2, 3, 4].map((i) => `.power-chip:nth-child(${i})`)]) {
+        const el = document.querySelector(sel);
+        if (!el || getComputedStyle(el).visibility === 'hidden') continue;
+        boxes[sel] = el.getBoundingClientRect();
+        shown++;
+      }
+      const out = [];
+      const names = Object.keys(boxes);
+      const figure = (n) => n.startsWith('Figur');
+      names.forEach((a, i) => {
+        const p = boxes[a];
+        if (!figure(a) && (p.left < 0 || p.right > innerWidth + 0.5 || p.top < 0 || p.bottom > innerHeight + 0.5)) out.push(`${a} ragt hinaus`);
+        for (const b of names.slice(i + 1)) {
+          const q = boxes[b];
+          if (figure(a) && figure(b)) continue;
+          if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) out.push(`${a} über ${b}`);
+        }
+      });
+      return { out, shown };
+    });
+
+  await check('Meldungen im Spiel verdecken weder einander noch die Figur', async () => {
+    const nothing = { coins: 0, distance: 0, score: 0, bestStreak: 0, powerups: 0, powerKinds: [], shieldSaves: 0, combos: 0 };
+    // Erfolge erscheinen nacheinander – erst nach einer Pause ohne Meldung ist wirklich Ruhe
+    const quiet = () =>
+      until(async () => {
+        for (let i = 0; i < 8; i++) {
+          if (await page.locator('.combo-banner, .toast-life, .ach-toast, .power-chip.fresh').count()) return false;
+          await sleep(100);
+        }
+        return true;
+      }, 15000, 'Meldungen bleiben stehen');
+    // alles auf einmal: vier Power-ups, lange Serie, Combo, letztes Leben – und wahlweise ein Erfolg
+    const showAll = (progress) =>
+      page.evaluate((progress) => {
+        const e = window.__engine;
+        e.runProgress = () => progress;
+        e.cb.onHud({
+          score: 128450, coins: 1319, multiplier: 4, streak: 12, lives: 1, distance: 9000 + Math.random(), comboPrev: 10, comboNext: 15,
+          powers: [['magnet', 8, 10], ['shield', 25, 30], ['double', 9, 12], ['boost', 9, 12]].map(([kind, left, total]) => ({ kind, left, total })),
+        });
+        for (const k of ['magnet', 'shield', 'double', 'boost']) e.cb.onPower(k);
+        e.cb.onCombo({ streak: 10, level: 3, points: 1500, coins: 25 });
+        e.cb.onCrash(1);
+      }, progress);
+    // je Größe ein anderer Erfolg, denn jeder wird nur einmal gemeldet
+    for (const [w, h, news] of [
+      [844, 390, { powerKinds: ['magnet', 'shield', 'double', 'boost'] }],
+      [360, 640, { shieldSaves: 1 }],
+      [390, 664, { coins: 1000 }], // iPhone mit eingeblendeten Browserleisten
+      [390, 844, { bestStreak: 20 }],
+      [1280, 720, { distance: 42195 }],
+    ]) {
+      await resizeTo(w, h);
+      await page.evaluate(() => {
+        // Größe ist neu, die Engine steht: einmal zeichnen, sonst bliebe die Bühne leer
+        window.__engine.resize();
+        window.__engine.frame(0);
+      });
+      for (const [progress, name] of [[nothing, 'ohne Erfolg'], [{ ...nothing, ...news }, 'mit Erfolg']]) {
+        await quiet();
+        await showAll(progress);
+        await sleep(700);
+        const toast = await page.locator('.ach-toast').count();
+        if (h === 844 && toast) await shot(page, '23-alle-meldungen');
+        const { out, shown } = await overlaps();
+        assert(toast === (progress === nothing ? 0 : 1), `${w}×${h} ${name}: ${toast} Erfolgsmeldungen`);
+        // im Hochformat macht die Combo-Anzeige der Erfolgsmeldung so lange Platz
+        assert(shown === (toast && w > h ? 11 : 10), `${w}×${h} ${name}: ${shown} Anzeigen sichtbar`);
+        assert(!out.length, `${w}×${h} ${name}: ${out.join(', ')}`);
+      }
+    }
+    assert(!problems.length, problems.slice(0, 5).join(' | '));
+  });
+
+  await sizes.close();
+}

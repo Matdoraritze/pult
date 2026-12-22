@@ -79,6 +79,7 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 - Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren.
 - Nach dem ersten Besuch startet die App auch ohne Netz (Service Worker). Sie lässt sich zum Home-Bildschirm
   hinzufügen.
+- Eine neue Version erscheint beim nächsten Öffnen von selbst.
 
 ## Lokal starten
 
@@ -100,6 +101,7 @@ npm test                          # Unit-Tests: Spiellogik, Welt, Fragen, Ablenk
 npm run build                     # Typprüfung und Build nach dist/
 npx playwright install chromium   # einmalig, falls noch kein Chromium für Playwright installiert ist
 npm run test:e2e                  # Browser-Test mit dem gebauten dist/ unter einem Unterpfad
+npm run test:e2e -- --teil=welt   # nur ein Teil davon
 ```
 
 Der Browser-Test spielt die App wirklich durch:
@@ -108,10 +110,10 @@ Der Browser-Test spielt die App wirklich durch:
 - Power-ups, Schild, Combos, Figuren, Erfolge und Bestenliste
 - Tunnelausfahrt Bild für Bild, Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
 - Vokabeln verwalten und Foto-Import mit echter Texterkennung
-- Speicherung, Start ohne Netz, Verlust der 3D-Grafik, Desktop- und Dunkelansicht
+- Speicherung, Start ohne Netz, neue Version, Verlust der 3D-Grafik, Desktop- und Dunkelansicht
 
-Er dauert etwa zehn Minuten. Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen
-in [QA.md](QA.md).
+Er besteht aus sechs unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)
 

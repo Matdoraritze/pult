@@ -33,6 +33,11 @@ try {
 // Offline-Fähigkeit: Service Worker nur im fertigen Build (nicht beim Entwickeln)
 if (import.meta.env.PROD && 'serviceWorker' in navigator && isSecureContext) {
   addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // Ausdrücklich nach einer neuen Fassung fragen: Von selbst tut der Browser das erst im Leerlauf, und neben der
+    // laufenden 3D-Bühne kann das sehr lange dauern.
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => reg.active && reg.update())
+      .catch(() => {});
   });
 }
