@@ -36,15 +36,30 @@ export const focus = (page) => (current = page);
 /** Handy im Hochformat mit Touch. */
 export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'de-DE' };
 
-/**
- * Läuft vor jeder Seite: __draw(false) lässt die Engine rechnen, ohne zu zeichnen. Prüfungen, die nur Positionen
- * brauchen, sind damit um ein Vielfaches schneller (gezeichnet wird in der Testumgebung in Software).
- */
+/** Läuft vor jeder Seite. */
 export const pageHelpers = () => {
-  window.__draw = (on) => {
-    const r = window.__engine.renderer;
-    r.__render ??= r.render;
-    r.render = on ? r.__render : () => {};
+  /**
+   * __draw(false) lässt die Engine rechnen, ohne zu zeichnen. Prüfungen, die nur Positionen brauchen, sind damit um
+   * ein Vielfaches schneller (gezeichnet wird in der Testumgebung in Software).
+   */
+  window.__draw = (on) => (window.__engine.stage.draw = on);
+  /**
+   * Das gerade gezeichnete Bild auswerten (im selben Takt aufrufen): plain = Anteil der häufigsten Farbe
+   * (1 = einfarbig), light = mittlere Helligkeit 0–1.
+   */
+  window.__look = () => {
+    const gl = window.__engine.renderer.getContext();
+    const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const bins = new Uint32Array(4096);
+    let n = 0;
+    let light = 0;
+    for (let k = 0; k < px.length; k += 16) {
+      bins[((px[k] >> 4) << 8) | ((px[k + 1] >> 4) << 4) | (px[k + 2] >> 4)]++;
+      light += 0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2];
+      n++;
+    }
+    return { plain: Math.max(...bins) / n, light: light / n / 255 };
   };
 };
 
@@ -88,6 +103,30 @@ export const info = (page) => page.evaluate(() => window.__engine.debugInfo());
 // (Kollisionen werden weiter unten eigens geprüft).
 export const clearTrack = (page) => page.evaluate(() => void (window.__engine.sim.spawner.obstacles.length = 0));
 
+/**
+ * Antworten der Reihe nach quer durch die Beispielliste statt zufällig: Wie früh ein Wort lesbar ist, hängt von seiner
+ * Länge ab. Mit zufälligen Wörtern fiele die Messung bei einer Handvoll Tore jedes Mal anders aus.
+ */
+export const steadyWords = (page) =>
+  page.evaluate(async () => {
+    const list = await new Promise((ok, no) => {
+      const r = indexedDB.open('vocab-runner');
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => (r.result.transaction('kv').objectStore('kv').get('list:sample-en-de').onsuccess = (ev) => ok(ev.target.result));
+    });
+    const words = list.entries.map((e) => e.translation);
+    const { quiz } = window.__engine.sim.opts;
+    const next = quiz.next.bind(quiz);
+    let n = 0;
+    window.__fromStart = () => (n = 0);
+    quiz.next = () => {
+      const q = next();
+      if (!q) return q;
+      const answers = [0, 16, 32].map((k) => words[(7 * n + k) % words.length]);
+      return { ...q, answers, correctIndex: n++ % 3 };
+    };
+  });
+
 /** Power-up direkt vor die Figur legen (von selbst kommen sie nur alle 240–420 m). */
 export const drop = (page, kind, ahead = 9) =>
   page.evaluate(
@@ -96,6 +135,69 @@ export const drop = (page, kind, ahead = 9) =>
       sim.spawner.powerups.push({ id: 1e6 + Math.floor(Math.random() * 1e6), kind: k, s: sim.P + d, lane: sim.runner.lane, y: 1.15, taken: false });
     },
     [kind, ahead],
+  );
+
+/**
+ * Durch n Tunnel laufen und rund um die Öffnungen jedes Bild ansehen: höchster Anteil einer einzelnen Farbe und größter
+ * Helligkeitssprung von Bild zu Bild (Hinein und Hinaus sollen weich sein, nie blinken).
+ */
+export const throughTunnels = (page, n, ratio) =>
+  page.evaluate(
+    ([n, ratio]) => {
+      const e = window.__engine;
+      e.setActive(false);
+      e.autopilot = 'correct';
+      e.renderer.setPixelRatio(ratio);
+      e.resize();
+      // gleich hinter die schon gebaute Strecke; dahinter Stadt oder Park
+      const q = e.world.seq.queue;
+      q.length = 0;
+      for (let k = 0; k < n; k++) {
+        q.push({ kind: 'tunnelIn', zone: 'tunnel' });
+        for (let i = 0; i < 3 + k * 2; i++) q.push({ kind: 'tunnel', zone: 'tunnel' });
+        q.push({ kind: 'tunnelOut', zone: 'tunnel' });
+        for (let i = 0; i < 3; i++) q.push({ kind: k === 1 ? 'park' : 'city', zone: k === 1 ? 'park' : 'city' });
+      }
+      const out = { frames: 0, exits: 0, plain: 0, step: 0, at: '', moods: [] };
+      let inside = false;
+      let after = 0;
+      let last = null;
+      for (let i = 0; i < 9000 && (out.exits < n || after > 0); i++) {
+        e.sim.spawner.obstacles.length = 0;
+        // mitten im Tunnel jedes fünfte Bild ansehen, draußen nur rechnen
+        const s0 = -e.rig.cam.position.z;
+        const here = e.world.isTunnel(s0);
+        const edge = after > 0 || e.world.isTunnel(s0 + (here ? 40 : 15)) !== here || e.world.isTunnel(s0 - 15) !== here;
+        const look = edge || (here && i % 5 === 0);
+        window.__draw(look);
+        e.frame(1 / 60);
+        const camS = -e.rig.cam.position.z;
+        if (!Number.isFinite(e.world.tunnelFactor(camS))) throw new Error('Helligkeit im Tunnel ist keine Zahl');
+        const now = e.world.isTunnel(camS);
+        if (inside && !now) {
+          out.exits++;
+          out.moods.push(e.stage.moodIndex);
+          after = 60;
+        }
+        inside = now;
+        if (!now && after > 0) after--;
+        if (!look) {
+          last = null;
+          continue;
+        }
+        out.frames++;
+        const { plain, light } = window.__look();
+        out.plain = Math.max(out.plain, plain);
+        if (edge && last !== null && Math.abs(light - last) > out.step) {
+          out.step = Math.abs(light - last);
+          out.at = `${Math.round(camS)} m, ${light > last ? 'heller' : 'dunkler'}, Ausfahrten bis dahin: ${out.exits}`;
+        }
+        last = edge ? light : null;
+      }
+      window.__draw(true);
+      return out;
+    },
+    [n, ratio],
   );
 
 /** Liefert dist/ aus. In server.replace (Pfad → Inhalt) lassen sich einzelne Dateien austauschen. */

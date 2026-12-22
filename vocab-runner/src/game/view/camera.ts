@@ -1,7 +1,7 @@
 // Kamera hinter der Figur. Der Bildausschnitt passt sich dem Seitenverhältnis an: Im Hochformat rückt sie
 // weiter zurück und öffnet das Sichtfeld, damit alle drei Spuren auf Höhe der Figur sichtbar bleiben.
 import { PerspectiveCamera, Vector3 } from 'three';
-import { clamp, damp, lerp, smoothstep } from '../util';
+import { clamp, damp, lerp, smoothDamp, smoothstep } from '../util';
 
 /** Freier Teil des Bildes im Menü, als Anteil von Breite und Höhe (y nach unten). */
 export interface StageSlot {
@@ -15,6 +15,8 @@ export interface StageSlot {
 const FIGURE = { h: 2.05, w: 1.5, mid: 0.93 };
 /** Höchstens so groß (Anteil der Bildhöhe) steht sie im Menü. */
 const MAX_SHARE = 0.72;
+/** Kamerafahrt bei großen Serien: Öffnungswinkel, sichtbare halbe Höhe an der Figur (m), Schwenk je Stufe (Grad) */
+const MOMENT = { fov: 46, half: 2.6, turn: [15, 21, 27] };
 /** So weit neben die Gleismitte darf die Kamera im Menü – daneben stehen Laternen, Bäume und Bahnsteige. */
 const MENU_SIDE = 3.3;
 
@@ -46,6 +48,21 @@ export class CameraRig {
   /** So viele Grad Öffnungswinkel weniger bei vollem Fokus (Hochformat mehr als Querformat). */
   private focusZoom = 8;
   private orbit = 0;
+  /** Große Serie: 1 = Die Kamera fährt dicht und tief an die Figur und schwenkt zur Seite. */
+  moment = 0;
+  private momentGoal = 0;
+  private momentV = 0;
+  private momentT = 0;
+  private momentX = 0;
+  private side = 1;
+  private stage = 1;
+  /** Geschwindigkeitsrausch 0–1: weiter Blick, Kamera tiefer (Boost) */
+  rush = 0;
+  private surge = 9;
+  /** So viel vom oberen Bildrand verdeckt die Anzeige (Anteil der Höhe): Bei großen Serien rückt alles darunter. */
+  headroom = 0;
+  /** Bewegung reduzieren: kein Schwenk, kein Rütteln, kein Rausch */
+  calm = false;
   /** Höhe der Figur, der die Kamera im Menü folgt – ein Sprung bleibt so ganz im Bild. */
   private menuY = 0;
   private look = new Vector3();
@@ -58,6 +75,7 @@ export class CameraRig {
     // 1 = Handy im Querformat: wenig Höhe, aber viel Breite. Längere Brennweite aus größerem Abstand – die Figur
     // bleibt gleich groß, alles in der Ferne (Hindernisse, Antworttafeln) wird deutlich größer.
     const tele = t * clamp((640 - heightPx) / 240, 0, 1);
+    const before = this.fovBase;
     this.fovBase = lerp(lerp(64, 54, t), 41, tele);
     this.back = lerp(lerp(9.0, 7.0, t), 9.6, tele);
     this.height = lerp(lerp(6.0, 4.3, t), 5.0, tele);
@@ -74,7 +92,7 @@ export class CameraRig {
       this.height *= Math.sqrt(k);
     }
     this.cam.aspect = aspect;
-    this.cam.fov = this.fovBase;
+    this.cam.fov += this.fovBase - before; // laufende Kamerabewegung behalten, sonst zuckt das Bild
     this.cam.updateProjectionMatrix();
   }
 
@@ -84,12 +102,27 @@ export class CameraRig {
   }
 
   /** Abstand Kamera → Figur entlang der Strecke. */
-  get followDistance() {
-    return this.back;
-  }
+  followDistance = 8;
 
   shake(amp: number) {
-    this.shakeAmp = Math.max(this.shakeAmp, amp);
+    this.shakeAmp = Math.max(this.shakeAmp, this.calm ? amp * 0.25 : amp);
+  }
+
+  /** Antritt beim Boost: Die Figur zieht der Kamera kurz davon. */
+  launch() {
+    this.surge = 0;
+  }
+
+  /** Große Serie: Kamerafahrt beginnen. Sie schwenkt zur freien Seite. @param x Lage der Figur */
+  startMoment(stage: number, x: number) {
+    this.stage = stage;
+    this.side = Math.abs(x) > 0.6 ? -Math.sign(x) : -this.side;
+    this.momentT = 0;
+    this.momentX = x;
+    this.momentGoal = 1;
+  }
+  endMoment() {
+    this.momentGoal = 0;
   }
 
   fovKick(k: number) {
@@ -109,23 +142,48 @@ export class CameraRig {
     this.shakeAmp *= Math.exp(-dt * 7);
     this.kick *= Math.exp(-dt * 4);
     this.orbit += dt * 0.12;
+    this.surge += dt;
+    this.momentT += dt;
+    if (this.attractTarget > 0) this.momentGoal = 0;
+    [this.moment, this.momentV] = smoothDamp(this.moment, this.momentGoal, this.momentV, this.momentGoal ? 0.17 : 0.2, dt);
+    this.momentX = damp(this.momentX, px, 9, dt);
+    const rush = this.calm ? 0 : this.rush;
+    const surge = this.calm ? 0 : (this.surge / 0.2) * Math.exp(1 - this.surge / 0.2);
 
     const sh = this.shakeAmp;
     const n1 = Math.sin(this.shakeT * 53.1) * 0.6 + Math.sin(this.shakeT * 31.7) * 0.4;
     const n2 = Math.sin(this.shakeT * 47.3 + 1.3) * 0.6 + Math.sin(this.shakeT * 23.9) * 0.4;
 
     // Spielansicht
-    const back = this.back + (crashed ? 1.2 : 0);
-    const gx = this.x + n1 * sh;
-    const gy = this.height + this.y + n2 * sh * 0.7;
-    const gz = -s + back;
-    const lx = this.x * 0.85;
-    const ly = this.lookY + this.y * 0.6;
-    const lz = -s - this.ahead;
+    const back = this.back + (crashed ? 1.2 : 0) + 1.5 * surge;
+    let gx = this.x + n1 * (sh + 0.012 * rush);
+    let gy = this.height * (1 - 0.1 * rush) + this.y + n2 * (sh * 0.7 + 0.01 * rush);
+    let gz = -s + back;
+    let lx = this.x * 0.85;
+    let ly = this.lookY + this.y * 0.6;
+    let lz = -s - this.ahead;
 
     // das Tempo öffnet den Blick etwas, beim Lesen der Tore nur halb so viel
     const a = smoothstep(0, 1, this.attract);
-    const fov = this.fovBase + speedFrac * 5 * (1 - this.focus * 0.5) - this.focus * this.focusZoom + this.kick * 4 - a * 14;
+    this.followDistance = back;
+    let fov = this.fovBase + speedFrac * 5 * (1 - this.focus * 0.5) - this.focus * this.focusZoom + (this.kick * 4 + rush * 5 * (1 - this.focus) + surge * 4) * (1 - a) - a * 14;
+
+    // Große Serie: tief und nah hinter die Figur, langsam zur Seite schwenkend – die Zahl steht über ihr im Himmel
+    const m1 = clamp(this.moment, 0, 1);
+    if (m1 > 0.001) {
+      const far = MOMENT.half / Math.tan((MOMENT.fov * Math.PI) / 360);
+      const turn = this.calm ? 0 : MOMENT.turn[clamp(this.stage, 1, 3) - 1] * (0.35 + 0.65 * smoothstep(0, 2.4, this.momentT));
+      const w = (this.side * turn * Math.PI) / 180;
+      const cx = clamp(this.momentX + Math.sin(w) * far, -4.1, 4.1);
+      gx = lerp(gx, cx, m1);
+      gy = lerp(gy, 2.35 + py * 0.3, m1);
+      gz = lerp(gz, -s + Math.cos(w) * far, m1);
+      this.followDistance = gz + s;
+      lx = lerp(lx, this.momentX, m1);
+      ly = lerp(ly, 1.98 + py * 0.4 + clamp(this.headroom - 0.2, 0, 0.12) * MOMENT.half * 1.3, m1);
+      lz = lerp(lz, -s - 0.6, m1);
+      fov = lerp(fov, MOMENT.fov, m1);
+    }
     this.cam.fov = fov;
 
     // Menü: schräg von vorn auf die Figur, langsam schwenkend. Sie steht mitten im freien Platz (setSlot) und so groß,

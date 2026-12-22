@@ -57,6 +57,9 @@ describe('Eingabe zerlegen (parseVocabText)', () => {
 
   it('Uhrzeiten werden nicht am Doppelpunkt getrennt', () => {
     expect(splitLine('at 10:30 – um halb elf')).toEqual(['at 10:30', 'um halb elf']);
+    expect(splitLine('half past ten: 10:30')).toEqual(['half past ten', '10:30']);
+    expect(splitLine('um 10:30 Uhr', false)).toBeNull();
+    expect(splitLine('to go:gehen')).toEqual(['to go', 'gehen']);
   });
 
   it('schwache Trenner nur, wenn erlaubt', () => {

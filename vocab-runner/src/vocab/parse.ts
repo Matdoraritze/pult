@@ -82,8 +82,9 @@ const SPLITTERS: Splitter[] = [
   },
   // Doppelpunkt („to go: gehen“), aber keine Uhrzeiten
   (l) => {
-    const m = /(?<!\d)\s*:\s+|(?<!\d):(?!\d)\s*/.exec(l);
-    return m && m.index > 0 ? at(l, m.index, m[0].length) : null;
+    const m = /(^|\D)(\s*:\s+|:(?!\d)\s*)/.exec(l);
+    const from = m ? m.index + m[1].length : 0;
+    return m && from > 0 ? at(l, from, m[2].length) : null;
   },
   // Spalten aus PDF/Tabellen: zwei oder mehr Leerzeichen
   (l) => {

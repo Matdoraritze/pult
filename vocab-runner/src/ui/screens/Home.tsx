@@ -12,14 +12,15 @@ import { canPlay } from '../quiz-provider';
 import { go } from '../router';
 import { useStageSlot } from '../stage';
 
-export type EngineState = 'loading' | 'ready' | 'failed';
+/** failed: Gerät kann keine 3D-Grafik · broken: Dateien fehlen (meist Netz weg), Neuladen hilft */
+export type EngineState = 'loading' | 'ready' | 'failed' | 'broken';
 
 export function listSummary(l: VocabList) {
   return `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).name} → ${lang(l.targetLang).name}`;
 }
 
 /** Kurzform für schmale Karten: „48 Vokabeln · EN → DE“. */
-const listSummaryShort = (l: VocabList) => `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).short} → ${lang(l.targetLang).short}`;
+export const listSummaryShort = (l: VocabList) => `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).short}\u00a0→\u00a0${lang(l.targetLang).short}`;
 
 export function Home(props: { engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -32,7 +33,8 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
   const playable = canPlay(list);
   const loading = props.engineState === 'loading';
   const failed = props.engineState === 'failed';
-  const lost = props.graphicsLost && !failed;
+  const broken = props.engineState === 'broken';
+  const lost = props.graphicsLost && !failed && !broken;
   const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
   // Hinweis-Punkt: eine neue Figur ist bezahlbar
   const canUnlock = CHARACTERS.some((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
@@ -102,7 +104,15 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
               </span>
             </p>
           )}
-          {!failed && !lost && list && !playable && (
+          {broken && (
+            <p class="notice home-notice" role="status">
+              <IconInfo />
+              <span>
+                <b>Die Spielwelt konnte nicht geladen werden.</b> Prüfe die Internetverbindung und lade die Seite neu. Deine Vokabeln sind da.
+              </span>
+            </p>
+          )}
+          {!failed && !broken && !lost && list && !playable && (
             <p class="notice home-notice">
               <IconInfo />
               <span>
@@ -111,7 +121,7 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
             </p>
           )}
 
-          {lost ? (
+          {lost || broken ? (
             <button class="btn btn-primary btn-lg btn-block" onClick={() => void flush().finally(() => location.reload())}>
               Neu laden
             </button>
@@ -173,7 +183,8 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
               <LangTag code={lang(l.sourceLang).short} />
               <span class="row-main">
                 <span class="row-title">{l.name}</span>
-                <span class="row-sub">{listSummary(l)}</span>
+                <span class="row-sub sum-long">{listSummary(l)}</span>
+                <span class="row-sub sum-short">{listSummaryShort(l)}</span>
               </span>
               {l.id === list?.id && <IconCheck class="row-check" />}
             </button>

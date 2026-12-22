@@ -1,168 +1,115 @@
-// Hindernisse (Schranke, Balken, Bahn) und Münzen als InstancedMesh: ein Draw Call pro Art, egal wie viele.
-import {
-  BufferGeometry,
-  Color,
-  CylinderGeometry,
-  DynamicDrawUsage,
-  InstancedMesh,
-  Matrix4,
-  MeshBasicMaterial,
-  MeshLambertMaterial,
-  MeshPhongMaterial,
-  Object3D,
-  PlaneGeometry,
-  Quaternion,
-  Vector3,
-  type Texture,
-} from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+// Hindernisse, Bahnen und Münzen auf der Strecke. Gleiche Dinge teilen sich einen Zeichenaufruf; was weit weg ist,
+// wird mit einem einfachen Modell gezeichnet.
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Quaternion, ShaderMaterial, Vector3, type Material } from 'three';
 import { LANE_X, VIEW_AHEAD } from '../config';
-import { nearEdge, SPEC, type Coin, type Obstacle } from '../track';
-import { GeoBuilder, at, rotX } from './builder';
-import { ACCENT, COIN, METAL, TRAM } from './palette';
+import { SPEC, nearEdge, type Coin, type Obstacle } from '../track';
+import { Batch } from './batch';
+import type { Halos } from './halos';
+import { goldMaterial, glassMaterial, signMaterial } from './materials';
+import { coinDisc, coinGeo } from './models/coin';
+import { buildBarrier, buildCart, buildOverhead, buildTarp } from './models/obstacles';
+import { LIVERIES, buildTram } from './models/tram';
+import { BEND_GLSL, LIGHT_GLSL, register, shared, solidMaterial } from './shading';
+import { Kit } from './world/kit';
+import type { Texture } from 'three';
 
 const TRAM_CAR = SPEC.tram.len;
-
-function barrierGeometry(): { lit: BufferGeometry; glow: BufferGeometry } {
-  const b = new GeoBuilder();
-  const g = new GeoBuilder();
-  // Füße + Beine
-  for (const x of [-0.85, 0.85]) {
-    b.box(x, 0, -0.2, 0.16, 0.06, 0.8, METAL.darker);
-    b.box(x, 0, -0.2, 0.08, 0.92, 0.08, METAL.dark, { ao: 0.8 });
-  }
-  // Tafel mit roten und weißen Feldern
-  const n = 7;
-  const w = 2.0 / n;
-  for (let i = 0; i < n; i++) {
-    const col = i % 2 === 0 ? ACCENT.red : 0xf4f2ee;
-    b.box(-1 + w * (i + 0.5), 0.46, -0.2, w, 0.44, 0.07, col, { top: new Color(col).multiplyScalar(0.9) });
-  }
-  b.box(0, 0.42, -0.2, 2.04, 0.04, 0.09, METAL.dark);
-  b.box(0, 0.9, -0.2, 2.04, 0.04, 0.09, METAL.dark);
-  // Warnleuchten
-  for (const x of [-0.85, 0.85]) {
-    b.box(x, 0.94, -0.2, 0.14, 0.08, 0.14, METAL.darker);
-    g.box(x, 1.02, -0.2, 0.11, 0.1, 0.11, 0xffb02e);
-  }
-  return { lit: b.build(), glow: g.build() };
-}
-
-function overheadGeometry(): { lit: BufferGeometry; glow: BufferGeometry } {
-  const b = new GeoBuilder();
-  const g = new GeoBuilder();
-  for (const x of [-1.13, 1.13]) {
-    b.box(x, 0, -0.25, 0.14, 2.75, 0.14, METAL.mid, { ao: 0.8, top: METAL.light });
-    b.box(x, 0, -0.25, 0.34, 0.08, 0.34, METAL.darker);
-  }
-  // Balken mit Warnstreifen
-  const n = 9;
-  const w = 2.12 / n;
-  for (let i = 0; i < n; i++) {
-    const col = i % 2 === 0 ? ACCENT.yellow : 0x2b2f36;
-    b.box(-1.06 + w * (i + 0.5), 1.28, -0.25, w, 0.52, 0.32, col, { top: new Color(col).multiplyScalar(0.92), ao: 0.88 });
-  }
-  b.box(0, 1.8, -0.25, 2.4, 0.08, 0.38, METAL.dark);
-  b.box(0, 2.6, -0.25, 2.4, 0.12, 0.2, METAL.mid);
-  // Hängeschild + Leuchten
-  b.box(0, 1.92, -0.25, 1.1, 0.5, 0.06, 0x203043);
-  g.quad(0, 2.17, -0.21, 0.42, 0, 0, 0, 0.11, 0, 0xffd35a);
-  for (const x of [-0.7, 0.7]) g.box(x, 1.81, -0.25, 0.16, 0.06, 0.16, 0xff8a3a);
-  return { lit: b.build(), glow: g.build() };
-}
-
-function tramGeometry(): { lit: BufferGeometry; glow: BufferGeometry } {
-  const b = new GeoBuilder();
-  const g = new GeoBuilder();
-  const L = TRAM_CAR - 0.25;
-  const zc = -L / 2;
-  const W = 2.12;
-  // Fahrwerk
-  b.box(0, 0.05, zc, W - 0.4, 0.35, L - 0.6, TRAM.under);
-  for (const zz of [-1.8, -(L - 1.8)]) {
-    b.box(0, 0.0, zz, W - 0.25, 0.45, 2.2, 0x2a2d31);
-    for (const x of [-0.72, 0.72]) for (const dz of [-0.6, 0.6]) b.geometry(new CylinderGeometry(0.32, 0.32, 0.16, 12).rotateZ(Math.PI / 2), at(x, 0.32, zz + dz), 0x1c1e21);
-  }
-  // Wagenkasten (abgerundet)
-  const body = new RoundedBoxGeometry(W, 2.95, L, 3, 0.22);
-  b.geometry(body, at(0, 0.4 + 1.475, zc), TRAM.body, { ao: 0.82, aoHeight: 0.9 });
-  // Seitenfenster-Band und Zierstreifen
-  for (const side of [-1, 1]) {
-    const x = side * (W / 2 + 0.006);
-    b.quad(x, 2.05, zc, 0, 0, -side * (L / 2 - 0.9), 0, 0.55, 0, TRAM.window, new Color(TRAM.window).multiplyScalar(0.8));
-    for (let k = 1; k < 5; k++) b.quad(x + side * 0.004, 2.05, -(0.9 + (k * (L - 1.8)) / 5), 0, 0, -side * 0.07, 0, 0.56, 0, TRAM.body);
-    b.quad(x, 1.15, zc, 0, 0, -side * (L / 2 - 0.25), 0, 0.09, 0, TRAM.stripe);
-    // Türen
-    for (const dz of [-2.6, -(L - 2.6)]) b.quad(x + side * 0.003, 1.45, dz, 0, 0, -side * 0.62, 0, 1.0, 0, new Color(TRAM.body).multiplyScalar(0.9));
-  }
-  // Front zur Kamera: große Scheibe, Zielanzeige, Scheinwerfer, Akzentstreifen
-  const fz = 0.006;
-  b.quad(0, 2.05, fz, W / 2 - 0.22, 0, 0, 0, 0.62, 0, TRAM.window, new Color(TRAM.window).multiplyScalar(0.75));
-  b.quad(0, 1.15, fz + 0.001, W / 2 - 0.05, 0, 0, 0, 0.1, 0, TRAM.stripe);
-  g.quad(0, 2.88, fz + 0.002, 0.62, 0, 0, 0, 0.11, 0, 0xffb347);
-  for (const x of [-0.72, 0.72]) {
-    g.quad(x, 0.88, fz + 0.002, 0.16, 0, 0, 0, 0.08, 0, TRAM.light);
-  }
-  // Dach: Stromabnehmer
-  b.box(0, 3.35, -L * 0.45, 1.3, 0.22, 2.2, 0xbfc3c8, { ao: 0.9 });
-  b.box(0, 3.57, -L * 0.45, 0.06, 0.06, 1.6, METAL.dark, { m: rotX(0.5) });
-  b.box(0, 3.95, -L * 0.45 - 0.35, 1.0, 0.05, 0.08, METAL.dark);
-  // Heck (falls sichtbar)
-  for (const x of [-0.75, 0.75]) g.quad(x, 1.0, -L - 0.006, -0.12, 0, 0, 0, 0.07, 0, TRAM.tail);
-  return { lit: b.build(), glow: g.build() };
-}
-
-function coinGeometry(): BufferGeometry {
-  const b = new GeoBuilder();
-  const disc = new CylinderGeometry(0.34, 0.34, 0.075, 22).rotateX(Math.PI / 2);
-  b.geometry(disc, new Matrix4(), COIN.rim);
-  const face = new CylinderGeometry(0.27, 0.27, 0.095, 22).rotateX(Math.PI / 2);
-  b.geometry(face, new Matrix4(), COIN.face);
-  const mark = new CylinderGeometry(0.1, 0.1, 0.11, 6).rotateX(Math.PI / 2);
-  b.geometry(mark, new Matrix4(), COIN.inner);
-  return b.build();
-}
-
-class Pool {
-  readonly mesh: InstancedMesh;
-  readonly glow: InstancedMesh | null;
-  private used = 0;
-  constructor(lit: BufferGeometry, glow: BufferGeometry | null, litMat: MeshLambertMaterial, glowMat: MeshBasicMaterial, readonly capacity: number) {
-    this.mesh = new InstancedMesh(lit, litMat, capacity);
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    this.glow = glow ? new InstancedMesh(glow, glowMat, capacity) : null;
-    if (this.glow) {
-      this.glow.instanceMatrix.setUsage(DynamicDrawUsage);
-      this.glow.frustumCulled = false;
-      this.glow.count = 0;
-    }
-  }
-  begin() {
-    this.used = 0;
-  }
-  add(m: Matrix4) {
-    if (this.used >= this.capacity) return;
-    this.mesh.setMatrixAt(this.used, m);
-    this.glow?.setMatrixAt(this.used, m);
-    this.used++;
-  }
-  end() {
-    for (const m of [this.mesh, this.glow]) {
-      if (!m) continue;
-      m.count = this.used;
-      m.visible = this.used > 0; // leere Sammlungen gar nicht erst zum Zeichnen anmelden
-      m.instanceMatrix.needsUpdate = true;
-    }
-  }
-}
 
 const tmpM = new Matrix4();
 const tmpQ = new Quaternion();
 const tmpP = new Vector3();
 const tmpS = new Vector3();
 const UP = new Vector3(0, 1, 0);
+
+export interface PropMaterials {
+  solid: ShaderMaterial;
+  glass: ShaderMaterial;
+  sign: ShaderMaterial;
+  gold: ShaderMaterial;
+}
+
+export const propMaterials = (signs: { value: Texture | null }): PropMaterials => ({ solid: solidMaterial(), glass: glassMaterial(), sign: signMaterial(signs), gold: goldMaterial() });
+
+/** Modell in zwei Fassungen: nah und fern. */
+class Model {
+  readonly near: Batch;
+  readonly far: Batch;
+  constructor(build: (k: Kit) => void, mats: PropMaterials, capacity: number) {
+    const make = (far: boolean) => {
+      const k = new Kit(3, far);
+      build(k);
+      const parts: [BufferGeometry, Material][] = [[k.g.build(), mats.solid]];
+      if (k.glass.ni) parts.push([k.glass.build(), mats.glass]);
+      if (k.sign.ni) parts.push([k.sign.build(), mats.sign]);
+      return parts;
+    };
+    const far = make(true);
+    // Schatten wirft immer das einfache Modell
+    this.near = new Batch(make(false), capacity, far[0][0]);
+    this.far = new Batch(far, capacity, far[0][0]);
+  }
+  get meshes() {
+    return [...this.near.meshes, ...this.far.meshes];
+  }
+  begin() {
+    this.near.begin();
+    this.far.begin();
+  }
+  add(m: Matrix4, far: boolean) {
+    (far ? this.far : this.near).add(m);
+  }
+  end() {
+    this.near.end();
+    this.far.end();
+  }
+}
+
+/** Weicher Kontaktschatten: erdet Dinge auch dort, wo die Sonne keinen Schatten wirft. */
+export function contactMaterial(): ShaderMaterial {
+  return register(
+    new ShaderMaterial({
+      uniforms: shared(),
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+varying vec2 vQ;
+varying vec3 vP;
+void main() {
+  vQ = position.xz * 2.0;
+#ifdef USE_INSTANCING
+  vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+#else
+  vec4 w = modelMatrix * vec4(position, 1.0);
+#endif
+  vP = bendWorld(w.xyz);
+  gl_Position = project(vP);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec2 vQ;
+varying vec3 vP;
+void main() {
+  vec2 q = max(abs(vQ) - 0.45, 0.0) / 0.55;
+  float a = 1.0 - smoothstep(0.0, 1.0, length(q));
+#ifdef SHADOW
+  a *= 0.42;
+#else
+  a *= 0.62;
+#endif
+  a *= exp(-length(vP - cameraPosition) * 0.012);
+  gl_FragColor = vec4(uAmbSky * 0.03, a);
+}`,
+    }),
+  );
+}
+
+export function contactGeometry(): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, -0.5]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+}
 
 export interface Popping {
   x: number;
@@ -173,42 +120,43 @@ export interface Popping {
   magnet: boolean;
 }
 
-const POP_TIME = 0.28;
-const MAGNET_TIME = 0.24;
+const POP_TIME = 0.3;
+export const MAGNET_TIME = 0.26;
 
 /** Alle Hindernisse, Münzen und Kontaktschatten. */
 export class Props {
-  readonly group = new Object3D();
-  private barrier: Pool;
-  private overhead: Pool;
-  private tram: Pool;
-  private coins: InstancedMesh;
-  private shadows: InstancedMesh;
+  readonly group = new Group();
+  private trams: Model[];
+  private barriers: Model[];
+  private overheads: Model[];
+  private coinNear: Batch;
+  private coinFar: Batch;
+  private contact: InstancedMesh;
   private pops: Popping[] = [];
   private spin = 0;
+  /** ab dieser Entfernung (m) genügen die einfachen Modelle */
+  reach = 46;
 
-  constructor(litMat: MeshLambertMaterial, glowMat: MeshBasicMaterial, blob: Texture) {
-    const b = barrierGeometry();
-    const o = overheadGeometry();
-    const t = tramGeometry();
-    this.barrier = new Pool(b.lit, b.glow, litMat, glowMat, 24);
-    this.overhead = new Pool(o.lit, o.glow, litMat, glowMat, 20);
-    this.tram = new Pool(t.lit, t.glow, litMat, glowMat, 24);
-    this.coins = new InstancedMesh(coinGeometry(), new MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x8a6a2a, emissive: 0x3a2600 }), 260);
-    this.coins.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.coins.frustumCulled = false;
-    this.coins.count = 0;
-    const shadowGeo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.shadows = new InstancedMesh(shadowGeo, new MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, color: 0x2a221c, opacity: 0.8 }), 64);
-    this.shadows.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.shadows.frustumCulled = false;
-    this.shadows.count = 0;
-    this.shadows.renderOrder = 1;
-    for (const p of [this.barrier, this.overhead, this.tram]) {
-      this.group.add(p.mesh);
-      if (p.glow) this.group.add(p.glow);
-    }
-    this.group.add(this.coins, this.shadows);
+  constructor(
+    mats: PropMaterials,
+    private halos: Halos,
+  ) {
+    this.trams = LIVERIES.map((l) => new Model((k) => buildTram(k, l), mats, 16));
+    this.barriers = [buildBarrier, buildCart].map((b) => new Model(b, mats, 18));
+    this.overheads = [buildOverhead, buildTarp].map((b) => new Model(b, mats, 14));
+    this.coinNear = new Batch([[coinGeo(false).build(), mats.gold]], 80, coinDisc());
+    this.coinFar = new Batch([[coinGeo(true).build(), mats.gold]], 240);
+    this.contact = new InstancedMesh(contactGeometry(), contactMaterial(), 64);
+    this.contact.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.contact.frustumCulled = false;
+    this.contact.count = 0;
+    this.contact.renderOrder = 1;
+    for (const m of this.models) this.group.add(...m.meshes);
+    this.group.add(...this.coinNear.meshes, ...this.coinFar.meshes, this.contact);
+  }
+
+  private get models() {
+    return [...this.trams, ...this.barriers, ...this.overheads];
   }
 
   /** Münze eingesammelt: kurz hochfliegen und verschwinden (Magnet: zur Figur fliegen). */
@@ -220,58 +168,77 @@ export class Props {
   /**
    * @param player  aktuelle Position der Figur (Ziel herangezogener Münzen)
    */
-  update(dt: number, playerS: number, obstacles: Obstacle[], coins: Coin[], hidden: Set<number>, player = { x: 0, y: 0 }) {
+  update(dt: number, playerS: number, obstacles: Obstacle[], coins: Coin[], hidden: Set<number>, player = { x: 0, y: 0 }, night = 0) {
     this.spin += dt * 3.2;
-    for (const p of [this.barrier, this.overhead, this.tram]) p.begin();
+    for (const p of this.models) p.begin();
+    this.coinNear.begin();
+    this.coinFar.begin();
     let sh = 0;
-    const addShadow = (x: number, z: number, w: number, d: number, a = 1) => {
+    const addContact = (x: number, z: number, w: number, d: number) => {
       if (sh >= 64) return;
-      tmpM.compose(tmpP.set(x, 0.025, z), tmpQ.identity(), tmpS.set(w, 1, d * a));
-      this.shadows.setMatrixAt(sh++, tmpM);
+      tmpM.compose(tmpP.set(x, 0.03, z), tmpQ.identity(), tmpS.set(w, 1, d));
+      this.contact.setMatrixAt(sh++, tmpM);
     };
     const max = playerS + VIEW_AHEAD;
+    const blink = Math.sin(this.spin * 2.1) > 0 ? 1 : 0.12;
     for (const o of obstacles) {
       if (hidden.has(o.id)) continue;
       const s = nearEdge(o, playerS);
       if (s > max || s + o.len < playerS - 30) continue;
       const x = LANE_X[o.lane];
+      const dist = s - playerS;
       if (o.kind === 'tram') {
         const cars = Math.max(1, Math.round(o.len / TRAM_CAR));
-        for (let k = 0; k < cars; k++) {
-          tmpM.makeTranslation(x, 0, -(s + k * TRAM_CAR));
-          this.tram.add(tmpM);
+        const model = this.trams[(o.variant + o.lane) % this.trams.length];
+        for (let c = 0; c < cars; c++) {
+          tmpM.makeTranslation(x, 0, -(s + c * TRAM_CAR));
+          model.add(tmpM, dist + c * TRAM_CAR > this.reach);
         }
-        addShadow(x, -(s + o.len / 2), 2.9, o.len + 1.2);
+        addContact(x, -(s + o.len / 2), 3.3, o.len + 1.6);
+        // Scheinwerfer: entgegenkommende Bahnen haben Fernlicht
+        const f = (o.k ? 1.5 : 0.5) * (0.7 + night * 0.8);
+        if (dist > -2) {
+          this.halos.add(x, 1.16, -s + 0.12, 0.5 + 0.35 * f, 1.5 * f, 1.25 * f, 0.85 * f);
+          for (const q of [-0.72, 0.72]) this.halos.add(x + q, 0.72, -s + 0.05, 0.28 + 0.2 * f, 1.1 * f, 0.92 * f, 0.62 * f);
+        }
       } else {
         tmpM.makeTranslation(x, 0, -s);
-        if (o.kind === 'barrier') {
-          this.barrier.add(tmpM);
-          addShadow(x, -s - 0.2, 2.6, 1.3);
-        } else {
-          this.overhead.add(tmpM);
-          addShadow(x, -s - 0.25, 2.9, 1.0);
+        const tall = o.kind === 'overhead';
+        const set = tall ? this.overheads : this.barriers;
+        const v = o.variant % set.length;
+        set[v].add(tmpM, dist > this.reach);
+        addContact(x, -s - 0.25, tall ? 2.9 : 2.5, tall ? 1.4 : 1.5);
+        if (dist > -1 && dist < 90) {
+          const l = blink * (0.8 + night * 0.7);
+          if (!tall && v === 0) for (const q of [-0.78, 0.78]) this.halos.add(x + q, 1.08, -s - 0.16, 0.34, 1.5 * l, 0.72 * l, 0.12 * l);
+          if (tall && v === 0) for (const q of [-0.72, 0.72]) this.halos.add(x + q, 2.36, -s - 0.1, 0.36, 1.5 * l, 0.28 * l, 0.12 * l);
+          if (tall && v === 1) for (const q of [-0.9, 0.9]) this.halos.add(x + q, 3.17, -s - 0.16, 0.34, 1.5 * l, 0.72 * l, 0.12 * l);
         }
       }
     }
-    for (const p of [this.barrier, this.overhead, this.tram]) p.end();
-    this.shadows.count = sh;
-    this.shadows.visible = sh > 0;
-    this.shadows.instanceMatrix.needsUpdate = true;
+    for (const p of this.models) p.end();
+    this.contact.count = sh;
+    this.contact.visible = sh > 0;
+    this.contact.instanceMatrix.needsUpdate = true;
 
-    // Münzen
-    let n = 0;
-    tmpQ.setFromAxisAngle(UP, this.spin);
+    // Münzen: drehen sich als Welle, ab und zu blitzt eine auf
+    const near = playerS + this.reach * 0.7;
     for (const c of coins) {
-      if (c.taken || c.s > max || c.s < playerS - 15) continue;
-      if (n >= 250) break;
-      const bob = Math.sin(this.spin * 0.9 + c.s * 0.5) * 0.06;
-      tmpM.compose(tmpP.set(LANE_X[c.lane], c.y + bob, -c.s), tmpQ, tmpS.set(1, 1, 1));
-      this.coins.setMatrixAt(n++, tmpM);
+      if (c.taken || c.s > max || c.s < playerS - 12) continue;
+      const a = this.spin + c.s * 0.12;
+      const y = c.y + Math.sin(this.spin * 0.9 + c.s * 0.5) * 0.06;
+      tmpQ.setFromAxisAngle(UP, a);
+      tmpM.compose(tmpP.set(LANE_X[c.lane], y, -c.s), tmpQ, tmpS.set(1, 1, 1));
+      (c.s < near ? this.coinNear : this.coinFar).add(tmpM);
+      const g = Math.sin(this.spin * 1.35 + c.s * 2.37 + c.lane * 4.1);
+      if (g > 0.975 && c.s < playerS + 60) {
+        const k = (g - 0.975) * 40;
+        this.halos.add(LANE_X[c.lane] + 0.14, y + 0.17, -c.s + 0.1, 0.42 * k, 2.2 * k, 1.8 * k, 1.0 * k, 1);
+      }
     }
     // eingesammelte Münzen: hoch, größer, weg – vom Magneten gezogene fliegen im Bogen zur Figur
     this.pops = this.pops.filter((p) => (p.t += dt) < (p.magnet ? MAGNET_TIME : POP_TIME));
     for (const p of this.pops) {
-      if (n >= 260) break;
       tmpQ.setFromAxisAngle(UP, this.spin * 4);
       if (p.magnet) {
         const k = p.t / MAGNET_TIME;
@@ -279,15 +246,16 @@ export class Props {
         const sc = 1 - 0.55 * k * k;
         tmpP.set(p.x + (player.x - p.x) * e, p.y + (player.y + 1.0 - p.y) * e + Math.sin(k * Math.PI) * 0.5, p.z + (-playerS - p.z) * e);
         tmpM.compose(tmpP, tmpQ, tmpS.set(sc, sc, sc));
+        const g = Math.sin(k * Math.PI) * 0.9;
+        this.halos.add(tmpP.x, tmpP.y, tmpP.z, 0.5, 0.7 * g, 0.45 * g, 0.1 * g);
       } else {
         const k = p.t / POP_TIME;
-        const sc = (1 + k * 0.6) * (1 - k * k);
-        tmpM.compose(tmpP.set(p.x, p.y + k * 1.4, p.z - k * 2), tmpQ, tmpS.set(sc, sc, sc));
+        const sc = (1 + k * 0.5) * (1 - k * k);
+        tmpM.compose(tmpP.set(p.x, p.y + k * 1.3, p.z - k * 2), tmpQ, tmpS.set(sc, sc, sc));
       }
-      this.coins.setMatrixAt(n++, tmpM);
+      this.coinNear.add(tmpM);
     }
-    this.coins.count = n;
-    this.coins.visible = n > 0;
-    this.coins.instanceMatrix.needsUpdate = true;
+    this.coinNear.end();
+    this.coinFar.end();
   }
 }

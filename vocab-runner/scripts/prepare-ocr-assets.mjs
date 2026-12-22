@@ -123,12 +123,16 @@ function prepareTesseract() {
   console.log('✓ Tesseract (Worker, Kern, 6 Sprachpakete)');
 }
 
+/** Lizenztexte aller mitgelieferten Bibliotheken: Texterkennung (dieser Ordner), Grafik, Oberfläche und Schrift. */
 function writeLicenses() {
+  const full = (title, ...path) => `\n${'='.repeat(100)}\n${title}\n\n${readFileSync(join(NM, ...path), 'utf8').trim()}\n`;
   const tessVersion = JSON.parse(readFileSync(join(NM, 'tesseract.js', 'package.json'), 'utf8')).version;
   const coreVersion = JSON.parse(readFileSync(join(NM, 'tesseract.js-core', 'package.json'), 'utf8')).version;
   writeFileSync(
     join(OUT, 'LIZENZEN.txt'),
-    `Texterkennung in Vocab Runner – Dateien in diesem Ordner
+    `Vocab Runner – Lizenzen der verwendeten Bibliotheken
+
+Texterkennung (Dateien in diesem Ordner)
 
 paddle/ort.wasm.bundle.min.mjs, paddle/ort-wasm-simd-threaded.wasm
   ONNX Runtime Web ${LOCAL_OCR.ortVersion} – Copyright (c) Microsoft Corporation – MIT License
@@ -143,7 +147,9 @@ tesseract/worker.min.js – tesseract.js ${tessVersion} – Apache License 2.0
 tesseract/core/* – tesseract.js-core ${coreVersion} (Tesseract OCR) – Apache License 2.0
 tesseract/lang/* – tessdata (4.0.0_best_int) über @tesseract.js-data – Apache License 2.0
   https://github.com/naptha/tesseract.js  ·  https://github.com/tesseract-ocr/tesseract
-`,
+
+Spiel und Oberfläche: three.js, meshoptimizer, Preact und die Schrift Inter. Vollständige Texte:
+${full('three.js', 'three', 'LICENSE')}${full('meshoptimizer', 'meshoptimizer', 'LICENSE.md')}${full('Preact', 'preact', 'LICENSE')}${full('Inter', '@fontsource-variable', 'inter', 'LICENSE')}`,
   );
 }
 

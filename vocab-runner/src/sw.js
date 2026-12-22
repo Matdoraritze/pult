@@ -1,17 +1,45 @@
 // Service Worker: hält die App für den Offline-Betrieb bereit (wird beim Bauen mit der Dateiliste befüllt).
 // Seiten: erst Netz (damit Updates sofort ankommen), sonst gespeicherte Fassung. Dateien: erst Speicher.
+// Spielfiguren (bis auf die erste) kommen erst dazu, wenn sie zu sehen waren – sonst lüde jeder erste Besuch drei
+// Megabyte, die vielleicht nie gebraucht werden.
 // Die Texterkennung (ocr/…) verwaltet ihre Modelle selbst und wird hier nicht angefasst.
 const VERSION = '__SW_VERSION__';
 const FILES = __SW_FILES__;
+const LATER = __SW_LATER__;
 const CACHE = `vocab-runner-${VERSION}`;
 const SCOPE = new URL('./', self.location.href).pathname;
+const full = (f) => new URL(f, self.location.href).href;
+// Die Dateinamen enthalten Prüfsummen: Gleiche Adresse heißt gleicher Inhalt, egal welche Kopfzeilen der Server schickt
+const ANY = { ignoreVary: true };
+
+/** Figuren aus dem Vorrat der vorigen Fassung übernehmen (nur unveränderte Dateien, der Name enthält ihre Prüfsumme). */
+async function carryOver(to) {
+  const wanted = new Set(LATER.map(full));
+  for (const name of await caches.keys()) {
+    if (!name.startsWith('vocab-runner-') || name === CACHE) continue;
+    const from = await caches.open(name);
+    for (const req of await from.keys()) if (wanted.has(req.url)) await to.put(req, await from.match(req, ANY));
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) => c.addAll(FILES.map((f) => new URL(f, self.location.href).href)))
-      .then(() => self.skipWaiting()),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await cache.addAll(FILES.map(full));
+      await carryOver(cache).catch(() => {});
+      await self.skipWaiting();
+    })(),
+  );
+});
+
+// Die Seite meldet, welche Figuren zu sehen waren
+self.addEventListener('message', (event) => {
+  const keep = event.data?.keep;
+  if (!Array.isArray(keep)) return;
+  const known = new Set([...FILES, ...LATER].map(full));
+  event.waitUntil(
+    caches.open(CACHE).then((c) => Promise.all(keep.filter((u) => known.has(u)).map(async (u) => (await c.match(u, ANY)) || c.add(u).catch(() => {})))),
   );
 });
 
@@ -39,13 +67,13 @@ self.addEventListener('fetch', (event) => {
           if (res.ok) void caches.open(CACHE).then((c) => c.put(new URL('./', self.location.href).href, copy));
           return res;
         })
-        .catch(() => caches.match(new URL('./', self.location.href).href).then((r) => r || Response.error())),
+        .catch(() => caches.match(new URL('./', self.location.href).href, ANY).then((r) => r || Response.error())),
     );
     return;
   }
 
   event.respondWith(
-    caches.match(req).then(
+    caches.match(req, ANY).then(
       (hit) =>
         hit ||
         fetch(req).then((res) => {

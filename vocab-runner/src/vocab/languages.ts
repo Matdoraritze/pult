@@ -34,6 +34,9 @@ export function lang(code: LangCode): LanguageInfo {
   return BY_CODE.get(code) ?? BY_CODE.get('other')!;
 }
 
+/** Wert für das lang-Attribut (Aussprache beim Vorlesen). Leer: unbekannte Sprache. */
+export const htmlLang = (code: LangCode) => (code === 'other' ? '' : code);
+
 /** Tesseract-Sprachen für eine Liste (Fremdsprache + Muttersprache), ohne Dopplungen. */
 export function tesseractLangs(source: LangCode, target: LangCode): string[] {
   const out: string[] = [];

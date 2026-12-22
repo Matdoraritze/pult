@@ -38,7 +38,7 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
   | Magnet | holt Münzen aus allen Spuren | 10 s |
   | Schild | fängt einen Aufprall ab, ist dann verbraucht | höchstens 30 s |
   | Münzen ×2 | jede Münze zählt doppelt | 15 s |
-  | Punkte ×2 | doppelte Punkte | 12 s |
+  | Turbo | die Figur rennt schneller, und Punkte zählen doppelt | 12 s |
 
 - **Combos:** Bonus nach 3, 5 und 10 richtigen Antworten in Folge, danach nach jeweils 5 weiteren. Eine falsche
   Antwort setzt die Serie zurück.
@@ -50,7 +50,21 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
   | 10 | 1.500 | 25 |
   | 15, 20, 25 … | 1.000 | 15 |
 
-- **Welt:** Innenstadt, Bahnhof, Tunnel, Brücke und Park wechseln sich ab, mit Wolken, Vögeln und Booten.
+- **Zeitlupe:** Bei 10, 20 und 30 richtigen Antworten in Folge läuft das Spiel einen Moment langsamer: Die Kamera geht
+  nah heran, die Zahl erscheint in Gold, und die Figur springt vor Freude. Jede Stufe ist größer als die vorige.
+  Steuern lässt sich dabei wie sonst.
+
+### Grafik und Ton
+
+- **Welt:** Innenstadt, Bahnhof, Tunnel, Brücke und Park wechseln sich ab. In jedem Tunnel wechselt draußen das Licht:
+  Nachmittag, Abendrot, Blaue Stunde, Morgen. Sonne, Schatten, Spiegelungen und Lampen gehen mit.
+- **Figuren:** Lauf, Sprung, Landung, Rutschen und Spurwechsel gehen fließend ineinander über. Haare, Tücher und
+  Rucksäcke schwingen nach.
+- **Grafikstufen:** Niedrig, Mittel und Hoch. „Auto“ wählt nach dem Gerät und schaltet zurück, wenn es zu langsam wird.
+- **Ton:** Klänge für alle Aktionen und Musik, die mit der Serie wächst. Lautstärke, Ton und Musik lassen sich
+  einzeln einstellen. Der Browser gibt Ton erst nach der ersten Berührung frei.
+- **Eigenbau:** Modelle, Texturen, Figuren, Klänge und Musik sind selbst erzeugt, siehe
+  [grafik/README.md](grafik/README.md).
 
 ### Fortschritt
 
@@ -75,11 +89,12 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 ### Daten und Offline
 
 - Alles wird lokal im Browser gespeichert, in IndexedDB oder ersatzweise in localStorage. Spielstände aus Version 1
-  werden übernommen.
+  und 2 werden übernommen.
 - Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren.
 - Nach dem ersten Besuch startet die App auch ohne Netz (Service Worker). Sie lässt sich zum Home-Bildschirm
   hinzufügen.
 - Eine neue Version erscheint beim nächsten Öffnen von selbst.
+- **Browser:** ausgelegt für Safari ab iOS 15.4 und andere Browser ab etwa 2021, mit WebGL 2.
 
 ## Lokal starten
 
@@ -97,7 +112,7 @@ Jede Datei wird per SHA-256 geprüft. Der Ordner steht nicht im Git-Repository.
 ## Tests
 
 ```bash
-npm test                          # Unit-Tests: Spiellogik, Welt, Fragen, Ablenker, Speicher, Vokabel-Erkennung
+npm test                          # Unit-Tests: Spiellogik, Welt, Modelle, Bewegungen, Klänge, Fragen, Speicher, Vokabel-Erkennung
 npm run build                     # Typprüfung und Build nach dist/
 npx playwright install chromium   # einmalig, falls noch kein Chromium für Playwright installiert ist
 npm run test:e2e                  # Browser-Test mit dem gebauten dist/ unter einem Unterpfad
@@ -107,12 +122,15 @@ npm run test:e2e -- --teil=welt   # nur ein Teil davon
 Der Browser-Test spielt die App wirklich durch:
 
 - Steuerung, Fragen und Tore (richtig und falsch), Kollision, Pause und Auswertung
-- Power-ups, Schild, Combos, Figuren, Erfolge und Bestenliste
-- Tunnelausfahrt Bild für Bild, Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
+- Power-ups, Schild, Combos, Zeitlupe, Figuren, Erfolge und Bestenliste
+- Tunnel hinein und hinaus Bild für Bild, in niedrigster und höchster Grafikstufe
+- Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
+- Ton erst nach der ersten Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an und aus
+- Grafikstufen umschalten, alle acht Figuren, Verlust der 3D-Grafik, ältere Browser
 - Vokabeln verwalten und Foto-Import mit echter Texterkennung
-- Speicherung, Start ohne Netz, neue Version, Verlust der 3D-Grafik, Desktop- und Dunkelansicht
+- Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
-Er besteht aus sechs unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Er besteht aus neun unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)
@@ -145,17 +163,19 @@ Inhalt von `dist/` hochzuladen.
 
 | Ordner | Inhalt |
 | --- | --- |
-| `src/game/` | Spiel: Simulation ohne Grafik (`sim.ts`, `runner.ts`, `track.ts`, `quiz.ts`), Figuren (`characters.ts`), Werte zum Einstellen (`config.ts`) und Darstellung mit Three.js (`engine.ts`, `view/`) |
+| `src/game/` | Spiel: Simulation ohne Grafik (`sim.ts`, `runner.ts`, `track.ts`, `quiz.ts`), Figuren (`characters.ts`), Werte zum Einstellen (`config.ts`), Darstellung mit Three.js (`engine.ts`, `view/`) und Ton (`audio.ts`, `klang/`) |
 | `src/vocab/` | Vokabellisten, Speicher, Erfolge, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
 | `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare) |
 | `src/ui/` | Oberfläche (Preact) |
 | `scripts/` | `prepare-ocr-assets.mjs`: Erkennungsmodelle bereitstellen |
+| `grafik/` | Werkstatt: erzeugt Texturen, Figuren und Porträts (nur für die Entwicklung) |
 | `tests/` | `unit/` (Vitest), `e2e/` (Playwright), `fixtures/` (echte Ausgaben der Texterkennung) |
 
 ## Lizenzen
 
 - three.js: MIT
 - Preact: MIT
+- meshoptimizer: MIT
 - ONNX Runtime Web: MIT
 - PP-OCRv6 (PaddleOCR): Apache-2.0
 - tesseract.js und Tesseract: Apache-2.0

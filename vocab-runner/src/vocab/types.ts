@@ -36,6 +36,8 @@ export interface VocabList {
 /** forward: Fremdwort wird gefragt, Übersetzung gewählt · reverse: umgekehrt · mixed: abwechselnd. */
 export type Direction = 'forward' | 'reverse' | 'mixed';
 export type Tempo = 'relaxed' | 'normal' | 'fast';
+/** auto: nach Gerät und gemessener Bildrate */
+export type Graphics = 'auto' | 'low' | 'medium' | 'high';
 
 export interface Settings {
   /** Sekunden zwischen zwei Fragen (Erscheinen bis Erscheinen). */
@@ -43,7 +45,11 @@ export interface Settings {
   direction: Direction;
   tempo: Tempo;
   sound: boolean;
+  /** Gesamtlautstärke 0…1 */
+  volume: number;
+  music: boolean;
   haptics: boolean;
+  graphics: Graphics;
 }
 
 export interface AnswerRecord {
@@ -125,7 +131,10 @@ export const DEFAULT_SETTINGS: Settings = {
   direction: 'forward',
   tempo: 'normal',
   sound: true,
+  volume: 0.8,
+  music: true,
   haptics: true,
+  graphics: 'auto',
 };
 
 export function defaultProfile(): Profile {

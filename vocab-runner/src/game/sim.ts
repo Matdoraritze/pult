@@ -1,5 +1,6 @@
 // Der eigentliche Spielablauf – ohne Grafik. Die Darstellung (view/) liest diesen Zustand und die Ereignisse.
 import {
+  BOOST,
   INVULNERABLE_TIME,
   KEEP_BEHIND,
   LANE_X,
@@ -11,14 +12,17 @@ import {
   QUIZ,
   SCORE,
   SHIELD_GRACE,
+  SLOWMO,
   SPAWN_AHEAD,
   TEMPO,
   VIEW_AHEAD,
   comboBonus,
   multiplierFor,
   speedAt,
+  streakMoment,
   type ComboBonus,
   type PowerKind,
+  type StreakMoment,
   type TempoPreset,
 } from './config';
 import { QuizPlan, type GateSlot, type QuizProvider } from './quiz';
@@ -35,6 +39,8 @@ export type SimEvent =
   /** Der Schild hat einen Aufprall abgefangen (das Hindernis ist weg). */
   | { type: 'shield-hit'; o: Obstacle }
   | { type: 'combo'; bonus: ComboBonus }
+  /** 10, 20, 30 … richtige Antworten in Folge: kurze Zeitlupe. */
+  | { type: 'moment'; moment: StreakMoment }
   /** Falsche Antwort beendet eine Combo (ab 3 richtigen in Folge). */
   | { type: 'combo-lost'; streak: number }
   | { type: 'gate-armed'; gate: GateSlot }
@@ -94,8 +100,16 @@ export class GameSim {
   lives: number;
   invulnerable = 0;
   crashT = 0;
-  /** Echtzeit seit Beginn des Lernmoments (−1 = keiner). */
-  learnT = -1;
+  /** Tempofaktor des Geschwindigkeitsboosts (1 = normal). */
+  pace = 1;
+  private boostT = 0;
+  /** Steht gerade eine Frage im Raum? */
+  private asked = false;
+  /** Laufende Zeitlupe: Lernmoment nach einer falschen Antwort oder große Serie. */
+  private slowmo: { t: number; delay: number; ease: number; hold: number; back: number; scale: number } | null = null;
+  /** Große Serie: solange sie gefeiert wird (0–1, für Kamera und Licht). */
+  momentK = 0;
+  moment: StreakMoment | null = null;
   /** Restzeit der Power-ups (Sekunden Spielzeit, 0 = aus). */
   readonly power: Record<PowerKind, number> = { magnet: 0, shield: 0, double: 0, boost: 0 };
   powerupsCollected = 0;
@@ -148,7 +162,7 @@ export class GameSim {
 
   /** Zeit, zu der die Figur voraussichtlich s erreicht. */
   expectedTime(s: number) {
-    return this.t + Math.max(0, s - this.P) / Math.max(this.speed, this.preset.v0);
+    return this.t + Math.max(0, s - this.P) / Math.max(this.plainSpeed, this.preset.v0);
   }
 
   expectedSpeed(s: number) {
@@ -169,7 +183,7 @@ export class GameSim {
   step(realDt: number) {
     const rdt = Math.min(Math.max(realDt, 0), 1 / 20);
     this.clock += rdt;
-    this.updateLearn(rdt);
+    this.updateSlowmo(rdt);
     const dt = rdt * this.timeScale;
 
     if (this.state === 'over') return;
@@ -191,7 +205,9 @@ export class GameSim {
 
     const n = Math.max(1, Math.ceil(dt / SUBSTEP));
     const h = dt / n;
-    for (let i = 0; i < n && this.state === 'running'; i++) this.substep(h);
+    // Zeitlupe bremst die Welt, nicht die Steuerung: Spurwechsel laufen fast in normalem Tempo
+    const steer = h * Math.max(1, SLOWMO.steer / this.timeScale);
+    for (let i = 0; i < n && this.state === 'running'; i++) this.substep(h, steer);
     this.refill();
   }
 
@@ -209,15 +225,17 @@ export class GameSim {
     this.spawner.frontier = Math.max(this.spawner.frontier, this.P + SPAWN_AHEAD);
   }
 
-  private substep(h: number) {
+  private substep(h: number, steer: number) {
     this.t += h;
     this.speedMul = Math.min(1, this.speedMul + h * 0.55);
     // nach Sturz/Anstoßen: zügig, aber ohne Ruck wieder auf Tempo (ease-out)
     const m = 1 - (1 - this.speedMul) * (1 - this.speedMul);
-    this.speed = speedAt(this.t, this.preset) * m;
+    const base = speedAt(this.t, this.preset);
+    this.updatePace(h, base);
+    this.speed = base * m * this.pace;
     this.prevP = this.P;
     this.P += this.speed * h;
-    this.runner.update(h);
+    this.runner.update(h, steer);
     this.drainRunner();
     this.score += this.speed * h * SCORE.perMeter * this.multiplier * this.boost;
     if (this.invulnerable > 0) this.invulnerable = Math.max(0, this.invulnerable - h);
@@ -227,6 +245,23 @@ export class GameSim {
     this.collide();
     this.collect();
     this.gates();
+  }
+
+  /** Geschwindigkeitsboost: kräftiger Antritt, dann gleichmäßig schneller; vor einem Tor nimmt er Tempo heraus. */
+  private updatePace(h: number, base: number) {
+    let goal = 1;
+    if (this.power.boost > 0) {
+      this.boostT += h;
+      goal = Math.min(BOOST.pace + BOOST.burst * Math.exp(-this.boostT / BOOST.burstTime), Math.max(BOOST.asked, BOOST.limit / base));
+      if (this.asked) goal = Math.min(goal, BOOST.asked);
+    }
+    this.pace += (goal - this.pace) * (1 - Math.exp(-h / (goal > this.pace ? BOOST.rise : BOOST.fall)));
+    if (goal === 1 && this.pace < 1.002) this.pace = 1;
+  }
+
+  /** Tempo ohne Boost – danach richten sich Vorlauf der Fragen und Planung der Strecke. */
+  private get plainSpeed() {
+    return this.speed / this.pace;
   }
 
   private drainRunner() {
@@ -246,6 +281,7 @@ export class GameSim {
   /** Power-up einschalten (nochmals eingesammelt: Zeit beginnt von vorn). */
   activate(kind: PowerKind) {
     this.power[kind] = POWER[kind].duration;
+    if (kind === 'boost') this.boostT = 0;
   }
 
   private collide() {
@@ -284,7 +320,9 @@ export class GameSim {
     this.crashT = 0;
     this.lives -= 1;
     // Die Combo hängt nur an den Antworten: ein Sturz beendet sie nicht (nur eine falsche Antwort).
-    this.learnT = -1;
+    this.slowmo = null;
+    this.momentK = 0;
+    this.moment = null;
     this.timeScale = 1;
     this.events.push({ type: 'crash', o, livesLeft: this.lives });
   }
@@ -336,13 +374,15 @@ export class GameSim {
   private gates() {
     const q = this.opts.quiz;
     if (!q) return;
+    this.asked = false;
+    const lead = this.plan.askDistance(this.plainSpeed * Math.min(this.pace, BOOST.asked));
     for (const g of this.plan.gates) {
       if (g.state === 'planned' && g.s - this.P < VIEW_AHEAD - 8) {
         g.question = q.next();
         g.state = 'armed';
         if (g.question) this.events.push({ type: 'gate-armed', gate: g });
       }
-      if (g.state === 'armed' && g.question && g.s - this.P <= this.plan.askDistance(this.speed)) {
+      if (g.state === 'armed' && g.question && g.s - this.P <= lead) {
         g.state = 'asked';
         this.events.push({ type: 'question', gate: g });
       }
@@ -352,6 +392,7 @@ export class GameSim {
         g.chosen = this.runner.nearestLane;
         g.correct = g.chosen === g.question.correctIndex;
         let combo: ComboBonus | null = null;
+        let moment: StreakMoment | null = null;
         if (g.correct) {
           this.streak += 1;
           this.correct += 1;
@@ -365,43 +406,46 @@ export class GameSim {
             this.coins += combo.coins;
             this.score += combo.points * this.boost;
           }
+          moment = streakMoment(this.streak);
+          if (moment) {
+            this.moment = moment;
+            this.slowmo = { t: 0, delay: SLOWMO.delay, ease: SLOWMO.ease, hold: moment.hold, back: SLOWMO.back, scale: moment.slow };
+          }
         } else {
           if (this.streak >= 3) this.events.push({ type: 'combo-lost', streak: this.streak });
           this.streak = 0;
           this.wrong += 1;
-          this.learnT = 0;
+          this.slowmo = { t: 0, delay: 0, ease: 0.18, hold: QUIZ.learnHold, back: 0.6, scale: QUIZ.learnSlow };
         }
         this.answers.push({ gate: g, at: this.clock });
         q.answered(g.question, g.chosen, g.correct);
         this.events.push({ type: 'answer', gate: g });
         if (combo) this.events.push({ type: 'combo', bonus: combo });
+        if (moment) this.events.push({ type: 'moment', moment });
       }
+      if (g.state === 'asked') this.asked = true;
     }
   }
 
-  /** Zeitlupe beim Lernmoment: kurz abbremsen, halten, sanft wieder beschleunigen. */
-  private updateLearn(rdt: number) {
-    if (this.learnT < 0) {
+  /** Zeitlupe (Lernmoment, große Serie): kurz abbremsen, halten, sanft wieder beschleunigen. */
+  private updateSlowmo(rdt: number) {
+    const m = this.slowmo;
+    if (!m) {
       this.timeScale = 1;
       return;
     }
-    this.learnT += rdt;
-    const a = 0.18;
-    const hold = QUIZ.learnHold;
-    const b = 0.6;
-    const slow = QUIZ.learnSlow;
-    const t = this.learnT;
-    if (t < a) this.timeScale = 1 - (1 - slow) * smoothstep(0, a, t);
-    else if (t < a + hold) this.timeScale = slow;
-    else if (t < a + hold + b) this.timeScale = slow + (1 - slow) * smoothstep(a + hold, a + hold + b, t);
-    else {
+    m.t += rdt;
+    const t = m.t - m.delay;
+    const end = m.ease + m.hold;
+    // 0 = normales Tempo, 1 = ganz langsam
+    const k = t < end ? smoothstep(0, m.ease, t) : 1 - smoothstep(end, end + m.back, t);
+    this.timeScale = 1 - (1 - m.scale) * k;
+    if (this.moment) this.momentK = k;
+    if (t >= end + m.back) {
       this.timeScale = 1;
-      this.learnT = -1;
+      this.slowmo = null;
+      this.momentK = 0;
+      this.moment = null;
     }
-  }
-
-  /** Dauer des Lernmoments in Echtzeit (für die Anzeige). */
-  static learnDuration() {
-    return 0.18 + QUIZ.learnHold + 0.6;
   }
 }

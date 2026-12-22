@@ -25,6 +25,12 @@ export const IconChevron = (p: P) => (
   </svg>
 );
 export const IconPlay = (p: P) => base(<path d="M8 5.2v13.6c0 .7.8 1.2 1.4.8l10.3-6.8c.6-.4.6-1.2 0-1.6L9.4 4.4C8.8 4 8 4.5 8 5.2Z" />, p, true);
+const speaker = <path d="M11 5.2 6.9 8.6H4.4c-.6 0-1 .4-1 1v4.8c0 .6.4 1 1 1h2.5l4.1 3.4c.5.4 1.1.1 1.1-.5V5.7c0-.6-.6-.9-1.1-.5Z" fill="currentColor" />;
+export const IconSound = (p: P) => base([speaker, <path d="M15.4 9.2a4 4 0 0 1 0 5.6" />, <path d="M18 6.6a7.7 7.7 0 0 1 0 10.8" />], p);
+export const IconSoundLow = (p: P) => base(speaker, p);
+export const IconSoundOff = (p: P) => base([speaker, <path d="m15.8 9.6 4.8 4.8M20.6 9.6l-4.8 4.8" />], p);
+export const IconMusic = (p: P) =>
+  base([<path d="M9 17.6V6.9c0-.5.3-.9.8-1l8-1.9c.6-.1 1.2.3 1.2 1v10.4" />, <path d="M9 9.7 19 7.4" />, <ellipse cx="6.6" cy="17.7" rx="2.5" ry="2.1" fill="currentColor" />, <ellipse cx="16.6" cy="15.5" rx="2.5" ry="2.1" fill="currentColor" />], p);
 export const IconPause = (p: P) => base([<rect x="6" y="4.5" width="4" height="15" rx="1.4" />, <rect x="14" y="4.5" width="4" height="15" rx="1.4" />], p, true);
 export const IconBook = (p: P) =>
   base(

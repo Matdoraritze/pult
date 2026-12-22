@@ -87,6 +87,8 @@ export function createQuizProvider(listId: string, direction: Direction, rng: ()
           prompt,
           answers: labelsFor(opts.answers),
           correctIndex: opts.correctIndex,
+          lang: asked === 'term' ? list.targetLang : list.sourceLang,
+          promptLang: asked === 'term' ? list.sourceLang : list.targetLang,
           meta,
         };
       }

@@ -1,6 +1,6 @@
 // Zentraler Zustand: Vokabellisten + Profil (Statistik, Münzen, Einstellungen).
 // Alles bleibt lokal im Browser (IndexedDB, notfalls localStorage). Kein Konto, kein Server.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../game/characters';
 import { newlyReached, progressOf, type AchievementDef, type RunProgress } from './achievements';
 import { openKv, type KV } from './kv';
@@ -25,7 +25,7 @@ let kv: KV | null = null;
 let state: State = { ready: false, lists: [], profile: defaultProfile(), storage: 'pending' };
 const listeners = new Set<() => void>();
 const dirty = new Set<string>();
-let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushing = false;
 
 export const getState = () => state;
 
@@ -41,15 +41,16 @@ function commit(next: Partial<State>, keys: string[]) {
   for (const l of listeners) l();
 }
 
+/** Gleich nach der laufenden Aktion schreiben: Wer etwas ändert und die Seite sofort schließt, verliert nichts. */
 function scheduleFlush() {
-  if (flushTimer) return;
-  flushTimer = setTimeout(() => void flush(), 350);
+  if (flushing) return;
+  flushing = true;
+  queueMicrotask(() => void flush());
 }
 
 /** Ausstehende Änderungen sofort schreiben (z. B. beim Verlassen der Seite). */
 export async function flush(): Promise<void> {
-  if (flushTimer) clearTimeout(flushTimer);
-  flushTimer = null;
+  flushing = false;
   if (!kv || !dirty.size) return;
   const keys = [...dirty];
   dirty.clear();
@@ -103,6 +104,25 @@ function sanitizeList(l: Partial<VocabList>, now: number): VocabList | null {
 const num0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
+const oneOf = <T extends string>(v: unknown, all: readonly T[], or: T): T => (all.includes(v as T) ? (v as T) : or);
+
+/** Einstellungen aus Speicher oder Sicherung: Fehlendes und Unlesbares bekommt den Standardwert. */
+function cleanSettings(s: Partial<Settings> | undefined): Settings {
+  const d = DEFAULT_SETTINGS;
+  const m = { ...d, ...(s && typeof s === 'object' ? s : {}) };
+  const between = (v: unknown, lo: number, hi: number, or: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+  return {
+    questionInterval: between(m.questionInterval, 7, 20, d.questionInterval),
+    direction: oneOf(m.direction, ['forward', 'reverse', 'mixed'], d.direction),
+    tempo: oneOf(m.tempo, ['relaxed', 'normal', 'fast'], d.tempo),
+    sound: m.sound !== false,
+    volume: between(m.volume, 0, 1, d.volume),
+    music: m.music !== false,
+    haptics: m.haptics !== false,
+    graphics: oneOf(m.graphics, ['auto', 'low', 'medium', 'high'], d.graphics),
+  };
+}
+
 /** Gespeichertes Profil mit den Standardwerten auffüllen – ältere Spielstände bleiben gültig. */
 function mergeProfile(p: Partial<Profile> | undefined): Profile {
   const d = defaultProfile();
@@ -123,7 +143,7 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
   return {
     ...d,
     ...p,
-    settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) },
+    settings: cleanSettings(p.settings),
     mistakes: Array.isArray(p.mistakes) ? p.mistakes : [],
     characters: [...new Set(characters)],
     character,
@@ -462,16 +482,19 @@ export function useStore<T>(select: (s: State) => T): T {
   sel.current = select;
   const last = useRef<T>(select(state));
   last.current = select(state);
-  useEffect(
-    () =>
-      subscribe(() => {
-        const v = sel.current(state);
-        if (!Object.is(v, last.current)) {
-          last.current = v;
-          force((x) => x + 1);
-        }
-      }),
-    [],
-  );
+  // Anmelden noch vor dem nächsten Bild und danach einmal nachsehen: Wird der Speicher genau zwischen Zeichnen und
+  // Anmelden fertig, ginge die Meldung sonst verloren – und die Seite bliebe leer.
+  useLayoutEffect(() => {
+    const check = () => {
+      const v = sel.current(state);
+      if (!Object.is(v, last.current)) {
+        last.current = v;
+        force((x) => x + 1);
+      }
+    };
+    const off = subscribe(check);
+    check();
+    return off;
+  }, []);
   return last.current;
 }

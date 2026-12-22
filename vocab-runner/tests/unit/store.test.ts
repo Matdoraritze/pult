@@ -27,7 +27,7 @@ import {
   updateSettings,
 } from '../../src/vocab/store';
 import { answerKey } from '../../src/vocab/text';
-import { defaultProfile, type Profile } from '../../src/vocab/types';
+import { DEFAULT_SETTINGS, defaultProfile, type Profile } from '../../src/vocab/types';
 
 let kv: KV;
 beforeEach(async () => {
@@ -185,6 +185,7 @@ describe('Unberührter Speicher (Voraussetzung für den Wechsel auf https://)', 
     }],
     ['gelöschte Beispielliste', () => deleteList(getState().lists[0].id)],
     ['geänderte Einstellung', () => updateSettings({ questionInterval: 12 })],
+    ['geänderte Lautstärke', () => updateSettings({ volume: 0.4 })],
   ];
   it.each(changes)('nicht mehr nach: %s', async (_, change) => {
     await change();
@@ -199,7 +200,9 @@ describe('Spielstände aus Version 1', () => {
   it('bleiben vollständig erhalten und bekommen die neuen Felder', async () => {
     await open(V1);
     const p = profile();
-    for (const k of ['highscore', 'coins', 'coinsCollected', 'gamesPlayed', 'correct', 'wrong', 'bestStreak', 'totalDistance', 'settings', 'onboarded'] as const) expect(p[k], k).toEqual(V1[k]);
+    for (const k of ['highscore', 'coins', 'coinsCollected', 'gamesPlayed', 'correct', 'wrong', 'bestStreak', 'totalDistance', 'onboarded'] as const) expect(p[k], k).toEqual(V1[k]);
+    // Einstellungen bleiben, wie sie waren; was es damals noch nicht gab, hat den Standardwert
+    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto' });
     expect(p.characters).toEqual([DEFAULT_CHARACTER]);
     expect(p.character).toBe(DEFAULT_CHARACTER);
     expect(p.achievements).toEqual({});
@@ -223,6 +226,10 @@ describe('Spielstände aus Version 1', () => {
     expect(p.highscores.map((h) => h.score)).toEqual([90, 5]);
     expect(p.highscores[1]).toEqual({ score: 5, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
     expect([p.combos, p.powerups]).toEqual([0, 0]);
+    await open({ ...V1, settings: { questionInterval: 'oft', direction: 'quer', tempo: 'fast', sound: false, volume: 7, music: 'ja', graphics: 'ultra', fremd: 1 } });
+    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto' });
+    await open({ ...V1, settings: null });
+    expect(profile().settings).toEqual(DEFAULT_SETTINGS);
     await open(null);
     expect(profile().coins).toBe(0);
     await open('unsinn');

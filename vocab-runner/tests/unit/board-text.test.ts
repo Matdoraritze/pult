@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hyphenPoint, layoutBoardText, type Measure } from '../../src/game/view/board-text';
+import { cardText, layoutBoardText, type Measure } from '../../src/game/view/board-text';
+import { hyphenPoint } from '../../src/game/view/silben';
 
 /** Grobe Buchstabenbreiten einer halbfetten serifenlosen Schrift (Vielfache der Schriftgröße). */
 const measure: Measure = (text, size) => {
@@ -48,6 +49,17 @@ describe('Schrift auf den Antworttafeln', () => {
     }
   });
 
+  it('bricht an Bindestrich, Schrägstrich und Leerzeichen um und trennt in mehreren Wörtern nur sehr lange', () => {
+    const lines = (t: string) => layoutBoardText(measure, t, W, H, { maxSize: 130 }).lines;
+    expect(lines('E-Mail-Adresse')).toEqual(['E-Mail-', 'Adresse']);
+    expect(lines('Freund/Freundin')).toEqual(['Freund/', 'Freundin']);
+    expect(lines('Entschuldigung!')).toHaveLength(2);
+    expect(lines('sich verabschieden')).toEqual(['sich', 'verabschieden']);
+    expect(lines('der Leuchtturm')).toEqual(['der', 'Leuchtturm']);
+    expect(lines('die Geschwindigkeitsbegrenzung')[0]).toMatch(/^die Geschwin.*-$/);
+    for (const t of ['E-Mail', 'er/sie', 'ja']) expect(lines(t), t).toEqual([t]);
+  });
+
   it('lange Wörter werden deutlich größer als in einer einzigen Zeile', () => {
     for (const t of ['Herausforderung', 'Verspätungsalarm', 'sich entschuldigen', 'Rückfahrkarte']) {
       const oneLine = W / (measure(t, 100) / 100);
@@ -62,5 +74,39 @@ describe('Schrift auf den Antworttafeln', () => {
     expect(l.lines).toEqual(['Hut']);
     expect(l.size).toBe(120);
     expect(l.sx).toBe(1);
+  });
+});
+
+describe('Antworten in der Fragekarte', () => {
+  const plain = (s: string) => s.replace(/[\u00ad\u200b]/g, '');
+
+  it('zeigt jeden Text vollständig und trennt Wörter nur, wenn es nötig ist', () => {
+    for (const t of ['ja', 'Bahnhof', 'der Leuchtturm', 'sich verabschieden', 'E-Mail-Adresse', 'to look forward to']) {
+      const c = cardText(measure, t);
+      expect(c.text, t).toBe(t);
+      expect(c.two, t).toBeLessThanOrEqual(c.one);
+    }
+    expect(cardText(measure, 'Freund/Freundin').text).toBe('Freund/\u200bFreundin');
+    for (const t of ['Herausforderung', 'Geschwindigkeitsbegrenzung', 'die Straßenverkehrsordnung', 'Verantwortungsbewusstsein']) {
+      const c = cardText(measure, t);
+      expect(plain(c.text), t).toBe(t);
+      expect(c.text, t).toContain('\u00ad');
+      expect(c.two / c.one, t).toBeLessThan(0.72);
+    }
+  });
+
+  it('trennt an derselben Stelle wie die Tafel am Tor', () => {
+    for (const t of ['Herausforderung', 'Verspätungsalarm', 'Einkaufszentrum', 'Geschwindigkeitsbegrenzung']) {
+      const [a, b] = layoutBoardText(measure, t, W, H).lines;
+      expect(cardText(measure, t).text, t).toBe(`${a.slice(0, -1)}\u00ad${b}`);
+    }
+  });
+
+  it('auch die längsten Beschriftungen bleiben auf einem schmalen Handy lesbar groß', () => {
+    // 360 Pixel breites Handy: 88 Pixel je Antwort; Beschriftungen sind höchstens 30 Zeichen lang (gateLabel)
+    for (const t of ['Geschwindigkeitsbegrenzung', 'sich über etwas sehr freuen', 'Naturwissenschaftlerinnen', 'auf etwas aufmerksam machen']) {
+      const c = cardText(measure, t);
+      expect(Math.max(88 / c.one, Math.min(12, 88 / c.two)), t).toBeGreaterThan(9); // kleiner setzt styles.css nicht
+    }
   });
 });

@@ -3,6 +3,8 @@
 :root {
   --font: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
   --bg: #f5f5f7;
+  --bg-veil: rgba(245, 245, 247, 0.88);
+  --bg-clear: rgba(245, 245, 247, 0);
   --bg-elev: #ffffff;
   --bg-fill: rgba(118, 118, 128, 0.12);
   --bg-fill-strong: rgba(118, 118, 128, 0.2);
@@ -36,6 +38,8 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #000000;
+    --bg-veil: rgba(0, 0, 0, 0.88);
+    --bg-clear: rgba(0, 0, 0, 0);
     --bg-elev: #1c1c1e;
     --bg-fill: rgba(118, 118, 128, 0.24);
     --bg-fill-strong: rgba(118, 118, 128, 0.36);
@@ -93,7 +97,7 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--blue) 60%, transparent);
+  outline: 3px solid rgba(10, 132, 255, 0.6);
   outline-offset: 2px;
 }
 
@@ -179,7 +183,7 @@ button {
   min-height: 44px;
   margin: 0 -20px;
   padding: calc(var(--safe-t) + 6px) 12px 6px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: var(--bg-veil);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
 }
@@ -316,8 +320,33 @@ a.row:active {
   white-space: nowrap;
 }
 
-.row-sub.wrap {
+/* In Listen und Einstellungen brechen lange Texte um */
+.group .row-main > .row-title,
+.group .row-main > .row-sub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.group .row-main > .row-sub.wrap {
+  display: block;
+}
+
+/* Sprachen einer Liste: auf Handys als Kürzel („EN → DE“) */
+.group .row-main > .sum-short {
+  display: none;
+}
+
+@media (max-width: 430px) {
+  .group .row-main > .sum-long {
+    display: none;
+  }
+
+  .group .row-main > .sum-short {
+    display: block;
+  }
 }
 
 .row-value {
@@ -467,7 +496,7 @@ a.row:active {
 }
 
 .field:focus {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 0 0 3px rgba(255, 106, 61, 0.35);
 }
 
 .field::placeholder {
@@ -560,6 +589,120 @@ textarea.field {
 
 .switch[aria-checked='true']::after {
   transform: translateX(20px);
+}
+
+.switch:disabled {
+  opacity: 0.4;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  color: var(--text-2);
+}
+
+.slider > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.slider input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--blue) var(--v), var(--bg-fill-strong) var(--v));
+}
+
+.slider input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-fill-strong);
+}
+
+.slider input::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+
+.slider input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -12px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.slider input::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.slider.off {
+  opacity: 0.4;
+}
+
+.slider.off input {
+  cursor: default;
+}
+
+/* Schalter mit Symbol nebeneinander (Pause) */
+.toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.toggles button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 12px;
+  background: var(--bg-fill);
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 500;
+  transition: background 0.2s, color 0.2s;
+}
+
+.toggles button[aria-pressed='true'] {
+  color: var(--text);
+}
+
+.toggles button:active {
+  background: var(--bg-fill-strong);
+}
+
+.toggles button:disabled {
+  opacity: 0.45;
+}
+
+.toggles svg {
+  width: 22px;
+  height: 22px;
 }
 
 .stepper {
@@ -825,6 +968,16 @@ textarea.field {
 }
 
 /* schmale Karte (kleine Handys, Querformat): Sprachen als Kürzel, Zähler bei den Erfolgen weglassen */
+@media (max-width: 340px) {
+  .list-picker .row-main .sum-long {
+    display: none;
+  }
+
+  .list-picker .row-main .sum-short {
+    display: block;
+  }
+}
+
 @container (max-width: 340px) {
   .list-picker .row-main .sum-long,
   .home-nav .nav-count {
@@ -1206,7 +1359,7 @@ textarea.field {
   }
 
   /* der allgemeine Hinweis entfällt hier, die Bestätigung nach dem Freischalten nicht */
-  .chars-note:not(.done) {
+  .chars-note:not(.done, .info) {
     display: none;
   }
 }
@@ -1298,9 +1451,35 @@ textarea.field {
   line-height: 0;
 }
 
+/* Figur lädt noch: ein Bogen läuft um das Porträt */
+.char-avatar.loading::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2.5px solid transparent;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Porträt aus dem 3D-Modell */
+.avatar {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-fill);
+}
+
 .char-card.locked .avatar {
-  filter: saturate(0.35);
-  opacity: 0.75;
+  filter: saturate(0.55) brightness(1.04);
+  opacity: 0.82;
 }
 
 .char-active,
@@ -1518,7 +1697,7 @@ textarea.field {
 }
 
 .trophy-state.ok {
-  background: color-mix(in srgb, var(--green) 14%, transparent);
+  background: rgba(52, 199, 89, 0.14);
   color: var(--green-ink);
 }
 
@@ -1582,10 +1761,64 @@ textarea.field {
   box-shadow: inset 0 0 0 2px #ffb800;
 }
 
+/* ×2 an Münzen oder Punkten, solange das Power-up läuft: springt auf und wippt danach leise weiter */
+.times {
+  display: inline-grid;
+  place-items: center;
+  height: 20px;
+  margin-right: -5px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ffb800;
+  color: #3d2600;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0;
+  animation: times-in 0.6s cubic-bezier(0.2, 1.7, 0.4, 1) both, times-beat 1.2s 0.7s ease-in-out infinite;
+}
+
+.boosted .times {
+  background: #bf5af2;
+  color: #fff;
+}
+
+@keyframes times-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-24deg);
+  }
+}
+
+@keyframes times-beat {
+  12% {
+    transform: scale(1.14);
+  }
+  28% {
+    transform: none;
+  }
+}
+
 .hud-right {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Handys: Die Marke sitzt auf der Ecke, statt die Anzeige zu verbreitern – sonst schöben zwei davon die Pause hinaus */
+@media (max-width: 460px) {
+  .hud-pill {
+    position: relative;
+  }
+
+  .times {
+    position: absolute;
+    top: -8px;
+    right: -5px;
+    height: 16px;
+    margin: 0;
+    padding: 0 5px;
+    font-size: 11.5px;
+  }
 }
 
 .hud-lives {
@@ -1687,9 +1920,16 @@ textarea.field {
   color: #6e6e73;
 }
 
+/* Das gefragte Wort bleibt in einer Zeile, notfalls etwas kleiner (--wide: Breite als Vielfaches der Schriftgröße) */
+.q-word {
+  --unit: 1cqi;
+  container-type: inline-size;
+}
+
 .q-prompt {
+  --size: 28px;
   margin-top: 1px;
-  font-size: 28px;
+  font-size: max(15px, min(var(--size), 98 * var(--unit) / var(--wide)));
   line-height: 1.15;
   font-weight: 750;
   letter-spacing: -0.022em;
@@ -1697,6 +1937,7 @@ textarea.field {
 }
 
 .q-legend {
+  --unit: 1cqi;
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 6px;
@@ -1723,14 +1964,28 @@ textarea.field {
   background: #f2f2f5;
 }
 
+/* Antworten stehen immer ganz da: lange Wörter etwas kleiner, noch längere zweizeilig und an derselben Silbe getrennt wie
+   auf dem Tor. --one/--two: Breite in einer und in zwei Zeilen als Vielfaches der Schriftgröße, --unit: 1 % der Breite
+   (ältere Browser kennen cqi nicht, dort misst Play.tsx) */
 .q-legend span {
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.2;
-  max-width: 100%;
+  --size: 15px;
+  font-size: var(--size);
+  container-type: inline-size;
+  align-self: stretch;
+  flex: 1;
+  display: grid;
+  align-content: center;
+}
+
+.q-legend b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: max(8px, min(var(--size), max(97 * var(--unit) / var(--one), min(12px, 97 * var(--unit) / var(--two)))));
+  font-weight: 650;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
 }
 
 .q-legend small {
@@ -1752,7 +2007,7 @@ textarea.field {
   }
 
   .q-prompt {
-    font-size: 24px;
+    --size: 24px;
   }
 
   .q-legend {
@@ -1789,8 +2044,8 @@ textarea.field {
   }
 
   .q-prompt {
+    --size: 23px;
     margin-top: 3px;
-    font-size: 23px;
   }
 
   /* Antworten untereinander: links die Spur, rechts das Wort */
@@ -1798,21 +2053,21 @@ textarea.field {
     grid-template-columns: 1fr;
     gap: 4px;
     margin-top: 8px;
-    max-height: 110px;
+    max-height: 124px;
   }
 
   .q-legend div {
     display: grid;
     grid-template-columns: 40px 1fr;
     column-gap: 6px;
-    align-items: baseline;
+    align-items: center;
     padding: 4px 7px;
     border-radius: 8px;
     text-align: left;
   }
 
   .q-legend span {
-    font-size: 14px;
+    --size: 14px;
   }
 
   .q-legend small {
@@ -2151,6 +2406,17 @@ textarea.field {
   box-shadow: 0 0 0 1.5px rgba(255, 214, 10, 0.55), 0 0 18px rgba(255, 159, 10, 0.35);
 }
 
+/* goldene Serie: ab 30 in Folge */
+.hud-combo.level-4 {
+  --flame: #ffd60a;
+  background: linear-gradient(#5a3b00, #3a2600);
+  box-shadow: 0 0 0 1.5px #ffc531, 0 0 20px rgba(255, 180, 20, 0.5);
+}
+
+.hud-combo.level-4 .combo-count {
+  color: #ffe08a;
+}
+
 .combo-flame {
   width: 26px;
   height: 26px;
@@ -2163,7 +2429,8 @@ textarea.field {
   transform: scale(1.08);
 }
 
-.level-3 .combo-flame {
+.level-3 .combo-flame,
+.level-4 .combo-flame {
   animation: flicker 0.9s ease-in-out infinite;
 }
 
@@ -2233,6 +2500,12 @@ textarea.field {
 
 /* schmale Handys: kürzer, damit daneben noch ein Power-up mit Text passt */
 @media (max-width: 389px) {
+  .hud-pill {
+    gap: 5px;
+    padding: 0 10px;
+    font-size: 16px;
+  }
+
   .combo-next {
     display: none;
   }
@@ -2324,6 +2597,65 @@ textarea.field {
   100% {
     opacity: 0;
     transform: translateY(-10px);
+  }
+}
+
+/* Große Serie: schmale Zeile unter dem Ergebnis – die Zahl selbst steht golden in der Welt */
+.moment-line {
+  --glow: #ffc531;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1px 10px;
+  max-width: 100%;
+  padding: 8px 16px;
+  border-radius: 20px;
+  background: rgba(20, 22, 28, 0.78);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  animation: moment-in 2.7s var(--ease) both;
+}
+
+.moment-line b {
+  color: var(--glow);
+  font-weight: 800;
+}
+
+.moment-line span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.moment-line.stage-2 {
+  --glow: #7cc8ff;
+}
+
+.moment-line.stage-3 {
+  --glow: #ff9ac4;
+}
+
+@keyframes moment-in {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: none;
+  }
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
   }
 }
 
@@ -2745,10 +3077,12 @@ textarea.field {
 }
 
 .preview-list li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr);
   gap: 8px;
   padding: 8px 12px;
   font-size: 15px;
+  overflow-wrap: anywhere;
 }
 
 .preview-list li + li {
@@ -2757,6 +3091,10 @@ textarea.field {
 
 .preview-list .bad {
   color: var(--red-ink);
+}
+
+.preview-list .bad span {
+  grid-column: 1 / -1;
 }
 
 .preview-list .arrow {
@@ -2860,7 +3198,7 @@ textarea.field {
 }
 
 .review-row.unsure .field {
-  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  background: rgba(255, 159, 10, 0.14);
 }
 
 .review-row.off .field {
@@ -2907,7 +3245,7 @@ textarea.field {
   z-index: 2;
   margin: 18px -20px calc(-1 * (var(--safe-b) + 40px));
   padding: 22px 20px calc(var(--safe-b) + 16px);
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 22px);
+  background: linear-gradient(to bottom, var(--bg-clear), var(--bg) 22px);
 }
 
 .notice {
@@ -3487,7 +3825,7 @@ button.row:disabled {
   }
 
   .review-row.unsure {
-    background: color-mix(in srgb, var(--amber) 13%, var(--bg-elev));
+    background: linear-gradient(rgba(255, 159, 10, 0.13), rgba(255, 159, 10, 0.13)) var(--bg-elev);
   }
 
   .review-row.unsure .field {

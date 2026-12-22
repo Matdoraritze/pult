@@ -1,35 +1,26 @@
 // Verbindet Spiellogik (GameSim) und Darstellung (three.js): Hauptschleife, Ereignisse, Licht, Leistung.
-import {
-  Color,
-  DirectionalLight,
-  Fog,
-  Group,
-  HemisphereLight,
-  Mesh,
-  MeshBasicMaterial,
-  NeutralToneMapping,
-  PlaneGeometry,
-  Scene,
-  WebGLRenderer,
-  type Object3D,
-} from 'three';
+import { Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMapping, Scene, SkinnedMesh, Texture, Vector3, WebGLRenderer, type ShaderMaterial } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
-import { CHUNK_LEN, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, VIEW_AHEAD, nextComboAt, prevComboAt, type ComboBonus, type PowerKind } from './config';
+import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from './config';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
+import { cue, soundState } from './klang/regie';
 import { GameSim, type AnswerLog, type SimEvent } from './sim';
-import { clamp, elapsed, hashString, lerp, smoothstep } from './util';
+import { clamp, damp, elapsed, hashString, smoothstep } from './util';
 import { Ambient } from './view/ambient';
+import { PowerAura } from './view/aura';
 import { CameraRig } from './view/camera';
-import { Character } from './view/character';
+import { Character } from './view/figur/figur';
 import { Fx } from './view/fx';
 import { Gates, READ_PX } from './view/gates';
-import { LIGHT, SKY } from './view/palette';
-import { POWER_COLOR, PowerAura, PowerItems } from './view/powerups';
-import { Props } from './view/props';
-import { blobTexture, dotTexture, glowTexture, stationSignAtlas, trackTexture } from './view/textures';
+import { Halos } from './view/halos';
+import { MomentShow } from './view/moment';
+import { PowerItems } from './view/powerups';
+import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
+import { Stage } from './view/stage';
+import { FRAME_GOAL, FRAME_LIMIT, Governor, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
 import type { RunProgress } from '../vocab/achievements';
 import type { Tempo } from '../vocab/types';
@@ -85,7 +76,8 @@ export interface EngineCallbacks {
   onPower?(kind: PowerKind, total: number): void;
   /** Power-up abgelaufen oder (Schild) verbraucht. */
   onPowerEnd?(kind: PowerKind, used: boolean): void;
-  onCombo?(bonus: ComboBonus): void;
+  /** Combo-Stufe erreicht. moment: große Serie (10, 20, 30 …), sie wird mit einer Zeitlupe gefeiert. */
+  onCombo?(bonus: ComboBonus, moment: StreakMoment | null): void;
   /** Falsche Antwort hat eine Combo beendet. */
   onComboLost?(streak: number): void;
   onCrash?(livesLeft: number): void;
@@ -100,21 +92,54 @@ export interface RunOptions {
   tempo: Tempo;
   interval: number;
   quiz: QuizProvider | null;
-  sound: boolean;
   haptics: boolean;
   seed?: number;
 }
 
+/** Hintergrund, bis das erste Bild steht: heller Dunst wie am Horizont */
+const CLEAR = 0xf2e2d2;
+
+/** Farbe des Lichtsaums beim Einsammeln */
+const POWER_GLOW: Record<PowerKind, [number, number, number]> = { magnet: [1.0, 0.32, 0.26], shield: [0.35, 0.75, 1.0], double: [1.0, 0.72, 0.2], boost: [0.72, 0.42, 1.0] };
+
+const MOMENT_GLOW: Record<1 | 2 | 3, [number, number, number]> = { 1: [1.0, 0.7, 0.2], 2: [0.45, 0.8, 1.1], 3: [1.1, 0.5, 0.8] };
+
 export const FONT_STACK = `-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", Roboto, system-ui, sans-serif`;
+
+/** Startwert aus der Adresse (?seed=wort), für wiederholbare Läufe beim Prüfen. */
+function givenSeed(): number | null {
+  const word = new URLSearchParams(location.search).get('seed');
+  return word ? hashString(word) : null;
+}
+const randomSeed = () => (Math.random() * 2 ** 31) | 0;
 
 /** quit: Lauf abgebrochen – Bild bleibt stehen, bis es weitergeht. */
 type Mode = 'attract' | 'run' | 'paused' | 'over' | 'quit';
+
+/**
+ * Zeichenfläche öffnen. Mittlere und hohe Stufe glätten in einem eigenen Zwischenbild; die niedrige zeichnet ohne
+ * Umweg auf den Bildschirm und braucht dafür eine Fläche mit eingebauter Kantenglättung – das ist auf Handys am billigsten.
+ */
+function openCanvas(pick: (gl: WebGL2RenderingContext) => QualityName) {
+  const open = (plain: boolean) => {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2', { antialias: plain, depth: plain, alpha: false, stencil: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('Dieser Browser kann keine 3D-Grafik (WebGL 2) anzeigen.');
+    return { canvas, gl };
+  };
+  const first = open(false);
+  const quality = pick(first.gl);
+  if (quality !== 'low') return { ...first, quality };
+  first.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return { ...open(true), quality };
+}
 
 export class Engine {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly rig = new CameraRig();
   readonly sfx = new Sfx();
+  readonly stage: Stage;
   readonly world: World;
   readonly character = new Character();
   readonly props: Props;
@@ -122,6 +147,8 @@ export class Engine {
   readonly fx: Fx;
   readonly powerItems: PowerItems;
   readonly powerAura: PowerAura;
+  readonly halos = new Halos(140);
+  readonly moments: MomentShow;
   readonly ambient: Ambient;
   readonly controls: Controls;
   sim: GameSim;
@@ -133,9 +160,6 @@ export class Engine {
 
   private simRoot = new Group();
   private offset = 0;
-  private hemi: HemisphereLight;
-  private sun: DirectionalLight;
-  private fog: Fog;
   private shadow: Mesh;
   private raf = 0;
   private last = 0;
@@ -147,57 +171,69 @@ export class Engine {
   private firstActionSent = false;
   private readableSent = new Set<number>();
   private attractTimer = 0;
-  private perf = { ema: 16, slowFor: 0, fastFor: 0, ratio: 1, max: 2 };
+  private governor = new Governor();
   private resizeObs: ResizeObserver;
-  private fogBase = new Color(SKY.fog);
-  private fogTunnel = new Color(SKY.tunnelFog);
   private startClock = 0;
   private powerKinds: PowerKind[] = [];
   /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
   private powerOrder: readonly PowerKind[] = POWER_KINDS;
   private fxT = 0;
-  private isTunnel = (s: number) => this.world.isTunnel(s);
+  /** Zeitlupe hat ihren langsamsten Punkt erreicht */
+  private peak = false;
+  /** Schuhe und Hände: Anfangspunkte der Leuchtspuren */
+  private heads = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   /** Das Gerät hat den Grafikspeicher entzogen (knapper Speicher, App im Hintergrund): Das Bild ist so lange leer. */
   private lost = false;
+  /** So viele Pixel verdeckt die Anzeige oben in der Bildmitte (Fragekarte) – große Zahlen bleiben darunter. */
+  set covered(px: number) {
+    this.rig.headroom = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.5);
+  }
+  /** Vorschau in der Figurenauswahl: So lange klingen Sprung und Rutschen auch im Menü (Sekunden) */
+  private previewing = 0;
+  private unlisten: () => void;
   /** Grafik verloren (false) bzw. wieder da (true). */
   onGraphics?: (ok: boolean) => void;
+  /** Es gilt eine andere Grafikstufe. */
+  onQuality?: (q: QualityName) => void;
 
-  constructor(private container: HTMLElement) {
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
-    this.perf.max = Math.min(window.devicePixelRatio || 1, 2);
-    this.perf.ratio = this.perf.max;
-    this.renderer.setPixelRatio(this.perf.ratio);
-    this.renderer.toneMapping = NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
-    this.renderer.setClearColor(SKY.horizon);
-    const canvas = this.renderer.domElement;
+  constructor(
+    private container: HTMLElement,
+    graphics: GraphicsSetting = 'auto',
+  ) {
+    this.setting = graphics;
+    const { canvas, gl, quality } = openCanvas((c) => this.pickQuality(c));
+    this.renderer = new WebGLRenderer({ canvas, context: gl });
+    this.renderer.toneMapping = NoToneMapping;
+    this.stage = new Stage(this.renderer, this.scene, quality);
+    this.renderer.setClearColor(CLEAR);
     canvas.className = 'game-canvas';
     canvas.setAttribute('aria-label', 'Spielfeld');
     container.appendChild(canvas);
 
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    this.world = new World(1, trackTexture(aniso), stationSignAtlas(FONT_STACK));
+    // Jeder Besuch hat seine eigene Strecke; ?seed= macht sie (und den Lauf) wiederholbar
+    this.world = new World(givenSeed() ?? randomSeed(), this.stage.quality.samples > 0);
     // Eigene Materialien für instanzierte Objekte: Teilen sie sich eins mit den Häusern, muss three.js in jedem Bild
     // mehrmals zwischen zwei Programmvarianten desselben Materials umschalten (kostet spürbar Rechenzeit)
-    const litInst = this.world.mats.lit.clone();
-    this.props = new Props(litInst, this.world.mats.glow.clone(), blobTexture());
-    this.gates = new Gates(this.world.mats.lit, this.world.mats.glow, FONT_STACK, aniso);
-    this.fx = new Fx(dotTexture());
-    this.powerItems = new PowerItems(glowTexture());
-    this.powerAura = new PowerAura();
-    this.ambient = new Ambient(litInst);
+    const mats = propMaterials(this.world.signs);
+    this.props = new Props(mats, this.halos);
+    this.gates = new Gates(FONT_STACK, aniso);
+    this.fx = new Fx();
+    this.powerItems = new PowerItems(mats, this.halos);
+    this.powerAura = new PowerAura(mats.gold, this.halos);
+    this.moments = new MomentShow(this.fx, this.halos);
+    this.moments.onBurst = (side) => this.sfx.firework(side);
+    this.ambient = new Ambient(mats);
+    void this.applyQuality();
+    this.renderer.setPixelRatio(this.governor.ratio);
 
-    this.fog = new Fog(SKY.fog, 42, VIEW_AHEAD - 8);
-    this.scene.fog = this.fog;
-    this.hemi = new HemisphereLight(LIGHT.hemiSky, LIGHT.hemiGround, 1.55);
-    this.sun = new DirectionalLight(LIGHT.sun, 2.35);
-    this.sun.position.set(16, 30, 12);
-    this.scene.add(this.hemi, this.sun, this.sun.target);
-
-    this.shadow = new Mesh(new PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, color: 0x2a221c }));
+    this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.fx.group);
+    this.shadow.frustumCulled = false;
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.moments.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
+    this.stage.casters = this.world.casters;
+    this.stage.movers = [this.simRoot];
 
     this.sim = this.attractSim();
     this.controls = new Controls(container, {
@@ -208,12 +244,14 @@ export class Engine {
       },
     });
     this.controls.enabled = false;
+    this.rig.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(container);
     this.resize();
     document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener('blur', this.onBlur);
+    this.unlisten = this.sfx.listen();
     canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
   }
@@ -223,26 +261,51 @@ export class Engine {
     e.preventDefault(); // nur dann gibt der Browser sie zurück
     this.lost = true;
     this.pause();
+    this.letGo();
     this.onGraphics?.(false);
   };
 
-  private onRestored = () => {
+  /**
+   * Alles freigeben, was auf der Grafikkarte lag – jetzt, solange die Aufrufe ins Leere gehen. Nach der Rückkehr
+   * gehören die alten Dinge zu keiner gültigen Zeichenfläche mehr, und jedes Aufräumen wäre ein Fehler.
+   */
+  private letGo() {
+    this.scene.traverse((o) => {
+      const m = o as Mesh;
+      m.geometry?.dispose();
+      for (const x of [m.material].flat()) {
+        x?.dispose();
+        for (const u of Object.values((x as ShaderMaterial | undefined)?.uniforms ?? {})) if (u.value instanceof Texture) u.value.dispose();
+      }
+      if (o instanceof InstancedMesh) o.dispose();
+      if (o instanceof SkinnedMesh) o.skeleton.dispose();
+    });
+    for (const set of this.world.factory.sets()) for (const g of Object.values(set)) g.dispose();
+    for (const t of this.gates.textures()) t.dispose();
+    this.stage.dispose();
+  }
+
+  private onRestored = async () => {
     // three.js hat sich da schon neu eingerichtet (dabei die Hintergrundfarbe vergessen); alles wieder hochladen
-    this.lost = false;
-    this.renderer.setClearColor(SKY.horizon);
+    this.renderer.setClearColor(CLEAR);
+    await this.stage.restore();
+    this.world.uploadAll(true);
     this.upload();
+    this.lost = false;
+    this.frame(0);
     this.onGraphics?.(true);
   };
 
   /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
-  async init() {
-    this.world.prebuild();
-    const warm = new Group();
-    warm.add(this.world.allVariantMeshes(), this.gates.warm(), this.powerItems.warm(), this.powerAura.warm(), this.ambient.warm());
+  async init(character: string) {
+    await Promise.all([this.stage.load(), this.world.prepare(this.offset + this.sim.P), this.setCharacter(character)]);
+    const warm = this.gates.warm();
     warm.position.set(0, -500, 0);
     this.scene.add(warm);
-    this.world.update(this.offset + this.sim.P, 0, 0);
     this.rig.update(0, 0, 0, this.offset, 0, false);
+    this.rig.cam.updateMatrixWorld();
+    this.world.update(this.offset + this.sim.P, this.rig.cam);
+    this.world.uploadAll();
     try {
       await this.renderer.compileAsync(this.scene, this.rig.cam);
     } catch {
@@ -250,8 +313,12 @@ export class Engine {
     }
     this.upload();
     this.scene.remove(warm);
-    this.renderer.render(this.scene, this.rig.cam);
+    await this.calibrate();
+    this.stage.render(this.rig.cam);
     this.loop(performance.now());
+    // Klänge erst jetzt berechnen: Bis hierhin gehört die Rechenzeit dem Bild
+    this.sfx.prepare();
+    if (this.active) this.sfx.setScene('menu');
   }
 
   /**
@@ -260,18 +327,28 @@ export class Engine {
    */
   private upload() {
     for (const t of this.gates.textures()) this.renderer.initTexture(t);
-    const changed: [Object3D, boolean, boolean][] = [];
+    const back: (() => void)[] = [];
+    const tiny = new Matrix4().makeScale(1e-4, 1e-4, 1e-4);
     this.scene.traverse((o) => {
-      if (o.visible && !o.frustumCulled) return;
-      changed.push([o, o.visible, o.frustumCulled]);
+      const { visible, frustumCulled } = o;
+      back.push(() => Object.assign(o, { visible, frustumCulled }));
       o.visible = true;
       o.frustumCulled = false;
+      // leere Gruppen gleicher Dinge: ein winziges Stück zeichnen, sonst überspringt der Treiber sie
+      if (o instanceof InstancedMesh && o.count === 0) {
+        o.count = 1;
+        o.setMatrixAt(0, tiny);
+        o.instanceMatrix.needsUpdate = true;
+        back.push(() => void (o.count = 0));
+      }
+      const g = (o as Mesh).geometry;
+      if (g instanceof InstancedBufferGeometry && g.instanceCount === 0) {
+        g.instanceCount = 1;
+        back.push(() => void (g.instanceCount = 0));
+      }
     });
-    this.renderer.render(this.scene, this.rig.cam);
-    for (const [o, visible, culled] of changed) {
-      o.visible = visible;
-      o.frustumCulled = culled;
-    }
+    this.stage.render(this.rig.cam);
+    for (const f of back) f();
   }
 
   private attractSim() {
@@ -282,25 +359,28 @@ export class Engine {
   startAttract() {
     if (this.mode === 'attract') return;
     // unter freiem Himmel weiterlaufen: Die Figur soll im Menü nicht im Tunnel verschwinden
-    this.offset = this.world.openAir(this.offset + this.sim.P + 40);
+    this.offset = this.world.openAir(this.offset + this.sim.P + 90);
+    this.stage.setMood(0);
     this.sim = this.attractSim();
     this.hidden.clear();
     this.mode = 'attract';
     this.rig.attractTarget = 1;
     this.controls.enabled = false;
     this.clearGates();
+    this.sfx.resume();
+    this.sfx.setScene('menu');
   }
 
   startRun(o: RunOptions) {
-    this.sfx.enabled = o.sound;
-    this.sfx.unlock();
+    this.sfx.begin();
     this.haptics = o.haptics;
-    const params = new URLSearchParams(location.search);
-    const seed = o.seed ?? (params.get('seed') ? hashString(params.get('seed')!) : (Math.random() * 2 ** 31) | 0);
+    const seed = o.seed ?? givenSeed() ?? randomSeed();
     // nahtlos aus der aktuellen Position weiterlaufen
     this.offset += this.sim.P;
     this.world.calm = false;
     this.clearGates();
+    this.moments.stop();
+    this.rig.endMoment();
     this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz });
     this.sim.runner.reset(this.nearLane());
     this.hidden.clear();
@@ -350,7 +430,7 @@ export class Engine {
     if (this.mode === 'run' || this.mode === 'paused') {
       this.mode = 'quit';
       this.controls.enabled = false;
-      this.sfx.suspend();
+      this.sfx.finish();
     }
     return r;
   }
@@ -362,7 +442,11 @@ export class Engine {
     if (on) {
       this.last = performance.now();
       this.loop(this.last);
-    } else cancelAnimationFrame(this.raf);
+      if (this.mode === 'attract') this.sfx.setScene('menu');
+    } else {
+      cancelAnimationFrame(this.raf);
+      this.sfx.setScene('off');
+    }
   }
 
   input(a: Action) {
@@ -381,22 +465,24 @@ export class Engine {
   private onVisibility = () => {
     if (document.visibilityState === 'hidden') {
       this.pause();
-      this.sfx.suspend();
-    }
+      this.sfx.sleep();
+    } else this.sfx.wake();
   };
 
   private onBlur = () => {
     if (this.mode === 'run' && !matchMedia('(pointer: coarse)').matches) this.pause();
   };
 
-  private resize() {
+  /** @param draw gleich neu zeichnen – nicht nötig, wenn ohnehin sofort das nächste Bild kommt */
+  private resize(draw = true) {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
+    const pr = this.renderer.getPixelRatio();
+    this.stage.setSize(Math.floor(w * pr), Math.floor(h * pr));
     this.rig.setView(w / h, h);
-    this.fx.setScale(h * this.renderer.getPixelRatio(), this.rig.fovBase);
     // Größenänderung leert die Zeichenfläche – sofort neu zeichnen, sonst blitzt ein leeres Bild auf
-    if (this.active) this.renderer.render(this.scene, this.rig.cam);
+    if (draw && this.active && this.raf) this.stage.render(this.rig.cam);
   }
 
   private loop = (now: number) => {
@@ -405,11 +491,19 @@ export class Engine {
     const raw = elapsed(now, this.last);
     this.last = now;
     if (this.lost) return;
-    const dt = Math.min(raw, 1 / 20);
+    const t = performance.now();
     // Auflösung vor dem Zeichnen anpassen (danach würde das fertige Bild gelöscht)
     this.adapt(raw);
-    this.frame(dt);
+    this.frame(Math.min(raw, 1 / 20));
+    if (this.governor.curious) this.governor.measured(this.finish() - t);
   };
+
+  /** Wartet, bis die Grafikkarte das Bild wirklich fertig hat. Ergebnis: Zeitpunkt (ms) */
+  private finish(): number {
+    const gl = this.renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now();
+  }
 
   private result(): RunResult {
     const s = this.sim;
@@ -446,71 +540,169 @@ export class Engine {
     const P = s.P;
 
     this.simRoot.position.z = -this.offset;
+    this.character.mesh.position.set(r.x, r.y, -P);
     this.character.update({
       dt: sdt,
       speed: s.speed,
-      run: s.state === 'over' ? 0 : clamp(s.speed / 6, 0, 1),
-      airborne: r.airborne,
-      vy: r.vy,
-      airTime: r.airTime,
-      sliding: r.sliding,
-      groundTime: r.groundTime,
+      moving: s.state === 'over' ? 0 : clamp(s.speed / 6, 0, 1),
+      x: r.x,
+      y: r.y,
       vx: r.vx,
-      stumble: r.stumble,
+      vy: r.vy,
+      airborne: r.airborne,
+      airTime: r.airTime,
+      fastFall: r.fastFall,
+      sliding: r.sliding,
+      slideLeft: r.slideLeft,
       crashT: s.state === 'crashed' || s.state === 'over' ? s.crashT : -1,
-      blink: s.invulnerable > 0 && Math.floor(this.time * 14) % 2 === 0,
+      over: s.state === 'over',
       relaxed: this.mode === 'attract',
+      boost: s.power.boost > 0 && this.mode === 'run' ? 1 : 0,
+      ghost: s.invulnerable > 0 && s.state === 'running',
+      fill: this.rig.attract,
     });
-    this.character.mesh.position.set(r.x, r.y, -P);
-    const hs = 1 - Math.min(0.6, r.y / 3);
-    this.shadow.position.set(r.x, 0.03, -P + 0.05);
-    this.shadow.scale.set(hs * (r.sliding ? 1.3 : 1), 1, hs * (r.sliding ? 1.9 : 1.15));
-    (this.shadow.material as MeshBasicMaterial).opacity = 0.85 * hs;
+    const golden = this.mode === 'run' && s.streak >= 30;
+    this.character.shine = damp(this.character.shine, golden ? 1 : 0, 3, sdt);
+    // Freudensprung: alles, was an der Figur hängt, geht mit
+    const up = r.y + this.character.lift;
+    if (this.character.motion?.touch) {
+      this.fx.land(r.x, -P, 0.9);
+      this.sfx.touch();
+    }
+    const hs = 1 - Math.min(0.6, up / 3);
+    this.shadow.position.set(r.x, 0.035, -P + 0.05);
+    this.shadow.scale.set(1.15 * hs * (r.sliding ? 1.3 : 1), 1, 1.15 * hs * (r.sliding ? 1.9 : 1.15));
 
-    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, { x: r.x, y: r.y });
-    this.powerItems.update(sdt, P, s.spawner.powerups);
-    this.powerAura.update({ dt: sdt, x: r.x, y: r.y, z: -P, sliding: r.sliding, power: s.power });
-    this.powerTrails(sdt);
-    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt);
+    this.halos.begin();
+    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, r, this.stage.mood.lamps);
+    this.powerItems.update(sdt, P, s.spawner.powerups, r);
+    for (let i = 0; i < 4; i++) this.character.point(i, this.heads[i]);
+    this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0, moment: s.moment ? s.momentK : 0 });
+    this.trailFx(sdt);
+    const look = this.stage.look;
+    look.edge.w = 0;
+    const live = this.mode === 'paused' || this.mode === 'quit' ? 0 : dt;
+    this.moments.update({ dt: live, x: r.x, y: up, z: -P, cam: this.rig.cam, root: this.simRoot.position.z, sky: !this.world.isTunnel(this.offset + P + 38), night: this.stage.mood.lamps, clear: this.rig.headroom }, look.edge);
+    this.halos.end();
+    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x);
     this.fx.update(sdt);
 
     const absS = this.offset + P;
     const speedFrac = clamp((s.speed - TEMPO.normal.v0) / (TEMPO.normal.vmax - TEMPO.normal.v0), 0, 1);
     if (this.mode !== 'paused') this.rig.focusTarget = this.readFocus();
+    // Boost: weiter Blick, Schleier zum Bildrand hin und ein Hauch Violett
+    this.rig.rush = this.mode === 'attract' ? 0 : clamp((s.pace - 1) / (BOOST.pace - 1), 0, 1.25);
+    if (look.edge.w < 0.08 * this.rig.rush) look.edge.set(0.2, 0.05, 0.5, 0.08 * this.rig.rush);
+    // Große Serie: Die Kamera fährt zurück, sobald die Zeit wieder anläuft
+    if (s.momentK > 0.99) this.peak = true;
+    if (!s.moment || (this.peak && s.momentK < 0.97)) this.rig.endMoment();
     this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed');
     const cam = this.rig.cam;
-    this.world.update(absS, cam.position.x, cam.position.z);
-    this.ambient.update({
-      dt: sdt,
-      camX: cam.position.x,
-      camZ: cam.position.z,
-      camS: -cam.position.z,
-      tunnelAt: this.isTunnel,
-      chunks: this.world.chunks,
-      chunkLen: CHUNK_LEN,
-    });
+    cam.updateMatrixWorld();
+    this.world.keep = this.mode === 'attract' ? 130 : 30;
+    this.world.update(absS, cam);
+    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), chunks: this.world.chunks });
 
-    // Licht: im Tunnel dunkler, Nebel enger und dunkler – maßgeblich ist, wo die Kamera ist
-    const camS = -cam.position.z;
-    const tun = this.world.tunnelFactor(camS);
-    this.world.updateExitGlow(camS);
-    this.hemi.intensity = lerp(1.55, 0.75, tun);
-    this.sun.intensity = lerp(2.35, 0.55, tun);
-    this.fog.color.copy(this.fogBase).lerp(this.fogTunnel, tun);
-    this.fog.near = lerp(42, 18, tun);
-    this.fog.far = lerp(VIEW_AHEAD - 8, 110, tun);
-    this.world.setDim(lerp(1, 0.35, tun));
-    this.ambient.setDim(lerp(1, 0.35, tun));
-    this.sun.position.set(cam.position.x + 16, 30, -absS + 12);
-    this.sun.target.position.set(cam.position.x, 0, -absS);
-
+    this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt));
+    this.previewing = Math.max(0, this.previewing - dt);
+    this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8) });
+    this.world.changed = false;
     this.legend();
     this.hudT += dt;
     if (this.hudT > 0.066 && this.mode === 'run') {
       this.hudT = 0;
       this.emitHud();
     }
-    this.renderer.render(this.scene, cam);
+    this.stage.render(cam);
+  }
+
+  private setting: GraphicsSetting = 'auto';
+  /** Grafikstufe aus der Adresse (?grafik=…), für Tests und Bilder */
+  private get forced(): QualityName | null {
+    const q = new URLSearchParams(location.search).get('grafik');
+    return q === 'low' || q === 'medium' || q === 'high' ? q : null;
+  }
+
+  private pickQuality(gl: WebGL2RenderingContext): QualityName {
+    return this.forced ?? (this.setting === 'auto' ? autoQuality(gl) : this.setting);
+  }
+
+  /** Werte der Grafikstufe übernehmen (Auflösung, Reichweite, Menge an Teilchen). Fertig, wenn auch die Figur passt. */
+  private applyQuality(): Promise<unknown> {
+    const q = this.stage.quality;
+    this.governor.reset(this.maxRatio, q.minRatio, q.bloom);
+    this.world.near = q.near;
+    this.props.reach = q.near * 0.62;
+    this.fx.amount = q.particles;
+    this.sfx.dry = q.name === 'low';
+    this.stage.frugal = false;
+    return this.character.setSize(q.name === 'low' ? 512 : 1024);
+  }
+
+  private get maxRatio() {
+    return Math.min(window.devicePixelRatio || 1, this.stage.quality.ratio);
+  }
+
+  /** Grafikstufe, die gerade gilt */
+  get quality(): QualityName {
+    return this.stage.quality.name;
+  }
+
+  /** Grafikstufe aus den Einstellungen – wirkt sofort, auch mitten im Startbildschirm. */
+  async setGraphics(setting: GraphicsSetting) {
+    this.setting = setting;
+    await this.changeQuality(this.pickQuality(this.renderer.getContext() as WebGL2RenderingContext));
+  }
+
+  /** Ergebnis: Gilt jetzt eine andere Stufe? */
+  private async changeQuality(name: QualityName): Promise<boolean> {
+    try {
+      if (!(await this.stage.setQuality(name))) return false;
+    } catch (err) {
+      console.warn('Bilder der Grafikstufe nicht erreichbar, die bisherige bleibt:', err);
+      return false;
+    }
+    const figure = this.applyQuality();
+    this.setRatio(this.governor.ratio);
+    this.onQuality?.(name);
+    await figure;
+    if (!this.lost) {
+      this.upload();
+      this.frame(0); // das Vorbereitungsbild durch ein richtiges ersetzen
+    }
+    return true;
+  }
+
+  /**
+   * Vor dem ersten sichtbaren Bild messen, wie lange das Gerät zum Zeichnen braucht, und die Auflösung danach wählen.
+   * Sonst müsste ein schwächeres Handy erst ein paar Sekunden ruckeln, bis die Automatik greift.
+   */
+  private async calibrate() {
+    if (this.forced || this.container.clientWidth < 10) return;
+    const max = this.maxRatio;
+    const min = Math.min(max, this.stage.quality.minRatio);
+    const time = (ratio: number, atLeast: number) => {
+      this.setRatio(ratio);
+      const end = performance.now() + atLeast;
+      let best = Infinity;
+      for (let i = 0; i < 3 || (i < 12 && performance.now() < end); i++) {
+        const t = performance.now();
+        this.stage.render(this.rig.cam);
+        best = Math.min(best, this.finish() - t);
+      }
+      return best;
+    };
+    // erst warmlaufen lassen: Handys takten den Grafikchip nur unter Last hoch
+    const full = time(max, 90);
+    const small = full > FRAME_GOAL && min < max ? time(min, 40) : full;
+    const ratio = startRatio(full, small, max, min);
+    this.governor.start(ratio, ratio === max ? full : ratio === min ? small : FRAME_GOAL);
+    this.setRatio(ratio);
+    if (this.setting !== 'auto' || small < FRAME_LIMIT) return;
+    const q = below(this.stage.quality.name);
+    if (!q) return;
+    learn(q);
+    if (await this.changeQuality(q)) await this.calibrate();
   }
 
   /**
@@ -555,34 +747,61 @@ export class Engine {
     });
   }
 
-  /** Münz-Multiplikator glitzert an der Figur, der Punkte-Booster zieht eine Leuchtspur. */
-  private powerTrails(dt: number) {
+  /** Laufende Effekte an der Figur: Glitzern, Leuchtspuren, Staub und Funken beim Rutschen, Schrittstaub. */
+  private trailFx(dt: number) {
     const s = this.sim;
     if (dt <= 0 || s.state !== 'running') return;
     this.fxT += dt;
     const r = s.runner;
     while (this.fxT > 1 / 30) {
       this.fxT -= 1 / 30;
-      if (s.power.double > 0 && Math.random() < 0.45) this.fx.sparkle(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P);
-      if (s.power.boost > 0) this.fx.trail(r.x, r.y, -s.P);
+      if (s.power.double > 0 && Math.random() < 0.4) this.fx.sparkle(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P);
+      if (s.power.boost > 0 && Math.random() < 0.7) this.fx.streaks(r.x, r.y, -s.P, s.speed);
+      if (this.character.shine > 0.5 && Math.random() < 0.5) this.fx.gild(r.x, r.y, -s.P);
+      if (r.sliding && r.slideLeft > 0.12) this.fx.slide(r.x, -s.P);
     }
+    const step = this.character.motion?.step ?? 0;
+    if (step && !r.airborne && !r.sliding) {
+      const f = this.heads[step - 1];
+      this.fx.step(f.x, f.z, 1 + this.rig.rush * 0.6);
+      if (this.mode === 'run') this.sfx.step(step);
+    }
+  }
+
+  /** 10, 20, 30 … richtige Antworten in Folge: Kamerafahrt, goldene Zahl, Freudensprung. */
+  private startMoment(m: StreakMoment) {
+    const s = this.sim;
+    this.peak = false;
+    this.moments.start(m);
+    this.rig.startMoment(m.stage, s.runner.x);
+    this.fx.streak(s.runner.x, -s.P, m.stage);
+    this.character.play(m.stage === 1 ? 'both' : m.stage === 2 ? 'leap' : 'spin');
+    this.character.glow(...MOMENT_GLOW[m.stage], 1.3);
+    if (this.haptics) haptic([20, 40, 20, 40, 20, 40, 60]);
   }
 
   private handle(events: SimEvent[]) {
     const s = this.sim;
     for (const e of events) {
+      if (this.mode !== 'attract' || this.previewing > 0) cue(this.sfx, e, s);
       switch (e.type) {
         case 'coin':
           this.props.pop(e.coin, s.runner.x, e.magnet);
-          if (e.magnet) this.fx.coin(s.runner.x, s.runner.y + 1.0, -s.P - 0.3);
+          if (e.magnet) this.fx.coin(s.runner.x, s.runner.y + 1.0, -s.P - 0.3, true);
           else this.fx.coin(LANE_X[e.coin.lane], e.coin.y, -e.coin.s);
-          this.sfx.coin();
+          this.character.motion?.coin(e.magnet ? 0 : LANE_X[e.coin.lane] - s.runner.x);
           break;
         case 'power': {
           const p = e.p;
           this.powerItems.pop(p);
-          this.fx.power(LANE_X[p.lane], p.y, -p.s, POWER_COLOR[p.kind]);
-          this.sfx.power(p.kind);
+          this.fx.power(p.kind, LANE_X[p.lane], p.y, -p.s);
+          if (p.kind === 'boost') {
+            this.fx.launch(s.runner.x, s.runner.y, -s.P);
+            this.rig.launch();
+          }
+          if (p.kind === 'double') this.moments.double();
+          this.character.play(p.kind);
+          this.character.glow(...POWER_GLOW[p.kind], 1.1);
           this.rig.fovKick(0.6);
           if (this.haptics) haptic([14, 30, 14]);
           if (!this.powerKinds.includes(p.kind)) this.powerKinds.push(p.kind);
@@ -592,24 +811,29 @@ export class Engine {
           break;
         }
         case 'power-end':
-          if (!e.used) this.sfx.powerEnd();
           this.cb.onPowerEnd?.(e.kind, e.used);
           this.emitHud();
           break;
         case 'shield-hit':
           this.fx.shieldBreak(s.runner.x, 1.0, -s.P - 0.6);
+          this.powerAura.shatter();
           this.fx.puff(LANE_X[e.o.lane], 1.0, -Math.max(e.o.s, s.P + 1));
-          this.sfx.shield();
           this.rig.shake(0.22);
           if (this.haptics) haptic([20, 30, 40]);
           break;
-        case 'combo':
+        case 'combo': {
+          const big = streakMoment(e.bonus.streak);
+          this.cb.onCombo?.({ ...e.bonus, points: e.bonus.points * s.boost }, big);
+          this.emitHud();
+          if (big) break; // wird größer gefeiert
           this.fx.combo(s.runner.x, -s.P, e.bonus.level);
-          this.sfx.combo(e.bonus.level);
+          this.character.play(e.bonus.level > 1 ? 'both' : 'fist');
           this.rig.fovKick(1 + e.bonus.level * 0.3);
           if (this.haptics) haptic([12, 24, 12, 24, 30]);
-          this.cb.onCombo?.({ ...e.bonus, points: e.bonus.points * s.boost });
-          this.emitHud();
+          break;
+        }
+        case 'moment':
+          this.startMoment(e.moment);
           break;
         case 'combo-lost':
           this.cb.onComboLost?.(e.streak);
@@ -619,20 +843,19 @@ export class Engine {
           break;
         case 'question':
           this.gates.ask(e.gate);
-          this.sfx.question();
           this.cb.onQuestion?.(e.gate);
           break;
         case 'answer': {
           const g = e.gate;
-          this.gates.resolve(g);
-          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct);
-          this.sfx.gate();
+          const big = g.correct && !!streakMoment(s.streak);
+          this.gates.resolve(g, big);
+          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big);
           if (g.correct) {
-            this.sfx.correct();
+            this.character.play('fist');
             this.rig.fovKick(1);
             if (this.haptics) haptic(18);
           } else {
-            this.sfx.wrong();
+            this.character.play('wrong');
             if (this.haptics) haptic([30, 50, 30]);
           }
           this.cb.onAnswer?.(g, { streak: s.streak, multiplier: s.multiplier, points: g.correct ? SCORE.correct * s.multiplier * s.boost : 0 });
@@ -640,12 +863,13 @@ export class Engine {
           break;
         }
         case 'bump':
-          this.sfx.bump();
+          this.character.motion?.bumped(Math.sign(LANE_X[e.o.lane] - s.runner.x) || 1);
           this.rig.shake(0.16);
           if (this.haptics) haptic(25);
           break;
         case 'crash':
-          this.sfx.crash();
+          this.moments.stop();
+          this.rig.endMoment();
           this.rig.shake(0.42);
           this.fx.impact(s.runner.x, 1.0, -s.P - 0.6);
           if (this.haptics) haptic([50, 40, 80]);
@@ -664,19 +888,17 @@ export class Engine {
         case 'runner':
           switch (e.e) {
             case 'jump':
-              this.sfx.jump();
+              this.fx.jump(s.runner.x, -s.P);
               break;
             case 'land':
-              this.sfx.land();
               this.fx.land(s.runner.x, -s.P);
               this.rig.shake(0.03);
               break;
             case 'slide':
-              this.sfx.slide();
               this.fx.slide(s.runner.x, -s.P);
               break;
             case 'lane':
-              this.sfx.lane();
+              if (!s.runner.airborne) this.fx.step(s.runner.x, -s.P, 1.7);
               break;
             case 'edge':
               this.rig.shake(0.05);
@@ -709,33 +931,34 @@ export class Engine {
     else if (roll < 0.7) this.sim.input('jump');
   }
 
-  /** Bildrate beobachten und die Auflösung anpassen (ältere Handys). */
+  /**
+   * Bildrate beobachten und die Grafik anpassen, siehe Governor. Die nächstkleinere Grafikstufe gilt nur bei
+   * „Automatisch“ und erst zwischen zwei Läufen, weil dafür neue Bilder geladen werden.
+   */
   private adapt(raw: number) {
-    const ms = raw * 1000;
-    if (ms > 250) return; // Tab war im Hintergrund
-    const p = this.perf;
-    p.ema = p.ema * 0.95 + ms * 0.05;
-    if (p.ema > 21) {
-      p.slowFor += raw;
-      p.fastFor = 0;
-    } else if (p.ema < 13.5) {
-      p.fastFor += raw;
-      p.slowFor = 0;
-    } else {
-      p.slowFor = Math.max(0, p.slowFor - raw);
-      p.fastFor = Math.max(0, p.fastFor - raw);
+    const g = this.governor;
+    if (g.tick(raw * 1000)) {
+      if (g.ratio !== this.renderer.getPixelRatio()) this.setRatio(g.ratio);
+      this.stage.frugal = g.frugal;
+      const now = this.stage.quality.name;
+      const q = g.lower && this.setting === 'auto' ? below(now) : null;
+      if (this.nextQuality !== q) {
+        this.nextQuality = q;
+        learn(q ?? now);
+      }
     }
-    if (p.slowFor > 1.5 && p.ratio > 1) {
-      p.ratio = Math.max(1, Math.round((p.ratio - 0.25) * 4) / 4);
-      p.slowFor = 0;
-      this.renderer.setPixelRatio(p.ratio);
-      this.resize();
-    } else if (p.fastFor > 6 && p.ratio < p.max) {
-      p.ratio = Math.min(p.max, p.ratio + 0.25);
-      p.fastFor = 0;
-      this.renderer.setPixelRatio(p.ratio);
-      this.resize();
+    if (this.nextQuality && this.mode === 'attract') {
+      const q = this.nextQuality;
+      this.nextQuality = null;
+      void this.changeQuality(q);
     }
+  }
+
+  private nextQuality: QualityName | null = null;
+
+  private setRatio(r: number) {
+    this.renderer.setPixelRatio(r);
+    this.resize(false);
   }
 
   /** Stand der laufenden Runde für die Erfolge (noch nicht im Profil verbucht). */
@@ -753,15 +976,19 @@ export class Engine {
     };
   }
 
-  /** Figur wechseln (Auswahl im Menü) – sofort sichtbar, auch mitten im Startbildschirm. */
-  setCharacter(id: string) {
-    this.character.setLook(id);
+  /**
+   * Figur wechseln (Auswahl im Menü) – sofort sichtbar, auch mitten im Startbildschirm. Ergebnis: Ist sie zu sehen?
+   * Ohne Netz fehlen Figuren, die auf diesem Gerät noch nie zu sehen waren.
+   */
+  setCharacter(id: string): Promise<boolean> {
+    return this.character.setLook(id);
   }
 
   /** Vorschau in der Figurenauswahl: Springen oder Rutschen auf dem Startbildschirm vorführen. */
   preview(a: Action) {
     if (this.mode !== 'attract') return;
     this.attractTimer = 2.5;
+    this.previewing = 1.2;
     this.sim.input(a);
   }
 
@@ -793,7 +1020,9 @@ export class Engine {
       powerupsCollected: s.powerupsCollected,
       shieldSaves: s.shieldSaves,
       character: this.character.lookId,
-      pixelRatio: this.perf.ratio,
+      pixelRatio: this.renderer.getPixelRatio(),
+      quality: this.stage.quality.name,
+      frugal: this.stage.frugal,
       calls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
       clock: s.clock,
@@ -808,6 +1037,8 @@ export class Engine {
     this.controls.dispose();
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('blur', this.onBlur);
+    this.unlisten();
+    this.sfx.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

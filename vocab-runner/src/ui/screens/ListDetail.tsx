@@ -1,6 +1,7 @@
 // Eine Vokabelliste: ansehen, suchen, bearbeiten, löschen, hinzufügen (Foto, Bild, Tastatur).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { lang } from '../../vocab/languages';
+import { softHyphens } from '../../game/view/silben';
+import { htmlLang, lang } from '../../vocab/languages';
 import { parseVocabText } from '../../vocab/parse';
 import { isMastered } from '../../vocab/srs';
 import { addEntries, deleteEntries, deleteList, restoreEntries, setActiveList, swapListSides, updateEntry, updateList, useStore } from '../../vocab/store';
@@ -131,7 +132,7 @@ export function ListDetail(props: { id: string }) {
           {shown.length ? (
             <div class="group">
               {shown.slice(0, limit).map((e) => (
-                <EntryRow key={e.id} e={e} onClick={() => setEditing(e)} />
+                <EntryRow key={e.id} e={e} list={list} onClick={() => setEditing(e)} />
               ))}
             </div>
           ) : (
@@ -157,13 +158,17 @@ export function ListDetail(props: { id: string }) {
   );
 }
 
-function EntryRow({ e, onClick }: { e: VocabEntry; onClick: () => void }) {
+function EntryRow({ e, list, onClick }: { e: VocabEntry; list: VocabList; onClick: () => void }) {
   const box = e.stats?.box ?? 0;
   return (
     <button class="row entry-row" onClick={onClick}>
       <span class="row-main">
-        <span class="row-title">{e.term}</span>
-        <span class="row-sub">{e.translation}</span>
+        <span class="row-title" lang={htmlLang(list.sourceLang)}>
+          {softHyphens(e.term, list.sourceLang)}
+        </span>
+        <span class="row-sub" lang={htmlLang(list.targetLang)}>
+          {softHyphens(e.translation, list.targetLang)}
+        </span>
       </span>
       <span class="box-dots" aria-label={e.stats ? `Lernstand ${box} von 5` : 'Noch nicht abgefragt'} title={e.stats ? `Lernstand ${box} von 5` : 'Noch nicht abgefragt'}>
         {[1, 2, 3, 4, 5].map((i) => (
@@ -342,9 +347,9 @@ function ManualSheet(props: { list: VocabList; open: boolean; onClose: () => voi
                 <li key={i} class={p.ok ? '' : 'bad'}>
                   {p.ok ? (
                     <>
-                      <b>{p.term}</b>
+                      <b lang={htmlLang(list.sourceLang)}>{softHyphens(p.term, list.sourceLang)}</b>
                       <span class="arrow">→</span>
-                      <span>{p.translation}</span>
+                      <span lang={htmlLang(list.targetLang)}>{softHyphens(p.translation, list.targetLang)}</span>
                     </>
                   ) : (
                     <span>„{p.term}“ – ohne Übersetzung, wird übersprungen</span>

@@ -108,15 +108,17 @@ export class Runner {
     this.events.push('bump');
   }
 
-  update(dt: number) {
-    [this.x, this.vx] = smoothDamp(this.x, LANE_X[this.lane], this.vx, MOVE.laneSmooth, dt);
+  /** @param steer Zeitschritt für den Spurwechsel – in Zeitlupe größer als dt, damit die Steuerung direkt bleibt */
+  update(dt: number, steer = dt) {
+    [this.x, this.vx] = smoothDamp(this.x, LANE_X[this.lane], this.vx, MOVE.laneSmooth, steer);
     if (this.stumble > 0) this.stumble = Math.max(0, this.stumble - dt);
 
     if (this.airborne) {
       this.airTime += dt;
       this.vy -= G * (this.fastFall ? 2.4 : 1) * dt;
       this.y += this.vy * dt;
-      if (this.y <= 0) {
+      // nur im Fallen: Ein Bild ohne vergangene Zeit darf einen eben begonnenen Sprung nicht gleich wieder beenden
+      if (this.y <= 0 && this.vy <= 0) {
         this.y = 0;
         this.vy = 0;
         this.airborne = false;

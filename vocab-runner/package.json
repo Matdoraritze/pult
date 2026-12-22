@@ -1,6 +1,6 @@
 {
   "name": "vocab-runner",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "Vocab Runner – Vokabeln lernen in einem Endless-Runner-Spiel. Läuft komplett im Browser.",
@@ -28,6 +28,7 @@
   "devDependencies": {
     "@types/node": "^22.20.7",
     "@types/three": "0.187.0",
+    "meshoptimizer": "^1.1.1",
     "playwright": "1.63.0",
     "typescript": "5.9.3",
     "vite": "8.4.5",

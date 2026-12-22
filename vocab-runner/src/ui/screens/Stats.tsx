@@ -109,7 +109,7 @@ export function Stats() {
             {best.map((h, i) => (
               <li class="row" key={i}>
                 <span class={`board-rank${i < 3 ? ` r${i + 1}` : ''}`}>{i + 1}</span>
-                <Avatar look={characterById(h.character).look} size={38} />
+                <Avatar of={characterById(h.character)} size={38} />
                 <span class="row-main">
                   <span class="row-title tabular">{num(h.score)}</span>
                   <span class="row-sub">{h.at ? `${day(h.at)} · ${distance(h.distance)} · ${h.correct} richtig` : 'Früherer Rekord'}</span>

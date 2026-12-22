@@ -1,23 +1,38 @@
-// Einstellungen: Fragen, Spiel, Texterkennung, Daten (Sicherung), Über.
+// Einstellungen: Fragen, Spiel, Ton, Grafik, Texterkennung, Daten (Sicherung), Über.
 import { useEffect, useState } from 'preact/hooks';
 import { LOCAL_OCR_MB, localOcrCached, localOcrSupported, preloadLocalOcr } from '../../ocr/handschrift/local-ocr.js';
+import type { Engine } from '../../game/engine';
+import type { QualityName } from '../../game/view/quality';
 import { lang } from '../../vocab/languages';
 import { activeList, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
-import type { Direction, Tempo } from '../../vocab/types';
-import { IconDownload, IconUpload } from '../icons';
-import { Screen, Segmented, Stepper, Switch, toast } from '../kit';
+import type { Direction, Graphics, Tempo } from '../../vocab/types';
+import { IconDownload, IconSound, IconSoundLow, IconUpload } from '../icons';
+import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
 import { back } from '../router';
 
 declare const __APP_VERSION__: string;
 
 const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
 
-export function Settings() {
+/** Nur Geräte von Apple schalten auch Webseiten stumm (iPads geben sich als Mac mit Berührung aus). */
+const mutedBySwitch = /iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iPad' : null;
+
+const GRAPHICS_NAME = { low: 'Niedrig', medium: 'Mittel', high: 'Hoch' } as const;
+
+export function Settings({ engine, quality }: { engine: Engine | null; quality: QualityName | null }) {
   const settings = useStore((s) => s.profile.settings);
   const storage = useStore((s) => s.storage);
   useStore((s) => s.profile.activeListId);
   const list = activeList();
   const src = lang(list?.sourceLang ?? 'en').short, tgt = lang(list?.targetLang ?? 'de').short;
+
+  /** Ton ändern und gleich hören, wie es klingt */
+  const hear = (patch: { sound?: boolean; volume?: number }) => {
+    updateSettings(patch);
+    const s = { ...settings, ...patch };
+    engine?.sfx.set({ sound: s.sound, volume: s.volume, music: s.music });
+    if (s.sound) engine?.sfx.preview();
+  };
 
   return (
     <Screen title="Einstellungen" back={() => back({ name: 'home' })} backLabel="Start">
@@ -61,9 +76,32 @@ export function Settings() {
             ]}
           />
         </div>
+      </div>
+
+      <h2 class="section-title">Ton</h2>
+      <div class="group">
         <label class="row" for="set-sound">
-          <span class="row-main row-title">Töne</span>
-          <Switch id="set-sound" label="Töne" checked={settings.sound} onChange={(v) => updateSettings({ sound: v })} />
+          <span class="row-main row-title">Ton</span>
+          <Switch id="set-sound" label="Ton" checked={settings.sound} onChange={(v) => hear({ sound: v })} />
+        </label>
+        <div class="row">
+          <Slider
+            id="set-volume"
+            label="Lautstärke"
+            value={settings.volume}
+            disabled={!settings.sound}
+            onChange={(v) => updateSettings({ volume: v })}
+            onDone={(v) => hear({ volume: v })}
+            before={<IconSoundLow />}
+            after={<IconSound />}
+          />
+        </div>
+        <label class="row" for="set-music">
+          <span class="row-main">
+            <span class="row-title">Musik</span>
+            <span class="row-sub">Wächst mit deiner Serie</span>
+          </span>
+          <Switch id="set-music" label="Musik" checked={settings.sound && settings.music} disabled={!settings.sound} onChange={(v) => updateSettings({ music: v })} />
         </label>
         {canVibrate && (
           <label class="row" for="set-haptic">
@@ -72,6 +110,30 @@ export function Settings() {
           </label>
         )}
       </div>
+      {mutedBySwitch && settings.sound && <p class="section-note">Kein Ton? Ist dein {mutedBySwitch} stummgeschaltet, bleibt auch das Spiel still.</p>}
+
+      <h2 class="section-title">Grafik</h2>
+      <div class="group">
+        <div class="row row-stack">
+          <span class="row-title">Qualität</span>
+          <Segmented<Graphics>
+            label="Grafikqualität"
+            value={settings.graphics}
+            onChange={(v) => updateSettings({ graphics: v })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'low', label: 'Niedrig' },
+              { value: 'medium', label: 'Mittel' },
+              { value: 'high', label: 'Hoch' },
+            ]}
+          />
+        </div>
+      </div>
+      <p class="section-note">
+        {settings.graphics === 'auto' && quality
+          ? `Auto richtet sich nach deinem Gerät, gerade: ${GRAPHICS_NAME[quality]}. Wird es zu langsam, schaltet das Spiel von selbst zurück.`
+          : 'Niedrig spart Akku und läuft auf älteren Geräten flüssiger. Hoch zeigt weiche Schatten, Reliefs und Sonnenstrahlen.'}
+      </p>
 
       <OcrSection />
 
@@ -108,7 +170,7 @@ export function Settings() {
         <a class="row" href="ocr/LIZENZEN.txt" target="_blank" rel="noopener">
           <span class="row-main">
             <span class="row-title">Lizenzen</span>
-            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, Preact, Inter</span>
+            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, meshoptimizer, Preact, Inter</span>
           </span>
         </a>
       </div>
@@ -180,7 +242,7 @@ function OcrSection() {
       <div class="group">
         <div class="row">
           <span class="row-main">
-            <span class="row-title">Erkennungsmodelle</span>
+            <span class="row-title">Erkennungs&shy;modelle</span>
             <span class="row-sub wrap">
               {!supported
                 ? 'Dieser Browser nutzt den einfacheren Ersatzweg (Tesseract).'

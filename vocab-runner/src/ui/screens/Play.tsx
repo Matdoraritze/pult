@@ -1,15 +1,17 @@
 // Spielbildschirm: HUD, Fragekarte über dem Spiel, Lernmoment, Pause und Rundenende.
 // Die eigentlichen Antworttore stehen in der 3D-Welt (engine/gates) – hier ist nur die Anzeige oben.
 import type { JSX, SVGAttributes } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CHARACTERS } from '../../game/characters';
-import { LIVES, type ComboBonus, type PowerKind } from '../../game/config';
+import { LIVES, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from '../../game/config';
 import type { Engine, HudState, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
+import { cardText, type Measure } from '../../game/view/board-text';
+import { softHyphens } from '../../game/view/silben';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
-import { activeList, finishRun, getState, grantAchievements, useStore } from '../../vocab/store';
+import { activeList, finishRun, getState, grantAchievements, updateSettings, useStore } from '../../vocab/store';
 import type { RunSummary } from '../../vocab/types';
-import { IconArrow, IconBoost, IconCheck, IconDouble, IconFlame, IconInfo, IconMagnet, IconPause, IconShieldFill, IconX } from '../icons';
+import { IconArrow, IconBoost, IconCheck, IconDouble, IconFlame, IconInfo, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff, IconX } from '../icons';
 import { Sheet, num } from '../kit';
 import { Badge } from '../parts/Badge';
 import { canPlay, createQuizProvider, type QuestionMeta, type QuizSession } from '../quiz-provider';
@@ -20,7 +22,9 @@ interface QView {
   id: number;
   caption: string;
   prompt: string;
+  promptLang?: string;
   labels: string[];
+  lang?: string;
   full: string[];
   correctIndex: number;
   legend: boolean;
@@ -30,6 +34,8 @@ interface QView {
 }
 
 const LANE_NAMES = ['Links', 'Mitte', 'Rechts'];
+/** So lange stehen Ergebnis und Bonus einer großen Serie (etwas länger als die Zeitlupe). */
+const MOMENT_MS = 2700;
 const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3 };
 
 /** Beschreibungen bewusst kurz: Sie müssen auf dem Handy neben die Combo-Anzeige passen. */
@@ -37,11 +43,18 @@ const POWER_META: Record<PowerKind, { name: string; desc: string; color: string;
   magnet: { name: 'Magnet', desc: 'holt Münzen', color: '#ff453a', Icon: IconMagnet },
   shield: { name: 'Schild', desc: 'schützt einmal', color: '#0a84ff', Icon: IconShieldFill },
   double: { name: 'Münzen ×2', desc: 'zählen doppelt', color: '#ffb800', Icon: IconDouble },
-  boost: { name: 'Punkte ×2', desc: 'zählen doppelt', color: '#bf5af2', Icon: IconBoost },
+  boost: { name: 'Turbo', desc: 'Punkte ×2', color: '#bf5af2', Icon: IconBoost },
 };
 
-/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10 in Folge. */
-const comboLevel = (streak: number) => (streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0);
+/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10, 4 (goldene Serie) ab 30 in Folge. */
+const comboLevel = (streak: number) => (streak >= 30 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0);
+
+/** Große Serien stehen als goldene Zahl in der Welt – in der Anzeige deshalb als Wort. */
+const SERIES: Record<number, string> = { 10: 'Zehn', 20: 'Zwanzig', 30: 'Dreißig', 50: 'Fünfzig', 100: 'Hundert' };
+
+interface Banner extends ComboBonus {
+  moment: StreakMoment | null;
+}
 
 interface Toast<T> {
   id: number;
@@ -60,7 +73,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   const [floats, setFloats] = useState<{ id: number; text: string }[]>([]);
   const [life, setLife] = useState<{ id: number; text: string } | null>(null);
   const [fresh, setFresh] = useState<Partial<Record<PowerKind, { id: number; first: boolean }>>>({});
-  const [banner, setBanner] = useState<Toast<ComboBonus> | null>(null);
+  const [banner, setBanner] = useState<Toast<Banner> | null>(null);
   const [lost, setLost] = useState<Toast<number> | null>(null);
   const [ach, setAch] = useState<Toast<AchievementDef> | null>(null);
   const [runUnlocks, setRunUnlocks] = useState<AchievementDef[]>([]);
@@ -154,7 +167,9 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       id: g.id,
       caption: qs.caption,
       prompt: qs.prompt,
+      promptLang: qs.promptLang,
       labels: qs.answers,
+      lang: qs.lang,
       full: meta?.full ?? qs.answers,
       correctIndex: qs.correctIndex,
       legend: true,
@@ -166,9 +181,13 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
 
   const showAnswer = (g: GateSlot, info: { streak: number; multiplier: number; points: number }) => {
     setQ((cur) => (cur && cur.id === g.id ? { ...cur, result: g.correct ? 'good' : 'bad', chosen: g.chosen, legend: false } : cur));
-    setVignette({ kind: g.correct ? 'good' : 'bad', on: true });
-    later(() => setVignette((v) => ({ ...v, on: false })), g.correct ? 520 : 1300);
-    if (g.correct) {
+    // Große Serie: Der Moment gehört der Welt – kein grüner Rand und keine Punkte vor der goldenen Zahl
+    const big = g.correct && !!streakMoment(info.streak);
+    if (!big) {
+      setVignette({ kind: g.correct ? 'good' : 'bad', on: true });
+      later(() => setVignette((v) => ({ ...v, on: false })), g.correct ? 520 : 1300);
+    }
+    if (g.correct && !big) {
       const id = nextId();
       setFloats((f) => [...f, { id, text: `+${num(info.points)}` }]);
       later(() => setFloats((f) => f.filter((x) => x.id !== id)), 1150);
@@ -181,7 +200,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         setQ((cur) => (cur && cur.id === g.id ? { ...cur, out: true } : cur));
         qTimer.current = setTimeout(() => setQ((cur) => (cur && cur.id === g.id ? null : cur)), 320);
       },
-      g.correct ? 1500 : 3300,
+      big ? MOMENT_MS - 320 : g.correct ? 1500 : 3300,
     );
   };
 
@@ -253,11 +272,11 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
           checkAchievements();
         }
       },
-      onCombo: (bonus) => {
+      onCombo: (bonus, moment) => {
         const id = nextId();
-        setBanner({ id, data: bonus });
+        setBanner({ id, data: { ...bonus, moment } });
         // endet mit der Ergebniskarte darüber, sonst würde das Schild beim Verschwinden der Karte hochspringen
-        later(() => setBanner((b) => (b?.id === id ? null : b)), 1800);
+        later(() => setBanner((b) => (b?.id === id ? null : b)), moment ? MOMENT_MS : 1800);
         checkAchievements();
       },
       onComboLost: (streak) => {
@@ -269,6 +288,8 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         const s = save(r);
         // kurz die Szene wirken lassen, dann die Auswertung
         later(() => mounted.current && s && setSummary(s), 900);
+        // Rekord: Glocken, sobald der Schlussakkord verklungen ist
+        if (s?.newHighscore) later(() => engine.sfx.record(), 1900);
       },
       onPauseChange: (p) => setPaused(p),
       onFirstAction: () => {
@@ -280,7 +301,6 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       tempo: settings.tempo,
       interval: settings.questionInterval,
       quiz,
-      sound: settings.sound,
       haptics: settings.haptics,
     });
   };
@@ -301,8 +321,16 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   }, [engine, engineState]);
 
   useEffect(() => {
-    if (engineState === 'failed') go({ name: 'home' }, true);
+    if (engineState === 'failed' || engineState === 'broken') go({ name: 'home' }, true);
   }, [engineState]);
+
+  // Große Serie: Die goldene Zahl in der Welt bleibt unter Ergebniskarte und Bonuszeile
+  const mid = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!engine || !banner?.data.moment) return;
+    const box = mid.current?.getBoundingClientRect();
+    engine.covered = box && box.left < innerWidth * 0.45 && box.right > innerWidth * 0.55 ? box.bottom + 6 : 0;
+  }, [engine, banner]);
 
   const resume = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -325,20 +353,23 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Die Steuerungshilfe der ersten Läufe macht Platz, solange dort Power-ups oder eine Erfolgsmeldung stehen
   const showHint = hint && !ach && !hud.powers.length;
+  const on = (kind: PowerKind) => hud.powers.some((p) => p.kind === kind);
 
   return (
     <div class={`play${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}`} aria-label="Spiel">
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">
-            <span class={`hud-pill hud-points${hud.powers.some((p) => p.kind === 'boost') ? ' boosted' : ''}`} aria-label={`Punkte: ${hud.score}`}>
+            <span class={`hud-pill hud-points${on('boost') ? ' boosted' : ''}`} aria-label={`Punkte: ${hud.score}`}>
               {num(hud.score)}
+              {on('boost') && <b class="times">×2</b>}
             </span>
           </div>
           <div class="hud-right">
-            <span class={`hud-pill${hud.powers.some((p) => p.kind === 'double') ? ' doubled' : ''}`} aria-label={`Münzen: ${hud.coins}`}>
+            <span class={`hud-pill${on('double') ? ' doubled' : ''}`} aria-label={`Münzen: ${hud.coins}`}>
               <i class="coin" />
               {num(hud.coins)}
+              {on('double') && <b class="times">×2</b>}
             </span>
             <span class="hud-pill hud-lives" aria-label={`Leben: ${hud.lives}`}>
               {Array.from({ length: LIVES }, (_, i) => (
@@ -352,9 +383,18 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         </div>
 
         {/* Karten untereinander am oberen Rand: Dort liegt nur Himmel, die Strecke bleibt frei */}
-        <div class="hud-mid">
+        <div class="hud-mid" ref={mid}>
           {q && <QuestionCard q={q} />}
-          {banner && (
+          {banner?.data.moment && (
+            <div class={`moment-line stage-${banner.data.moment.stage}`} key={banner.id} role="status">
+              <b>{SERIES[banner.data.streak] ?? banner.data.streak} in Folge</b>
+              <span>+{num(banner.data.points)} Punkte</span>
+              <span>
+                <i class="coin" />+{banner.data.coins}
+              </span>
+            </div>
+          )}
+          {banner && !banner.data.moment && (
             <div class={`combo-banner level-${banner.data.level}`} key={banner.id} role="status">
               <span class="cb-title">
                 <IconFlame />
@@ -454,6 +494,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
             </span>
           </p>
         )}
+        <PauseSound engine={engine} />
         <div class="stack">
           <button class="btn btn-primary btn-block btn-lg" data-autofocus disabled={graphicsLost} onClick={resume}>
             Weiter
@@ -470,6 +511,30 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       <Sheet open={!!summary} dismissible={false} class="summary-sheet">
         {summary && <Summary s={summary} unlocks={runUnlocks} onAgain={restart} onDone={done} />}
       </Sheet>
+    </div>
+  );
+}
+
+/** Ton und Musik mitten im Spiel umschalten, ohne den Lauf zu verlassen. */
+function PauseSound({ engine }: { engine: Engine | null }) {
+  const { sound, music, volume } = useStore((s) => s.profile.settings);
+  return (
+    <div class="toggles" role="group" aria-label="Ton">
+      <button
+        aria-pressed={sound ? 'true' : 'false'}
+        onClick={() => {
+          updateSettings({ sound: !sound });
+          engine?.sfx.set({ sound: !sound, volume, music });
+          if (!sound) engine?.sfx.preview();
+        }}
+      >
+        {sound ? <IconSound /> : <IconSoundOff />}
+        {sound ? 'Ton an' : 'Ton aus'}
+      </button>
+      <button aria-pressed={sound && music ? 'true' : 'false'} disabled={!sound} onClick={() => updateSettings({ music: !music })}>
+        <IconMusic />
+        {sound && music ? 'Musik an' : 'Musik aus'}
+      </button>
     </div>
   );
 }
@@ -502,9 +567,35 @@ function Combo({ hud, lost }: { hud: HudState; lost: Toast<number> | null }) {
   );
 }
 
+let ruler: CanvasRenderingContext2D | null | undefined;
+/** Textbreite in der Schrift der Fragekarte. */
+const cardWidth: Measure = (text, size) => {
+  if (ruler === undefined) {
+    ruler = document.createElement('canvas').getContext('2d');
+    if (ruler) ruler.font = `650 100px ${getComputedStyle(document.body).fontFamily}`;
+  }
+  return ((ruler?.measureText(text).width ?? text.length * 60) * size) / 100;
+};
+
 function QuestionCard({ q }: { q: QView }) {
   const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}`;
   const question = !q.caption.trim().endsWith('?');
+  const answers = useMemo(() => q.labels.map((a) => cardText(cardWidth, a, q.lang)), [q.labels]);
+  const prompt = useMemo(() => {
+    const text = softHyphens(q.prompt, q.promptLang);
+    // breitestes Stück, das nicht umbrechen kann (in Vielfachen der Schriftgröße), samt Fragezeichen
+    const pieces = `${text}${question ? '?' : ''}`.replace(/\u00ad/g, '-').replace(/([-/])(?=\S)/g, '$1 ').split(/\s+/);
+    return { text, wide: Math.max(1, ...pieces.map((p) => cardWidth(p, 1))) };
+  }, [q.labels]);
+  const word = useRef<HTMLDivElement>(null);
+  const legend = useRef<HTMLDivElement>(null);
+  // Browser ohne cqi (vor Safari 16): Breiten selbst messen
+  useLayoutEffect(() => {
+    if (CSS.supports('width', '1cqi')) return;
+    const unit = (el: Element | null | undefined) => `${(el?.clientWidth ?? 300) / 100}px`;
+    word.current?.style.setProperty('--unit', unit(word.current));
+    legend.current?.style.setProperty('--unit', unit(legend.current.querySelector('span')));
+  }, [q.labels]);
   if (q.result) {
     const good = q.result === 'good';
     const correct = q.full[q.correctIndex];
@@ -515,9 +606,9 @@ function QuestionCard({ q }: { q: QView }) {
           {good ? 'Richtig' : 'Nicht ganz'}
         </div>
         <div class="q-answer">
-          <span>{q.prompt}</span>
+          <span>{softHyphens(q.prompt, q.promptLang)}</span>
           <span class="eq">=</span>
-          <span>{correct}</span>
+          <span>{softHyphens(correct, q.lang)}</span>
         </div>
         {!good && q.chosen >= 0 && (
           <div class="q-chosen">
@@ -530,15 +621,19 @@ function QuestionCard({ q }: { q: QView }) {
   return (
     <div class={cls} role="status" aria-live="polite">
       <div class="q-caption">{q.caption}</div>
-      <div class="q-prompt">
-        {q.prompt}
-        {question && <span class="q-mark">?</span>}
+      <div class="q-word" ref={word}>
+        <div class="q-prompt" style={`--wide:${prompt.wide.toFixed(2)}`}>
+          {prompt.text}
+          {question && <span class="q-mark">?</span>}
+        </div>
       </div>
-      <div class={`q-legend${q.legend ? '' : ' faded'}`} aria-label="Antworten">
-        {q.labels.map((a, i) => (
+      <div ref={legend} class={`q-legend${q.legend ? '' : ' faded'}`} aria-label="Antworten">
+        {answers.map((a, i) => (
           <div key={i}>
             <small>{LANE_NAMES[i]}</small>
-            <span>{a}</span>
+            <span style={`--one:${a.one.toFixed(2)};--two:${a.two.toFixed(2)}`}>
+              <b>{a.text}</b>
+            </span>
           </div>
         ))}
       </div>
