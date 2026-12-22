@@ -1,6 +1,6 @@
 // Zentraler Zustand: Vokabellisten + Profil (Statistik, Münzen, Einstellungen).
 // Alles bleibt lokal im Browser (IndexedDB, notfalls localStorage). Kein Konto, kein Server.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../game/characters';
 import { newlyReached, progressOf, type AchievementDef, type RunProgress } from './achievements';
 import { openKv, type KV } from './kv';
@@ -481,16 +481,19 @@ export function useStore<T>(select: (s: State) => T): T {
   sel.current = select;
   const last = useRef<T>(select(state));
   last.current = select(state);
-  useEffect(
-    () =>
-      subscribe(() => {
-        const v = sel.current(state);
-        if (!Object.is(v, last.current)) {
-          last.current = v;
-          force((x) => x + 1);
-        }
-      }),
-    [],
-  );
+  // Anmelden noch vor dem nächsten Bild und danach einmal nachsehen: Wird der Speicher genau zwischen Zeichnen und
+  // Anmelden fertig, ginge die Meldung sonst verloren – und die Seite bliebe leer.
+  useLayoutEffect(() => {
+    const check = () => {
+      const v = sel.current(state);
+      if (!Object.is(v, last.current)) {
+        last.current = v;
+        force((x) => x + 1);
+      }
+    };
+    const off = subscribe(check);
+    check();
+    return off;
+  }, []);
   return last.current;
 }

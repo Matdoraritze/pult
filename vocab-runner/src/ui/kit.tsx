@@ -1,7 +1,7 @@
 // Kleine, wiederverwendbare Bausteine der Oberfläche.
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { IconBack, IconX } from './icons';
 
 // ---------------------------------------------------------------- Seite mit Navigationsleiste
@@ -290,7 +290,7 @@ export function toast(text: string, action?: ToastData['action'], ms = 3600) {
 
 export function ToastHost() {
   const [t, setT] = useState<ToastData | null>(toastState);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const on = () => setT(toastState);
     toastListeners.add(on);
     return () => void toastListeners.delete(on);

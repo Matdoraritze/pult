@@ -1,5 +1,5 @@
 // Mini-Router über den URL-Hash (#/listen/abc). Funktioniert ohne Server-Konfiguration – ideal für GitHub Pages.
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 
 export type Route =
   | { name: 'home' }
@@ -78,7 +78,8 @@ export function back(parent: Route) {
 
 export function useRoute(): Route {
   const [r, setR] = useState(() => parse(location.hash));
-  useEffect(() => {
+  // vor dem ersten Bild anmelden, damit kein Seitenwechsel verloren geht
+  useLayoutEffect(() => {
     const on = () => {
       const h = location.hash || '#/';
       if (stack.length > 1 && stack[stack.length - 2] === h) stack.pop();
