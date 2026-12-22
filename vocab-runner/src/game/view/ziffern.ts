@@ -1,56 +1,10 @@
 // Goldene 3D-Zahlen in der Welt: große Serie (10, 20, 30 …) und „×2“ beim Münz-Multiplikator.
-// Die Formen stammen aus grafik/figur/ziffern.py: weicher Goldstrang mit farbigem Emaillerand.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, Euler } from 'three';
+// Die Formen stehen in models/digits.ts: weicher Goldstrang mit farbigem Emaillerand.
+import { AdditiveBlending, Color, Euler, Group, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import { clamp, smoothstep } from '../util';
-import { fetchFigure, unpack } from './figur/datei';
+import type { Digits } from './models/digits';
 import { BEND_GLSL, LIGHT_GLSL, register, shared } from './shading';
 import { CAST_MOVING } from './shadows';
-
-export interface DigitHeader {
-  lo: [number, number, number];
-  scale: number;
-  /** Zeichen → [erster Eintrag, Anzahl der Einträge, halbe Breite] */
-  glyphs: Record<string, [number, number, number]>;
-  vertices: number;
-  indices: number;
-  vbytes: number;
-  ibytes: number;
-}
-
-export interface Digits {
-  head: DigitHeader;
-  glyphs: Record<string, BufferGeometry>;
-}
-
-/** Datei entpacken (auch für Tests ohne Grafikkarte). */
-export async function decodeDigits(buf: ArrayBuffer): Promise<Digits> {
-  const { head, raw, idx } = await unpack<DigitHeader>(buf);
-  const n = head.vertices;
-  const src = new DataView(raw.buffer);
-  const pos = new Uint16Array(n * 4);
-  const nrm = new Int8Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    for (let k = 0; k < 3; k++) {
-      pos[i * 4 + k] = src.getUint16(i * 24 + k * 2, true);
-      nrm[i * 4 + k] = src.getInt8(i * 24 + 8 + k);
-    }
-    // w: 0 = Gold, 1 = Emaillerand
-    nrm[i * 4 + 3] = raw[i * 24 + 16] ? 127 : 0;
-  }
-  const p = new BufferAttribute(pos, 4, true);
-  const q = new BufferAttribute(nrm, 4, true);
-  const index = new BufferAttribute(idx, 1);
-  const glyphs: Record<string, BufferGeometry> = {};
-  for (const [ch, [first, count]] of Object.entries(head.glyphs)) {
-    const g = new BufferGeometry();
-    g.setAttribute('position', p);
-    g.setAttribute('aNrm', q);
-    g.setIndex(index);
-    g.setDrawRange(first, count);
-    glyphs[ch] = g;
-  }
-  return { head, glyphs };
-}
 
 function goldMaterial(u: Record<string, { value: unknown }>): ShaderMaterial {
   return register(
@@ -62,9 +16,8 @@ attribute vec4 aNrm;
 varying vec3 vP, vW, vN;
 varying vec2 vL;
 varying float vK;
-uniform vec4 uBox;
 void main() {
-  vL = position.xy * uBox.w + uBox.xy;
+  vL = position.xy;
   vec4 w = modelMatrix * vec4(position.xyz, 1.0);
   vW = w.xyz;
   vP = bendWorld(w.xyz);
@@ -154,7 +107,6 @@ void main() {
   );
 }
 
-const tmpM = new Matrix4();
 const tmpQ = new Quaternion();
 const tmpE = new Euler();
 const tmpP = new Vector3();
@@ -179,7 +131,7 @@ export class BigNumber {
   readonly group = new Group();
   private meshes: Mesh[] = [];
   private rays: Mesh;
-  private u = { uRim: { value: new Color() }, uGlint: { value: -9 }, uHeat: { value: 0 }, uBox: { value: [0, 0, 0, 1] as number[] } };
+  private u = { uRim: { value: new Color() }, uGlint: { value: -9 }, uHeat: { value: 0 } };
   private ru = { uRay: { value: new Color() }, uOn: { value: 0 }, uTurn: { value: 0 } };
   private text = '';
   private t = -1;
@@ -195,7 +147,6 @@ export class BigNumber {
     private glow = true,
   ) {
     const mat = goldMaterial(this.u);
-    this.u.uBox.value = [...digits.head.lo, digits.head.scale];
     for (let i = 0; i < max; i++) {
       const m = new Mesh(digits.glyphs['0'], mat);
       m.matrixAutoUpdate = false;
@@ -225,7 +176,7 @@ export class BigNumber {
     this.u.uRim.value.setHex(style.rim);
     this.ru.uRay.value.setRGB(...style.ray);
     // Zeichen nebeneinander: halbe Breiten, etwas ineinandergerückt
-    const half = [...this.text].map((c) => this.digits.head.glyphs[c][2]);
+    const half = [...this.text].map((c) => this.digits.half[c]);
     this.at = [];
     let x = 0;
     half.forEach((w, i) => {
@@ -264,7 +215,6 @@ export class BigNumber {
       return;
     }
     const s = size * Math.min(1, room / (this.width * size));
-    const { lo, scale } = this.digits.head;
     // Glanz läuft zweimal über die Zahl, beim Erscheinen glüht sie kurz auf
     const sweep = (from: number, dur: number) => (t > from && t < from + dur ? ((t - from) / dur) * 2.4 - 1.2 : null);
     this.u.uGlint.value = sweep(into * 0.7, 0.5) ?? sweep(into + this.hold * 0.62, 0.55) ?? -9;
@@ -289,7 +239,6 @@ export class BigNumber {
       // beim Ankommen kurz gestaucht und wieder lang
       const squash = 1 + Math.exp(-Math.max(0, ti) * 9) * 0.35 * Math.sin(ti * 26);
       m.matrix.compose(tmpP, tmpQ, tmpS.set(g / Math.sqrt(Math.abs(squash) || 1), g * squash, g));
-      m.matrix.multiply(tmpM.makeScale(scale, scale, scale).setPosition(lo[0], lo[1], lo[2]));
       m.matrixWorldNeedsUpdate = true;
     }
     const on = smoothstep(0, 0.25, t) * (1 - smoothstep(end, end + this.out * 0.8, t));
@@ -303,6 +252,3 @@ export class BigNumber {
     }
   }
 }
-
-let cached: Promise<Digits> | null = null;
-export const loadDigits = () => (cached ??= fetchFigure('ziffern').then(decodeDigits));

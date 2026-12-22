@@ -59,6 +59,8 @@ export class CameraRig {
   /** Geschwindigkeitsrausch 0–1: weiter Blick, Kamera tiefer (Boost) */
   rush = 0;
   private surge = 9;
+  /** So viel vom oberen Bildrand verdeckt die Anzeige (Anteil der Höhe): Bei großen Serien rückt alles darunter. */
+  headroom = 0;
   /** Bewegung reduzieren: kein Schwenk, kein Rütteln, kein Rausch */
   calm = false;
   /** Höhe der Figur, der die Kamera im Menü folgt – ein Sprung bleibt so ganz im Bild. */
@@ -177,7 +179,7 @@ export class CameraRig {
       gz = lerp(gz, -s + Math.cos(w) * far, m1);
       this.followDistance = gz + s;
       lx = lerp(lx, this.momentX, m1);
-      ly = lerp(ly, 1.98 + py * 0.4, m1);
+      ly = lerp(ly, 1.98 + py * 0.4 + clamp(this.headroom - 0.2, 0, 0.12) * MOMENT.half * 1.3, m1);
       lz = lerp(lz, -s - 0.6, m1);
       fov = lerp(fov, MOMENT.fov, m1);
     }

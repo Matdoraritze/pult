@@ -96,7 +96,7 @@ export function Characters({ engine }: { engine: Engine | null }) {
                 onClick={() => setShown(c.id)}
               >
                 <span class="char-avatar">
-                  <Avatar look={c.look} size={58} />
+                  <Avatar of={c} size={60} />
                   {c.id === profile.character && (
                     <span class="char-active" aria-label="ausgewählt">
                       <IconCheck />

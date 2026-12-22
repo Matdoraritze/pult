@@ -1,7 +1,7 @@
 // Schaufenster: zeigt einzelne Modelle und Weltabschnitte im echten Spiellicht. Nur für die Entwicklung.
 import '@fontsource-variable/inter';
 // Aufruf: /grafik/schau/index.html?was=probe&stimmung=0&kam=x,y,z&ziel=x,y,z&fov=50
-import { Color, Mesh, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { Color, Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer } from 'three';
 import { Geo } from '../../src/game/view/mesh';
 import { MOODS } from '../../src/game/view/moods';
 import { Pipeline, defaultLook, hdrSupported } from '../../src/game/view/pipeline';
@@ -278,7 +278,58 @@ async function bewegung(scene: Scene) {
   });
 }
 
-const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, modelle, figur, bewegung };
+/** Hintergrundfarbe der Porträts – abgestimmt auf Kleidung und Haare, alle in derselben Helligkeit. */
+const BACKDROP: Record<string, [string, string]> = {
+  juna: ['#a9dcd6', '#5fb3ad'],
+  ben: ['#ffdf9a', '#f0b04a'],
+  lia: ['#ffc4d2', '#ef7f9b'],
+  kenji: ['#b5dcf7', '#6aaee0'],
+  zoe: ['#ffc9a8', '#f2915f'],
+  flinn: ['#c4e8c0', '#7fc088'],
+  robo: ['#9db7dc', '#5b7bb0'],
+  nova: ['#8d8ad6', '#4a4796'],
+};
+
+/** Porträt für Auswahl und Bestenliste: ?id=juna&dreh=205&kopf=-12,4 (Kopf drehen/neigen in Grad) */
+async function portraet(scene: Scene) {
+  const id = q.get('id') ?? 'juna';
+  const d = await loadFigure(id);
+  const u = figureUniforms();
+  u.uMapC.value = d.color;
+  u.uMapN.value = d.relief;
+  u.uMapP.value = d.params;
+  if (d.head.eye) {
+    u.uEye.value.set(d.head.eye.iris, d.head.eye.pupil, 0, 0);
+    u.uIris.value.fromArray(d.head.eye.color);
+    u.uLid.value.fromArray(d.head.eye.lid);
+  }
+  u.uFill.value.setScalar(Number(q.get('fuell') ?? 0.3));
+  const rig = new Rig(d.head);
+  const motion = new Motion(rig);
+  for (let t = 0; t < 1.2; t += 1 / 60) motion.update({ dt: 1 / 60, speed: 0, moving: 0, x: 0, y: 0, vx: 0, vy: 0, airborne: false, airTime: 0, fastFall: false, sliding: false, slideLeft: 0, crashT: -1, over: false, relaxed: true, boost: 0 });
+  const m = new SkinnedMesh(d.geometry, figureMaterial(u));
+  m.add(rig.root);
+  m.skeleton = rig.skeleton;
+  m.bindMatrix.makeScale(d.head.scale, d.head.scale, d.head.scale).setPosition(...d.head.lo);
+  m.frustumCulled = false;
+  m.layers.enable(CAST_MOVING);
+  m.rotation.y = (Number(q.get('dreh') ?? 205) * Math.PI) / 180;
+  scene.add(m);
+  const lin = (h: string) => new Color(h).multiplyScalar(Number(q.get('grund') ?? 1));
+  const [a, b] = BACKDROP[id] ?? BACKDROP.juna;
+  const back = new Mesh(
+    new PlaneGeometry(6, 6),
+    new ShaderMaterial({
+      uniforms: { a: { value: lin(a) }, b: { value: lin(b) } },
+      vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 v; uniform vec3 a, b; void main() { gl_FragColor = vec4(mix(a, b, smoothstep(0.0, 0.17, distance(v, vec2(0.485, 0.56)))), 1.0); }',
+    }),
+  );
+  back.position.set(0, 1.3, -1.6);
+  scene.add(back);
+}
+
+const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, modelle, figur, bewegung, portraet };
 
 async function main() {
   const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -312,7 +363,7 @@ async function main() {
   sky.apply(mood, 0);
   sky.capture(renderer);
   await (SCENES[q.get('was') ?? 'probe'] ?? probe)(scene);
-  if (q.get('was') !== 'probe') scene.add(horizonMesh());
+  if (!['probe', 'portraet'].includes(q.get('was') ?? 'probe')) scene.add(horizonMesh());
   const cam = new PerspectiveCamera(Number(q.get('fov') ?? 64), W / H, 0.1, 1200);
   cam.position.set(...vec(q.get('kam'), [0, 6, 9]));
   cam.lookAt(new Vector3(...vec(q.get('ziel'), [0, 1.4, -12])));

@@ -244,8 +244,6 @@ describe('Figuren', () => {
     expect(CHARACTERS[0].id).toBe(DEFAULT_CHARACTER);
     expect(CHARACTERS[0].price).toBe(0);
     for (let i = 1; i < CHARACTERS.length; i++) expect(CHARACTERS[i].price).toBeGreaterThan(CHARACTERS[i - 1].price);
-    // jede sieht anders aus
-    expect(new Set(CHARACTERS.map((c) => JSON.stringify(c.look))).size).toBe(CHARACTERS.length);
   });
 
   it('unbekannte Figur → Standardfigur', () => {

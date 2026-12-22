@@ -3,7 +3,7 @@
 import type { JSX, SVGAttributes } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS } from '../../game/characters';
-import { LIVES, type ComboBonus, type PowerKind } from '../../game/config';
+import { LIVES, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from '../../game/config';
 import type { Engine, HudState, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
@@ -30,6 +30,8 @@ interface QView {
 }
 
 const LANE_NAMES = ['Links', 'Mitte', 'Rechts'];
+/** So lange stehen Ergebnis und Bonus einer großen Serie (etwas länger als die Zeitlupe). */
+const MOMENT_MS = 2700;
 const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3 };
 
 /** Beschreibungen bewusst kurz: Sie müssen auf dem Handy neben die Combo-Anzeige passen. */
@@ -37,11 +39,18 @@ const POWER_META: Record<PowerKind, { name: string; desc: string; color: string;
   magnet: { name: 'Magnet', desc: 'holt Münzen', color: '#ff453a', Icon: IconMagnet },
   shield: { name: 'Schild', desc: 'schützt einmal', color: '#0a84ff', Icon: IconShieldFill },
   double: { name: 'Münzen ×2', desc: 'zählen doppelt', color: '#ffb800', Icon: IconDouble },
-  boost: { name: 'Punkte ×2', desc: 'zählen doppelt', color: '#bf5af2', Icon: IconBoost },
+  boost: { name: 'Turbo', desc: 'Punkte ×2', color: '#bf5af2', Icon: IconBoost },
 };
 
-/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10 in Folge. */
-const comboLevel = (streak: number) => (streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0);
+/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10, 4 (goldene Serie) ab 30 in Folge. */
+const comboLevel = (streak: number) => (streak >= 30 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0);
+
+/** Große Serien stehen als goldene Zahl in der Welt – in der Anzeige deshalb als Wort. */
+const SERIES: Record<number, string> = { 10: 'Zehn', 20: 'Zwanzig', 30: 'Dreißig', 50: 'Fünfzig', 100: 'Hundert' };
+
+interface Banner extends ComboBonus {
+  moment: StreakMoment | null;
+}
 
 interface Toast<T> {
   id: number;
@@ -60,7 +69,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   const [floats, setFloats] = useState<{ id: number; text: string }[]>([]);
   const [life, setLife] = useState<{ id: number; text: string } | null>(null);
   const [fresh, setFresh] = useState<Partial<Record<PowerKind, { id: number; first: boolean }>>>({});
-  const [banner, setBanner] = useState<Toast<ComboBonus> | null>(null);
+  const [banner, setBanner] = useState<Toast<Banner> | null>(null);
   const [lost, setLost] = useState<Toast<number> | null>(null);
   const [ach, setAch] = useState<Toast<AchievementDef> | null>(null);
   const [runUnlocks, setRunUnlocks] = useState<AchievementDef[]>([]);
@@ -166,9 +175,13 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
 
   const showAnswer = (g: GateSlot, info: { streak: number; multiplier: number; points: number }) => {
     setQ((cur) => (cur && cur.id === g.id ? { ...cur, result: g.correct ? 'good' : 'bad', chosen: g.chosen, legend: false } : cur));
-    setVignette({ kind: g.correct ? 'good' : 'bad', on: true });
-    later(() => setVignette((v) => ({ ...v, on: false })), g.correct ? 520 : 1300);
-    if (g.correct) {
+    // Große Serie: Der Moment gehört der Welt – kein grüner Rand und keine Punkte vor der goldenen Zahl
+    const big = g.correct && !!streakMoment(info.streak);
+    if (!big) {
+      setVignette({ kind: g.correct ? 'good' : 'bad', on: true });
+      later(() => setVignette((v) => ({ ...v, on: false })), g.correct ? 520 : 1300);
+    }
+    if (g.correct && !big) {
       const id = nextId();
       setFloats((f) => [...f, { id, text: `+${num(info.points)}` }]);
       later(() => setFloats((f) => f.filter((x) => x.id !== id)), 1150);
@@ -181,7 +194,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         setQ((cur) => (cur && cur.id === g.id ? { ...cur, out: true } : cur));
         qTimer.current = setTimeout(() => setQ((cur) => (cur && cur.id === g.id ? null : cur)), 320);
       },
-      g.correct ? 1500 : 3300,
+      big ? MOMENT_MS - 320 : g.correct ? 1500 : 3300,
     );
   };
 
@@ -253,11 +266,11 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
           checkAchievements();
         }
       },
-      onCombo: (bonus) => {
+      onCombo: (bonus, moment) => {
         const id = nextId();
-        setBanner({ id, data: bonus });
+        setBanner({ id, data: { ...bonus, moment } });
         // endet mit der Ergebniskarte darüber, sonst würde das Schild beim Verschwinden der Karte hochspringen
-        later(() => setBanner((b) => (b?.id === id ? null : b)), 1800);
+        later(() => setBanner((b) => (b?.id === id ? null : b)), moment ? MOMENT_MS : 1800);
         checkAchievements();
       },
       onComboLost: (streak) => {
@@ -304,6 +317,14 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
     if (engineState === 'failed') go({ name: 'home' }, true);
   }, [engineState]);
 
+  // Große Serie: Die goldene Zahl in der Welt bleibt unter Ergebniskarte und Bonuszeile
+  const mid = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!engine || !banner?.data.moment) return;
+    const box = mid.current?.getBoundingClientRect();
+    engine.covered = box && box.left < innerWidth * 0.45 && box.right > innerWidth * 0.55 ? box.bottom + 6 : 0;
+  }, [engine, banner]);
+
   const resume = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     engine?.resume();
@@ -325,20 +346,23 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Die Steuerungshilfe der ersten Läufe macht Platz, solange dort Power-ups oder eine Erfolgsmeldung stehen
   const showHint = hint && !ach && !hud.powers.length;
+  const on = (kind: PowerKind) => hud.powers.some((p) => p.kind === kind);
 
   return (
     <div class={`play${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}`} aria-label="Spiel">
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">
-            <span class={`hud-pill hud-points${hud.powers.some((p) => p.kind === 'boost') ? ' boosted' : ''}`} aria-label={`Punkte: ${hud.score}`}>
+            <span class={`hud-pill hud-points${on('boost') ? ' boosted' : ''}`} aria-label={`Punkte: ${hud.score}`}>
               {num(hud.score)}
+              {on('boost') && <b class="times">×2</b>}
             </span>
           </div>
           <div class="hud-right">
-            <span class={`hud-pill${hud.powers.some((p) => p.kind === 'double') ? ' doubled' : ''}`} aria-label={`Münzen: ${hud.coins}`}>
+            <span class={`hud-pill${on('double') ? ' doubled' : ''}`} aria-label={`Münzen: ${hud.coins}`}>
               <i class="coin" />
               {num(hud.coins)}
+              {on('double') && <b class="times">×2</b>}
             </span>
             <span class="hud-pill hud-lives" aria-label={`Leben: ${hud.lives}`}>
               {Array.from({ length: LIVES }, (_, i) => (
@@ -352,9 +376,18 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         </div>
 
         {/* Karten untereinander am oberen Rand: Dort liegt nur Himmel, die Strecke bleibt frei */}
-        <div class="hud-mid">
+        <div class="hud-mid" ref={mid}>
           {q && <QuestionCard q={q} />}
-          {banner && (
+          {banner?.data.moment && (
+            <div class={`moment-line stage-${banner.data.moment.stage}`} key={banner.id} role="status">
+              <b>{SERIES[banner.data.streak] ?? banner.data.streak} in Folge</b>
+              <span>+{num(banner.data.points)} Punkte</span>
+              <span>
+                <i class="coin" />+{banner.data.coins}
+              </span>
+            </div>
+          )}
+          {banner && !banner.data.moment && (
             <div class={`combo-banner level-${banner.data.level}`} key={banner.id} role="status">
               <span class="cb-title">
                 <IconFlame />

@@ -16,7 +16,6 @@ import { Fx } from './view/fx';
 import { Gates, READ_PX } from './view/gates';
 import { Halos } from './view/halos';
 import { MomentShow } from './view/moment';
-import { SKY } from './view/palette';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
 import { Stage } from './view/stage';
@@ -97,6 +96,9 @@ export interface RunOptions {
   seed?: number;
 }
 
+/** Hintergrund, bis das erste Bild steht: heller Dunst wie am Horizont */
+const CLEAR = 0xf2e2d2;
+
 /** Farbe des Lichtsaums beim Einsammeln */
 const POWER_GLOW: Record<PowerKind, [number, number, number]> = { magnet: [1.0, 0.32, 0.26], shield: [0.35, 0.75, 1.0], double: [1.0, 0.72, 0.2], boost: [0.72, 0.42, 1.0] };
 
@@ -157,6 +159,10 @@ export class Engine {
   private heads = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   /** Das Gerät hat den Grafikspeicher entzogen (knapper Speicher, App im Hintergrund): Das Bild ist so lange leer. */
   private lost = false;
+  /** So viele Pixel verdeckt die Anzeige oben in der Bildmitte (Fragekarte) – große Zahlen bleiben darunter. */
+  set covered(px: number) {
+    this.rig.headroom = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.5);
+  }
   /** Grafik verloren (false) bzw. wieder da (true). */
   onGraphics?: (ok: boolean) => void;
 
@@ -169,7 +175,7 @@ export class Engine {
     this.renderer.toneMapping = NoToneMapping;
     this.setting = graphics;
     this.stage = new Stage(this.renderer, this.scene, this.pickQuality());
-    this.renderer.setClearColor(SKY.horizon);
+    this.renderer.setClearColor(CLEAR);
     const canvas = this.renderer.domElement;
     canvas.className = 'game-canvas';
     canvas.setAttribute('aria-label', 'Spielfeld');
@@ -226,7 +232,7 @@ export class Engine {
 
   private onRestored = async () => {
     // three.js hat sich da schon neu eingerichtet (dabei die Hintergrundfarbe vergessen); alles wieder hochladen
-    this.renderer.setClearColor(SKY.horizon);
+    this.renderer.setClearColor(CLEAR);
     await this.stage.restore();
     this.world.uploadAll(true);
     this.upload();
@@ -236,7 +242,7 @@ export class Engine {
 
   /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
   async init() {
-    await Promise.all([this.stage.load(), this.moments.load(), this.world.prepare(this.offset + this.sim.P), this.character.lookId ? this.character.ready : this.character.setLook('juna')]);
+    await Promise.all([this.stage.load(), this.world.prepare(this.offset + this.sim.P), this.character.lookId ? this.character.ready : this.character.setLook('juna')]);
     const warm = this.gates.warm();
     warm.position.set(0, -500, 0);
     this.scene.add(warm);
@@ -500,7 +506,7 @@ export class Engine {
     const look = this.stage.look;
     look.edge.w = 0;
     const live = this.mode === 'paused' || this.mode === 'quit' ? 0 : dt;
-    this.moments.update({ dt: live, x: r.x, y: up, z: -P, cam: this.rig.cam, root: this.simRoot.position.z, sky: !this.world.isTunnel(this.offset + P + 38), night: this.stage.mood.lamps }, look.edge);
+    this.moments.update({ dt: live, x: r.x, y: up, z: -P, cam: this.rig.cam, root: this.simRoot.position.z, sky: !this.world.isTunnel(this.offset + P + 38), night: this.stage.mood.lamps, clear: this.rig.headroom }, look.edge);
     this.halos.end();
     this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x);
     this.fx.update(sdt);

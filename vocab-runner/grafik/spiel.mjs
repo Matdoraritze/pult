@@ -1,7 +1,7 @@
 // Bilder aus dem echten Spiel an einer gewünschten Stelle – für die Entwicklung, ohne auf den Lauf zu warten:
 //   node grafik/spiel.mjs <ausgabe-ordner> "<name>|<breite>x<höhe>@<dpr>|<angaben>" …
 // film=0.2,0.6,… nimmt statt eines Bildes eine Reihe auf (Sekunden nach js), nebeneinander in einem Bild.
-// Angaben: menue · m=<Strecke in Metern> · pilot=correct · grafik=high · js=<Ausdruck vor dem Bild, e = Engine; oder @datei> · nach=<Sekunden nach js>
+// Angaben: menue · seite (nur Oberfläche) · m=<Strecke in Metern> · pilot=correct · grafik=high · js=<Ausdruck vor dem Bild, e = Engine; oder @datei> · nach=<Sekunden nach js>
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -24,7 +24,15 @@ const run = async (job) => {
   page.on('console', (m) => !/GL Driver|vite/.test(m.text()) && console.log(`[${name}]`, m.text().slice(0, 1800)));
   page.on('pageerror', (e) => console.log(`[${name}] FEHLER`, (e.stack || e.message).slice(0, 900)));
   await page.goto(`${base}?grafik=${o.grafik ?? 'high'}&seed=${o.seed ?? 'vorschau'}#/${o.route ?? ''}`);
-  await page.waitForFunction('window.__engine && window.__engine.raf > 0', null, { timeout: 90000 });
+  if ('seite' in o) {
+    // reine Oberfläche (Einstellungen, Listen …): Das Spiel ruht dort, ein normales Bildschirmfoto genügt
+    await page.waitForTimeout(+(o.seite || 2500));
+    if (o.js) await page.evaluate((c) => new Function(`return (async () => { ${c} })()`)(), o.js);
+    await page.screenshot({ path: `${out}/${name}.png` });
+    await context.close();
+    return;
+  }
+  await page.waitForFunction('window.__engine && window.__engine.raf > 0', null, { timeout: 40000 });
   if (!('menue' in o)) {
     await page.evaluate(() => { const e = window.__engine; cancelAnimationFrame(e.raf); e.active = false; e.stage.draw = false; });
     await page.evaluate(() => { location.hash = '#/spielen'; });
@@ -42,6 +50,7 @@ const run = async (job) => {
       if (dauer) run(+dauer);
       while (!e.world.factory.done) await new Promise((r) => setTimeout(r, 30));
       if (js) await new Function('e', 'run', `return (async () => { ${js} })()`)(e, run);
+      if (js) await new Promise((r) => setTimeout(r, 80)); // die Anzeige darf auf die Ereignisse antworten
       if (nach) run(+nach);
       if (film) {
         const c = document.createElement('canvas');
