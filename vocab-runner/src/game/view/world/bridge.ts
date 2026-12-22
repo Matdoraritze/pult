@@ -185,8 +185,8 @@ function quay(k: Kit, t: number, toward: number) {
   const g = k.g;
   const z = -t;
   g.use('quader', { tint: 0xcfc3ae });
-  for (const [a, b] of [[-200, -90], [-90, -30], [-30, -4.12], [4.12, 30], [30, 90], [90, 200]] as const) {
-    if (toward > 0) g.quad([b, WATER_Y - 0.4, z], [a, WATER_Y - 0.4, z], [a, WALK_Y, z], [b, WALK_Y, z], [0.5, 0.5, 1, 1]);
+  for (const [a, b] of [[-200, -90], [-90, -30], [-30, -4.2], [4.2, 30], [30, 90], [90, 200]] as const) {
+    if (toward > 0) g.quad([b, WATER_Y - 0.4, z], [a, WATER_Y - 0.4, z], [a, WALK_Y - 0.02, z], [b, WALK_Y - 0.02, z], [0.5, 0.5, 1, 1]);
     else g.quad([a, WATER_Y - 0.4, z], [b, WATER_Y - 0.4, z], [b, WALK_Y, z], [a, WALK_Y, z], [0.5, 0.5, 1, 1]);
   }
   g.quad([-4.2, WATER_Y - 0.4, z], [4.2, WATER_Y - 0.4, z], [4.2, -0.03, z], [-4.2, -0.03, z], [0.5, 0.5, 0.8, 0.8]);

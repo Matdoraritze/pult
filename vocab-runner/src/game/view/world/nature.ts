@@ -192,7 +192,7 @@ export const flowerBed = part((k: Kit, cx: number, y: number, cz: number, rx: nu
   for (let i = 0; i < seg; i += 2) g.quad([cx, y + 0.13, cz], ring(1, y + 0.02, i), ring(1, y + 0.02, i + 1), ring(1, y + 0.02, i + 2), 0.75);
   g.use('quader', { tint: 0xd8cfc0 });
   for (let i = 0; i < seg; i++) {
-    if (!k.far) g.quad(ring(1.08, y - 0.01, i), ring(1.08, y - 0.01, i + 1), ring(1.06, y + 0.09, i + 1), ring(1.06, y + 0.09, i));
+    g.quad(ring(1.08, y - 0.01, i), ring(1.08, y - 0.01, i + 1), ring(1.06, y + 0.09, i + 1), ring(1.06, y + 0.09, i));
     g.quad(ring(1.06, y + 0.09, i), ring(1.06, y + 0.09, i + 1), ring(0.97, y + 0.07, i + 1), ring(0.97, y + 0.07, i));
     g.quad(ring(0.97, y - 0.01, i + 1), ring(0.97, y - 0.01, i), ring(0.97, y + 0.07, i), ring(0.97, y + 0.07, i + 1), 0.7);
   }

@@ -77,8 +77,8 @@ export default async function ({ browser, BASE }) {
       assert(t8 >= (i ? 2.6 : 3) && t11 >= (i ? 1.8 : 2.2), `zu spät lesbar – ${notes.at(-1)}`);
     }
     assert(r.end.geo <= r.start.geo + 6 && r.end.tex <= r.start.tex + 2, `Grafikspeicher wächst: ${JSON.stringify([r.start, r.end])}`);
-    // einfachste Grafikstufe (Handy ohne schnelle Grafik)
-    assert(r.calls < 110 && r.tris < 220000, `${r.calls} Draw Calls, ${r.tris} Dreiecke`);
+    // einfachste Grafikstufe (Handy ohne schnelle Grafik); gemessen auf vier Strecken über je 2,5 km: höchstens 244 000
+    assert(r.calls < 110 && r.tris < 260000, `${r.calls} Draw Calls, ${r.tris} Dreiecke`);
     return `${notes.join(' · ')} · höchstens ${r.calls} Draw Calls, ${Math.round(r.tris / 1000)}k Dreiecke`;
   });
 

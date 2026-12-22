@@ -391,8 +391,8 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
     // Stirn des Bahnsteigs
     const e = start ? -a : -b;
     g.use('ziegel', { tint: 0xd9c3b4 });
-    const x0 = Math.min(s * (DE + 0.1), s * BACK);
-    const x1 = Math.max(s * (DE + 0.1), s * BACK);
+    const x0 = Math.min(s * DE, s * BACK);
+    const x1 = Math.max(s * DE, s * BACK);
     if (start) g.quad([x0, -0.05, e], [x1, -0.05, e], [x1, DECK, e], [x0, DECK, e], [0.5, 0.5, 1, 1]);
   }
   hall(k, start ? 9 : 0, start ? L : 15, v);
@@ -428,7 +428,7 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
       g.quad([x0, WALK_Y - 0.1, -15], [x1, WALK_Y - 0.1, -15], [x1, WALK_Y - 0.1, -L], [x0, WALK_Y - 0.1, -L]);
       // Einfassung zum Gleis hin und Bordstein vor dem Gehweg des nächsten Abschnitts
       g.use('beton', { tint: 0xd6d1c9 });
-      g.box(Math.min(s * (DE + 0.02), s * (DE + 0.2)), -0.08, -L, Math.max(s * (DE + 0.02), s * (DE + 0.2)), WALK_Y - 0.06, -15, 'bkf', 0.6);
+      g.box(Math.min(s * (DE + 0.02), s * (DE + 0.2)), -0.08, -L, Math.max(s * (DE + 0.02), s * (DE + 0.2)), WALK_Y - 0.06, -15, 'bk', 0.6);
       g.box(x0, -0.08, -L, x1, WALK_Y, -L + 0.18, 'bklr', 0.6);
       k.facade(s, 10.5, 15, L, WALK_Y);
       altbau(k, 9, { floors: 2, tint: s > 0 ? 0xc8d0bc : 0xeac07e, shops: [], roof: 'ziegel', lintels: ['segment', 'keil'], shutter: s > 0 ? 0x4f7563 : 0x6f4a34, mural: s > 0 ? 'wandBuch' : undefined });

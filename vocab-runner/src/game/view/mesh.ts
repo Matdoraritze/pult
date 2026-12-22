@@ -345,10 +345,14 @@ export class Geo {
   bevel(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, skip = '', ao = 1): this {
     if (this.far) return this.box(x0, y0, z0, x1, y1, z1, skip, ao);
     const s = (c: string) => !skip.includes(c);
-    const a = [x0 + r, y0 + r, z0 + r];
-    const b = [x1 - r, y1 - r, z1 - r];
+    // Dünne Teile vertragen nur eine kleine Fase, sonst stülpen sich ihre Schmalseiten um
+    const room = (d: number, c: string) => (s(c[0]) && s(c[1]) ? d / 2 : d);
+    r = Math.min(r, room(x1 - x0, 'lr'), room(y1 - y0, 'bt'), room(z1 - z0, 'kf'));
+    // Wo eine Seite wegfällt, stößt ein anderes Bauteil an: Dort laufen die übrigen Flächen ohne Fase bis zum Rand
+    const a = [s('l') ? x0 + r : x0, s('b') ? y0 + r : y0, s('k') ? z0 + r : z0];
+    const b = [s('r') ? x1 - r : x1, s('t') ? y1 - r : y1, s('f') ? z1 - r : z1];
     const noB = !s('b');
-    const yb = noB ? y0 : a[1];
+    const yb = a[1];
     const side = [ao, ao, 1, 1];
     // Hauptflächen
     if (s('f')) this.quad([a[0], yb, z1], [b[0], yb, z1], [b[0], b[1], z1], [a[0], b[1], z1], side);

@@ -48,9 +48,11 @@ export function openRails(k: Kit, t0: number, t1: number, y = 0) {
       g.use('metall', { metal: 0.8, gloss: 0.3, tint: 0xe9e4dc });
       g.extrude([[x + 0.036, top - 0.012], [x + 0.028, top], [x - 0.028, top], [x - 0.036, top - 0.012]], -t1, -t0, { smooth: 50 });
       g.use('lack', { tint: 0x63483a });
+      // Stirn: Am Anfang der offenen Strecke blickt man auf das Ende der Schiene
+      g.quad([x - 0.036, y, -t0], [x + 0.036, y, -t0], [x + 0.036, top, -t0], [x - 0.036, top, -t0], 0.8);
       if (k.far) {
-        g.quad([x - 0.04, y, -t0], [x - 0.04, top - 0.012, -t0], [x - 0.04, top - 0.012, -t1], [x - 0.04, y, -t1], 0.7);
-        g.quad([x + 0.04, top - 0.012, -t0], [x + 0.04, y, -t0], [x + 0.04, y, -t1], [x + 0.04, top - 0.012, -t1], 0.7);
+        g.quad([x - 0.036, y, -t0], [x - 0.036, top - 0.012, -t0], [x - 0.036, top - 0.012, -t1], [x - 0.036, y, -t1], 0.7);
+        g.quad([x + 0.036, top - 0.012, -t0], [x + 0.036, y, -t0], [x + 0.036, y, -t1], [x + 0.036, top - 0.012, -t1], 0.7);
         continue;
       }
       const foot = (q: number): P2[] => [[x + q * 0.07, y + 0.004], [x + q * 0.064, y + 0.022], [x + q * 0.014, y + 0.04], [x + q * 0.012, top - 0.05], [x + q * 0.036, top - 0.036], [x + q * 0.036, top - 0.012]];

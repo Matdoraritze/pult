@@ -44,10 +44,10 @@ function shell(k: Kit, t0: number, t1: number) {
     g.use('kacheln', { tint: 0x2f6f68 });
     w(HW - 0.06, TILE, TILE + 0.3);
     g.use('quader', { tint: 0xe9dfcc });
-    g.box(s > 0 ? HW - 0.1 : -HW, TILE + 0.28, -t1, s > 0 ? HW : -HW + 0.1, TILE + 0.38, -t0, s > 0 ? 'rkf' : 'lkf');
+    g.box(s > 0 ? HW - 0.1 : -HW, TILE + 0.28, -t1, s > 0 ? HW : -HW + 0.1, TILE + 0.38, -t0, s > 0 ? 'rk' : 'lk');
     // Randweg mit Kabelkanal
     g.use('beton', { tint: 0xb9b2a7 });
-    g.box(s > 0 ? 3.9 : -HW, -0.05, -t1, s > 0 ? HW : -3.9, 0.36, -t0, 'bkf', 0.5);
+    g.box(s > 0 ? 3.9 : -HW, -0.05, -t1, s > 0 ? HW : -3.9, 0.36, -t0, 'bk', 0.5);
     // Kabel hängen zwischen den Haltern leicht durch; auf die Entfernung laufen sie gerade
     g.use('lack', { tint: 0x1f2224 });
     for (const [y, r] of [[3.55, 0.03], [3.68, 0.022], [3.8, 0.026]] as const) {
@@ -101,6 +101,8 @@ function lampAt(k: Kit, s: number, z: number) {
   g.extrude([[x + 0.17, 6.34], [x + 0.06, 6.5], [x - 0.06, 6.5], [x - 0.17, 6.34]], z - 0.8, z + 0.8);
   for (const q of [-0.6, 0.6]) g.rod([x, 6.5, z + q], [x, 7.72, z + q], 0.014, 4);
   for (const q of [-0.8, 0.8]) g.box(x - 0.17, 6.3, z + q - 0.02, x + 0.17, 6.5, z + q + 0.02, k.far ? 'klrt' : '');
+  // Reflektor, davor die Röhre
+  g.use('glatt', { tint: 0xf3e2c2, emit: 0.3 }).quad([x - 0.17, 6.34, z - 0.8], [x + 0.17, 6.34, z - 0.8], [x + 0.17, 6.34, z + 0.8], [x - 0.17, 6.34, z + 0.8]);
   g.use('glatt', { tint: 0xffe3b0, emit: 0.74 });
   g.extrude([[x - 0.1, 6.36], [x - 0.05, 6.31], [x + 0.05, 6.31], [x + 0.1, 6.36]], z - 0.76, z + 0.76, { smooth: 60 });
 }
@@ -123,8 +125,8 @@ function niche(k: Kit, s: number, t: number) {
 function pipes(k: Kit, s: number, t0: number, t1: number) {
   const g = k.g;
   for (const [y, r, c] of [[0.62, 0.09, 0xb8453a], [0.86, 0.06, 0x51626a]] as const) {
-    g.use('lack', { tint: c, gloss: 0.35 }).tube([[s * (HW - 0.2), y, -t0], [s * (HW - 0.2), y, -(t0 + t1) / 2], [s * (HW - 0.2), y, -t1]], r, 8);
-    if (!k.far) for (let t = t0 + 1; t < t1; t += 2.4) g.at(s * (HW - 0.2), y, -t).push(ROT).lathe(0, -0.05, 0, [[r * 1.3, 0], [r * 1.3, 0.1]], 8).pop().pop();
+    g.use('lack', { tint: c, gloss: 0.35 }).tube([[s * (HW - 0.2), y, -t0], [s * (HW - 0.2), y, -(t0 + t1) / 2], [s * (HW - 0.2), y, -t1]], r, 8, r, true);
+    if (!k.far) for (let t = t0 + 1; t < t1; t += 2.4) g.at(s * (HW - 0.2), y, -t).push(ROT).lathe(0, -0.05, 0, [[r * 1.3, 0], [r * 1.3, 0.1], [r * 0.98, 0.1]], 8).pop().pop();
   }
 }
 
@@ -222,7 +224,8 @@ function hill(k: Kit, t: number) {
   const g = k.g;
   const H = 10.7;
   g.use('gras', { tint: 0xc9cfa2 });
-  const top = (x: number, z: number) => H + 5.2 * Math.min(1, z / 15) + Math.sin(x * 0.31) * 0.5 * Math.min(1, z / 4) + Math.abs(x) * 0.06;
+  // vorn liegt die Wiese auf ganzer Breite an der Brüstung an, dahinter steigt sie unregelmäßig
+  const top = (x: number, z: number) => H + 5.2 * Math.min(1, z / 15) + (Math.sin(x * 0.31) * 0.5 + Math.abs(x) * 0.06) * Math.min(1, z / 4);
   g.grid(16, 6, (u, v) => {
     const x = -34 + 68 * u;
     const z = 15 * v;

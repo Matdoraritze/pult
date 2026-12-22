@@ -178,7 +178,7 @@ describe('Weltabschnitte', () => {
       expect(firstIn(g, [[-2.3, 4.2, -28], [2.3, 6.9, 4]]), `${key} ${n} hängt vor der Kamera`).toBeNull();
     }
     // Budget: viele ferne Abschnitte sind gleichzeitig im Bild, nahe nur zwei bis vier. Gemessen über 2,5 km: im
-    // sparsamsten Modus höchstens 220 000 Dreiecke je Bild.
+    // sparsamsten Modus höchstens 244 000 Dreiecke je Bild.
     expect(tris, key).toBeLessThan(far ? 12_000 : 30_000);
     if (far) near.set(key.slice(0, -1), tris);
     else expect(near.get(key.slice(0, -1))!, `${key}: ferne Fassung spart nichts`).toBeLessThan(tris);

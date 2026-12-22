@@ -286,13 +286,15 @@ export const awning = part((k: Kit, x0: number, x1: number, y: number, out: numb
     const a = x0 + ((x1 - x0) * i) / n;
     const b = x0 + ((x1 - x0) * (i + 1)) / n;
     g.use('glatt', { tint: colors[i % 2] });
-    g.quad([b, y - drop, out - 0.004], [a, y - drop, out - 0.004], [a, y, 0.01], [b, y, 0.01], 0.5);
     if (k.far) {
+      g.quad([b, y - drop, out - 0.004], [a, y - drop, out - 0.004], [a, y, 0.014], [b, y, 0.014], 0.5);
       g.quad([a, y - drop, out], [b, y - drop, out], [b, y, 0.02], [a, y, 0.02], [1, 1, 0.92, 0.92]);
       g.quad([a, y - drop - 0.195, out], [b, y - drop - 0.195, out], [b, y - drop, out], [a, y - drop, out]);
       continue;
     }
-    // Tuch hängt leicht durch
+    // Tuch hängt leicht durch, die Unterseite macht es mit
+    g.quad([b, y - drop, out - 0.004], [a, y - drop, out - 0.004], [a, y - drop * 0.42 - 0.004, out * 0.5], [b, y - drop * 0.42 - 0.004, out * 0.5], 0.5);
+    g.quad([b, y - drop * 0.42 - 0.004, out * 0.5], [a, y - drop * 0.42 - 0.004, out * 0.5], [a, y, 0.014], [b, y, 0.014], 0.5);
     g.quad([a, y - drop, out], [b, y - drop, out], [b, y - drop * 0.42, out * 0.5], [a, y - drop * 0.42, out * 0.5], [1, 1, 0.98, 0.98]);
     g.quad([a, y - drop * 0.42, out * 0.5], [b, y - drop * 0.42, out * 0.5], [b, y, 0.02], [a, y, 0.02], [0.98, 0.98, 0.9, 0.9]);
     const m = (a + b) / 2;
@@ -588,7 +590,7 @@ export const altbau = part((k: Kit, W: number, o: AltbauOptions): number => {
   g.use('quader', { tint: trim });
   g.box(0, H - 0.05, 0, W, H + 0.22, 0.06, 'k', 0.8);
   if (!k.plain) for (let i = 0, m = Math.round(W / 0.62); i < m; i++) g.box((W * (i + 0.5)) / m - 0.08, H + 0.02, 0.06, (W * (i + 0.5)) / m + 0.08, H + 0.24, 0.34, 'kt', 0.6);
-  g.strip(-0.05, W + 0.05, [[0.06, H + 0.22], [0.36, H + 0.24], [0.42, H + 0.32], [0.52, H + 0.4], [0.54, H + 0.5], [0.3, H + 0.54]], { smooth: 40, caps: true, ao: [0.4, 0.6, 0.85, 1, 1, 1] });
+  g.strip(-0.05, W + 0.05, [[0, H + 0.21], [0.36, H + 0.24], [0.42, H + 0.32], [0.52, H + 0.4], [0.54, H + 0.5], [0, H + 0.56]], { smooth: 40, caps: true, ao: [0.4, 0.6, 0.85, 1, 1, 1] });
   // Dachrinne und Fallrohr
   if (!k.plain) {
     g.use('blechdach', { tint: 0x9aa4a6, metal: 0.6 });
@@ -615,7 +617,7 @@ export const altbau = part((k: Kit, W: number, o: AltbauOptions): number => {
     // Giebelseiten
     g.use(layer, { tint: o.tint });
     for (const s of [0, 1]) {
-      const a: [number, number, number] = [s * W, roofY, 0.25];
+      const a: [number, number, number] = [s * W, roofY, 0.3];
       const b: [number, number, number] = [s * W, roofY + rise, 0.3 - back];
       const c: [number, number, number] = [s * W, roofY + (mans ? rise + 0.5 : rise - 2.6), -D];
       const d: [number, number, number] = [s * W, roofY, -D];
@@ -764,7 +766,8 @@ const dormer = part((k: Kit, cx: number, y: number, z: number, w: number, h: num
     g.use('putz', { tint: trim }).quad([x0, y, back], [x0, y, z], [x0, y + h, z], [x0, y + h, back]).quad([x1, y, z], [x1, y, back], [x1, y + h, back], [x1, y + h, z]);
   }
   g.use(metal ? 'blechdach' : 'dachziegel', { tint: roof, metal: metal ? 0.35 : 0 });
-  const e = 0.12;
+  // Überstand; in der zweiten Reihe ohne, dort gibt es auch keine Untersicht
+  const e = k.plain ? 0.02 : 0.12;
   const t = y + h;
   // Satteldach nach vorn, Stirn als Giebel
   g.quad([x0 - e, t, z + e], [cx, t + 0.46, z + e], [cx, t + 0.46, back], [x0 - e, t, back]);
@@ -780,7 +783,7 @@ const dormer = part((k: Kit, cx: number, y: number, z: number, w: number, h: num
     g.quad([x0 - e, t - u, back], [x0 - e, t - u, z + e], [x0 - e, t, z + e], [x0 - e, t, back]);
     g.quad([x1 + e, t - u, z + e], [x1 + e, t - u, back], [x1 + e, t, back], [x1 + e, t, z + e]);
   }
-  g.use('putz', { tint: trim }).tri3([x0, t - 0.01, z + 0.02], [x1, t - 0.01, z + 0.02], [cx, t + 0.4, z + 0.02]);
+  g.use('putz', { tint: trim }).tri3([x0, t - 0.01, z + 0.02], [x1, t - 0.01, z + 0.02], [cx, t + (k.plain ? 0.46 : 0.4), z + 0.02]);
 });
 
 function chimney(k: Kit, x: number, y: number, z: number) {
@@ -789,7 +792,8 @@ function chimney(k: Kit, x: number, y: number, z: number) {
   g.use('beton', { tint: 0xc9c0b2 }).block(x, y + 1.75, z, 0.76, 0.12, 1.04);
   if (k.plain) return;
   g.use('lack', { tint: 0xb4684a });
-  g.lathe(x, y + 1.87, z - 0.2, [[0.11, 0], [0.09, 0.4], [0.12, 0.44]], 8).lathe(x, y + 1.87, z + 0.2, [[0.11, 0], [0.09, 0.32], [0.12, 0.36]], 8);
+  // Kragen der Töpfe: 3 cm, nur aus der Nähe zu sehen
+  for (const [dz, h] of [[-0.2, 0.44], [0.2, 0.36]] as const) g.lathe(x, y + 1.87, z + dz, k.far ? [[0.11, 0], [0.105, h]] : [[0.11, 0], [0.09, h - 0.04], [0.12, h]], 8);
 }
 
 interface SideStyle {
@@ -1008,7 +1012,9 @@ export const modern = part((k: Kit, W: number, o: ModernOptions): number => {
   }
   k.pop();
   g.use('beton', white);
-  for (let i = 0; i <= ns; i++) g.lathe(Math.min(W - 0.25, Math.max(0.25, (W * i) / ns)), 0, -0.22, [[0.17, 0], [0.17, HG - 0.35]], 14, { aoLow: 0.6 });
+  for (let i = 1; i < ns; i++) g.lathe((W * i) / ns, 0, -0.22, [[0.17, 0], [0.17, HG - 0.35]], 14, { aoLow: 0.6 });
+  // An den Enden tragen Wandscheiben: Dort sieht man unter dem Vordach hindurch auf die Seitenwand
+  g.box(0, 0, back, 0.2, HG - 0.35, 0, 'kbtl', 0.6).box(W - 0.2, 0, back, W, HG - 0.35, 0, 'kbtr', 0.6);
   // Geschosse
   const n = Math.max(3, Math.round(W / 2.0));
   const cw = W / n;
@@ -1016,6 +1022,8 @@ export const modern = part((k: Kit, W: number, o: ModernOptions): number => {
     const y = HG + f * HF;
     // Deckenband
     g.use('putz', white).bevel(-0.04, y - 0.36, -0.5, W + 0.04, y + 0.06, 0.14, 0.02, 'k', 0.8);
+    // Eckprofile
+    g.box(0, y + 0.06, -0.12, 0.06, y + HF - 0.36, 0, 'kbtl').box(W - 0.06, y + 0.06, -0.12, W, y + HF - 0.36, 0, 'kbtr');
     const loggia = new Set<number>();
     const lg = (f * 2 + 1) % n;
     loggia.add(lg).add((lg + 1) % n === 0 ? lg - 1 : lg + 1);
