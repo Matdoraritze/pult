@@ -34,7 +34,7 @@ export function parkBase(k: Kit, t0 = 0, t1 = L) {
     const q = (x0: number, x1: number, y: number, a0 = 1, a1 = 1) => (s > 0 ? strip(x0, x1, y, a0, a1) : strip(-x1, -x0, y, a1, a0));
     g.use('beton', { tint: 0xd6d1c9 });
     const e = s * EDGE;
-    if (s > 0) g.quad([e, -0.05, -t0], [e, -0.05, -t1], [e, WALK_Y, -t1], [e, WALK_Y, -t0], [0.6, 0.6, 1, 1]);
+    if (s < 0) g.quad([e, -0.05, -t0], [e, -0.05, -t1], [e, WALK_Y, -t1], [e, WALK_Y, -t0], [0.6, 0.6, 1, 1]);
     else g.quad([e, -0.05, -t1], [e, -0.05, -t0], [e, WALK_Y, -t0], [e, WALK_Y, -t1], [0.6, 0.6, 1, 1]);
     q(EDGE, EDGE + 0.18, WALK_Y);
     g.use('gras', GRASS);

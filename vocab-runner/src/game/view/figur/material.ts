@@ -56,7 +56,7 @@ void main() {
   vS = mat3(m);
   vN = vS * normal.xyz;
   vUv = uv * 4.0;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}

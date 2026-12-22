@@ -59,7 +59,7 @@ void main() {
   vP = bendWorld(w.xyz);
   // Normale eines gestreckten Körpers
   vN = normalize(mat3(modelMatrix) * (vL / vec3(dot(modelMatrix[0], modelMatrix[0]), dot(modelMatrix[1], modelMatrix[1]), dot(modelMatrix[2], modelMatrix[2]))));
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -147,7 +147,7 @@ void main() {
   vec3 side = normalize(cross(d, normalize(cameraPosition - p)) + 1e-4);
   p += side * aInfo.y * 0.022;
   vP = p;
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  gl_Position = project(p);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -221,7 +221,7 @@ void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vP = bendWorld(w.xyz);
   vN = mat3(modelMatrix) * normal;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}

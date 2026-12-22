@@ -133,8 +133,8 @@ vec3 grade(vec3 c, vec3 lo, vec3 hi, vec4 g, vec4 edge, float r) {
 
 /** Ausgabe eines Materials: hoher Helligkeitsumfang für die Nachbearbeitung oder gleich die Bildschirmfarbe. */
 export const FINISH_GLSL = /* glsl */ `
-#ifdef DIRECT
 uniform float uExposure;
+#ifdef DIRECT
 uniform vec3 uLo, uHi;
 uniform vec4 uGrade, uEdge, uPx;
 ${TONE_GLSL}
@@ -169,8 +169,18 @@ vec4 fogAt(vec3 p, vec3 w) {
 }
 `;
 
+/**
+ * Weltpunkt auf den Schirm. Erst zur Kamera verschieben, dann drehen: Kilometerweit draußen auf der Strecke fehlen den
+ * großen Koordinaten sonst Nachkommastellen, und Schilder oder Scheiben verschwinden streifenweise in ihrer Wand.
+ */
+export const VIEW_GLSL = /* glsl */ `
+vec3 eyeSpace(vec3 p) { return mat3(viewMatrix) * (p - cameraPosition); }
+vec4 project(vec3 p) { return projectionMatrix * vec4(eyeSpace(p), 1.0); }
+`;
+
 /** Krümmung der Welt – in jedem Vertex-Shader. */
 export const BEND_GLSL = /* glsl */ `
+${VIEW_GLSL}
 uniform vec4 uBend;
 vec3 bendWorld(vec3 w) {
   float d = max(0.0, cameraPosition.z - w.z - uBend.z);
@@ -270,6 +280,9 @@ vec3 ambientAt(vec3 n) {
   float side = max(0.0, dot(n, uSunSide) * 0.6 + 0.4);
   return uAmbSky * up * up + uAmbGround * (1.0 - up) * (1.0 - up * 0.4) + uAmbSun * side * side;
 }
+
+/** Selbst Leuchtendes (Schilder, Wagenlicht): fürs Dunkle angepasste Augen soll es nicht heller blenden als „most“. */
+float glow(float k, float most) { return min(k, most / uExposure); }
 
 struct Light {
   float open;    // Tageslichtanteil
@@ -393,14 +406,14 @@ export const BIAS_GLSL = /* glsl */ `
 #ifdef BIAS
 uniform float uBias;
 vec4 projectBiased(vec3 p) {
-  vec4 v = viewMatrix * vec4(p, 1.0);
+  vec4 v = vec4(eyeSpace(p), 1.0);
   vec4 o = projectionMatrix * v;
   vec4 q = projectionMatrix * vec4(v.xy, min(v.z + uBias, -0.25), 1.0);
   o.z = q.z / q.w * o.w;
   return o;
 }
 #else
-vec4 projectBiased(vec3 p) { return projectionMatrix * viewMatrix * vec4(p, 1.0); }
+vec4 projectBiased(vec3 p) { return project(p); }
 #endif
 `;
 

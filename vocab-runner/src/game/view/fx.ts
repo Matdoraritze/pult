@@ -110,7 +110,7 @@ void main() {
     w += (vK < 4.5 ? vec3(position.xy, 0.0) : vec3(position.x, 0.0, -position.y)) * s;
     vP = bendWorld(w);
     vC *= smoothstep(1.0, 7.0, length(vP - cameraPosition));
-    gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+    gl_Position = project(vP);
     return;
   }
   vP = bendWorld(w);

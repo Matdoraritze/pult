@@ -205,9 +205,9 @@ function portal(k: Kit, t: number) {
     for (let x = -W + 0.4; x < W; x += 0.62) g.lathe(x, H + 0.18, 0.14, [[0.1, 0], [0.1, 0.06], [0.05, 0.14], [0.12, 0.42], [0.06, 0.72], [0.1, 0.8], [0.1, 0.88]], 7, { smooth: 60 });
     for (const x of [-12.6, -6.7, 0, 6.7, 12.6]) g.bevel(x - 0.34, H + 0.16, -0.16, x + 0.34, H + 1.45, 0.44, 0.04, 'b');
   }
-  // Tafel und Wandlaternen
-  g.use('metall', { metal: 1, tint: 0xd9b36a, gloss: 0.3 }).bevel(-1.5, H - 1.52, 0.02, 1.5, H - 0.92, 0.08, 0.02, 'k');
-  k.board('tunnel', -1.4, H - 1.47, 0.085, 2.8, 0.5, 0.25);
+  // Tafel (sie sitzt vorn auf dem Schlussstein) und Wandlaternen
+  g.use('metall', { metal: 1, tint: 0xd9b36a, gloss: 0.3 }).bevel(-1.7, H - 1.6, 0.02, 1.7, H - 0.9, 0.42, 0.02, 'k');
+  k.board('tunnel', -1.6, H - 1.55, 0.425, 3.2, 0.6, 0.25);
   for (const s of [-1, 1]) {
     const x = s * 6.7;
     g.use('lack', { tint: 0x2b302f, gloss: 0.4 });
@@ -281,6 +281,9 @@ export function buildTunnel(k: Kit, part: 'in' | 'mid' | 'out', v: number) {
   if (part === 'in') {
     forecourt(k, 0, PORTAL_FACE);
     portal(k, PORTAL_FACE);
+    // Schwelle: Stirn der Fahrbahnplatte, Prellsteine vor den Randwegen
+    k.g.use('quader', { tint: 0xc9bda9 }).box(-3.95, -0.12, -PORTAL_FACE - 0.4, 3.95, 0.001, -PORTAL_FACE + 0.02, 'lrbk');
+    for (const s of [-1, 1]) k.g.bevel(Math.min(s * 3.86, s * HW), -0.08, -PORTAL_FACE - 0.5, Math.max(s * 3.86, s * HW), 0.42, -PORTAL_FACE + 0.04, 0.03, 'b', 0.6);
     hill(k, PORTAL_FACE);
     shell(k, PORTAL_FACE, L);
     for (const s of [-1, 1]) {

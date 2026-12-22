@@ -89,7 +89,7 @@ void main() {
   vec3 q = bendWorld(w);
   vFog = fogAt(q, w);
   vS = 0.75 + 0.25 * beat * aWing;
-  gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0);
+  gl_Position = project(q);
 }`,
           fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}

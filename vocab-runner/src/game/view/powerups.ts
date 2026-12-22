@@ -65,7 +65,7 @@ void main() {
   vL = normalize(position);
   vN = mat3(modelMatrix) * mat3(instanceMatrix) * vL;
   vC = instanceColor;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -113,7 +113,7 @@ void main() {
   vQ = position.xz * 2.0;
   vC = instanceColor;
   vP = bendWorld((modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}

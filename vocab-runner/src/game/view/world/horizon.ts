@@ -2,7 +2,7 @@
 // Sie folgt der Kamera – so hat die Straße immer ein Ziel, und der Rand der gebauten Welt bleibt unsichtbar.
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, ShaderMaterial } from 'three';
 import { makeRng, pick, range } from '../../util';
-import { LIGHT_GLSL, register, shared } from '../shading';
+import { LIGHT_GLSL, VIEW_GLSL, register, shared } from '../shading';
 
 /** Was die Fläche zeigt: 0 glatt, 1 Fassade mit Fenstern, 2 Laub */
 type Look = 0 | 1 | 2;
@@ -310,6 +310,7 @@ export function horizonMesh(): Mesh {
         uniforms: shared(),
         side: DoubleSide,
         vertexShader: /* glsl */ `
+${VIEW_GLSL}
 attribute vec4 aCol;
 attribute vec3 aTex;
 varying vec4 vC;
@@ -320,7 +321,7 @@ void main() {
   vN = normal;
   vec4 w = modelMatrix * vec4(position, 1.0);
   vP = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  gl_Position = project(w.xyz);
   // immer hinter der gebauten Welt, aber vor dem Himmel
   gl_Position.z = gl_Position.w * (0.9990 + 0.0009 * clamp(length(position) / 1000.0, 0.0, 1.0));
 }`,

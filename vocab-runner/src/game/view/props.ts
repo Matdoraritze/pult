@@ -83,7 +83,7 @@ void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
 #endif
   vP = bendWorld(w.xyz);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}

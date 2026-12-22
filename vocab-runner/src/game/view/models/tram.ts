@@ -92,7 +92,7 @@ export function buildTram(k: Kit, l: Livery) {
   g.use('glatt', { tint: l.upper, gloss: 0.55 });
   band(2.66, 2.92, 1);
   // Dachrundung
-  g.use('lack', { tint: l.roof, gloss: 0.15 });
+  g.use('glatt', { tint: l.roof, gloss: 0.2 });
   const steps = far ? 2 : 4;
   g.grid(n, steps, (u, v) => {
     const a = (v * Math.PI) / 2;

@@ -54,7 +54,7 @@ void main() {
   vec3 side = cross(aDir, normalize(cameraPosition - p));
   float l = length(side);
   p += (l > 0.001 ? side / l : vec3(1.0, 0.0, 0.0)) * aInfo.y * uWide * (1.0 - 0.75 * aInfo.x);
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  gl_Position = project(p);
 }`,
           fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}

@@ -97,9 +97,6 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
-#ifndef DIRECT
-uniform float uExposure;
-#endif
 uniform sampler2D uMap;
 uniform float uFade, uDim, uSel;
 uniform vec3 uFlash;
@@ -142,7 +139,7 @@ void main() {
   vL = aLane;
   vQ = uv;
   vP = bendWorld((modelMatrix * vec4(position, 1.0)).xyz);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -209,7 +206,7 @@ void main() {
   vI = aInfo;
   vS = uK[int(aInfo.x + 0.5)];
   vP = bendWorld((modelMatrix * vec4(position, 1.0)).xyz);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}

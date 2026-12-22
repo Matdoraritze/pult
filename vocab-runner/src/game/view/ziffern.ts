@@ -23,7 +23,7 @@ void main() {
   vP = bendWorld(w.xyz);
   vN = mat3(modelMatrix) * aNrm.xyz;
   vK = aNrm.w;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -81,7 +81,7 @@ ${BEND_GLSL}
 varying vec2 vQ;
 void main() {
   vQ = position.xy * 2.0;
-  gl_Position = projectionMatrix * viewMatrix * vec4(bendWorld((modelMatrix * vec4(position, 1.0)).xyz), 1.0);
+  gl_Position = project(bendWorld((modelMatrix * vec4(position, 1.0)).xyz));
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}

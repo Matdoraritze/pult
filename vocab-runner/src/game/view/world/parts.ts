@@ -6,6 +6,7 @@ import { Kit } from './kit';
 import { buildPark, buildParkEdge, parkBase } from './park';
 import { VARIANTS, type ChunkInfo, type ChunkKind } from './sequence';
 import { buildStation } from './station';
+import { L } from './street';
 import { buildTunnel } from './tunnel';
 
 export const PART_NAMES = ['g', 'glass', 'clear', 'water', 'leaf', 'sign', 'signMirrored'] as const;
@@ -30,6 +31,18 @@ export function allKeys(): string[] {
     for (const k of kinds) for (let v = 0; v < VARIANTS[k]; v++) out.push(keyOf(k, v, far));
   }
   return out;
+}
+
+/**
+ * Unterboden: dunkle Erde unter Gleis und Gehweg. Durch haarfeine Fugen zwischen den Bauteilen blitzte sonst der helle
+ * Horizont. Zuletzt gebaut – die Grafikkarte verwirft ihn fast überall sofort, weil schon etwas davor liegt.
+ */
+function subsoil(k: Kit, kind: ChunkKind | BaseKind) {
+  if (kind === 'city' || kind === 'park' || kind === 'parkIn' || kind === 'parkOut' || kind === 'bridge') return;
+  const w = kind === 'basePark' ? 8.7 : 14;
+  const from = kind === 'bridgeOut' ? 14.1 : -0.1;
+  const to = kind === 'bridgeIn' ? 9.9 : L + 0.1;
+  k.g.use('erde', { tint: 0x5a5148 }).quad([-w, -0.2, -from], [w, -0.2, -from], [w, -0.2, -to], [-w, -0.2, -to], 0.6);
 }
 
 export function buildKit(key: string): Kit {
@@ -81,6 +94,7 @@ export function buildKit(key: string): Kit {
       buildBridge(k, 'out', v);
       break;
   }
+  subsoil(k, kind);
   return k;
 }
 

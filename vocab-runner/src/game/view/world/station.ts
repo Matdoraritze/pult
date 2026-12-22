@@ -33,8 +33,8 @@ function platform(k: Kit, side: number, t0: number, t1: number, back = BACK) {
   strip(DE, DE + 0.34, DECK);
   g.use('ziegel', { tint: 0xd9c3b4 });
   const f = s * (DE + 0.12);
-  if (s > 0) g.quad([f, -0.05, -t0], [f, -0.05, -t1], [f, DECK - 0.17, -t1], [f, DECK - 0.17, -t0], [0.45, 0.45, 0.5, 0.5]);
-  else g.quad([f, -0.05, -t1], [f, -0.05, -t0], [f, DECK - 0.17, -t0], [f, DECK - 0.17, -t1], [0.45, 0.45, 0.5, 0.5]);
+  if (s < 0) g.quad([f, -0.05, -t0], [f, -0.05, -t1], [f, DECK - 0.17, -t1], [f, DECK - 0.17, -t0], [0.5, 0.5, 0.8, 0.8]);
+  else g.quad([f, -0.05, -t1], [f, -0.05, -t0], [f, DECK - 0.17, -t0], [f, DECK - 0.17, -t1], [0.5, 0.5, 0.8, 0.8]);
   // Leitstreifen, Belag
   g.use('riffel', { tint: 0xe3bd5e });
   strip(DE + 0.34, DE + 0.62, DECK + 0.004);
@@ -381,7 +381,7 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
   const a = start ? 9 : 0;
   const b = start ? L : 15;
   for (const s of [-1, 1]) {
-    platform(k, s, a, b);
+    platform(k, s, a, b, start ? BACK : BACK + 1.2);
     // Stirn des Bahnsteigs
     const e = start ? -a : -b;
     g.use('ziegel', { tint: 0xd9c3b4 });
@@ -400,7 +400,7 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
       g.quad([x0, WALK_Y, 0], [x1, WALK_Y, 0], [x1, WALK_Y, -9], [x0, WALK_Y, -9]);
       g.use('beton', { tint: 0xd6d1c9 });
       const q = s * (DE + 0.1);
-      if (s > 0) g.quad([q, -0.05, 0], [q, -0.05, -9], [q, WALK_Y, -9], [q, WALK_Y, 0], [0.5, 0.5, 1, 1]);
+      if (s < 0) g.quad([q, -0.05, 0], [q, -0.05, -9], [q, WALK_Y, -9], [q, WALK_Y, 0], [0.5, 0.5, 1, 1]);
       else g.quad([q, -0.05, -9], [q, -0.05, 0], [q, WALK_Y, 0], [q, WALK_Y, -9], [0.5, 0.5, 1, 1]);
       planter(k, s * 5.3, WALK_Y, -2.4, 0.5, s > 0 ? 0xff8fa3 : 0xffc857);
       planter(k, s * 5.3, WALK_Y, -5.6, 0.5, s > 0 ? 0xffffff : 0xe8587a);
@@ -420,6 +420,10 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
       const x0 = s > 0 ? DE + 0.1 : -16;
       const x1 = s > 0 ? 16 : -DE - 0.1;
       g.quad([x0, WALK_Y - 0.1, -15], [x1, WALK_Y - 0.1, -15], [x1, WALK_Y - 0.1, -L], [x0, WALK_Y - 0.1, -L]);
+      // Einfassung zum Gleis hin und Bordstein vor dem Gehweg des nächsten Abschnitts
+      g.use('beton', { tint: 0xd6d1c9 });
+      g.box(Math.min(s * (DE + 0.02), s * (DE + 0.2)), -0.08, -L, Math.max(s * (DE + 0.02), s * (DE + 0.2)), WALK_Y - 0.06, -15, 'bkf', 0.6);
+      g.box(x0, -0.08, -L, x1, WALK_Y, -L + 0.18, 'bklr', 0.6);
       k.facade(s, 10.5, 15, L, WALK_Y);
       altbau(k, 9, { floors: 2, tint: s > 0 ? 0xc8d0bc : 0xeac07e, shops: [], roof: 'ziegel', lintels: ['segment', 'keil'], shutter: s > 0 ? 0x4f7563 : 0x6f4a34, mural: s > 0 ? 'wandBuch' : undefined });
       k.pop();

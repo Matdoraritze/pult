@@ -114,10 +114,12 @@ function deck(k: Kit, t0: number, t1: number) {
         g.box(l - 1.1, -0.06, -t - 0.285, l + 1.1, 0, -t - 0.015, 'bklr', 0.5);
       }
   }
-  g.use('riffel', { metal: 0.55, tint: 0x9b9f9c });
+  const plate = { metal: 0.55, tint: 0x9b9f9c };
+  g.use('riffel', plate);
   for (const x of [-1.25, 1.25]) g.quad([x - 0.17, 0.008, -t0], [x + 0.17, 0.008, -t0], [x + 0.17, 0.008, -t1], [x - 0.17, 0.008, -t1]);
   for (const s of [-1, 1]) {
     const a = Math.min(s * 3.58, s * 4.3);
+    g.use('riffel', plate);
     g.quad([a, 0.008, -t0], [a + 0.72, 0.008, -t0], [a + 0.72, 0.008, -t1], [a, 0.008, -t1]);
     // Kantenträger, Gehweg, Geländer
     g.use('lack', PAINT);
@@ -180,11 +182,11 @@ function quay(k: Kit, t: number, toward: number) {
   const g = k.g;
   const z = -t;
   g.use('quader', { tint: 0xcfc3ae });
-  for (const [a, b] of [[-200, -90], [-90, -30], [-30, -4.2], [4.2, 30], [30, 90], [90, 200]] as const) {
+  for (const [a, b] of [[-200, -90], [-90, -30], [-30, -4.12], [4.12, 30], [30, 90], [90, 200]] as const) {
     if (toward > 0) g.quad([b, WATER_Y - 0.4, z], [a, WATER_Y - 0.4, z], [a, WALK_Y, z], [b, WALK_Y, z], [0.5, 0.5, 1, 1]);
     else g.quad([a, WATER_Y - 0.4, z], [b, WATER_Y - 0.4, z], [b, WALK_Y, z], [a, WALK_Y, z], [0.5, 0.5, 1, 1]);
   }
-  g.quad([-4.2, WATER_Y - 0.4, z], [4.2, WATER_Y - 0.4, z], [4.2, -0.1, z], [-4.2, -0.1, z], [0.5, 0.5, 0.8, 0.8]);
+  g.quad([-4.2, WATER_Y - 0.4, z], [4.2, WATER_Y - 0.4, z], [4.2, -0.03, z], [-4.2, -0.03, z], [0.5, 0.5, 0.8, 0.8]);
   g.use('quader', { tint: 0xe6dac4 });
   for (const s of [-1, 1]) {
     const x0 = s > 0 ? 7.6 : -90;

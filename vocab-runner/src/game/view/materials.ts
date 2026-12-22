@@ -53,7 +53,7 @@ void main() {
   vTint = aTint.rgb * aTint.rgb * 1.6;
   vAo = aTint.a;
   vTrans = aMat.z;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -121,7 +121,7 @@ void main() {
   vTint = aTint.rgb * aTint.rgb * 1.6;
   vAo = aTint.a;
   vMat = vec4(floor(aMat.x * 255.0 + 0.5), aMat.y, aMat.zw * 8.0);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -147,7 +147,8 @@ void main() {
   float day = L.open;
   vec3 col;
   float ndv = clamp(dot(n, v), 0.02, 1.0);
-  float lit = step(h1(seed * 7.0 + 0.3), 0.72) * uLamp.z;
+  // abends brennt in den meisten Zimmern Licht (die Bahnen haben ihr eigenes, siehe unten)
+  float lit = kind > 3.5 ? 0.0 : step(h1(seed * 7.0 + 0.3), 0.72) * uLamp.z;
   vec3 dayIn = ambientAt(n) * day;
 
   if (kind < 4.5) {
@@ -237,7 +238,7 @@ void main() {
     vec3 light = dayIn * (0.75 / (1.0 + depth * 0.55)) + uSunCol * (0.055 * day) + vec3(1.0, 0.68, 0.38) * (lit * (1.9 - 0.25 * depth)) * (shop > 0.5 ? 1.5 : 1.0);
     // Läden und Cafés haben auch am Tag Licht an
     light += vec3(1.0, 0.80, 0.55) * (0.34 * shop * day);
-    if (kind > 3.5) light += vec3(1.0, 0.93, 0.82) * (0.32 + 0.9 * uLamp.z + 0.8 * L.inside);
+    if (kind > 3.5) light += vec3(1.0, 0.93, 0.82) * glow(0.32 + 0.9 * uLamp.z + 0.8 * L.inside, 1.2);
     col = c * light;
     // Vorhänge oder Lamellen kurz hinter dem Glas
     if (kind < 1.5) {
@@ -319,7 +320,7 @@ void main() {
   vFog = fogAt(vP, vW);
   vN = mat3(m) * normalize(aNrm.xyz);
   vTint = aTint.rgb * aTint.rgb * 1.6;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -364,7 +365,7 @@ void main() {
   vFog = fogAt(vP, vW);
   vTint = aTint.rgb * aTint.rgb * 1.6;
   vAo = aTint.a;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -428,7 +429,7 @@ void main() {
   vTint = aTint.rgb * aTint.rgb * 1.6;
   vAo = aTint.a;
   vMat = aMat;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -446,7 +447,7 @@ void main() {
   vec3 alb = t.rgb * vTint;
   Light L = lightAt(vW, n);
   vec3 col = shade(alb, n, 0.5 * (1.0 - vMat.y), 0.0, vAo, vW, v, L);
-  col += alb * vMat.w * (0.25 + 1.5 * uLamp.z + 1.2 * L.inside);
+  col += alb * vMat.w * glow(0.25 + 1.5 * uLamp.z + 1.2 * L.inside, 0.95);
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
     }),
@@ -474,7 +475,7 @@ void main() {
   vFog = fogAt(vP, vW);
   vN = mat3(m) * normalize(aNrm.xyz);
   vTint = aTint.rgb;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
