@@ -1,0 +1,920 @@
+// Bewegungen der Figuren: Lauf, Sprung, Landung, Rutschen, Spurwechsel, Sturz und Gesten.
+//
+// Jeder Zustand liefert eine Haltung als Liste von Gelenkwinkeln („Kanälen“). Wechselt der Zustand, wird die Abweichung
+// zur neuen Haltung samt Geschwindigkeit übernommen und weich abgebaut (Trägheitsübergang). So springt nichts, und jede
+// Bewegung fließt in die nächste. Zuletzt setzt eine Beinrechnung die Füße auf den Boden, und Rucksack, Kapuze, Zopf
+// oder Schweif schwingen nach.
+import { Quaternion, Vector3 } from 'three';
+import { MOVE } from '../../config';
+import { JUMP_VELOCITY } from '../../runner';
+import { clamp, damp, lerp, smoothstep } from '../../util';
+import { BONE_INDEX, type Rig } from './skelett';
+
+/** Körperkanäle: Lage in Metern, Winkel in Grad. pitch + = nach vorn, yaw + = nach links, roll + = nach links geneigt. */
+const Y = 0, X = 1, Z = 2, PITCH = 3, YAW = 4, ROLL = 5, S_PITCH = 6, S_YAW = 7, S_ROLL = 8, C_PITCH = 9, C_YAW = 10, C_ROLL = 11, N_PITCH = 12, H_PITCH = 13, H_YAW = 14, H_ROLL = 15;
+/** Kanäle je Seite (links ab 16, rechts ab 29). hip/sh + = nach vorn, abd/out + = nach außen, twist + = nach innen. */
+const L = 16, R = 29;
+const HIP = 0, ABD = 1, TURN = 2, KNEE = 3, ANKLE = 4, TOE = 5, SH = 6, OUT = 7, TWIST = 8, ELBOW = 9, WRIST = 10, CLAV = 11, PLANT = 12;
+export const CHANNELS = 42;
+
+export type Gesture = 'fist' | 'both' | 'magnet' | 'shield' | 'double' | 'boost' | 'wave' | 'wrong';
+const GESTURE_TIME: Record<Gesture, number> = { fist: 0.72, both: 1.05, magnet: 0.62, shield: 0.72, double: 0.7, boost: 0.5, wave: 2.1, wrong: 0.85 };
+
+export interface MotionInput {
+  /** Spielzeit seit dem letzten Bild (in Zeitlupe kleiner) */
+  dt: number;
+  speed: number;
+  /** 0 = steht, 1 = läuft */
+  moving: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  airborne: boolean;
+  airTime: number;
+  fastFall: boolean;
+  sliding: boolean;
+  slideLeft: number;
+  /** Sekunden seit dem Sturz, −1 = keiner */
+  crashT: number;
+  /** bleibt nach dem Sturz sitzen */
+  over: boolean;
+  /** lockerer Trab im Menü */
+  relaxed: boolean;
+  /** Schub 0–1 */
+  boost: number;
+}
+
+type State = 'run' | 'air' | 'slide' | 'crash';
+
+// ------------------------------------------------------------------ Kurven
+
+/** Periodische Kurve durch Stützpunkte (Catmull-Rom), in eine Tabelle gerechnet. */
+const N = 128;
+function cycle(t: number[], v: number[]): Float32Array {
+  const n = t.length;
+  const m = v.map((_, i) => {
+    const a = (i + n - 1) % n;
+    const b = (i + 1) % n;
+    return (v[b] - v[a]) / ((t[b] - t[a] + 1) % 1 || 1);
+  });
+  const out = new Float32Array(N + 1);
+  for (let k = 0; k <= N; k++) {
+    const u = (k % N) / N;
+    let i = n - 1;
+    for (let j = 0; j < n; j++) if (t[j] <= u) i = j;
+    const j = (i + 1) % n;
+    const h = (t[j] - t[i] + 1) % 1 || 1;
+    const s = ((u - t[i] + 1) % 1) / h;
+    const s2 = s * s;
+    const s3 = s2 * s;
+    out[k] = v[i] * (2 * s3 - 3 * s2 + 1) + m[i] * h * (s3 - 2 * s2 + s) + v[j] * (3 * s2 - 2 * s3) + m[j] * h * (s3 - s2);
+  }
+  return out;
+}
+const look = (a: Float32Array, u: number) => {
+  const f = (u - Math.floor(u)) * N;
+  const i = Math.floor(f);
+  return a[i] + (a[i + 1] - a[i]) * (f - i);
+};
+/** Kurve durch Stützpunkte, außerhalb gehalten. */
+function keys(t: readonly number[], v: readonly number[], x: number): number {
+  const n = t.length - 1;
+  if (x <= t[0]) return v[0];
+  if (x >= t[n]) return v[n];
+  let i = 0;
+  while (t[i + 1] < x) i++;
+  const h = t[i + 1] - t[i];
+  const s = (x - t[i]) / h;
+  const ma = i > 0 ? ((v[i + 1] - v[i - 1]) / (t[i + 1] - t[i - 1])) * h : 0;
+  const mb = i + 1 < n ? ((v[i + 2] - v[i]) / (t[i + 2] - t[i])) * h : 0;
+  const s2 = s * s;
+  const s3 = s2 * s;
+  return v[i] * (2 * s3 - 3 * s2 + 1) + ma * (s3 - 2 * s2 + s) + v[i + 1] * (3 * s2 - 2 * s3) + mb * (s3 - s2);
+}
+
+// Laufzyklus eines Beins, 0 = Fuß setzt auf (Messwerte aus dem Sprint, etwas überzeichnet)
+const T = [0, 0.1, 0.22, 0.33, 0.47, 0.62, 0.76, 0.88];
+const SPRINT = {
+  hip: cycle(T, [33, 6, -24, -17, 26, 68, 66, 48]),
+  knee: cycle(T, [18, 38, 16, 72, 124, 104, 48, 15]),
+  ankle: cycle(T, [3, 17, -32, -30, -6, 8, 8, 4]),
+  toe: cycle(T, [4, 0, 36, 6, 0, 0, 4, 6]),
+};
+const JOG = {
+  hip: cycle(T, [24, 5, -16, -12, 10, 36, 40, 32]),
+  knee: cycle(T, [14, 34, 16, 48, 86, 72, 36, 12]),
+  ankle: cycle(T, [5, 14, -24, -20, -4, 6, 8, 6]),
+  toe: cycle(T, [4, 0, 28, 5, 0, 0, 4, 6]),
+};
+const TAU = Math.PI * 2;
+const wave = (u: number) => Math.cos(TAU * u);
+
+// Sprung: Anteil der Flugzeit
+const JT = [0, 0.14, 0.4, 0.7, 1];
+const JUMP = {
+  y: [0, 0.02, 0.0, -0.01, -0.03],
+  pitch: [8, 2, 13, 17, 12],
+  leadHip: [52, 86, 88, 58, 34],
+  leadKnee: [72, 84, 56, 26, 15],
+  leadAnkle: [0, 8, 6, 8, 4],
+  trailHip: [-22, -30, 4, 26, 2],
+  trailKnee: [12, 38, 104, 78, 44],
+  trailAbd: [0, 4, 24, 14, 2],
+  trailAnkle: [-36, -40, -22, -6, 0],
+  armUpSh: [36, 108, 92, 44, 26],
+  armUpOut: [12, 14, 34, 52, 26],
+  armUpElbow: [92, 48, 36, 40, 78],
+  armBackSh: [-44, -58, -30, -24, -40],
+  armBackOut: [14, 30, 58, 56, 24],
+  armBackElbow: [84, 52, 34, 40, 80],
+};
+// Sturz: Aufprall, nach hinten auf den Hosenboden, benommen sitzen, wieder hoch
+const CT = [0, 0.09, 0.26, 0.46, 0.8, 1.02, 1.25];
+const CRASH = {
+  y: [-0.03, -0.05, -0.3, -0.565, -0.56, -0.4, -0.1],
+  z: [0, 0.03, 0.26, 0.4, 0.4, 0.26, 0.0],
+  pitch: [12, 30, -20, -26, -14, 30, 20],
+  back: [4, 26, 30, 34, 30, 30, 10],
+  head: [-8, 16, -26, 22, 8, -16, -14],
+  hipL: [30, 34, 62, 58, 58, 96, 40],
+  hipR: [4, 20, 78, 66, 66, 60, -10],
+  kneeL: [30, 44, 48, 22, 34, 118, 58],
+  kneeR: [24, 34, 26, 12, 46, 96, 30],
+  sh: [30, 66, -46, -58, -52, -34, -10],
+  out: [18, 56, 66, 34, 30, 34, 16],
+  elbow: [62, 40, 18, 12, 20, 64, 92],
+};
+
+// ------------------------------------------------------------------ Hilfen
+
+const AX = new Vector3(1, 0, 0);
+const AY = new Vector3(0, 1, 0);
+const AZ = new Vector3(0, 0, 1);
+const RAD = Math.PI / 180;
+const qa = new Quaternion();
+const qb = new Quaternion();
+const qc = new Quaternion();
+const va = new Vector3();
+const vb = new Vector3();
+const vc = new Vector3();
+const ident = new Quaternion();
+/** out = Ry(y) · Rz(z) · Rx(x), Winkel in Grad */
+function yzx(out: Quaternion, x: number, y: number, z: number) {
+  out.setFromAxisAngle(AY, y * RAD);
+  if (z) out.multiply(qa.setFromAxisAngle(AZ, z * RAD));
+  return out.multiply(qa.setFromAxisAngle(AX, x * RAD));
+}
+
+interface Dangler {
+  bone: number;
+  parent: number;
+  rest: Vector3;
+  len: number;
+  stiff: number;
+  damp: number;
+  gain: number;
+  /** größte Auslenkung (Sinus) */
+  max: number;
+  tip: Vector3;
+  vel: Vector3;
+  ready: boolean;
+}
+
+export class Motion {
+  private readonly target = new Float32Array(CHANNELS);
+  private readonly last = new Float32Array(CHANNELS);
+  private readonly pose = new Float32Array(CHANNELS);
+  private readonly prev = new Float32Array(CHANNELS);
+  private readonly off = new Float32Array(CHANNELS);
+  private readonly vel = new Float32Array(CHANNELS);
+  private fresh = true;
+  private state: State = 'run';
+  /** Zeit bis zur halben Abweichung beim Übergang */
+  private half = 0.06;
+  /** Laufphase: 0 = rechter Fuß setzt auf, 0,5 = linker */
+  phase = 0.2;
+  private stateT = 0;
+  private lead: typeof L | typeof R = R;
+  private lastSpeed = 0;
+  private accel = 0;
+  private lastVy = 0;
+  private landT = 9;
+  private landK = 0;
+  private bank = 0;
+  private bankV = 0;
+  private bump = { t: 9, dir: 0 };
+  private reach = { l: 0, r: 0, wait: 0 };
+  private hop = 0;
+  private gesture: { name: Gesture; t: number; len: number } | null = null;
+  private time = 0;
+  private waveIn = 2.2;
+  private blinkIn = 1.6;
+  private blinkT = 9;
+  private gazeIn = 1;
+  /** Blick der Augen (rad), Lidschluss, Kopfdrehung zur Kamera */
+  readonly gaze = { x: 0, y: 0, tx: 0, ty: 0, lid: 0 };
+  private readonly dangle: Dangler[] = [];
+  private readonly wq: Quaternion[] = [];
+  private readonly wp: Vector3[] = [];
+  /** Punkte im Raum der Figur (für Lichtspuren und Staub): Schuhe links/rechts, Hände links/rechts, Kopf */
+  readonly points = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+  /** setzt in diesem Bild ein Fuß auf? (für Schrittgeräusch und Staub) */
+  step: 0 | 1 | 2 = 0;
+
+  constructor(public rig: Rig) {
+    for (let i = 0; i < rig.bones.length; i++) {
+      this.wq.push(new Quaternion());
+      this.wp.push(new Vector3());
+    }
+    this.setRig(rig);
+  }
+
+  /** andere Figur, gleiche Bewegung: läuft ohne Sprung weiter */
+  setRig(rig: Rig) {
+    this.rig = rig;
+    this.dangle.length = 0;
+    const D = rig.head.dangle;
+    const J = rig.joint;
+    const add = (bone: string, parent: string, tip: Vector3, stiff: number, dmp: number, gain: number, max: number) => {
+      const b = BONE_INDEX[bone];
+      const rest = tip.clone().sub(J[b]);
+      const len = rest.length();
+      this.dangle.push({ bone: b, parent: BONE_INDEX[parent], rest: rest.normalize(), len, stiff, damp: dmp, gain, max, tip: new Vector3(), vel: new Vector3(), ready: false });
+    };
+    add('pack', 'chest', J[BONE_INDEX.pack].clone().add(new Vector3(0, -0.26, 0.05)), 420, 15, 0.12, 0.22);
+    for (let i = 0; i < 3; i++) {
+      const name = `t${i + 1}`;
+      const child = i < 2 && D.parent[i + 1] === name;
+      const tip = child ? J[BONE_INDEX[`t${i + 2}`]].clone() : new Vector3(...D.tip);
+      if (D.stiff[i] > 0) add(name, D.parent[i], tip, D.stiff[i], D.damp[i], D.gain[i], 0.92);
+    }
+  }
+
+  // ---------------------------------------------------------------- Ereignisse
+
+  /** gegen etwas gestoßen: dir = Seite des Hindernisses (−1 links, 1 rechts) */
+  bumped(dir: number) {
+    this.bump = { t: 0, dir };
+  }
+  /** Münze gefangen: dir = Seite (−1 … 1). Die Hand zuckt hin – aber nicht bei jeder einzelnen Münze. */
+  coin(dir: number) {
+    this.hop = Math.min(1, this.hop + 0.35);
+    if (this.reach.wait > 0) return;
+    this.reach.wait = 0.42;
+    if (dir > 0.1) this.reach.r = 1;
+    else if (dir < -0.1) this.reach.l = 1;
+    else if (look(SPRINT.hip, this.phase) > look(SPRINT.hip, this.phase + 0.5)) this.reach.l = 1;
+    else this.reach.r = 1;
+  }
+  play(name: Gesture) {
+    if (this.state === 'crash') return;
+    this.gesture = { name, t: 0, len: GESTURE_TIME[name] };
+  }
+  /** neuer Lauf: alles auf Anfang, ohne Übergang */
+  reset() {
+    this.fresh = true;
+    this.state = 'run';
+    this.gesture = null;
+    this.landT = this.bump.t = 9;
+    this.bank = this.bankV = this.accel = 0;
+    this.lastSpeed = -1;
+    for (const d of this.dangle) d.ready = false;
+  }
+
+  // ---------------------------------------------------------------- Haltungen
+
+  private run(o: Float32Array, p: MotionInput) {
+    const e = p.relaxed ? 0 : clamp(0.55 + (p.speed - 9) / 14, 0.35, 1) * p.moving;
+    const a = 1 - e;
+    const k = p.moving;
+    const f = this.phase;
+    const cr = wave(f - 0.7); // rechtes Bein vorn
+    const st = wave(f - 0.13); // rechtes Bein trägt
+    const twice = wave(2 * (f - 0.36));
+    const lean = (p.relaxed ? 4 : 7 + 5 * e + 9 * p.boost) + clamp(this.accel * 0.55, -9, 13);
+    o[Y] = (-0.035 - 0.012 * e + (0.03 + 0.016 * e) * twice) * k;
+    o[X] = 0.012 * st * k;
+    o[Z] = 0;
+    o[PITCH] = lean * 0.55 + 1.6 * wave(2 * (f - 0.02)) * k;
+    o[YAW] = (5 + 5 * e) * cr * k;
+    o[ROLL] = 3.6 * st * k;
+    o[S_PITCH] = lean * 0.25;
+    o[S_YAW] = -(6 + 4.5 * e) * cr * k;
+    o[S_ROLL] = -3.4 * st * k;
+    o[C_PITCH] = lean * 0.2 + 1.2 * twice * k;
+    o[C_YAW] = -(9 + 7 * e) * cr * k;
+    o[C_ROLL] = -2.2 * st * k;
+    o[N_PITCH] = -lean * 0.3;
+    o[H_PITCH] = -lean * 0.52 - 1.4 * twice * k;
+    o[H_YAW] = (9 + 6 * e) * cr * k * 0.9;
+    o[H_ROLL] = 1.8 * st * k;
+    for (const s of [L, R] as const) {
+      const u = s === R ? f : f + 0.5;
+      const v = u + 0.5;
+      const mix = (n: 'hip' | 'knee' | 'ankle' | 'toe') => (look(JOG[n], u) * a + look(SPRINT[n], u) * e) * k;
+      o[s + HIP] = mix('hip') + 4 * p.boost * k;
+      o[s + ABD] = 1 - 2.4 * e;
+      o[s + TURN] = 3;
+      o[s + KNEE] = mix('knee') + 6 * (1 - k);
+      o[s + ANKLE] = mix('ankle');
+      o[s + TOE] = mix('toe');
+      const w = wave(v - 0.68);
+      o[s + SH] = lerp(6, -8, e) - 8 * p.boost + lerp(30, 54, e) * w * k;
+      o[s + OUT] = lerp(13, 12, e) + 5 * p.boost - 3 * w;
+      o[s + TWIST] = lerp(14, 20, e) + 15 * w * k;
+      o[s + ELBOW] = lerp(72, 92, e) * (0.25 + 0.75 * k) + lerp(9, 22, e) * wave(v - 0.71) * k;
+      o[s + WRIST] = 9 * wave(v - 0.95) * k;
+      o[s + CLAV] = 2 + 4 * w * k;
+      const g = u - Math.floor(u);
+      o[s + PLANT] = k * (g < 0.5 ? 1 - smoothstep(0.17, 0.25, g) : smoothstep(0.965, 1, g));
+    }
+  }
+
+  private air(o: Float32Array, p: MotionInput) {
+    const u = clamp(p.airTime / MOVE.jumpTime, 0, 1);
+    const a = this.lead;
+    const b = a === R ? L : R;
+    const m = a === R ? 1 : -1; // Drehsinn: Führungsbein vorn
+    const J = (c: readonly number[]) => keys(JT, c, u);
+    const f = p.fastFall ? smoothstep(-6, -16, p.vy) : 0;
+    o[Y] = J(JUMP.y);
+    o[X] = o[Z] = 0;
+    o[PITCH] = J(JUMP.pitch) + 8 * f;
+    o[YAW] = m * 9 * (1 - u * 0.6);
+    o[ROLL] = m * 3;
+    o[S_PITCH] = J(JUMP.pitch) * 0.4 + 6 * f;
+    o[S_YAW] = -m * 8;
+    o[S_ROLL] = -m * 3;
+    o[C_PITCH] = J(JUMP.pitch) * 0.3;
+    o[C_YAW] = -m * 10;
+    o[C_ROLL] = 0;
+    o[N_PITCH] = -6;
+    o[H_PITCH] = -J(JUMP.pitch) * 0.9 + 14 * smoothstep(0.35, 0.8, u);
+    o[H_YAW] = m * 8;
+    o[H_ROLL] = 0;
+    o[a + HIP] = J(JUMP.leadHip) * (1 - f) + 74 * f;
+    o[a + ABD] = 4;
+    o[a + TURN] = 4;
+    o[a + KNEE] = J(JUMP.leadKnee) * (1 - f) + 62 * f;
+    o[a + ANKLE] = J(JUMP.leadAnkle);
+    o[a + TOE] = 0;
+    o[b + HIP] = J(JUMP.trailHip) * (1 - f) + 56 * f;
+    o[b + ABD] = J(JUMP.trailAbd);
+    o[b + TURN] = 8;
+    o[b + KNEE] = J(JUMP.trailKnee) * (1 - f) + 96 * f;
+    o[b + ANKLE] = J(JUMP.trailAnkle);
+    o[b + TOE] = 0;
+    // Der Arm gegenüber dem Führungsbein geht hoch
+    o[b + SH] = J(JUMP.armUpSh);
+    o[b + OUT] = J(JUMP.armUpOut) + 14 * f;
+    o[b + ELBOW] = J(JUMP.armUpElbow);
+    o[a + SH] = J(JUMP.armBackSh);
+    o[a + OUT] = J(JUMP.armBackOut) + 10 * f;
+    o[a + ELBOW] = J(JUMP.armBackElbow);
+    for (const s of [L, R]) {
+      o[s + TWIST] = 10;
+      o[s + WRIST] = -8;
+      o[s + CLAV] = 6 + 8 * smoothstep(0.2, 0.6, u);
+      o[s + PLANT] = 0;
+    }
+  }
+
+  private slide(o: Float32Array, p: MotionInput) {
+    const up = smoothstep(0.17, 0, p.slideLeft); // Aufrichten
+    const down = 1 - up;
+    const a = this.lead; // gestrecktes Bein
+    const b = a === R ? L : R; // untergeschlagenes Bein, auf dieser Seite stützt die Hand
+    const m = a === R ? 1 : -1;
+    const t = this.stateT;
+    const shake = Math.sin(t * 61) * 0.7 + Math.sin(t * 97) * 0.5;
+    o[Y] = lerp(-0.545, -0.26, up) + shake * 0.003 * down;
+    o[X] = 0;
+    o[Z] = lerp(0.1, 0, up);
+    o[PITCH] = lerp(-44, 24, up);
+    o[YAW] = m * lerp(16, 6, up);
+    o[ROLL] = m * lerp(13, 2, up);
+    o[S_PITCH] = lerp(12, 14, up);
+    o[S_YAW] = -m * lerp(8, 4, up);
+    o[S_ROLL] = -m * lerp(6, 0, up);
+    o[C_PITCH] = lerp(14, 8, up) + shake * 0.6;
+    o[C_YAW] = -m * lerp(12, 6, up);
+    o[C_ROLL] = -m * 4 * down;
+    o[N_PITCH] = lerp(10, -14, up);
+    o[H_PITCH] = lerp(8, -22, up) + shake * 0.4;
+    o[H_YAW] = m * lerp(4, 4, up);
+    o[H_ROLL] = -m * 4 * down;
+    o[a + HIP] = lerp(43, 78, up);
+    o[a + ABD] = lerp(7, 2, up);
+    o[a + TURN] = 5;
+    o[a + KNEE] = lerp(9, 88, up);
+    o[a + ANKLE] = lerp(16, 4, up);
+    o[a + TOE] = 8 * down;
+    o[b + HIP] = lerp(38, 46, up);
+    o[b + ABD] = lerp(34, 6, up);
+    o[b + TURN] = lerp(30, 4, up);
+    o[b + KNEE] = lerp(118, 92, up);
+    o[b + ANKLE] = lerp(-26, 10, up);
+    o[b + TOE] = 0;
+    o[b + SH] = lerp(-66, -40, up);
+    o[b + OUT] = lerp(34, 18, up);
+    o[b + TWIST] = lerp(-16, 12, up);
+    o[b + ELBOW] = lerp(9, 78, up);
+    o[b + WRIST] = -34 * down;
+    o[b + CLAV] = 12 * down;
+    o[a + SH] = lerp(46, 30, up) + 4 * Math.sin(t * 9);
+    o[a + OUT] = lerp(46, 14, up);
+    o[a + TWIST] = 8;
+    o[a + ELBOW] = lerp(42, 92, up);
+    o[a + WRIST] = -10;
+    o[a + CLAV] = 6;
+    o[L + PLANT] = o[R + PLANT] = 0.6 * up;
+    o[a + PLANT] = 0.85;
+  }
+
+  private crash(o: Float32Array, p: MotionInput) {
+    const t = p.over ? Math.min(p.crashT, 0.72) : p.crashT;
+    const K = (c: readonly number[]) => keys(CT, c, t);
+    const sit = smoothstep(0.4, 0.55, p.crashT) * (p.over ? 1 : 1 - smoothstep(0.8, 1, p.crashT));
+    const w = this.time * (p.over ? 2.6 : 5.2);
+    o[Y] = K(CRASH.y);
+    o[X] = 0;
+    o[Z] = K(CRASH.z);
+    o[PITCH] = K(CRASH.pitch) + sit * 1.6 * Math.sin(w * 0.7);
+    o[YAW] = 6 + 4 * sit * Math.sin(w * 0.5);
+    o[ROLL] = 4 * sit * Math.sin(w);
+    o[S_PITCH] = K(CRASH.back) * 0.5;
+    o[S_YAW] = 0;
+    o[S_ROLL] = -3 * sit * Math.sin(w);
+    o[C_PITCH] = K(CRASH.back) * 0.5;
+    o[C_YAW] = 0;
+    o[C_ROLL] = 0;
+    o[N_PITCH] = K(CRASH.head) * 0.4 + 5 * sit * Math.cos(w);
+    o[H_PITCH] = K(CRASH.head) * 0.6 + 6 * sit * Math.cos(w);
+    o[H_YAW] = 7 * sit * Math.sin(w * 0.5 + 1);
+    o[H_ROLL] = 13 * sit * Math.sin(w);
+    for (const s of [L, R]) {
+      const r = s === R;
+      o[s + HIP] = K(r ? CRASH.hipR : CRASH.hipL);
+      o[s + ABD] = 9 + 5 * sit;
+      o[s + TURN] = 10 * sit;
+      o[s + KNEE] = K(r ? CRASH.kneeR : CRASH.kneeL);
+      o[s + ANKLE] = 8 * sit;
+      o[s + TOE] = 0;
+      o[s + SH] = K(CRASH.sh);
+      o[s + OUT] = K(CRASH.out) + (r ? 4 : 0);
+      o[s + TWIST] = -8 * sit;
+      o[s + ELBOW] = K(CRASH.elbow);
+      o[s + WRIST] = -40 * sit;
+      o[s + CLAV] = 12 * sit;
+      o[s + PLANT] = 0.5 * smoothstep(0.85, 1.0, p.crashT) * (p.over ? 0 : 1);
+    }
+  }
+
+  // ---------------------------------------------------------------- Ablauf
+
+  private enter(s: State, half: number) {
+    this.state = s;
+    this.stateT = 0;
+    this.half = half;
+    this.fresh = true;
+    this.carry = true;
+  }
+  private carry = false;
+
+  update(p: MotionInput) {
+    const dt = Math.min(p.dt, 0.05);
+    this.time += dt;
+    this.step = 0;
+    if (this.lastSpeed < 0) this.lastSpeed = p.speed;
+    if (dt > 0) this.accel = damp(this.accel, clamp((p.speed - this.lastSpeed) / dt, -30, 30), 7, dt);
+    this.lastSpeed = p.speed;
+
+    // Zustand
+    const want: State = p.crashT >= 0 ? 'crash' : p.airborne ? 'air' : p.sliding ? 'slide' : 'run';
+    if (want !== this.state || (want === 'air' && p.airTime < this.stateT - 0.02)) {
+      const from = this.state;
+      const f = this.phase - Math.floor(this.phase);
+      if (want === 'air') {
+        // das Bein, das gerade nach vorn schwingt, führt
+        if (from === 'air') this.lead = this.lead === R ? L : R;
+        else this.lead = f > 0.28 && f < 0.86 ? R : L;
+        this.enter('air', 0.045);
+      } else if (want === 'slide') {
+        if (from !== 'air') this.lead = f > 0.28 && f < 0.86 ? R : L;
+        this.enter('slide', from === 'air' ? 0.04 : 0.052);
+      } else if (want === 'crash') {
+        this.gesture = null;
+        this.enter('crash', 0.035);
+      } else {
+        if (from === 'air') {
+          this.phase = this.lead === R ? 0.99 : 0.49;
+          this.landT = 0;
+          this.landK = clamp(-this.lastVy / JUMP_VELOCITY, 0.25, 1.35);
+        } else if (from === 'slide') this.phase = this.lead === R ? 0.58 : 0.08;
+        else this.phase = 0.06;
+        this.enter('run', from === 'air' ? 0.05 : from === 'slide' ? 0.07 : 0.09);
+      }
+      if (from === 'air' && want === 'slide') this.landT = 9;
+    }
+    this.stateT += dt;
+    if (p.airborne) this.lastVy = p.vy;
+
+    if (this.state === 'run') {
+      const hz = (p.relaxed ? 1.5 : 1.42 + p.speed * 0.078 + 0.25 * p.boost) * Math.max(0.2, p.moving);
+      const before = this.phase;
+      this.phase += hz * dt;
+      if (Math.floor(this.phase) !== Math.floor(before)) this.step = 2;
+      else if (Math.floor(this.phase + 0.5) !== Math.floor(before + 0.5)) this.step = 1;
+      if (this.phase > 1000) this.phase -= 1000;
+    }
+
+    // Zielhaltung, dann Übergang
+    const g = this.target;
+    this[this.state](g, p);
+    const o = this.pose;
+    if (this.fresh) {
+      for (let i = 0; i < CHANNELS; i++) {
+        this.off[i] = this.carry ? this.last[i] - g[i] : 0;
+        // Geschwindigkeit übernehmen, aber begrenzt
+        const lim = i <= Z ? 4 : 1400;
+        this.vel[i] = this.carry && dt > 0 ? clamp((this.last[i] - this.prev[i]) / Math.max(dt, 1 / 240), -lim, lim) : 0;
+      }
+      this.fresh = this.carry = false;
+    } else if (dt > 0) {
+      const y = 1.3863 / this.half; // 4 ln2 / 2
+      const eydt = Math.exp(-y * dt);
+      for (let i = 0; i < CHANNELS; i++) {
+        const j1 = this.vel[i] + this.off[i] * y;
+        this.off[i] = eydt * (this.off[i] + j1 * dt);
+        this.vel[i] = eydt * (this.vel[i] - j1 * y * dt);
+      }
+    }
+    for (let i = 0; i < CHANNELS; i++) {
+      this.prev[i] = this.last[i];
+      o[i] = this.last[i] = g[i] + this.off[i];
+    }
+    this.layers(o, p, dt);
+    this.eyes(p, dt);
+    this.solve(o, p);
+    this.swing(p, dt);
+  }
+
+  /** Alles, was sich über die Grundhaltung legt: Neigung beim Spurwechsel, Landung, Stoß, Griff, Gesten. */
+  private layers(o: Float32Array, p: MotionInput, dt: number) {
+    // Spurwechsel: Feder mit leichtem Nachschwingen
+    const want = clamp(-p.vx * 1.45, -21, 21) * (this.state === 'crash' ? 0 : 1);
+    for (let h = dt; h > 0; h -= 1 / 120) {
+      const s = Math.min(h, 1 / 120);
+      this.bankV += ((want - this.bank) * 560 - this.bankV * 31) * s;
+      this.bank += this.bankV * s;
+    }
+    const b = this.bank;
+    const now = clamp(-p.vx * 1.45, -21, 21);
+    const low = this.state === 'slide' ? 0.45 : 1;
+    o[ROLL] += b * 0.95 * low;
+    o[YAW] += now * 0.75 * low;
+    o[S_ROLL] -= b * 0.18;
+    o[C_ROLL] -= b * 0.16;
+    o[C_YAW] += now * 0.3 - b * 0.35;
+    o[H_YAW] += now * 0.9 - b * 0.35; // der Kopf schaut zuerst
+    o[H_ROLL] -= b * 0.55;
+    const push = Math.abs(now);
+    const outer = now > 0 ? R : L;
+    const inner = now > 0 ? L : R;
+    if (this.state === 'run') {
+      o[outer + ABD] += push * 0.75;
+      o[inner + ABD] -= push * 0.2;
+      o[Y] -= push * 0.0022;
+    }
+    o[outer + OUT] += push * 1.35;
+    o[inner + OUT] += push * 0.6;
+    o[outer + ELBOW] -= push * 1.1;
+
+    // Landung: in die Knie, Oberkörper gibt nach, Arme fallen und fangen ab
+    this.landT += dt;
+    if (this.landT < 0.7 && this.state === 'run') {
+      const x = this.landT / 0.07;
+      const k = this.landK * x * Math.exp(1 - x);
+      const back = this.landK * smoothstep(0.1, 0.24, this.landT) * (1 - smoothstep(0.24, 0.5, this.landT));
+      o[Y] -= 0.175 * k - 0.02 * back;
+      o[PITCH] += 13 * k - 3 * back;
+      o[S_PITCH] += 7 * k;
+      o[C_PITCH] += 6 * k - 3 * back;
+      o[H_PITCH] -= 15 * k;
+      for (const s of [L, R]) {
+        o[s + OUT] += 20 * k;
+        o[s + SH] -= 12 * k;
+        o[s + ELBOW] -= 26 * k;
+        o[s + CLAV] += 8 * k;
+        o[s + KNEE] += 22 * k;
+        o[s + HIP] += 12 * k;
+      }
+    }
+
+    // seitlich angestoßen
+    this.bump.t += dt;
+    if (this.bump.t < 0.6) {
+      const k = Math.exp(-this.bump.t * 6.5) * Math.min(1, this.bump.t / 0.04);
+      const d = this.bump.dir;
+      const s = d > 0 ? R : L;
+      const i = d > 0 ? L : R;
+      o[ROLL] += d * 22 * k;
+      o[YAW] -= d * 20 * k;
+      o[C_ROLL] += d * 12 * k;
+      o[H_ROLL] += d * 16 * k;
+      o[PITCH] += 10 * k;
+      o[s + OUT] += 26 * k;
+      o[s + ELBOW] += 30 * k;
+      o[i + OUT] += 74 * k;
+      o[i + ELBOW] -= 60 * k;
+      o[i + CLAV] += 16 * k;
+    }
+
+    // Münze: Hand greift kurz zur Seite, Körper federt
+    this.reach.wait = Math.max(0, this.reach.wait - dt);
+    this.reach.l = Math.max(0, this.reach.l - dt / 0.34);
+    this.reach.r = Math.max(0, this.reach.r - dt / 0.34);
+    this.hop = damp(this.hop, 0, 9, dt);
+    o[C_PITCH] -= 2.5 * this.hop;
+    o[H_PITCH] -= 3 * this.hop;
+    for (const [s, v] of [
+      [L, this.reach.l],
+      [R, this.reach.r],
+    ] as const) {
+      if (v <= 0) continue;
+      const k = Math.sin(Math.min(1, (1 - v) * 1.25) * Math.PI) * 0.85;
+      o[s + SH] = lerp(o[s + SH], 62, k);
+      o[s + OUT] = lerp(o[s + OUT], 40, k);
+      o[s + ELBOW] = lerp(o[s + ELBOW], 38, k);
+      o[s + CLAV] += 6 * k;
+    }
+
+    this.gestures(o, p, dt);
+  }
+
+  private gestures(o: Float32Array, p: MotionInput, dt: number) {
+    // im Menü ab und zu winken
+    if (p.relaxed) {
+      this.waveIn -= dt;
+      if (this.waveIn < 0) {
+        this.waveIn = 7 + Math.random() * 5;
+        this.play('wave');
+      }
+    } else this.waveIn = 2.2;
+    const g = this.gesture;
+    if (!g) return;
+    g.t += dt;
+    if (g.t >= g.len) {
+      this.gesture = null;
+      return;
+    }
+    const t = g.t;
+    const u = t / g.len;
+    const w = smoothstep(0, 0.1, t) * (1 - smoothstep(g.len - 0.2, g.len, t));
+    const arm = (s: number, sh: number, out: number, twist: number, elbow: number, k = w) => {
+      o[s + SH] = lerp(o[s + SH], sh, k);
+      o[s + OUT] = lerp(o[s + OUT], out, k);
+      o[s + TWIST] = lerp(o[s + TWIST], twist, k);
+      o[s + ELBOW] = lerp(o[s + ELBOW], elbow, k);
+      o[s + WRIST] = lerp(o[s + WRIST], 0, k);
+    };
+    switch (g.name) {
+      case 'fist': {
+        const up = smoothstep(0.1, 0.24, t);
+        arm(R, lerp(70, 168, up), lerp(16, -6, up), 10, lerp(128, 24, up));
+        o[R + CLAV] += 16 * up * w;
+        o[C_ROLL] += 7 * up * w;
+        o[H_ROLL] -= 6 * up * w;
+        o[C_PITCH] -= 7 * up * w;
+        break;
+      }
+      case 'both': {
+        const up = smoothstep(0.08, 0.24, t);
+        const pump = Math.sin(clamp((t - 0.24) / 0.5, 0, 1) * Math.PI * 2) * 14;
+        for (const s of [L, R]) {
+          arm(s, lerp(60, 170, up), lerp(20, -26, up), 0, lerp(120, 18, up) + Math.max(0, pump) * 2);
+          o[s + CLAV] += 16 * up * w;
+        }
+        o[C_PITCH] -= 13 * up * w;
+        o[H_PITCH] -= 13 * up * w;
+        break;
+      }
+      case 'magnet': {
+        const k = smoothstep(0.04, 0.16, t);
+        arm(R, lerp(20, 96, k), 6, 0, lerp(110, 6, k));
+        arm(L, -34, 30, 0, 60, w * 0.7);
+        o[C_YAW] += 16 * k * w;
+        o[H_YAW] -= 12 * k * w;
+        break;
+      }
+      case 'shield': {
+        const open = smoothstep(0.24, 0.42, t);
+        for (const s of [L, R]) arm(s, lerp(62, 26, open), lerp(-6, 74, open), lerp(62, 0, open), lerp(112, 26, open));
+        o[PITCH] += lerp(10, -4, open) * w;
+        o[C_PITCH] += lerp(10, -14, open) * w;
+        o[H_PITCH] -= lerp(4, 0, open) * w;
+        break;
+      }
+      case 'double': {
+        const up = smoothstep(0.04, 0.16, t) * (1 - smoothstep(0.2, 0.32, t));
+        for (const s of [L, R]) arm(s, lerp(18, 104, up), 20, 26, lerp(126, 96, up));
+        o[C_PITCH] += lerp(9, -8, up) * w;
+        o[Y] -= 0.03 * (1 - up) * w;
+        break;
+      }
+      case 'boost': {
+        // kurz in die Hocke, dann schießt der Körper nach vorn
+        const load = smoothstep(0, 0.09, t) * (1 - smoothstep(0.12, 0.24, t));
+        const go = smoothstep(0.14, 0.26, t) * (1 - u * u);
+        o[Y] -= 0.13 * load;
+        o[PITCH] += 16 * load + 15 * go;
+        o[C_PITCH] += 10 * load - 4 * go;
+        o[H_PITCH] -= 18 * load + 10 * go;
+        for (const s of [L, R]) arm(s, lerp(40, -72, go), lerp(18, 24, go), 0, lerp(110, 12, go), w * Math.max(load, go));
+        break;
+      }
+      case 'wave': {
+        arm(R, 12, 138, -10, 44 + 26 * Math.sin(t * 13));
+        o[R + CLAV] += 14 * w;
+        o[C_ROLL] += 6 * w;
+        o[H_ROLL] -= 7 * w;
+        break;
+      }
+      case 'wrong': {
+        const k = Math.sin(t * 17) * (1 - u);
+        o[H_YAW] += 17 * k * w;
+        o[H_PITCH] += 12 * w;
+        o[C_PITCH] += 7 * w;
+        for (const s of [L, R]) o[s + CLAV] += 7 * w;
+        break;
+      }
+    }
+  }
+
+  private eyes(p: MotionInput, dt: number) {
+    const e = this.gaze;
+    this.blinkIn -= dt;
+    this.blinkT += dt;
+    if (this.blinkIn < 0) {
+      this.blinkIn = 1.8 + Math.random() * 3.2;
+      this.blinkT = 0;
+    }
+    const b = this.blinkT;
+    let lid = b < 0.07 ? b / 0.07 : b < 0.1 ? 1 : b < 0.22 ? 1 - (b - 0.1) / 0.12 : 0;
+    if (p.crashT >= 0) lid = Math.max(lid, p.crashT < 0.4 ? 0.85 : 0.35);
+    e.lid = lid;
+    this.gazeIn -= dt;
+    if (this.gazeIn < 0) {
+      this.gazeIn = 0.7 + Math.random() * 1.8;
+      const wide = p.relaxed ? 0.16 : 0.08;
+      e.tx = Math.random() < 0.55 ? 0 : (Math.random() - 0.5) * 2 * wide;
+      e.ty = Math.random() < 0.55 ? 0 : (Math.random() - 0.5) * wide;
+    }
+    e.x = damp(e.x, e.tx + clamp(p.vx * 0.02, -0.25, 0.25), 24, dt);
+    e.y = damp(e.y, e.ty, 24, dt);
+  }
+
+  // ---------------------------------------------------------------- Knochen setzen
+
+  private solve(o: Float32Array, p: MotionInput) {
+    const rig = this.rig;
+    const J = rig.joint;
+    const B = rig.bones;
+    const I = BONE_INDEX;
+    const wq = this.wq;
+    const wp = this.wp;
+    const local = (i: number) => B[i].quaternion;
+    // Hüfte
+    const hips = I.hips;
+    B[hips].position.set(o[X], J[hips].y + o[Y], o[Z]);
+    yzx(local(hips), -o[PITCH], o[YAW], o[ROLL]);
+    wq[hips].copy(local(hips));
+    wp[hips].copy(B[hips].position);
+    const link = (i: number, parent: number) => {
+      wp[i].copy(J[i]).sub(J[parent]).applyQuaternion(wq[parent]).add(wp[parent]);
+      wq[i].copy(wq[parent]).multiply(local(i));
+    };
+    yzx(local(I.spine), -o[S_PITCH], o[S_YAW], o[S_ROLL]);
+    link(I.spine, hips);
+    yzx(local(I.chest), -o[C_PITCH], o[C_YAW], o[C_ROLL]);
+    link(I.chest, I.spine);
+    yzx(local(I.neck), -o[N_PITCH], o[H_YAW] * 0.35, o[H_ROLL] * 0.35);
+    link(I.neck, I.chest);
+    yzx(local(I.head), -o[H_PITCH], o[H_YAW] * 0.65, o[H_ROLL] * 0.65);
+    link(I.head, I.neck);
+
+    const ground = -p.y;
+    for (const s of [L, R] as const) {
+      const n = s === R ? 'R' : 'L';
+      const m = s === R ? 1 : -1;
+      const i = (b: string) => I[b + n];
+      // Arm
+      const clav = i('clav');
+      local(clav).setFromAxisAngle(AZ, m * o[s + CLAV] * RAD);
+      link(clav, I.chest);
+      const arm = i('arm');
+      local(arm)
+        .setFromAxisAngle(AZ, m * o[s + OUT] * RAD)
+        .multiply(qa.setFromAxisAngle(AX, o[s + SH] * RAD))
+        .multiply(qa.setFromAxisAngle(AY, m * o[s + TWIST] * RAD));
+      const fore = i('fore');
+      local(fore).setFromAxisAngle(AX, clamp(o[s + ELBOW], 2, 145) * RAD);
+      local(i('hand')).setFromAxisAngle(AX, o[s + WRIST] * RAD);
+      local(i('armH')).slerpQuaternions(ident, qb.copy(local(arm)).multiply(rig.half['armH' + n]), 0.5);
+      local(i('foreH')).slerpQuaternions(ident, qb.copy(local(fore)).multiply(rig.half['foreH' + n]), 0.5);
+      // Lage der Hand
+      va.copy(J[arm]).sub(J[clav]).applyQuaternion(wq[clav]).add(wp[clav]);
+      qb.copy(wq[clav]).multiply(local(arm));
+      const la = J[fore].distanceTo(J[arm]);
+      va.add(vb.set(0, -la, 0).applyQuaternion(qb));
+      qb.multiply(local(fore));
+      va.add(vb.set(0, -J[i('hand')].distanceTo(J[fore]) - 0.06, 0).applyQuaternion(qb));
+      this.points[s === R ? 3 : 2].copy(va);
+
+      // Bein: vorwärts rechnen, dann den Fuß auf den Boden setzen
+      const leg = i('leg');
+      const shin = i('shin');
+      const foot = i('foot');
+      const toe = i('toe');
+      yzx(local(leg), o[s + HIP], -m * o[s + TURN], m * o[s + ABD]);
+      let knee = clamp(o[s + KNEE], 3, 142) * RAD;
+      const hip = wp[leg].copy(J[leg]).sub(J[hips]).applyQuaternion(wq[hips]).add(wp[hips]);
+      const ql = wq[leg].copy(wq[hips]).multiply(local(leg));
+      const qs = wq[shin].copy(ql).multiply(qa.setFromAxisAngle(AX, -knee));
+      const ankle = va.set(0, -rig.thigh, 0).applyQuaternion(ql).add(hip);
+      ankle.add(vb.set(0, -rig.shin, 0).applyQuaternion(qs));
+      const qf = wq[foot].copy(qs).multiply(qa.setFromAxisAngle(AX, o[s + ANKLE] * RAD));
+      local(toe).setFromAxisAngle(AX, clamp(o[s + TOE], -10, 50) * RAD);
+      const h = J[foot].y;
+      const zt = J[toe].z - J[foot].z;
+      const heel = ankle.y + vb.set(0, -h, 0.062).applyQuaternion(qf).y;
+      const ball = ankle.y + vb.set(0, -h, zt).applyQuaternion(qf).y;
+      vb.set(0, J[toe].y - h, zt).applyQuaternion(qf);
+      const tip = ankle.y + vb.y + vc.set(0, -J[toe].y, -0.045).applyQuaternion(qb.copy(qf).multiply(local(toe))).y;
+      const lift = ground - Math.min(heel, ball, tip);
+      const move = lift > 0 ? lift : Math.max(lift, -0.16) * clamp(o[s + PLANT], 0, 1);
+      if (Math.abs(move) > 0.0005) {
+        ankle.y += move;
+        vb.copy(ankle).sub(hip);
+        const a = rig.thigh;
+        const c = rig.shin;
+        const d = clamp(vb.length(), Math.abs(a - c) + 0.02, (a + c) * 0.998);
+        knee = Math.PI - Math.acos(clamp((a * a + c * c - d * d) / (2 * a * c), -1, 1));
+        // Richtung Hüfte → Knöchel bei diesem Kniewinkel, dann auf das Ziel drehen
+        vc.set(0, -a - c * Math.cos(knee), c * Math.sin(knee)).normalize().applyQuaternion(ql);
+        qc.setFromUnitVectors(vc, vb.normalize());
+        ql.premultiply(qc);
+        qs.copy(ql).multiply(qa.setFromAxisAngle(AX, -knee));
+        local(leg).copy(wq[hips]).invert().multiply(ql);
+      }
+      local(shin).setFromAxisAngle(AX, -knee);
+      local(foot).copy(qs).invert().multiply(qf);
+      local(i('legH')).slerpQuaternions(ident, qb.copy(local(leg)).multiply(rig.half['legH' + n]), 0.5);
+      local(i('shinH')).slerpQuaternions(ident, qb.copy(local(shin)).multiply(rig.half['shinH' + n]), 0.5);
+      this.points[s === R ? 1 : 0].copy(ankle).add(vb.set(0, -h * 0.5, 0.03).applyQuaternion(qf));
+    }
+    this.points[4].copy(wp[I.head]).add(va.set(0, 0.18, 0).applyQuaternion(wq[I.head]));
+  }
+
+  /** Rucksack, Kapuze, Zopf, Schweif: gefederte Pendel. */
+  private swing(p: MotionInput, dt: number) {
+    const J = this.rig.joint;
+    const wind = (p.relaxed ? 2.5 : p.speed) * p.moving;
+    for (const d of this.dangle) {
+      const q = this.wq[d.parent];
+      const at = this.wp[d.bone].copy(J[d.bone]).sub(J[d.parent]).applyQuaternion(q).add(this.wp[d.parent]);
+      const rest = va.copy(d.rest).applyQuaternion(q);
+      // Ziel im Raum (Höhe und Seite der Figur zählen mit, damit Sprünge und Spurwechsel ziehen)
+      const tx = at.x + rest.x * d.len + p.x;
+      const ty = at.y + rest.y * d.len + p.y;
+      const tz = at.z + rest.z * d.len;
+      if (!d.ready || Math.abs(d.tip.x - tx) > 1.5) {
+        d.tip.set(tx, ty, tz);
+        d.vel.set(0, 0, 0);
+        d.ready = true;
+      }
+      for (let h = Math.min(dt, 0.05); h > 1e-6; h -= 1 / 120) {
+        const s = Math.min(h, 1 / 120);
+        const ax = (tx - d.tip.x) * d.stiff - d.vel.x * d.damp;
+        const ay = (ty - d.tip.y) * d.stiff - d.vel.y * d.damp - 9.8 * d.gain;
+        const az = (tz - d.tip.z) * d.stiff - d.vel.z * d.damp + wind * d.gain * 0.9 * (1 + 0.35 * Math.sin(this.time * 17 + d.bone));
+        d.vel.x += ax * s;
+        d.vel.y += ay * s;
+        d.vel.z += az * s;
+        d.tip.addScaledVector(d.vel, s);
+      }
+      vb.set(d.tip.x - p.x - at.x, d.tip.y - p.y - at.y, d.tip.z - at.z).normalize();
+      // Auslenkung begrenzen
+      const cos = clamp(vb.dot(rest), -1, 1);
+      const sin = Math.sqrt(1 - cos * cos);
+      if (cos < 0 || sin > d.max) {
+        vc.copy(vb).addScaledVector(rest, -cos).normalize();
+        vb.copy(rest).multiplyScalar(Math.sqrt(1 - d.max * d.max)).addScaledVector(vc, d.max).normalize();
+      }
+      qb.setFromUnitVectors(rest, vb);
+      const w = this.wq[d.bone].copy(qb).multiply(q);
+      this.rig.bones[d.bone].quaternion.copy(q).invert().multiply(w);
+    }
+  }
+}

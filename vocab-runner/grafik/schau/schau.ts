@@ -22,6 +22,13 @@ import { coinGeo } from '../../src/game/view/models/coin';
 import { buildBarrier, buildCart, buildOverhead, buildTarp } from '../../src/game/view/models/obstacles';
 import { LIVERIES, buildTram } from '../../src/game/view/models/tram';
 import { signTexture } from '../../src/game/view/world/signs';
+import { SkinnedMesh } from 'three';
+import { loadFigure } from '../../src/game/view/figur/datei';
+import { figureMaterial, figureUniforms } from '../../src/game/view/figur/material';
+import { Rig } from '../../src/game/view/figur/skelett';
+import { CAST_MOVING } from '../../src/game/view/shadows';
+import { Motion, type Gesture } from '../../src/game/view/figur/bewegung';
+import { Runner, type Action } from '../../src/game/runner';
 
 const q = new URLSearchParams(location.search);
 const vec = (s: string | null, d: [number, number, number]) => (s ? (s.split(',').map(Number) as [number, number, number]) : d);
@@ -170,7 +177,108 @@ function modelle(scene: Scene) {
   });
 }
 
-const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, modelle };
+/** Figuren in Grundhaltung von mehreren Seiten: ?id=juna&dreh=0,45,90,180&abstand=1.4 */
+async function figur(scene: Scene) {
+  const ground = new Kit(1, false);
+  ground.g.use('pflaster').quad([-30, 0, 20], [30, 0, 20], [30, 0, -40], [-30, 0, -40]);
+  place(scene, ground, 0);
+  const ids = (q.get('id') ?? 'juna').split(',');
+  const turns = (q.get('dreh') ?? '180,135,90,0').split(',').map(Number);
+  const gap = Number(q.get('abstand') ?? 1.35);
+  const all = ids.flatMap((id) => turns.map((t) => ({ id, t })));
+  let i = 0;
+  for (const { id, t } of all) {
+    const d = await loadFigure(id, Number(q.get('tex') ?? 1024));
+    const u = figureUniforms();
+    u.uMapC.value = d.color;
+    u.uMapN.value = d.relief;
+    u.uMapP.value = d.params;
+    if (d.head.eye) {
+      u.uEye.value.set(d.head.eye.iris, d.head.eye.pupil, Number(q.get('lid') ?? 0), 0);
+      u.uIris.value.fromArray(d.head.eye.color);
+      u.uLid.value.fromArray(d.head.eye.lid);
+    }
+    u.uFill.value.setScalar(Number(q.get('fuell') ?? 0));
+    const rig = new Rig(d.head);
+    const m = new SkinnedMesh(d.geometry, figureMaterial(u));
+    m.add(rig.root);
+    m.skeleton = rig.skeleton;
+    m.bindMatrix.makeScale(d.head.scale, d.head.scale, d.head.scale).setPosition(...d.head.lo);
+    m.frustumCulled = false;
+    m.layers.enable(CAST_MOVING);
+    m.position.x = (i++ - (all.length - 1) / 2) * gap;
+    m.rotation.y = (t * Math.PI) / 180;
+    scene.add(m);
+    console.log(id, d.geometry.index!.count / 3, 'Dreiecke', d.head.vertices, 'Punkte');
+  }
+}
+
+/**
+ * Bewegungen als Bilderreihe: ?id=juna&zeiten=1.0,1.1,…&tun=1.0:jump,1.5:slide&tempo=16&dreh=0&abstand=1.2&reihen=2
+ * Jede Figur zeigt einen Zeitpunkt desselben Ablaufs – gerechnet mit der echten Spielfigur-Logik.
+ * tun: jump, slide, left, right, crash, fist, both, magnet, shield, double, boost, wave, wrong, bump, coin
+ */
+async function bewegung(scene: Scene) {
+  const ground = new Kit(1, false);
+  ground.g.use('platten').quad([-60, 0, 20], [60, 0, 20], [60, 0, -40], [-60, 0, -40]);
+  place(scene, ground, 0);
+  const id = q.get('id') ?? 'juna';
+  const times = (q.get('zeiten') ?? '1,1.05,1.1,1.15,1.2,1.25,1.3,1.35').split(',').map(Number);
+  const acts = (q.get('tun') ?? '').split(',').filter(Boolean).map((a) => a.split(':')).map(([t, a]) => ({ t: Number(t), a }));
+  const turn = (Number(q.get('dreh') ?? 0) * Math.PI) / 180;
+  const gap = Number(q.get('abstand') ?? 1.25);
+  const rows = Number(q.get('reihen') ?? 1);
+  const speed = Number(q.get('tempo') ?? 16);
+  const d = await loadFigure(id);
+  const per = Math.ceil(times.length / rows);
+  times.forEach((end, k) => {
+    const u = figureUniforms();
+    u.uMapC.value = d.color;
+    u.uMapN.value = d.relief;
+    u.uMapP.value = d.params;
+    if (d.head.eye) {
+      u.uEye.value.set(d.head.eye.iris, d.head.eye.pupil, 0, 0);
+      u.uIris.value.fromArray(d.head.eye.color);
+      u.uLid.value.fromArray(d.head.eye.lid);
+    }
+    u.uFill.value.setScalar(Number(q.get('fuell') ?? 0));
+    const rig = new Rig(d.head);
+    const motion = new Motion(rig);
+    const runner = new Runner();
+    let crash = -1;
+    let boost = 0;
+    const h = 1 / 60;
+    for (let t = 0; t < end - 1e-6; t += h) {
+      for (const a of acts) {
+        if (a.t < t - 1e-6 || a.t >= t + h - 1e-6) continue;
+        if (['jump', 'slide', 'left', 'right'].includes(a.a)) runner.input(a.a as Action);
+        else if (a.a === 'crash') crash = 0;
+        else if (a.a === 'bump') motion.bumped(1);
+        else if (a.a === 'coin') motion.coin(1);
+        else {
+          motion.play(a.a as Gesture);
+          if (a.a === 'boost') boost = 1;
+        }
+      }
+      runner.update(h);
+      if (crash >= 0) crash += h;
+      if (crash > 1.25 && !q.has('aus')) crash = -1;
+      motion.update({ dt: h, speed: crash >= 0 ? 0 : speed + boost * 6, moving: 1, x: runner.x, y: runner.y, vx: runner.vx, vy: runner.vy, airborne: runner.airborne, airTime: runner.airTime, fastFall: runner.fastFall, sliding: runner.sliding, slideLeft: runner.slideLeft, crashT: crash, over: q.has('aus'), relaxed: q.has('ruhig'), boost });
+    }
+    const m = new SkinnedMesh(d.geometry, figureMaterial(u));
+    m.add(rig.root);
+    m.skeleton = rig.skeleton;
+    m.bindMatrix.makeScale(d.head.scale, d.head.scale, d.head.scale).setPosition(...d.head.lo);
+    m.frustumCulled = false;
+    m.layers.enable(CAST_MOVING);
+    const row = Math.floor(k / per);
+    m.position.set(((k % per) - (per - 1) / 2) * gap + (q.has('spur') ? runner.x : 0), runner.y, -row * Number(q.get('tiefe') ?? 3));
+    m.rotation.y = turn;
+    scene.add(m);
+  });
+}
+
+const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, modelle, figur, bewegung };
 
 async function main() {
   const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
