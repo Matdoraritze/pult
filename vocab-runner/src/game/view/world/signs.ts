@@ -3,7 +3,7 @@ import type { CanvasTexture } from 'three';
 import { canvasTexture } from '../canvas';
 
 const W = 1024;
-const H = 1280;
+const H = 1536;
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 interface Item {
@@ -208,7 +208,194 @@ const plate =
     }
   };
 
+/** Verwitterte Wandfarbe: feine Abplatzungen, Regenläufer, unten ausgeblichen. */
+function weather(g: CanvasRenderingContext2D, w: number, h: number, plaster: string) {
+  let s = 7;
+  const rnd = () => ((s = (s * 16807) % 2147483647) & 0xffff) / 0xffff;
+  g.fillStyle = plaster;
+  for (let i = 0; i < 900; i++) {
+    g.globalAlpha = 0.05 + rnd() * 0.22;
+    g.fillRect(rnd() * w, rnd() * h, 0.6 + rnd() * 2.6, 0.6 + rnd() * 2.2);
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h * 0.7;
+    const l = 20 + rnd() * h * 0.3;
+    const v = g.createLinearGradient(0, y, 0, y + l);
+    v.addColorStop(0, plaster);
+    v.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = 0.05 + rnd() * 0.09;
+    g.fillStyle = v;
+    g.fillRect(x, y, 2 + rnd() * 7, l);
+  }
+  g.globalAlpha = 1;
+}
+
+/** „Hallo“ in vielen Sprachen – das Wandbild der Wortstadt. */
+const muralHello: Draw = (g, w, h) => {
+  const rows: [string, string, string][] = [
+    ['Hallo', '#2f7f86', '#f6efdc'],
+    ['Bonjour', '#f0b43a', '#3a2a18'],
+    ['Hello', '#d8543a', '#fbf1dc'],
+    ['Merhaba', '#f1e6cf', '#2b4a73'],
+    ['Hola', '#2b4a73', '#f3c65a'],
+  ];
+  const rh = h / rows.length;
+  rows.forEach(([t, bg, fg], i) => {
+    g.fillStyle = bg;
+    g.fillRect(0, i * rh, w, rh + 1);
+    // Viertelkreise als Muster an den Rändern
+    g.save();
+    g.beginPath();
+    g.rect(0, i * rh, w, rh);
+    g.clip();
+    g.globalAlpha = 0.5;
+    const n = rows[(i + 2) % rows.length][1];
+    const left = i % 2 === 0;
+    circle(g, left ? w : 0, (i + 1) * rh, rh * 0.98, n);
+    circle(g, left ? w : 0, (i + 1) * rh, rh * 0.62, rows[(i + 3) % rows.length][1]);
+    circle(g, left ? w : 0, (i + 1) * rh, rh * 0.28, fg);
+    g.restore();
+    g.fillStyle = fg;
+    g.textBaseline = 'middle';
+    g.textAlign = left ? 'left' : 'right';
+    fit(g, t, rh * 0.86, 850, w - rh * 1.25, '-1px');
+    g.fillText(t, left ? 16 : w - 16, (i + 0.54) * rh);
+  });
+  weather(g, w, h, '#efe2cc');
+};
+
+/** Gemalte Reklame: Café Morgenrot mit aufgehender Sonne und dampfender Tasse. */
+const muralCafe: Draw = (g, w, h) => {
+  g.fillStyle = '#23525c';
+  g.fillRect(0, 0, w, h);
+  const cx = w / 2;
+  const cy = h * 0.6;
+  g.save();
+  g.beginPath();
+  g.rect(12, 12, w - 24, h - 24);
+  g.clip();
+  g.fillStyle = '#f3c65a';
+  for (let i = 0; i < 18; i++) {
+    const a = Math.PI + ((i + 0.5) / 18) * Math.PI;
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.arc(cx, cy, w, a - 0.045, a + 0.045);
+    g.fill();
+  }
+  circle(g, cx, cy, h * 0.34, '#d8543a');
+  circle(g, cx, cy, h * 0.285, '#f0a04a');
+  g.fillStyle = '#23525c';
+  g.fillRect(0, cy, w, h);
+  // Tasse
+  g.fillStyle = '#f6efdc';
+  g.beginPath();
+  g.moveTo(cx - 52, cy - 44);
+  g.lineTo(cx + 52, cy - 44);
+  g.bezierCurveTo(cx + 50, cy + 6, cx + 30, cy + 22, cx, cy + 22);
+  g.bezierCurveTo(cx - 30, cy + 22, cx - 50, cy + 6, cx - 52, cy - 44);
+  g.fill();
+  g.strokeStyle = '#f6efdc';
+  g.lineWidth = 9;
+  g.beginPath();
+  g.arc(cx + 54, cy - 16, 17, -1.7, 1.5);
+  g.stroke();
+  g.beginPath();
+  g.ellipse(cx, cy + 27, 72, 7, 0, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = 6;
+  g.lineCap = 'round';
+  for (const q of [-22, 2, 26]) {
+    g.beginPath();
+    g.moveTo(cx + q, cy - 58);
+    g.bezierCurveTo(cx + q - 16, cy - 76, cx + q + 16, cy - 90, cx + q, cy - 112);
+    g.stroke();
+  }
+  g.restore();
+  g.strokeStyle = '#f3c65a';
+  g.lineWidth = 4;
+  g.strokeRect(12, 12, w - 24, h - 24);
+  g.fillStyle = '#f6efdc';
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  fit(g, 'Café Morgenrot', 54, 850, w - 60, '-1px');
+  g.fillText('Café Morgenrot', cx, h - 56);
+  g.fillStyle = '#f3c65a';
+  fit(g, 'FRISCH GERÖSTET', 21, 700, w - 90, '4px');
+  g.fillText('FRISCH GERÖSTET', cx, h - 27);
+  weather(g, w, h, '#efe2cc');
+};
+
+/** Bücherstapel mit Katze: Reklame der Buchhandlung, Hochformat. */
+const muralBooks: Draw = (g, w, h) => {
+  g.fillStyle = '#efe2c6';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#e2b45a';
+  g.beginPath();
+  g.arc(w * 0.5, h * 0.36, w * 0.42, 0, Math.PI * 2);
+  g.fill();
+  const books: [number, number, string, string][] = [
+    [168, 34, '#2f7f86', '#f6efdc'],
+    [146, 28, '#d8543a', '#f3c65a'],
+    [160, 30, '#2b4a73', '#efe2c6'],
+    [128, 26, '#f0a04a', '#7a2f22'],
+    [140, 30, '#4a6b3a', '#f3c65a'],
+  ];
+  let y = h - 78;
+  books.forEach(([bw, bh, c, l], i) => {
+    const x = (w - bw) / 2 + [0, 9, -7, 5, -3][i];
+    y -= bh;
+    g.fillStyle = c;
+    g.beginPath();
+    g.roundRect(x, y, bw, bh - 2, 5);
+    g.fill();
+    g.fillStyle = '#f6efdc';
+    g.fillRect(x + bw - 9, y + 4, 9, bh - 10);
+    g.fillStyle = l;
+    g.fillRect(x + 14, y + 4, 5, bh - 10);
+    g.fillRect(x + bw - 34, y + 4, 5, bh - 10);
+  });
+  // Katze obenauf
+  const cx = w * 0.5;
+  g.fillStyle = '#2a2622';
+  g.beginPath();
+  g.ellipse(cx, y - 27, 27, 30, 0, 0, Math.PI * 2);
+  g.fill();
+  circle(g, cx - 4, y - 64, 18, '#2a2622');
+  for (const q of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(cx - 4 + q * 17, y - 68);
+    g.lineTo(cx - 4 + q * 15, y - 91);
+    g.lineTo(cx - 4 + q * 2, y - 79);
+    g.fill();
+  }
+  g.strokeStyle = '#2a2622';
+  g.lineWidth = 9;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(cx + 22, y - 10);
+  g.bezierCurveTo(cx + 62, y - 14, cx + 50, y + 26, cx + 60, y + 44);
+  g.stroke();
+  circle(g, cx - 11, y - 66, 3, '#f3c65a');
+  circle(g, cx + 3, y - 66, 3, '#f3c65a');
+  g.fillStyle = '#2b4a73';
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  fit(g, 'Lies mal wieder', 27, 850, w - 22, '-0.5px');
+  g.fillText('Lies mal wieder', cx, h - 42);
+  g.fillStyle = '#d8543a';
+  fit(g, 'BUCHHANDLUNG AM MARKT', 13, 700, w - 24, '1px');
+  g.fillText('BUCHHANDLUNG AM MARKT', cx, h - 20);
+  g.strokeStyle = '#2b4a73';
+  g.lineWidth = 3;
+  g.strokeRect(8, 8, w - 16, h - 16);
+  weather(g, w, h, '#d8c8aa');
+};
+
 const ITEMS = {
+  wandHallo: { w: 396, h: 340, draw: muralHello },
+  wandCafe: { w: 396, h: 340, draw: muralCafe },
+  wandBuch: { w: 220, h: 340, draw: muralBooks },
   baecker: { w: 512, h: 64, draw: shop('Bäckerei Sommer', '#7a3f22', '#fbe6c4') },
   buch: { w: 512, h: 64, draw: shop('Buchhandlung', '#1f3d36', '#f0e3c0', 'weit') },
   cafe: { w: 512, h: 64, draw: shop('Café Morgenrot', '#b4442f', '#fff3e0') },

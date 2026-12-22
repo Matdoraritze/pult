@@ -1,5 +1,6 @@
 // Straßenraum: Gleisbetten, Gehwege, Laternen, Bänke, Räder, Autos, Haltestellen … Alles in Abschnittskoordinaten:
 // x quer (−links, +rechts), y hoch, z nach hinten negativ (Strecke t = −z).
+import { STREET_LAMP } from '../../config';
 import { mat4, type P2, type P3 } from '../mesh';
 import type { Kit } from './kit';
 import type { SignName } from './signs';
@@ -24,14 +25,14 @@ export function groovedRails(k: Kit, t0: number, t1: number) {
   for (const l of LANES)
     for (const s of [-1, 1]) {
       const x = l + s * GAUGE;
-      g.use('metall', { metal: 0.6, gloss: 0.15, tint: 0xe4ddd2, turn: true });
+      g.use('metall', { metal: 0.6, gloss: 0.15, tint: 0xe4ddd2 });
       g.extrude([[x + 0.05, -0.004], [x + 0.041, 0.016], [x - 0.041, 0.016], [x - 0.05, -0.004]], -t1, -t0);
       // Rille auf der Innenseite
       g.use('lack', { tint: 0x4e4742 });
       const i = x - s * 0.07;
       g.quad([i - 0.024, 0.004, -t0], [i + 0.024, 0.004, -t0], [i + 0.024, 0.004, -t1], [i - 0.024, 0.004, -t1], 0.6);
       if (k.far) continue;
-      g.use('metall', { metal: 1, gloss: 0.1, tint: 0x8d8078, turn: true });
+      g.use('metall', { metal: 1, gloss: 0.1, tint: 0x8d8078 });
       const o = i - s * 0.036;
       g.quad([o - 0.014, 0.012, -t0], [o + 0.014, 0.012, -t0], [o + 0.014, 0.012, -t1], [o - 0.014, 0.012, -t1]);
     }
@@ -44,7 +45,7 @@ export function openRails(k: Kit, t0: number, t1: number, y = 0) {
   for (const l of LANES)
     for (const s of [-1, 1]) {
       const x = l + s * GAUGE;
-      g.use('metall', { metal: 0.8, gloss: 0.3, tint: 0xe9e4dc, turn: true });
+      g.use('metall', { metal: 0.8, gloss: 0.3, tint: 0xe9e4dc });
       g.extrude([[x + 0.036, top - 0.012], [x + 0.028, top], [x - 0.028, top], [x - 0.036, top - 0.012]], -t1, -t0, { smooth: 50 });
       g.use('lack', { tint: 0x63483a });
       if (k.far) {
@@ -175,41 +176,44 @@ export function manhole(k: Kit, x: number, y: number, z: number) {
 
 // ---------------------------------------------------------------- Möbel
 
-/** Bogenlaterne: Mast am Bordstein, Leuchte über der Fahrbahn bei x = ±3,7, y = 5,4. */
+/** Bogenlaterne: Mast am Bordstein, Leuchte über der Fahrbahn (STREET_LAMP). */
 export function lamp(k: Kit, side: number, z: number, y = WALK_Y) {
   const g = k.g;
   const px = side * 4.62;
-  const hx = side * 3.7;
+  const hx = side * STREET_LAMP.x;
+  // Unterkante des Schirms, Ansatz des Bogens
+  const hy = STREET_LAMP.y - 0.34;
+  const by = hy + 0.26;
   const iron = { tint: 0x2f3a38, gloss: 0.42 };
   g.use('lack', iron);
   if (k.far) {
-    g.rod([px, y, z], [px, 5.7, z], 0.06, 5, 0.045);
-    g.rod([px, 5.7, z], [hx, 5.75, z], 0.035, 4);
+    g.rod([px, y, z], [px, by + 0.38, z], 0.06, 5, 0.04);
+    g.rod([px, by + 0.38, z], [hx, by + 0.43, z], 0.035, 4);
   } else {
     g.lathe(px, y, z, [[0.19, 0], [0.19, 0.1], [0.15, 0.16], [0.13, 0.55], [0.15, 0.6], [0.1, 0.68], [0.075, 0.95]], 12, { aoLow: 0.5 });
-    g.lathe(px, y + 0.95, z, [[0.066, 0], [0.05, 4.2]], 10);
-    for (const q of [1.6, 3.4]) g.lathe(px, y + q, z, [[0.06, -0.03], [0.085, 0], [0.06, 0.03]], 10, { smooth: 90 });
+    g.lathe(px, y + 0.95, z, [[0.066, 0], [0.046, by - y - 1.12]], 10);
+    for (const q of [1.6, 3.2, 4.8]) g.lathe(px, y + q, z, [[0.06, -0.03], [0.085, 0], [0.06, 0.03]], 10, { smooth: 90 });
     // Bogen mit Zierschnecke
     const arc: P3[] = [];
     for (let i = 0; i <= 10; i++) {
       const a = (i / 10) * Math.PI;
-      arc.push([(px + hx) / 2 + Math.cos(a) * (px - hx) * 0.5, 5.32 + Math.sin(a) * 0.62, z]);
+      arc.push([(px + hx) / 2 + Math.cos(a) * (px - hx) * 0.5, by + Math.sin(a) * 0.62, z]);
     }
     g.tube(arc, 0.034, 7, 0.026);
     const curl: P3[] = [];
     for (let i = 0; i <= 12; i++) {
       const a = (i / 12) * Math.PI * 2.6;
       const r = 0.2 * (1 - i / 15);
-      curl.push([px - side * (0.24 - Math.cos(a) * r), 5.24 + Math.sin(a) * r, z]);
+      curl.push([px - side * (0.24 - Math.cos(a) * r), by - 0.08 + Math.sin(a) * r, z]);
     }
     g.tube(curl, 0.016, 5, 0.01);
-    g.lathe(px, 5.1, z, [[0.05, 0], [0.075, 0.1], [0.03, 0.22], [0.045, 0.28], [0.001, 0.38]], 10, { smooth: 90 });
+    g.lathe(px, by - 0.22, z, [[0.05, 0], [0.075, 0.1], [0.03, 0.22], [0.045, 0.28], [0.001, 0.38]], 10, { smooth: 90 });
   }
   // Leuchtenkopf
   g.use('lack', iron);
-  g.lathe(hx, 5.06, z, [[0.2, 0], [0.27, 0.03], [0.24, 0.1], [0.12, 0.22], [0.05, 0.3]], 12, { smooth: 60 });
+  g.lathe(hx, hy, z, [[0.2, 0], [0.27, 0.03], [0.24, 0.1], [0.12, 0.22], [0.05, 0.3]], 12, { smooth: 60 });
   g.use('glatt', { tint: 0xffe3b4, emit: 0.42 });
-  g.lathe(hx, 5.06, z, [[0.001, -0.13], [0.12, -0.11], [0.19, -0.03], [0.2, 0.01]], 12, { smooth: 90 });
+  g.lathe(hx, hy, z, [[0.001, -0.13], [0.12, -0.11], [0.19, -0.03], [0.2, 0.01]], 12, { smooth: 90 });
 }
 
 /** Parkbank aus Holzlatten mit gusseisernen Wangen, Sitzrichtung zur Straße. */
@@ -588,30 +592,51 @@ export function streetTree(k: Kit, side: number, z: number, h = k.r(5.6, 6.8), w
   linden(k, x, WALK_Y, z, h, w);
 }
 
-/** Lichterkette quer über die Straße. */
-export function lights(k: Kit, z: number, y0 = 7.4, half = FRONT) {
+/**
+ * Aufhängung für Wimpel und Lichter, wo keine Hauswand steht: gedrechselter Mast mit Kugel.
+ * Beide Ketten hängen so hoch, dass sie nie vor den Antworttafeln liegen (tiefster Punkt über 6,7 m).
+ */
+function mast(k: Kit, side: number, z: number, h: number) {
+  const g = k.g;
+  const x = side * (FRONT - 0.35);
+  g.use('lack', { tint: 0x2f4a40, gloss: 0.4 });
+  if (k.far) {
+    g.rod([x, WALK_Y, z], [x, h + 0.2, z], 0.07, 5, 0.05);
+    return;
+  }
+  g.lathe(x, WALK_Y, z, [[0.2, 0], [0.2, 0.12], [0.13, 0.2], [0.12, 0.8], [0.15, 0.86], [0.085, 0.96], [0.055, h - WALK_Y + 0.1]], 12, { aoLow: 0.5 });
+  g.use('metall', { metal: 1, tint: 0xe2b867, gloss: 0.4 }).lathe(x, h + 0.28, z, [[0.001, -0.1], [0.09, -0.05], [0.11, 0.02], [0.08, 0.1], [0.001, 0.14]], 12, { smooth: 90 });
+}
+
+/** Lichterkette quer über die Straße. poles: Seiten ohne Hauswand (−1 links, 1 rechts) */
+export function lights(k: Kit, z: number, poles: readonly number[] = [], y0 = 7.9) {
   const g = k.g;
   const n = k.far ? 12 : 22;
-  const sag = 0.75;
+  const sag = 0.8;
   const pts: P3[] = [];
+  const x0 = poles.includes(-1) ? FRONT - 0.35 : FRONT;
+  const x1 = poles.includes(1) ? FRONT - 0.35 : FRONT;
   for (let i = 0; i <= n; i++) {
     const u = (i / n) * 2 - 1;
-    pts.push([u * half, y0 - sag * (1 - u * u), z]);
+    pts.push([u < 0 ? u * x0 : u * x1, y0 - sag * (1 - u * u), z]);
   }
+  for (const s of poles) mast(k, s, z, y0);
   g.use('lack', { tint: 0x1f2224 });
   g.tube(pts, 0.011, 3);
   g.use('glatt', { tint: 0xffd694, emit: 0.55 });
   for (let i = 1; i < n; i++) g.lathe(pts[i][0], pts[i][1] - 0.13, pts[i][2], [[0.001, 0], [0.048, 0.05], [0.03, 0.1], [0.012, 0.12]], k.far ? 5 : 7, { smooth: 90 });
 }
 
-/** Wimpelkette quer über die Straße. */
-export function pennants(k: Kit, z: number, y0 = 7.2, half = FRONT) {
+/** Wimpelkette quer über die Straße. poles: Seiten ohne Hauswand (−1 links, 1 rechts) */
+export function pennants(k: Kit, z: number, poles: readonly number[] = [], y0 = 8.2) {
   const g = k.g;
   const n = 26;
   const colors = [0xd8482f, 0xf0b43a, 0x2f7f86, 0xf4efe2, 0x3a5f9a];
-  const at = (u: number): P3 => [u * half, y0 - 0.7 * (1 - u * u), z];
+  const half = (u: number) => (poles.includes(u < 0 ? -1 : 1) ? FRONT - 0.35 : FRONT);
+  const at = (u: number): P3 => [u * half(u), y0 - 0.8 * (1 - u * u), z];
   const pts: P3[] = [];
   for (let i = 0; i <= 14; i++) pts.push(at((i / 14) * 2 - 1));
+  for (const s of poles) mast(k, s, z, y0);
   g.use('lack', { tint: 0x5a4c40 }).tube(pts, 0.009, 3);
   for (let i = 0; i < n; i++) {
     const a = at(((i + 0.1) / n) * 2 - 1);

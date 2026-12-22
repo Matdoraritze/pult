@@ -7,6 +7,8 @@ export const LANE_SPACING = 2.5;
 
 /** Länge eines Weltabschnitts. */
 export const CHUNK_LEN = 24;
+/** Leuchten der Straßenlaternen: über der Sichtlinie Kamera → Antworttafeln, damit sie nie vor den Wörtern hängen. */
+export const STREET_LAMP = { x: 3.7, y: 6.75 } as const;
 /** So weit voraus existiert die Welt (Nebel endet kurz davor). */
 export const VIEW_AHEAD = 175;
 /** So weit voraus werden Hindernisse und Münzen erzeugt. */

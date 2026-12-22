@@ -30,6 +30,8 @@ export class Kit {
   /** dieselben Schilder für gespiegelte Abschnitte (Schrift bleibt lesbar) */
   readonly signMirrored: Geo;
   readonly rng: Rng;
+  /** Stehen die Seitenwände des nächsten Hauses frei? [x = 0, x = Breite] – dann sind sie ausgearbeitet. */
+  open: readonly [boolean, boolean] = [true, true];
 
   constructor(
     seed: number,

@@ -244,13 +244,11 @@ export function buildBridge(k: Kit, part: 'in' | 'mid' | 'out', v: number) {
     tower(k, s * 6.9, part === 'in' ? -t + 1.4 : -t - 1.4);
   }
   if (part === 'in') {
-    k.simple(() => {
-      for (const s of [-1, 1]) {
-        k.facade(s, FRONT + 3.6, 0, 7, WALK_Y);
-        altbau(k, 7, { floors: 2, tint: s > 0 ? 0xc3d0c6 : 0xf0cf8e, shops: [], roof: 'ziegel' });
-        k.pop();
-      }
-    });
+    for (const s of [-1, 1]) {
+      k.facade(s, FRONT + 3.6, 0, 7, WALK_Y);
+      altbau(k, 7, { floors: 2, tint: s > 0 ? 0xc3d0c6 : 0xf0cf8e, shops: [], roof: 'ziegel', lintels: ['gesims', 'keil'], shutter: s > 0 ? 0x4f6f86 : undefined, balconies: s < 0 ? [[0, 1]] : undefined });
+      k.pop();
+    }
     linden(k, -9.6, WALK_Y, -8.2, 6.4, 1.8);
     linden(k, 9.6, WALK_Y, -8.2, 6.8, 1.8);
   } else {

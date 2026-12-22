@@ -4,7 +4,7 @@ import { Matrix4 } from 'three';
 import type { P2 } from '../mesh';
 import type { LayerName } from '../atlas';
 import type { Kit } from './kit';
-import type { SignName } from './signs';
+import { signRect, type SignName } from './signs';
 
 const TILT = new Matrix4().makeRotationX(-0.22);
 
@@ -419,6 +419,8 @@ export interface AltbauOptions {
   oriel?: number;
   quoins?: boolean;
   depth?: number;
+  /** Wandbild auf freien Seitenwänden */
+  mural?: SignName;
 }
 
 /** Gründerzeithaus: Ladenzone, Stuckfassade mit Gesimsen, Erker, Balkone, Mansarddach mit Gauben. */
@@ -584,7 +586,17 @@ export function altbau(k: Kit, W: number, o: AltbauOptions): number {
     }
     for (const q of [0.22, 0.8]) chimney(k, W * q + k.r(-0.4, 0.4), roofY + rise - 0.3, 0.3 - back - 1.2);
   }
-  sides(k, W, H, D, layer, o.tint);
+  sides(k, W, {
+    H: H + 0.52,
+    D,
+    HG,
+    HF,
+    floors: o.floors,
+    trim,
+    window: { wall: layer, wallTint: o.tint, frame: 0xf7f3ea, sash: o.sash ?? 'kreuz', trim, lintel: 'gesims', curtain: 0xf0e8da },
+    flue: true,
+    mural: o.mural,
+  });
   return H + 3;
 }
 
@@ -713,24 +725,76 @@ function chimney(k: Kit, x: number, y: number, z: number) {
   g.use('lack', { tint: 0xb4684a }).lathe(x, y + 1.87, z - 0.2, [[0.11, 0], [0.09, 0.4], [0.12, 0.44]], 8).lathe(x, y + 1.87, z + 0.2, [[0.11, 0], [0.09, 0.32], [0.12, 0.36]], 8);
 }
 
-/** Seitenwände (sichtbar an Baulücken) mit einzelnen Fenstern. */
-function sides(k: Kit, W: number, H: number, D: number, layer: LayerName, tint: number) {
+interface SideStyle {
+  /** Wandhöhe, Tiefe, Höhe des Erdgeschosses und eines Obergeschosses */
+  H: number;
+  D: number;
+  HG: number;
+  HF: number;
+  floors: number;
+  /** Schmuck: Farbe der Gesimse (fehlt = glatte Wand) */
+  trim?: number;
+  window: WindowStyle;
+  /** Kaminzug aus Klinker */
+  flue?: boolean;
+  mural?: SignName;
+}
+
+/** Fensterachsen der Seitenwand, gemessen von der Straße aus (m) */
+const SIDE_AXES = [1.9, 4.6, 7.3];
+
+/**
+ * Seitenwände. Zwischen zwei Häusern sieht man höchstens den oberen Rand. Wo sie frei stehen (k.open), laufen
+ * Sockel und Gesimse herum, es gibt Fenster und manchmal ein gemaltes Wandbild.
+ */
+function sides(k: Kit, W: number, o: SideStyle) {
   const g = k.g;
-  g.use(layer, { tint });
-  g.quad([0, 0, -D], [0, 0, 0], [0, H + 0.52, 0], [0, H + 0.52, -D], [0.7, 0.7, 1, 1]);
-  g.quad([W, 0, 0], [W, 0, -D], [W, H + 0.52, -D], [W, H + 0.52, 0], [0.7, 0.7, 1, 1]);
-  // wenige Fenster in den Brandwänden – sichtbar nur neben Plätzen und Lücken
-  for (const [x, r] of [
-    [-0.02, -Math.PI / 2],
-    [W + 0.02, Math.PI / 2],
-  ])
-    for (let y = 4.9; y < H - 1.6; y += 3.2)
-      for (const z of [-2.4, -5.6]) {
-        k.at(x, y, r > 0 ? z : z - 1, r);
-        g.use('putz', { tint: 0xf2ead9 }).box(-0.14, -0.14, -0.02, 1.14, 1.74, 0.02, 'k');
-        k.pane(0, 0, 0.026, 1, 1.6, 'wohnung', 0xf2ece0, 1, true);
-        k.pop();
+  const { D, H, HG, HF } = o;
+  const { wall: layer, wallTint: tint } = o.window;
+  for (const s of [0, 1] as const) {
+    // eigene Ebene: x läuft von außen gesehen nach rechts; die Straße liegt links (s = 1) oder rechts (s = 0)
+    k.at(s * W, 0, s ? 0 : -D, s ? Math.PI / 2 : -Math.PI / 2);
+    const at = (d: number, w: number) => (s ? d : D - d - w);
+    const free = k.open[s];
+    const art = free ? o.mural : undefined;
+    const holes: Hole[] = [];
+    for (let f = art ? 2 : free ? 0 : Math.max(0, o.floors - 1); f < o.floors; f++)
+      for (const d of SIDE_AXES) if (d + 1.4 < D && (free || d < 6)) holes.push({ x: at(d, 1), y: HG + f * HF + 0.9, w: 1, h: 1.6 });
+    const detail = free && !k.far;
+    g.use(layer, { tint });
+    wall(k, 0, D, 0, H, detail ? holes : []);
+    if (detail) for (const h of holes) windowUnit(k, h, o.window);
+    else k.simple(() => holes.forEach((h) => windowUnit(k, h, o.window)));
+    if (art) {
+      // Wandbild über zwei Geschosse, gerahmt von einer schmalen Leiste
+      const h = 2 * HF - 0.75;
+      const w = Math.min(D - 2.6, h * signRect(art).aspect);
+      const x = at(1.1, w);
+      const y = HG + 0.45;
+      k.board(art, x, y, 0.025, w, h, 0);
+      if (!k.far) {
+        g.use('quader', { tint: o.trim ?? 0xe6dac6 });
+        for (const q of [y - 0.1, y + h]) g.box(x - 0.1, q, 0, x + w + 0.1, q + 0.1, 0.06, 'k');
+        for (const q of [x - 0.1, x + w]) g.box(q, y, 0, q + 0.1, y + h, 0.06, 'ktb');
+        // Strahler am oberen Rand
+        for (const q of [0.25, 0.75]) signLamp(k, x + w * q, y + h + 0.15);
       }
+    }
+    if (free) {
+      if (o.flue) {
+        const x = at(D - 1.25, 0.8);
+        g.use('ziegel', { tint: 0xf0e0d4 }).box(x, HG + 0.1, 0, x + 0.8, H, 0.2, 'kb', 0.85);
+        if (!k.far) g.use('quader', { tint: o.trim ?? 0xe6dac6 }).box(x - 0.08, HG + 0.1, 0, x + 0.88, HG + 0.34, 0.28, 'k', 0.7);
+      }
+      if (o.trim !== undefined) {
+        g.use('quader', { tint: o.trim });
+        g.box(0, HG - 0.18, 0, D, HG + 0.1, 0.12, 'k', 0.75);
+        g.box(0, H - 0.42, 0, D, H - 0.16, 0.1, 'k', 0.8).box(0, H - 0.16, 0, D, H, 0.22, 'k', 0.8);
+      }
+      if (!k.far) g.use('beton', { tint: 0xa89f92 }).box(0, 0, 0, D, 0.45, 0.07, 'kb', 0.6);
+    }
+    k.pop();
+  }
 }
 
 export interface LoftOptions {
@@ -817,7 +881,7 @@ export function loft(k: Kit, W: number, o: LoftOptions): number {
   g.box(0, H + 0.52, -0.3, W, H + 1.15, out + 0.14, 'b', 0.7);
   g.use('quader', { tint: 0xe6dac6 }).box(-0.04, H + 1.15, -0.36, W + 0.04, H + 1.27, out + 0.22, '', 0.8);
   g.use('kies', { tint: 0xaaa296 }).quad([0, H + 0.62, -0.3], [W, H + 0.62, -0.3], [W, H + 0.62, -D], [0, H + 0.62, -D]);
-  sides(k, W, H + 0.62, D, 'ziegel', brick.tint);
+  sides(k, W, { H: H + 0.62, D, HG, HF, floors: o.floors, trim: 0xe6dac6, window: { wall: 'ziegel', wallTint: brick.tint, frame: steel, sash: 'gitter', kind: 'buero', curtain: 0xe6e0d4, trim: 0xe6dac6, lintel: 'flach' } });
   if (o.tank) waterTank(k, W * k.r(0.3, 0.7), H + 0.6, -4.2);
   else {
     // Sheddach mit Oberlicht
@@ -945,7 +1009,7 @@ export function modern(k: Kit, W: number, o: ModernOptions): number {
     for (const px of [px0, px1]) for (const z of [-2, -4.6]) g.box(px - 0.06, H + 0.1, z - 0.06, px + 0.06, H + 2.6, z + 0.06, 'b');
     for (let i = 0; i < 9; i++) g.box(px0 - 0.2, H + 2.6, -1.8 - i * 0.36, px1 + 0.2, H + 2.72, -1.74 - i * 0.36);
   }
-  sides(k, W, H, D, 'putz', white.tint);
+  sides(k, W, { H, D, HG, HF, floors: o.floors, trim: white.tint, window: { wall: 'putz', wallTint: white.tint, frame: alu.tint, sash: 'voll', curtain: 0xf3eee4, sill: true } });
   return H + 2;
 }
 

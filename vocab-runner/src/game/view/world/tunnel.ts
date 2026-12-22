@@ -283,13 +283,11 @@ export function buildTunnel(k: Kit, part: 'in' | 'mid' | 'out', v: number) {
     portal(k, PORTAL_FACE);
     hill(k, PORTAL_FACE);
     shell(k, PORTAL_FACE, L);
-    k.simple(() => {
-      for (const s of [-1, 1]) {
-        k.facade(s, FRONT + 4.6, 0, 7.4, WALK_Y);
-        altbau(k, 7.4, { floors: 2, tint: s > 0 ? 0xe9b98e : 0xcdd6c4, shops: [], roof: 'ziegel' });
-        k.pop();
-      }
-    });
+    for (const s of [-1, 1]) {
+      k.facade(s, FRONT + 4.6, 0, 7.4, WALK_Y);
+      altbau(k, 7.4, { floors: 2, tint: s > 0 ? 0xe9b98e : 0xcdd6c4, shops: [], roof: 'ziegel', lintels: ['segment', 'keil'], shutter: s > 0 ? 0x6f4a34 : 0x3f6b74 });
+      k.pop();
+    }
     return;
   }
   if (part === 'mid') {
@@ -316,13 +314,11 @@ export function buildTunnel(k: Kit, part: 'in' | 'mid' | 'out', v: number) {
     g.box(-15, 0, -e - 0.05, -HW, 11, -e + 0.6, 'b').box(HW, 0, -e - 0.05, 15, 11, -e + 0.6, 'b').box(-HW, 8.14, -e - 0.05, HW, 11, -e + 0.6);
   });
   forecourt(k, e, L);
-  k.simple(() => {
-    for (const s of [-1, 1]) {
-      k.facade(s, FRONT + 4.2, e + 0.8, L, WALK_Y);
-      altbau(k, 7.2, { floors: 2, tint: s > 0 ? 0xf0cf93 : 0xe6ab92, shops: [], roof: s > 0 ? 'mansarde' : 'ziegel' });
-      k.pop();
-    }
-  });
+  for (const s of [-1, 1]) {
+    k.facade(s, FRONT + 4.2, e + 0.8, L, WALK_Y);
+    altbau(k, 7.2, { floors: 2, tint: s > 0 ? 0xf0cf93 : 0xe6ab92, shops: [], roof: s > 0 ? 'mansarde' : 'ziegel', lintels: ['gesims', 'keil'], balconies: [[0, 1]], quoins: s < 0 });
+    k.pop();
+  }
   linden(k, -7.4, WALK_Y, -e - 5.4, 6.4, 1.6);
   linden(k, 7.6, WALK_Y, -e - 3.2, 6, 1.5);
 }

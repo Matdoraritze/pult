@@ -1,6 +1,6 @@
 // Stadtpark: Rasengleis zwischen Hecken, Lindenallee, Teich, Pavillon, Rosengarten und Brunnen.
 import type { P3 } from '../mesh';
-import { altbau } from './facades';
+import { altbau, type AltbauOptions } from './facades';
 import type { Kit } from './kit';
 import { BLOSSOMS, bush, conifer, crown, flowerBed, hedge, linden, tufts } from './nature';
 import { EDGE, GAUGE, L, LANES, WALK_Y, bench, bin, groovedRails, lamp, planter } from './street';
@@ -297,6 +297,14 @@ function planterBush(k: Kit, x: number, t: number, c: number) {
   bush(k, x, WALK_Y - 0.02, -t, 0.52, 0.78, undefined, c);
 }
 
+/** Eckhäuser neben dem Parktor */
+const CORNER: readonly AltbauOptions[] = [
+  { floors: 3, tint: 0xefdcb8, shops: [], roof: 'mansarde', lintels: ['segment', 'gesims', 'keil'], balconies: [[0, 1], [1, 1]], quoins: true, mural: 'wandCafe' },
+  { floors: 2, tint: 0xe6ab92, shops: [], roof: 'ziegel', lintels: ['gesims', 'keil'], shutter: 0x4f7563, mural: 'wandBuch' },
+  { floors: 2, tint: 0xc8d0bc, shops: [], roof: 'mansarde', lintels: ['giebel', 'keil'], oriel: 2, quoins: true, mural: 'wandHallo' },
+  { floors: 3, tint: 0xf0cf8e, shops: [], roof: 'ziegel', lintels: ['gesims', 'segment', 'keil'], balconies: [[1, 1]], shutter: 0x6f4a34 },
+];
+
 /** Parktor: Sandsteinpfeiler, schmiedeeisernes Gitter, Häuser am Rand. */
 export function buildParkEdge(k: Kit, entering: boolean, v: number) {
   const g = k.g;
@@ -307,11 +315,11 @@ export function buildParkEdge(k: Kit, entering: boolean, v: number) {
     g.use('platten', { tint: 0xd9d0c4 });
     const a = s > 0 ? EDGE + 0.18 : -16;
     g.quad([a, WALK_Y + 0.004, -c0], [a + 16 - EDGE - 0.18, WALK_Y + 0.004, -c0], [a + 16 - EDGE - 0.18, WALK_Y + 0.004, -c1], [a, WALK_Y + 0.004, -c1]);
-    k.simple(() => {
-      k.facade(s, 9.4, c0 + (entering ? 0 : 1), c1 - (entering ? 1 : 0), WALK_Y);
-      altbau(k, c1 - c0 - 1, { floors: 2 + ((v + (s > 0 ? 1 : 0)) % 2), tint: k.pick([0xf0cf8e, 0xe6ab92, 0xc8d0bc, 0xefdcb8]), shops: [], roof: s > 0 ? 'ziegel' : 'mansarde' });
-      k.pop();
-    });
+    // Eckhaus am Tor
+    const i = v * 2 + (s > 0 ? 1 : 0);
+    k.facade(s, 9.4, c0 + (entering ? 0 : 1), c1 - (entering ? 1 : 0), WALK_Y);
+    altbau(k, c1 - c0 - 1, CORNER[i % CORNER.length]);
+    k.pop();
     // Pfeiler
     for (const x of [5.3, 9.3]) {
       const px = s * x;

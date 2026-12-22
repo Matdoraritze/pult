@@ -31,17 +31,23 @@ export function cityBase(k: Kit) {
   manhole(k, -3.62, 0.001, -20);
 }
 
-type Row = readonly [number, (k: Kit, W: number) => void];
+/** Haus oder Lücke: Breite in Metern, Bauplan */
+type Row = readonly [number, (k: Kit, W: number) => void, 'lücke'?];
 
 /** Häuserzeile auf einer Seite: Breiten in Metern in Laufrichtung, zusammen 24. */
 function row(k: Kit, side: number, items: readonly Row[], edge = FRONT) {
   let t = 0;
-  for (const [w, fn] of items) {
+  items.forEach(([w, fn], i) => {
+    // freie Seitenwände: am Anfang und Ende der Zeile und neben Lücken
+    const before = !items[i - 1] || items[i - 1][2] === 'lücke';
+    const after = !items[i + 1] || items[i + 1][2] === 'lücke';
+    k.open = side < 0 ? [before, after] : [after, before];
     k.facade(side, edge, t, t + w, WALK_Y);
     fn(k, w);
     k.pop();
     t += w;
-  }
+  });
+  k.open = [true, true];
 }
 
 const house = (o: AltbauOptions) => (k: Kit, W: number) => void altbau(k, W, o);
@@ -52,9 +58,11 @@ function backRow(k: Kit, side: number, edge: number, t0: number, t1: number, tin
     const w = (t1 - t0) / tints.length;
     tints.forEach((tint, i) => {
       k.facade(side, edge, t0 + i * w, t0 + (i + 1) * w, WALK_Y);
+      k.open = side < 0 ? [!i, i === tints.length - 1] : [i === tints.length - 1, !i];
       altbau(k, w, { floors: floors - (i % 2), tint, roof: i % 2 ? 'ziegel' : 'mansarde', shops: [] });
       k.pop();
     });
+    k.open = [true, true];
   });
 }
 
@@ -69,7 +77,7 @@ export function buildCity(k: Kit, v: number) {
     case 0:
       // Bäckerei und Buchladen links, Speicher und Wohnhaus rechts
       row(k, -1, [
-        [13, house({ floors: 2, tint: 0xf0cf8e, shops: [SHOP.baecker, SHOP.buch], balconies: [[1, 2], [1, 4]], quoins: true, roof: 'ziegel' })],
+        [13, house({ floors: 2, tint: 0xf0cf8e, shops: [SHOP.baecker, SHOP.buch], balconies: [[1, 2], [1, 4]], quoins: true, roof: 'ziegel', mural: 'wandCafe' })],
         [11, house({ floors: 3, tint: 0xdb9b7a, trim: 0xf7ecd9, shops: [SHOP.papier], oriel: 1, lintels: ['gesims', 'segment', 'keil'] })],
       ]);
       row(k, 1, [
@@ -111,7 +119,7 @@ export function buildCity(k: Kit, v: number) {
       planter(k, -5.2, WALK_Y, -2, 0.42);
       planter(k, -5.2, WALK_Y, -9.6, 0.42, 0xffffff);
       bin(k, 7.3, WALK_Y, -14.4);
-      pennants(k, -22.8, 6.9);
+      pennants(k, -22.4, [1]);
       break;
     case 2:
       row(k, -1, [
@@ -119,7 +127,7 @@ export function buildCity(k: Kit, v: number) {
         [10, house({ floors: 3, tint: 0xf3e2bd, shops: [SHOP.eis], balconies: [[0, 2], [1, 2], [2, 2]], lintels: ['gesims', 'gesims', 'keil'] })],
       ]);
       row(k, 1, [
-        [14, house({ floors: 2, tint: 0xa9bcc6, trim: 0xf4efe4, shops: [SHOP.cafe, SHOP.buch], oriel: 4, quoins: true })],
+        [14, house({ floors: 2, tint: 0xa9bcc6, trim: 0xf4efe4, shops: [SHOP.cafe, SHOP.buch], oriel: 4, quoins: true, mural: 'wandBuch' })],
         [10, house({ floors: 2, tint: 0xefc27f, shops: [SHOP.apotheke], roof: 'ziegel', shutter: 0x6f4a34, lintels: ['flach', 'keil'] })],
       ]);
       streetTree(k, -1, -2.2);
@@ -148,7 +156,7 @@ export function buildCity(k: Kit, v: number) {
       adPillar(k, -8.6, WALK_Y, -13);
       bench(k, -1, -10.6, WALK_Y, -15.8);
       row(k, 1, [
-        [12, house({ floors: 3, tint: 0xe9a98c, shops: [SHOP.blumen], oriel: 3, balconies: [[1, 1]], lintels: ['giebel', 'segment', 'keil'] })],
+        [12, house({ floors: 3, tint: 0xe9a98c, shops: [SHOP.blumen], oriel: 3, balconies: [[1, 1]], lintels: ['giebel', 'segment', 'keil'], mural: 'wandHallo' })],
         [12, house({ floors: 2, tint: 0xf1e4c6, shops: [SHOP.musik], roof: 'ziegel', shutter: 0x3f6b74, quoins: true, lintels: ['gesims', 'keil'] })],
       ]);
       streetTree(k, 1, -5.8);
@@ -156,7 +164,7 @@ export function buildCity(k: Kit, v: number) {
       for (const t of [1.5, 10.8, 16.8, 23]) bollard(k, -4.6, WALK_Y, -t);
       planter(k, 5.2, WALK_Y, -22.6, 0.42, 0xffc857);
       bin(k, -7.6, WALK_Y, -17.8);
-      pennants(k, -11.8, 6.9);
+      pennants(k, -11.8, [-1]);
       break;
     case 4:
       // Hotel links, rechts Lücke mit bemalter Brandwand, Bäumen und parkendem Wagen
@@ -166,8 +174,8 @@ export function buildCity(k: Kit, v: number) {
       ]);
       row(k, 1, [
         [8, house({ floors: 2, tint: 0xd48a63, shops: [SHOP.baecker], lintels: ['gesims', 'keil'] })],
-        [7, () => gap(k)],
-        [9, house({ floors: 3, tint: 0xf3e6cb, shops: [SHOP.mode], balconies: [[1, 1], [2, 2]], lintels: ['segment', 'gesims', 'keil'] })],
+        [7, () => gap(k), 'lücke'],
+        [9, house({ floors: 3, tint: 0xf3e6cb, shops: [SHOP.mode], balconies: [[1, 1], [2, 2]], lintels: ['segment', 'gesims', 'keil'], mural: 'wandHallo' })],
       ]);
       streetTree(k, -1, -11.8);
       streetTree(k, -1, -22);
@@ -176,12 +184,12 @@ export function buildCity(k: Kit, v: number) {
       planter(k, -5.2, WALK_Y, -1.6, 0.44, 0xffffff);
       planter(k, -5.2, WALK_Y, -4.2, 0.44, 0xffffff);
       for (const t of [8.6, 11.4, 14.2]) bollard(k, 4.65, WALK_Y, -t);
-      lights(k, -13);
+      lights(k, -5.2);
       break;
     default:
       // Lichtspielhaus rechts, Wohnbau und Altbau links
       row(k, -1, [
-        [11, house({ floors: 3, tint: 0xcfa7a0, trim: 0xf8efe2, shops: [SHOP.buch], oriel: 3, lintels: ['gesims', 'segment', 'keil'] })],
+        [11, house({ floors: 3, tint: 0xcfa7a0, trim: 0xf8efe2, shops: [SHOP.buch], oriel: 3, lintels: ['gesims', 'segment', 'keil'], mural: 'wandBuch' })],
         [13, (q, W) => void modern(q, W, { floors: 2, tint: 0xf2e9da, wood: 0xa9713f, shops: [SHOP.cafe, SHOP.papier] })],
       ]);
       row(k, 1, [

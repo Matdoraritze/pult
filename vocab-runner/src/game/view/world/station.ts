@@ -405,7 +405,7 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
       planter(k, s * 5.3, WALK_Y, -2.4, 0.5, s > 0 ? 0xff8fa3 : 0xffc857);
       planter(k, s * 5.3, WALK_Y, -5.6, 0.5, s > 0 ? 0xffffff : 0xe8587a);
       k.facade(s, 13, 0, 9, WALK_Y);
-      k.simple(() => altbau(k, 9, { floors: 2, tint: s > 0 ? 0xe9b49a : 0xe3d3ae, shops: [] }));
+      altbau(k, 9, { floors: 2, tint: s > 0 ? 0xe9b49a : 0xe3d3ae, shops: [], lintels: ['giebel', 'keil'], balconies: [[0, 2]], quoins: s < 0 });
       k.pop();
     }
   } else {
@@ -421,7 +421,7 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
       const x1 = s > 0 ? 16 : -DE - 0.1;
       g.quad([x0, WALK_Y - 0.1, -15], [x1, WALK_Y - 0.1, -15], [x1, WALK_Y - 0.1, -L], [x0, WALK_Y - 0.1, -L]);
       k.facade(s, 10.5, 15, L, WALK_Y);
-      k.simple(() => altbau(k, 9, { floors: 2, tint: s > 0 ? 0xc8d0bc : 0xeac07e, shops: [], roof: 'ziegel' }));
+      altbau(k, 9, { floors: 2, tint: s > 0 ? 0xc8d0bc : 0xeac07e, shops: [], roof: 'ziegel', lintels: ['segment', 'keil'], shutter: s > 0 ? 0x4f7563 : 0x6f4a34, mural: s > 0 ? 'wandBuch' : undefined });
       k.pop();
       planter(k, s * 5.6, WALK_Y - 0.1, -18, 0.5, 0xffc857);
       planter(k, s * 5.6, WALK_Y - 0.1, -21.5, 0.5, 0xff8fa3);

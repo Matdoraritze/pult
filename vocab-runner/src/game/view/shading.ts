@@ -1,6 +1,7 @@
 // Gemeinsames Licht für die ganze Spielwelt: Sonne mit Schatten, Himmelslicht, Spiegelung, Tunnel- und Straßenlampen,
 // Dunst. Alle Materialien (Stadt, Züge, Figuren, Münzen …) benutzen dieselben Bausteine und dieselben Uniforms –
 // dadurch wirkt alles wie aus einem Guss, und ein Stimmungswechsel ist nur das Ändern weniger Werte.
+import { STREET_LAMP } from '../config';
 import {
   Color,
   FrontSide,
@@ -115,6 +116,8 @@ vec3 bendWorld(vec3 w) {
 `;
 
 export const LIGHT_GLSL = /* glsl */ `
+const float LAMP_X = ${STREET_LAMP.x.toFixed(2)};
+const float LAMP_Y = ${STREET_LAMP.y.toFixed(2)};
 uniform vec3 uSunDir, uSunCol, uAmbSky, uAmbGround, uAmbSun, uFogA, uFogB, uLampCol;
 uniform vec4 uFogP, uTunnel, uLamp;
 uniform float uTime;
@@ -181,22 +184,22 @@ vec3 tunnelLamps(vec3 w, vec3 n) {
   return TUBE * ((la + lb) * 0.62 + 0.085 + 0.04 * n.y);
 }
 
-/** Straßenlampen: links bei 6 m, rechts bei 18 m jedes Abschnitts (24 m), 5,4 m hoch. */
+/** Straßenlampen: links bei 6 m, rechts bei 18 m jedes Abschnitts (24 m). */
 vec3 streetLamps(vec3 w, vec3 n) {
   float s = -w.z / 24.0;
-  vec3 a = vec3(-3.7 - w.x, 5.4 - w.y, (fract(s + 0.25) - 0.5) * 24.0);
-  vec3 b = vec3(3.7 - w.x, 5.4 - w.y, (fract(s - 0.25) - 0.5) * 24.0);
+  vec3 a = vec3(-LAMP_X - w.x, LAMP_Y - w.y, (fract(s + 0.25) - 0.5) * 24.0);
+  vec3 b = vec3(LAMP_X - w.x, LAMP_Y - w.y, (fract(s - 0.25) - 0.5) * 24.0);
   float da = dot(a, a), db = dot(b, b);
-  float la = max(0.0, dot(n, a) / sqrt(da) * 0.85 + 0.15) / (da * 0.06 + 0.5);
-  float lb = max(0.0, dot(n, b) / sqrt(db) * 0.85 + 0.15) / (db * 0.06 + 0.5);
+  float la = max(0.0, dot(n, a) / sqrt(da) * 0.85 + 0.15) / (da * 0.042 + 0.5);
+  float lb = max(0.0, dot(n, b) / sqrt(db) * 0.85 + 0.15) / (db * 0.042 + 0.5);
   return uLampCol * (la + lb) * 2.6;
 }
 /** Spiegelbild der Laternen auf nasser Straße: lange Lichtstreifen zum Betrachter hin. */
 vec3 lampStreaks(vec3 w, vec3 r) {
-  float t = 5.1 / max(r.y, 0.02);
+  float t = (LAMP_Y - 0.3) / max(r.y, 0.02);
   vec2 h = w.xz + r.xz * t;
   float s = -h.y / 24.0;
-  vec4 d = vec4(h.x + 3.7, (fract(s + 0.25) - 0.5) * 24.0, h.x - 3.7, (fract(s - 0.25) - 0.5) * 24.0) / t;
+  vec4 d = vec4(h.x + LAMP_X, (fract(s + 0.25) - 0.5) * 24.0, h.x - LAMP_X, (fract(s - 0.25) - 0.5) * 24.0) / t;
   vec2 q = vec2(d.x * d.x * 260.0 + d.y * d.y * 9.0, d.z * d.z * 260.0 + d.w * d.w * 9.0);
   return uLampCol * ((exp(-q.x) + exp(-q.y)) * 5.0 * exp(-t * 0.012));
 }
@@ -225,6 +228,13 @@ Light lightAt(vec3 w, vec3 ng) {
   return L;
 }
 
+/** Glanz beruhigen: Wo sich die Normale von Bildpunkt zu Bildpunkt stark ändert, gilt die Fläche als rauer. */
+float calm(vec3 n, float rough) {
+  vec3 dx = dFdx(n), dy = dFdy(n);
+  float a = rough * rough;
+  return sqrt(sqrt(min(1.0, a * a + min(0.5 * (dot(dx, dx) + dot(dy, dy)), 0.2))));
+}
+
 /** Beleuchtung einer Oberfläche. alb linear, n Normale, v Richtung zum Auge. */
 vec3 shade(vec3 alb, vec3 n, float rough, float metal, float ao, vec3 w, vec3 v, Light L) {
   float ndv = clamp(dot(n, v), 0.001, 1.0);
@@ -243,12 +253,14 @@ vec3 shade(vec3 alb, vec3 n, float rough, float metal, float ao, vec3 w, vec3 v,
   vec3 r = reflect(-v, n);
   float lod = sqrt(rough) * 6.0;
   vec3 env = textureLod(uEnv, r, lod).rgb * L.open;
+  vec2 hit = w.xz + r.xz * ((6.3 - w.y) / max(r.y, 0.02));
+  // überspringt ein Bildpunkt ganze Lampen, zählt ihr Mittelwert – sonst flimmern Schienen im flachen Winkel
+  vec2 foot = fwidth(hit);
   if (L.inside > 0.0 && r.y > 0.02) {
-    float t = (6.3 - w.y) / r.y;
-    vec2 hit = vec2(w.x + r.x * t, w.z + r.z * t);
     float sz = abs(fract(-hit.y / 6.0) - 0.5) * 6.0;
     float bl = 0.12 + rough * 1.6;
-    float k = smoothstep(0.32 + bl, 0.32 - bl * 0.4, abs(abs(hit.x) - 2.55)) * smoothstep(0.75 + bl, 0.75 - bl * 0.4, sz);
+    float k = smoothstep(0.32 + bl + foot.x, 0.32 - bl * 0.4, abs(abs(hit.x) - 2.55)) / (1.0 + foot.x * 1.5);
+    k *= mix(smoothstep(0.75 + bl, 0.75 - bl * 0.4, sz), 0.25, smoothstep(1.0, 4.5, foot.y));
     env += TUBE * (k * 7.0 / (1.0 + rough * 14.0) + 0.05) * uLamp.x * L.inside;
   }
   vec4 rr = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
@@ -424,6 +436,9 @@ void main() {
   vec3 n = ng;
 #endif
   float rough = clamp(d.z * (1.0 - vMat.y), 0.05, 1.0);
+#ifdef NORMALMAPS
+  rough = calm(n, rough);
+#endif
   float ao = vAo * mix(0.72, 1.0, d.w);
   Light L = lightAt(vW, ng);
   // Nässe: Boden spiegelt, Pfützen stehen in den Vertiefungen

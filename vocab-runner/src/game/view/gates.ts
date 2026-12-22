@@ -172,8 +172,10 @@ void main() {
   if (vH >= 0.0) {
     float r = length(vec2(x, (y - 0.32) * 1.45));
     float k = vH * 2.6;
-    a += exp(-pow((r - k) * 5.0, 2.0)) * max(0.0, 1.0 - vH * 1.3) * 1.6 + exp(-vH * 6.0) * 0.7 * (1.0 - y);
+    a += exp(-pow((r - k) * 5.0, 2.0)) * max(0.0, 1.0 - vH * 1.3) * 1.1 + exp(-vH * 6.0) * 0.4 * (1.0 - y);
   }
+  // im Tunnel ist das Auge an wenig Licht gewöhnt: Dort genügt weniger, sonst überstrahlt der Vorhang die Figur
+  a *= 1.0 - 0.45 * smoothstep(-1.0, 3.0, tunnelDepth(vec3(0.0, 2.0, vP.z)));
   float len = length(vP - cameraPosition);
   // dicht vor der Kamera vergeht das Licht, sonst füllt es das ganze Bild
   a *= exp(-pow(max(0.0, len - uFogP.x) * uFogP.y * 0.7, 1.6)) * uFade * smoothstep(2.0, 9.0, len);
