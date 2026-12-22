@@ -6,6 +6,7 @@ import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevCombo
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
+import { cue, soundState } from './klang/regie';
 import { GameSim, type AnswerLog, type SimEvent } from './sim';
 import { clamp, damp, elapsed, hashString, smoothstep } from './util';
 import { Ambient } from './view/ambient';
@@ -91,7 +92,6 @@ export interface RunOptions {
   tempo: Tempo;
   interval: number;
   quiz: QuizProvider | null;
-  sound: boolean;
   haptics: boolean;
   seed?: number;
 }
@@ -163,6 +163,9 @@ export class Engine {
   set covered(px: number) {
     this.rig.headroom = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.5);
   }
+  /** Vorschau in der Figurenauswahl: So lange klingen Sprung und Rutschen auch im Menü (Sekunden) */
+  private previewing = 0;
+  private unlisten: () => void;
   /** Grafik verloren (false) bzw. wieder da (true). */
   onGraphics?: (ok: boolean) => void;
 
@@ -192,6 +195,7 @@ export class Engine {
     this.powerItems = new PowerItems(mats, this.halos);
     this.powerAura = new PowerAura(mats.gold, this.halos);
     this.moments = new MomentShow(this.fx, this.halos);
+    this.moments.onBurst = (side) => this.sfx.firework(side);
     this.ambient = new Ambient(mats);
     this.applyQuality();
     this.renderer.setPixelRatio(this.perf.ratio);
@@ -218,6 +222,7 @@ export class Engine {
     this.resize();
     document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener('blur', this.onBlur);
+    this.unlisten = this.sfx.listen();
     canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
   }
@@ -259,6 +264,9 @@ export class Engine {
     this.scene.remove(warm);
     this.stage.render(this.rig.cam);
     this.loop(performance.now());
+    // Klänge erst jetzt berechnen: Bis hierhin gehört die Rechenzeit dem Bild
+    this.sfx.prepare();
+    if (this.active) this.sfx.setScene('menu');
   }
 
   /**
@@ -307,11 +315,12 @@ export class Engine {
     this.rig.attractTarget = 1;
     this.controls.enabled = false;
     this.clearGates();
+    this.sfx.resume();
+    this.sfx.setScene('menu');
   }
 
   startRun(o: RunOptions) {
-    this.sfx.enabled = o.sound;
-    this.sfx.unlock();
+    this.sfx.begin();
     this.haptics = o.haptics;
     const params = new URLSearchParams(location.search);
     const seed = o.seed ?? (params.get('seed') ? hashString(params.get('seed')!) : (Math.random() * 2 ** 31) | 0);
@@ -370,7 +379,7 @@ export class Engine {
     if (this.mode === 'run' || this.mode === 'paused') {
       this.mode = 'quit';
       this.controls.enabled = false;
-      this.sfx.suspend();
+      this.sfx.finish();
     }
     return r;
   }
@@ -382,7 +391,11 @@ export class Engine {
     if (on) {
       this.last = performance.now();
       this.loop(this.last);
-    } else cancelAnimationFrame(this.raf);
+      if (this.mode === 'attract') this.sfx.setScene('menu');
+    } else {
+      cancelAnimationFrame(this.raf);
+      this.sfx.setScene('off');
+    }
   }
 
   input(a: Action) {
@@ -401,8 +414,8 @@ export class Engine {
   private onVisibility = () => {
     if (document.visibilityState === 'hidden') {
       this.pause();
-      this.sfx.suspend();
-    }
+      this.sfx.sleep();
+    } else this.sfx.wake();
   };
 
   private onBlur = () => {
@@ -492,7 +505,10 @@ export class Engine {
     this.character.shine = damp(this.character.shine, golden ? 1 : 0, 3, sdt);
     // Freudensprung: alles, was an der Figur hängt, geht mit
     const up = r.y + this.character.lift;
-    if (this.character.motion?.touch) this.fx.land(r.x, -P, 0.9);
+    if (this.character.motion?.touch) {
+      this.fx.land(r.x, -P, 0.9);
+      this.sfx.touch();
+    }
     const hs = 1 - Math.min(0.6, up / 3);
     this.shadow.position.set(r.x, 0.035, -P + 0.05);
     this.shadow.scale.set(1.15 * hs * (r.sliding ? 1.3 : 1), 1, 1.15 * hs * (r.sliding ? 1.9 : 1.15));
@@ -527,6 +543,8 @@ export class Engine {
     this.world.update(absS, cam);
     this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), chunks: this.world.chunks });
 
+    this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt));
+    this.previewing = Math.max(0, this.previewing - dt);
     this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8) });
     this.world.changed = false;
     this.legend();
@@ -556,7 +574,13 @@ export class Engine {
     this.world.near = q.near;
     this.fx.amount = q.particles;
     this.character.size = q.name === 'low' ? 512 : 1024;
+    this.sfx.dry = q.name === 'low';
     this.stage.frugal = false;
+  }
+
+  /** Grafikstufe, die gerade gilt */
+  get quality(): QualityName {
+    return this.stage.quality.name;
   }
 
   /** Grafikstufe aus den Einstellungen – wirkt sofort, auch mitten im Startbildschirm. */
@@ -634,6 +658,7 @@ export class Engine {
     if (step && !r.airborne && !r.sliding) {
       const f = this.heads[step - 1];
       this.fx.step(f.x, f.z, 1 + this.rig.rush * 0.6);
+      if (this.mode === 'run') this.sfx.step(step);
     }
   }
 
@@ -646,19 +671,18 @@ export class Engine {
     this.fx.streak(s.runner.x, -s.P, m.stage);
     this.character.play(m.stage === 1 ? 'both' : m.stage === 2 ? 'leap' : 'spin');
     this.character.glow(...MOMENT_GLOW[m.stage], 1.3);
-    this.sfx.combo(3);
     if (this.haptics) haptic([20, 40, 20, 40, 20, 40, 60]);
   }
 
   private handle(events: SimEvent[]) {
     const s = this.sim;
     for (const e of events) {
+      if (this.mode !== 'attract' || this.previewing > 0) cue(this.sfx, e, s);
       switch (e.type) {
         case 'coin':
           this.props.pop(e.coin, s.runner.x, e.magnet);
           if (e.magnet) this.fx.coin(s.runner.x, s.runner.y + 1.0, -s.P - 0.3, true);
           else this.fx.coin(LANE_X[e.coin.lane], e.coin.y, -e.coin.s);
-          this.sfx.coin();
           this.character.motion?.coin(e.magnet ? 0 : LANE_X[e.coin.lane] - s.runner.x);
           break;
         case 'power': {
@@ -670,7 +694,6 @@ export class Engine {
             this.rig.launch();
           }
           if (p.kind === 'double') this.moments.double();
-          this.sfx.power(p.kind);
           this.character.play(p.kind);
           this.character.glow(...POWER_GLOW[p.kind], 1.1);
           this.rig.fovKick(0.6);
@@ -682,7 +705,6 @@ export class Engine {
           break;
         }
         case 'power-end':
-          if (!e.used) this.sfx.powerEnd();
           this.cb.onPowerEnd?.(e.kind, e.used);
           this.emitHud();
           break;
@@ -690,7 +712,6 @@ export class Engine {
           this.fx.shieldBreak(s.runner.x, 1.0, -s.P - 0.6);
           this.powerAura.shatter();
           this.fx.puff(LANE_X[e.o.lane], 1.0, -Math.max(e.o.s, s.P + 1));
-          this.sfx.shield();
           this.rig.shake(0.22);
           if (this.haptics) haptic([20, 30, 40]);
           break;
@@ -700,7 +721,6 @@ export class Engine {
           this.emitHud();
           if (big) break; // wird größer gefeiert
           this.fx.combo(s.runner.x, -s.P, e.bonus.level);
-          this.sfx.combo(e.bonus.level);
           this.character.play(e.bonus.level > 1 ? 'both' : 'fist');
           this.rig.fovKick(1 + e.bonus.level * 0.3);
           if (this.haptics) haptic([12, 24, 12, 24, 30]);
@@ -717,7 +737,6 @@ export class Engine {
           break;
         case 'question':
           this.gates.ask(e.gate);
-          this.sfx.question();
           this.cb.onQuestion?.(e.gate);
           break;
         case 'answer': {
@@ -725,14 +744,11 @@ export class Engine {
           const big = g.correct && !!streakMoment(s.streak);
           this.gates.resolve(g, big);
           this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big);
-          this.sfx.gate();
           if (g.correct) {
-            this.sfx.correct();
             this.character.play('fist');
             this.rig.fovKick(1);
             if (this.haptics) haptic(18);
           } else {
-            this.sfx.wrong();
             this.character.play('wrong');
             if (this.haptics) haptic([30, 50, 30]);
           }
@@ -741,13 +757,11 @@ export class Engine {
           break;
         }
         case 'bump':
-          this.sfx.bump();
           this.character.motion?.bumped(Math.sign(LANE_X[e.o.lane] - s.runner.x) || 1);
           this.rig.shake(0.16);
           if (this.haptics) haptic(25);
           break;
         case 'crash':
-          this.sfx.crash();
           this.moments.stop();
           this.rig.endMoment();
           this.rig.shake(0.42);
@@ -768,20 +782,16 @@ export class Engine {
         case 'runner':
           switch (e.e) {
             case 'jump':
-              this.sfx.jump();
               this.fx.jump(s.runner.x, -s.P);
               break;
             case 'land':
-              this.sfx.land();
               this.fx.land(s.runner.x, -s.P);
               this.rig.shake(0.03);
               break;
             case 'slide':
-              this.sfx.slide();
               this.fx.slide(s.runner.x, -s.P);
               break;
             case 'lane':
-              this.sfx.lane();
               if (!s.runner.airborne) this.fx.step(s.runner.x, -s.P, 1.7);
               break;
             case 'edge':
@@ -897,6 +907,7 @@ export class Engine {
   preview(a: Action) {
     if (this.mode !== 'attract') return;
     this.attractTimer = 2.5;
+    this.previewing = 1.2;
     this.sim.input(a);
   }
 
@@ -929,6 +940,8 @@ export class Engine {
       shieldSaves: s.shieldSaves,
       character: this.character.lookId,
       pixelRatio: this.perf.ratio,
+      quality: this.stage.quality.name,
+      frugal: this.stage.frugal,
       calls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
       clock: s.clock,
@@ -943,6 +956,8 @@ export class Engine {
     this.controls.dispose();
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('blur', this.onBlur);
+    this.unlisten();
+    this.sfx.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

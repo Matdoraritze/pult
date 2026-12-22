@@ -103,6 +103,25 @@ function sanitizeList(l: Partial<VocabList>, now: number): VocabList | null {
 const num0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
+const oneOf = <T extends string>(v: unknown, all: readonly T[], or: T): T => (all.includes(v as T) ? (v as T) : or);
+
+/** Einstellungen aus Speicher oder Sicherung: Fehlendes und Unlesbares bekommt den Standardwert. */
+function cleanSettings(s: Partial<Settings> | undefined): Settings {
+  const d = DEFAULT_SETTINGS;
+  const m = { ...d, ...(s && typeof s === 'object' ? s : {}) };
+  const between = (v: unknown, lo: number, hi: number, or: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+  return {
+    questionInterval: between(m.questionInterval, 7, 20, d.questionInterval),
+    direction: oneOf(m.direction, ['forward', 'reverse', 'mixed'], d.direction),
+    tempo: oneOf(m.tempo, ['relaxed', 'normal', 'fast'], d.tempo),
+    sound: m.sound !== false,
+    volume: between(m.volume, 0, 1, d.volume),
+    music: m.music !== false,
+    haptics: m.haptics !== false,
+    graphics: oneOf(m.graphics, ['auto', 'low', 'medium', 'high'], d.graphics),
+  };
+}
+
 /** Gespeichertes Profil mit den Standardwerten auffüllen – ältere Spielstände bleiben gültig. */
 function mergeProfile(p: Partial<Profile> | undefined): Profile {
   const d = defaultProfile();
@@ -123,7 +142,7 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
   return {
     ...d,
     ...p,
-    settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) },
+    settings: cleanSettings(p.settings),
     mistakes: Array.isArray(p.mistakes) ? p.mistakes : [],
     characters: [...new Set(characters)],
     character,

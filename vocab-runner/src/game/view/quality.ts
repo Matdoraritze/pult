@@ -1,6 +1,6 @@
 // Grafikstufen: was das Gerät leisten muss. „Automatisch“ schätzt nach der Grafikkarte und lernt aus der Bildrate.
 export type QualityName = 'low' | 'medium' | 'high';
-export type GraphicsSetting = 'auto' | QualityName;
+export type { Graphics as GraphicsSetting } from '../../vocab/types';
 
 export interface Quality {
   name: QualityName;

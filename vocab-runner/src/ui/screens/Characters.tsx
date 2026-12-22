@@ -48,8 +48,6 @@ export function Characters({ engine }: { engine: Engine | null }) {
     }
     if (buyCharacter(def.id)) {
       if (engine) {
-        engine.sfx.enabled = getState().profile.settings.sound;
-        engine.sfx.unlock();
         engine.sfx.achievement();
         engine.preview('jump');
       }

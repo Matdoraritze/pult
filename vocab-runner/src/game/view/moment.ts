@@ -62,6 +62,9 @@ export class MomentShow {
     return this.t >= 0;
   }
 
+  /** Feuerwerk zündet. side: −1 links … 1 rechts */
+  onBurst?: (side: number) => void;
+
   start(m: StreakMoment) {
     this.stage = m.stage;
     this.t = 0;
@@ -138,7 +141,11 @@ export class MomentShow {
       this.gone = true;
       this.fx.dissolve(p.x, y + 0.3, p.z - 1, 1.5, this.stage);
     }
-    for (const s of this.shells) if (s.t <= t && p.sky) this.fx.firework(p.x * 0.3 + s.x, s.y, p.z + s.z, s.hue, p.night);
+    for (const s of this.shells) {
+      if (s.t > t || !p.sky) continue;
+      this.fx.firework(p.x * 0.3 + s.x, s.y, p.z + s.z, s.hue, p.night);
+      this.onBurst?.(s.x / 17);
+    }
     this.shells = this.shells.filter((s) => s.t > t);
     if (t > this.end + 1.4 && !this.shells.length) this.t = -1;
   }

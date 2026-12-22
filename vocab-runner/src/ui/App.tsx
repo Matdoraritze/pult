@@ -24,16 +24,19 @@ export function App() {
   const route = useRoute();
   const ready = useStore((s) => s.ready);
   const character = useStore((s) => s.profile.character);
+  const { sound, volume, music, graphics } = useStore((s) => s.profile.settings);
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
   /** Das Gerät hat die 3D-Grafik angehalten (kommt meist nach kurzer Zeit zurück). */
   const [graphicsLost, setGraphicsLost] = useState(false);
 
+  // erst wenn die Einstellungen geladen sind: Die Grafikstufe entscheidet, welche Bilder überhaupt geladen werden
   useEffect(() => {
+    if (!ready) return;
     let e: Engine;
     try {
-      e = new Engine(stage.current!);
+      e = new Engine(stage.current!, graphics);
     } catch (err) {
       console.error(err);
       setEngineState('failed');
@@ -50,7 +53,9 @@ export function App() {
       },
     );
     return () => e.dispose();
-  }, []);
+  }, [ready]);
+  useEffect(() => engine?.sfx.set({ sound, volume, music }), [engine, sound, volume, music]);
+  useEffect(() => void engine?.setGraphics(graphics), [engine, graphics]);
 
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
   useEffect(() => {
@@ -70,7 +75,7 @@ export function App() {
       {ready && route.name === 'list' && <ListDetail id={route.id} key={route.id} />}
       {ready && route.name === 'import' && <Import id={route.id} key={route.id} />}
       {ready && route.name === 'stats' && <Stats />}
-      {ready && route.name === 'settings' && <Settings />}
+      {ready && route.name === 'settings' && <Settings engine={engine} />}
       {ready && route.name === 'characters' && <Characters engine={engine} />}
       {ready && route.name === 'trophies' && <Trophies />}
       <ToastHost />

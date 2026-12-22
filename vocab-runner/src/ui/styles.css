@@ -562,6 +562,120 @@ textarea.field {
   transform: translateX(20px);
 }
 
+.switch:disabled {
+  opacity: 0.4;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  color: var(--text-2);
+}
+
+.slider > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.slider input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--blue) var(--v), var(--bg-fill-strong) var(--v));
+}
+
+.slider input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-fill-strong);
+}
+
+.slider input::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+
+.slider input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -12px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.slider input::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.slider.off {
+  opacity: 0.4;
+}
+
+.slider.off input {
+  cursor: default;
+}
+
+/* Schalter mit Symbol nebeneinander (Pause) */
+.toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.toggles button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 12px;
+  background: var(--bg-fill);
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 500;
+  transition: background 0.2s, color 0.2s;
+}
+
+.toggles button[aria-pressed='true'] {
+  color: var(--text);
+}
+
+.toggles button:active {
+  background: var(--bg-fill-strong);
+}
+
+.toggles button:disabled {
+  opacity: 0.45;
+}
+
+.toggles svg {
+  width: 22px;
+  height: 22px;
+}
+
 .stepper {
   display: inline-flex;
   align-items: center;

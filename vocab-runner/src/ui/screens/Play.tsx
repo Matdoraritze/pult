@@ -7,9 +7,9 @@ import { LIVES, streakMoment, type ComboBonus, type PowerKind, type StreakMoment
 import type { Engine, HudState, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
-import { activeList, finishRun, getState, grantAchievements, useStore } from '../../vocab/store';
+import { activeList, finishRun, getState, grantAchievements, updateSettings, useStore } from '../../vocab/store';
 import type { RunSummary } from '../../vocab/types';
-import { IconArrow, IconBoost, IconCheck, IconDouble, IconFlame, IconInfo, IconMagnet, IconPause, IconShieldFill, IconX } from '../icons';
+import { IconArrow, IconBoost, IconCheck, IconDouble, IconFlame, IconInfo, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff, IconX } from '../icons';
 import { Sheet, num } from '../kit';
 import { Badge } from '../parts/Badge';
 import { canPlay, createQuizProvider, type QuestionMeta, type QuizSession } from '../quiz-provider';
@@ -282,6 +282,8 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         const s = save(r);
         // kurz die Szene wirken lassen, dann die Auswertung
         later(() => mounted.current && s && setSummary(s), 900);
+        // Rekord: Glocken, sobald der Schlussakkord verklungen ist
+        if (s?.newHighscore) later(() => engine.sfx.record(), 1900);
       },
       onPauseChange: (p) => setPaused(p),
       onFirstAction: () => {
@@ -293,7 +295,6 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       tempo: settings.tempo,
       interval: settings.questionInterval,
       quiz,
-      sound: settings.sound,
       haptics: settings.haptics,
     });
   };
@@ -487,6 +488,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
             </span>
           </p>
         )}
+        <PauseSound engine={engine} />
         <div class="stack">
           <button class="btn btn-primary btn-block btn-lg" data-autofocus disabled={graphicsLost} onClick={resume}>
             Weiter
@@ -503,6 +505,30 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       <Sheet open={!!summary} dismissible={false} class="summary-sheet">
         {summary && <Summary s={summary} unlocks={runUnlocks} onAgain={restart} onDone={done} />}
       </Sheet>
+    </div>
+  );
+}
+
+/** Ton und Musik mitten im Spiel umschalten, ohne den Lauf zu verlassen. */
+function PauseSound({ engine }: { engine: Engine | null }) {
+  const { sound, music, volume } = useStore((s) => s.profile.settings);
+  return (
+    <div class="toggles" role="group" aria-label="Ton">
+      <button
+        aria-pressed={sound ? 'true' : 'false'}
+        onClick={() => {
+          updateSettings({ sound: !sound });
+          engine?.sfx.set({ sound: !sound, volume, music });
+          if (!sound) engine?.sfx.preview();
+        }}
+      >
+        {sound ? <IconSound /> : <IconSoundOff />}
+        {sound ? 'Ton an' : 'Ton aus'}
+      </button>
+      <button aria-pressed={sound && music ? 'true' : 'false'} disabled={!sound} onClick={() => updateSettings({ music: !music })}>
+        <IconMusic />
+        {sound && music ? 'Musik an' : 'Musik aus'}
+      </button>
     </div>
   );
 }

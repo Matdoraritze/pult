@@ -213,7 +213,7 @@ export function Segmented<T extends string | number>(props: {
   );
 }
 
-export function Switch(props: { checked: boolean; onChange: (v: boolean) => void; label: string; id?: string }) {
+export function Switch(props: { checked: boolean; onChange: (v: boolean) => void; label: string; id?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
@@ -222,8 +222,35 @@ export function Switch(props: { checked: boolean; onChange: (v: boolean) => void
       role="switch"
       aria-checked={props.checked ? 'true' : 'false'}
       aria-label={props.label}
+      disabled={props.disabled}
       onClick={() => props.onChange(!props.checked)}
     />
+  );
+}
+
+/** Schieberegler 0…100 %. onDone meldet das Loslassen (z. B. für eine Hörprobe). */
+export function Slider(props: { value: number; onChange: (v: number) => void; onDone?: (v: number) => void; label: string; id?: string; disabled?: boolean; before?: ComponentChildren; after?: ComponentChildren }) {
+  const pct = Math.round(props.value * 100);
+  const read = (e: Event) => Number((e.currentTarget as HTMLInputElement).value) / 100;
+  return (
+    <div class={`slider${props.disabled ? ' off' : ''}`}>
+      {props.before}
+      <input
+        type="range"
+        id={props.id}
+        min={0}
+        max={100}
+        step={5}
+        value={pct}
+        disabled={props.disabled}
+        style={`--v:${pct}%`}
+        aria-label={props.label}
+        aria-valuetext={`${pct} %`}
+        onInput={(e) => props.onChange(read(e))}
+        onChange={(e) => props.onDone?.(read(e))}
+      />
+      {props.after}
+    </div>
   );
 }
 
