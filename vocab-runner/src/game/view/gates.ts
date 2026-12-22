@@ -666,10 +666,20 @@ export class Gates {
     return this.pool.filter((p) => p.gate).map((p) => ({ id: p.gate!.id, room: p.room, k: +p.k.toFixed(3), cap: +this.cap(p).toFixed(3) }));
   }
 
-  /** Zwei Tore vorab anlegen (mehr sind nie gleichzeitig in Sicht) – für Shader und Texturen vor dem ersten Lauf. */
+  /**
+   * Zwei Tore vorab anlegen (mehr sind nie gleichzeitig in Sicht) – für Shader und Texturen vor dem ersten Lauf. Jede
+   * Tafel wird einmal beschrieben: Sonst lädt der Browser die Schrift erst bei der ersten Frage, und das Bild stockt.
+   */
   warm(): Group {
     const g = new Group();
-    for (let i = 0; i < 2; i++) g.add(this.make().group);
+    for (let i = 0; i < 2; i++) {
+      const inst = this.make();
+      for (const b of inst.boards) {
+        b.draw('Vögel zählen', 'active');
+        b.showIdle();
+      }
+      g.add(inst.group);
+    }
     return g;
   }
 

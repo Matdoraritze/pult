@@ -1,32 +1,43 @@
-// Sonnenschatten. Die feste Welt wird nur neu gezeichnet, wenn das Fenster ein Stück weiterrückt; in jedem Bild
-// kommen dann nur die beweglichen Dinge dazu (Figur, Züge, Tore …). Das spart auf dem Handy den größten Teil der Arbeit.
+// Sonnenschatten in zwei Lagen. Die feste Welt liegt auf einer eigenen Karte und wird nur neu gezeichnet, wenn das
+// Fenster ein Stück weiterrückt – im Hintergrund und über mehrere Bilder verteilt, damit es dabei nie ruckelt.
+// In jedem Bild kommen dann nur die beweglichen Dinge dazu (Figur, Züge, Tore …).
 import {
   DepthFormat,
   DepthTexture,
   DoubleSide,
+  Frustum,
   LessEqualCompare,
   LinearFilter,
+  Matrix4,
   OrthographicCamera,
+  Scene,
   ShaderMaterial,
-  UnsignedIntType,
+  UnsignedShortType,
   Vector3,
   WebGLRenderTarget,
-  type Scene,
+  type BufferGeometry,
+  type Mesh,
+  type Object3D,
   type Texture,
   type WebGLRenderer,
 } from 'three';
 import { U } from './shading';
 
-/** Ebenen für den Schattenwurf (zusätzlich zur Sichtebene 0). */
-export const CAST_STATIC = 1;
-export const CAST_LEAVES = 2;
+/** Ebenen für den Schattenwurf (zusätzlich zur Sichtebene 0): feste Welt und Bewegliches. */
+export const CAST_FIXED = 1;
 export const CAST_MOVING = 3;
 
-const BACK = 4; // Meter hinter der Kamera
+const BACK = 7; // Meter hinter der Kamera
 const STEP = 12; // so oft rückt das Fenster weiter
+const EARLY = 5; // so viele Meter vorher beginnt die Arbeit am nächsten Fenster
+const BUDGET = 26000; // Dreiecke der festen Welt je Bild
+
+/** Feste Netze, die in das Lichtfenster ragen: Körper und Laub (mit Löchern in der Blattform). */
+export type Casters = (view: Frustum, solid: Mesh[], leaves: Mesh[]) => void;
 
 function target(w: number, h: number) {
-  const depth = new DepthTexture(w, h, UnsignedIntType);
+  // 16 Bit genügen (3 mm Auflösung) und halbieren den Speicherverkehr
+  const depth = new DepthTexture(w, h, UnsignedShortType);
   depth.format = DepthFormat;
   depth.compareFunction = LessEqualCompare;
   depth.minFilter = depth.magFilter = LinearFilter;
@@ -56,17 +67,51 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * p;
 }`;
 
-export class SunShadow {
+const triangles = (g: BufferGeometry) => (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
+
+/** Eine Karte der festen Welt: ihr Fenster auf die Strecke und was darauf noch zu zeichnen ist. */
+class Plate {
+  readonly target: WebGLRenderTarget;
   readonly cam = new OrthographicCamera();
-  private fixed: WebGLRenderTarget;
+  /** von der Welt auf die Karte */
+  readonly matrix = new Matrix4();
+  readonly sun = new Vector3();
+  win = NaN;
+  dir = -1;
+  version = -1;
+  readonly solid: Mesh[] = [];
+  readonly leaves: Mesh[] = [];
+
+  constructor(w: number, h: number) {
+    this.target = target(w, h);
+    this.cam.matrixAutoUpdate = false;
+    this.cam.matrixWorldAutoUpdate = false;
+  }
+  get busy() {
+    return this.solid.length + this.leaves.length > 0;
+  }
+  /** angefangene Arbeit verwerfen */
+  drop() {
+    this.solid.length = this.leaves.length = 0;
+    this.win = NaN;
+  }
+}
+
+export class SunShadow {
+  /** die gezeigte Karte der festen Welt und die, an der gerade gearbeitet wird */
+  private shown: Plate;
+  private draft: Plate;
+  /** feste und bewegliche Schatten zusammen – diese Karte sehen die Materialien */
   private out: WebGLRenderTarget;
   private solid: ShaderMaterial;
   private leaves: ShaderMaterial;
-  private window = NaN;
-  private sun = new Vector3();
-  private dirty = true;
-  /** wie oft die feste Welt neu gezeichnet wurde (Messung) */
+  private stage = new Scene();
+  private version = 0;
+  private view = new Frustum();
+  private m4 = new Matrix4();
+  /** wie oft die feste Welt neu gezeichnet wurde: insgesamt und davon in einem Rutsch (Messung) */
   redraws = 0;
+  atOnce = 0;
 
   constructor(
     readonly width: number,
@@ -75,9 +120,10 @@ export class SunShadow {
     readonly reach: number,
     leafTex: { value: Texture | null },
   ) {
-    this.fixed = target(width, height);
+    this.shown = new Plate(width, height);
+    this.draft = new Plate(width, height);
     this.out = target(width, height);
-    const base = { side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 2.2, polygonOffsetUnits: 6, colorWrite: false };
+    const base = { side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 2.2, polygonOffsetUnits: 4, colorWrite: false };
     this.solid = new ShaderMaterial({ ...base, vertexShader: depthVertex, fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' });
     this.leaves = new ShaderMaterial({
       ...base,
@@ -86,41 +132,41 @@ export class SunShadow {
       vertexShader: depthVertex,
       fragmentShader: 'uniform sampler2D uLeaf; varying vec2 vUv; void main() { if (texture2D(uLeaf, vUv).a < 0.42) discard; gl_FragColor = vec4(1.0); }',
     });
-    this.cam.matrixAutoUpdate = false;
+    this.stage.matrixWorldAutoUpdate = false;
     U.uShadow.value = this.out.depthTexture;
     U.uShadowP.value.x = 1 / width;
     U.uShadowP.value.y = 1 / height;
   }
 
+  /** In der Nähe ist etwas Neues aufgetaucht: Karte bei nächster Gelegenheit erneuern. */
   invalidate() {
-    this.dirty = true;
+    this.version++;
   }
 
   /** Fenster auf die Strecke legen: von z0 (etwas hinter der Kamera) in Blickrichtung dir (−1 = voraus, +1 = zurück). */
-  private fit(camZ: number, dir: number) {
-    const L = this.sun;
-    const cam = this.cam;
+  private fit(p: Plate, camZ: number, dir: number) {
+    const L = p.sun;
+    const cam = p.cam;
     // Achsen der Karte: quer zur Straße und längs der Straße
     const x = new Vector3(L.y, -L.x, 0).normalize();
     const y = new Vector3().crossVectors(L, x).normalize();
     const lo = new Vector3(Infinity, Infinity, Infinity);
     const hi = new Vector3(-Infinity, -Infinity, -Infinity);
-    const p = new Vector3();
+    const c = new Vector3();
+    const q = new Vector3();
     for (const px of [-13, 13])
       for (const py of [-1, 12])
         for (const pz of [camZ - dir * BACK, camZ + dir * (this.reach + STEP)]) {
-          p.set(px, py, pz);
-          const q = new Vector3(p.dot(x), p.dot(y), p.dot(L));
+          c.set(px, py, pz);
+          q.set(c.dot(x), c.dot(y), c.dot(L));
           lo.min(q);
           hi.max(q);
         }
     // auf ganze Texel einrasten, damit die Ränder beim Laufen nicht flimmern
-    const tx = (hi.x - lo.x) / this.width;
-    const ty = (hi.y - lo.y) / this.height;
-    const x0 = Math.floor(lo.x / tx) * tx;
-    const y0 = Math.floor(lo.y / ty) * ty;
     const wx = hi.x - lo.x;
     const wy = hi.y - lo.y;
+    const x0 = Math.floor((lo.x * this.width) / wx) * (wx / this.width);
+    const y0 = Math.floor((lo.y * this.height) / wy) * (wy / this.height);
     cam.left = 0;
     cam.right = wx;
     cam.bottom = 0;
@@ -132,52 +178,100 @@ export class SunShadow {
     cam.matrixWorld.copy(cam.matrix);
     cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
     cam.updateProjectionMatrix();
-    const m = U.uShadowM.value;
-    m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-    m.multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    p.matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+    p.matrix.multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   }
 
-  render(renderer: WebGLRenderer, scene: Scene, camZ: number, dir = -1) {
-    const win = dir < 0 ? Math.floor(-camZ / STEP) : 1e7 + Math.floor(camZ / STEP);
-    const prev = renderer.getRenderTarget();
-    const auto = renderer.autoClear;
-    const override = scene.overrideMaterial;
-    const cam = this.cam;
-    if (this.dirty || win !== this.window || this.sun.distanceToSquared(U.uSunDir.value) > 1e-6) {
-      this.window = win;
-      this.dirty = false;
-      this.sun.copy(U.uSunDir.value);
-      this.fit((dir < 0 ? -win : win - 1e7) * STEP, dir);
-      renderer.setRenderTarget(this.fixed);
-      renderer.autoClear = true;
-      cam.layers.set(CAST_STATIC);
-      scene.overrideMaterial = this.solid;
-      renderer.render(scene, cam);
-      renderer.autoClear = false;
-      cam.layers.set(CAST_LEAVES);
-      scene.overrideMaterial = this.leaves;
-      renderer.render(scene, cam);
-      this.redraws++;
-      // Ziel anlegen, damit gleich hineinkopiert werden kann
-      renderer.setRenderTarget(this.out);
-      renderer.initRenderTarget(this.out);
+  /** Karte für ein Fenster beginnen: leeren und sammeln, was hineingehört. */
+  private begin(r: WebGLRenderer, p: Plate, casters: Casters, win: number, dir: number) {
+    p.drop();
+    p.win = win;
+    p.dir = dir;
+    p.version = this.version;
+    p.sun.copy(U.uSunDir.value);
+    this.fit(p, dir * win * STEP, dir);
+    r.setRenderTarget(p.target);
+    r.clear(true, true, false);
+    this.view.setFromProjectionMatrix(this.m4.multiplyMatrices(p.cam.projectionMatrix, p.cam.matrixWorldInverse));
+    casters(this.view, p.solid, p.leaves);
+    this.redraws++;
+  }
+
+  /** So viel davon zeichnen, wie das Budget (in Dreiecken) erlaubt. */
+  private work(r: WebGLRenderer, p: Plate, budget: number) {
+    r.setRenderTarget(p.target);
+    for (const [list, mat] of [
+      [p.solid, this.solid],
+      [p.leaves, this.leaves],
+    ] as const) {
+      if (!list.length || budget <= 0) continue;
+      const now: Mesh[] = [];
+      while (list.length && budget > 0) {
+        const m = list.pop()!;
+        // inzwischen abgebaut
+        if (!m.visible) continue;
+        now.push(m);
+        budget -= triangles(m.geometry);
+      }
+      this.draw(r, now, mat, p.cam, CAST_FIXED);
     }
-    renderer.copyTextureToTexture(this.fixed.depthTexture!, this.out.depthTexture!);
-    renderer.setRenderTarget(this.out);
-    renderer.autoClear = false;
-    cam.layers.set(CAST_MOVING);
-    scene.overrideMaterial = this.solid;
-    renderer.render(scene, cam);
-    scene.overrideMaterial = override;
-    renderer.autoClear = auto;
-    renderer.setRenderTarget(prev);
+  }
+
+  private draw(r: WebGLRenderer, what: Object3D[], mat: ShaderMaterial, cam: OrthographicCamera, layer: number) {
+    if (!what.length) return;
+    cam.layers.set(layer);
+    this.stage.children = what;
+    this.stage.overrideMaterial = mat;
+    r.render(this.stage, cam);
+    this.stage.children = [];
+  }
+
+  /**
+   * @param casters  liefert die feste Welt
+   * @param movers   darunter liegt alles Bewegliche (Ebene CAST_MOVING); die Weltmatrizen müssen aktuell sein
+   */
+  render(r: WebGLRenderer, casters: Casters, movers: Object3D[], camZ: number, dir = -1) {
+    const prev = r.getRenderTarget();
+    const auto = r.autoClear;
+    r.autoClear = false;
+    const s = dir * camZ;
+    const at = Math.floor(s / STEP);
+    const soon = Math.floor((s + EARLY) / STEP);
+    const a = this.shown;
+    if (a.dir !== dir || a.sun.distanceToSquared(U.uSunDir.value) > 1e-6 || !(Math.abs(at - a.win) <= 1)) {
+      // Start, Blickwechsel oder gewanderte Sonne: alles auf einmal
+      this.draft.drop();
+      this.begin(r, a, casters, at, dir);
+      this.work(r, a, Infinity);
+      this.atOnce++;
+      // Ziel anlegen, damit gleich hineinkopiert werden kann
+      r.initRenderTarget(this.out);
+      U.uShadowM.value.copy(a.matrix);
+    } else {
+      const b = this.draft;
+      if (!b.busy && (a.win !== soon || a.version !== this.version)) this.begin(r, b, casters, soon, dir);
+      if (Number.isFinite(b.win)) {
+        this.work(r, b, BUDGET);
+        if (!b.busy) {
+          a.win = NaN;
+          this.shown = b;
+          this.draft = a;
+          U.uShadowM.value.copy(b.matrix);
+        }
+      }
+    }
+    r.copyTextureToTexture(this.shown.target.depthTexture!, this.out.depthTexture!);
+    r.setRenderTarget(this.out);
+    this.draw(r, movers, this.solid, this.shown.cam, CAST_MOVING);
+    r.autoClear = auto;
+    r.setRenderTarget(prev);
   }
 
   dispose() {
-    this.fixed.depthTexture?.dispose();
-    this.out.depthTexture?.dispose();
-    this.fixed.dispose();
-    this.out.dispose();
+    for (const t of [this.shown.target, this.draft.target, this.out]) {
+      t.depthTexture?.dispose();
+      t.dispose();
+    }
     this.solid.dispose();
     this.leaves.dispose();
     U.uShadow.value = null;

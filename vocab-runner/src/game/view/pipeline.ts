@@ -24,7 +24,7 @@ import {
   type TextureDataType,
   type WebGLRenderer,
 } from 'three';
-import { TONE_GLSL } from './shading';
+import { TONE_GLSL, U } from './shading';
 
 export interface Look {
   exposure: number;
@@ -89,7 +89,8 @@ export class Pipeline {
 
   constructor(
     private renderer: WebGLRenderer,
-    private opts: { samples: number; bloom: boolean; shafts: boolean; direct?: boolean },
+    /** direct: Die Materialien liefern schon fertige Bildschirmfarben. screen: ohne Umweg in den Bildschirmpuffer. */
+    private opts: { samples: number; bloom: boolean; shafts: boolean; direct?: boolean; screen?: boolean },
   ) {
     // 11/11/10 Bit genügen und halbieren den Speicherverkehr gegenüber 16 Bit je Kanal
     const small = renderer.extensions.has('EXT_color_buffer_float');
@@ -174,9 +175,9 @@ uniform sampler2D uB;
 #ifdef SHAFTS
 uniform sampler2D uS; uniform float uShaft;
 #endif
-uniform float uExp, uBloom, uContrast, uSat, uVig, uRush, uSeed;
+uniform float uExp, uBloom, uRush, uSeed;
 uniform vec3 uLo, uHi;
-uniform vec4 uEdge;
+uniform vec4 uGrade, uEdge;
 uniform vec2 uAsp;
 varying vec2 vUv;
 ${TONE_GLSL}
@@ -201,15 +202,7 @@ void main() {
 #ifdef SHAFTS
   c += texture2D(uS, vUv).rgb * uShaft;
 #endif
-  c *= uExp;
-  c *= 1.0 - uVig * smoothstep(0.08, 0.75, r);
-  c = tone(c);
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, uSat);
-  c *= mix(uLo, uHi, smoothstep(0.05, 0.75, l));
-  c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
-  c = mix(c, uEdge.rgb, uEdge.a * smoothstep(0.06, 0.6, r));
-  c = toSrgb(clamp(c, 0.0, 1.0));
+  c = grade(c * uExp, uLo, uHi, uGrade, uEdge, r);
   // feinstes Rauschen gegen Farbstufen im Himmel
   c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
@@ -221,14 +214,12 @@ void main() {
         uShaft: { value: 0 },
         uExp: { value: 1 },
         uBloom: { value: 1 },
-        uContrast: { value: 0 },
-        uSat: { value: 1 },
-        uVig: { value: 0 },
+        uGrade: U.uGrade,
         uRush: { value: 0 },
         uSeed: { value: 0 },
-        uLo: { value: new Color() },
-        uHi: { value: new Color() },
-        uEdge: { value: new Vector4() },
+        uLo: U.uLo,
+        uHi: U.uHi,
+        uEdge: U.uEdge,
         uAsp: { value: new Vector2(1, 1) },
       },
       { defines: { ...(opts.bloom ? { BLOOM: 1 } : {}), ...(opts.shafts ? { SHAFTS: 1 } : {}), ...(opts.direct ? { COPY: 1 } : {}) } },
@@ -244,6 +235,8 @@ void main() {
     if (w === this.w && h === this.h) return;
     this.w = w;
     this.h = h;
+    U.uPx.value.set(1 / w, 1 / h, Math.min(1, (w / h) * 1.25), 0);
+    if (this.opts.screen) return;
     this.scene.setSize(w, h);
     this.chain.forEach((t) => t.dispose());
     this.chain = [];
@@ -282,6 +275,15 @@ void main() {
   /** extras: Überstrahlen und Lichtstrahlen (dürfen bei Zeitnot entfallen) */
   render(scene: Scene, camera: Camera, look: Look, extras = true) {
     const r = this.renderer;
+    U.uGrade.value.set((look.contrast - 1) * 3, look.saturation, look.vignette, 0);
+    U.uLo.value.copy(look.shadowTint);
+    U.uHi.value.copy(look.lightTint);
+    U.uEdge.value.copy(look.edge);
+    if (this.opts.screen) {
+      r.setRenderTarget(null);
+      r.render(scene, camera);
+      return;
+    }
     const auto = r.autoClear;
     r.setRenderTarget(this.scene);
     r.autoClear = true;
@@ -324,14 +326,8 @@ void main() {
     f.uShaft.value = bloom ? look.shafts / Math.max(0.2, look.exposure) : 0;
     f.uExp.value = look.exposure;
     f.uBloom.value = bloom ? (look.bloom * 0.3) / Math.max(0.2, look.exposure) : 0;
-    f.uContrast.value = (look.contrast - 1) * 3;
-    f.uSat.value = look.saturation;
-    f.uVig.value = look.vignette;
     f.uRush.value = look.rush;
     f.uSeed.value = (this.frame = (this.frame + 1) % 64) * 5.588238;
-    (f.uLo.value as Color).copy(look.shadowTint);
-    (f.uHi.value as Color).copy(look.lightTint);
-    (f.uEdge.value as Vector4).copy(look.edge);
     const a = this.w / this.h;
     (f.uAsp.value as Vector2).set(Math.min(1, a * 1.25), 1);
     this.pass(this.final, null);

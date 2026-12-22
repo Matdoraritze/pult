@@ -19,7 +19,7 @@ import {
 import { Batch } from './batch';
 import { buildSail, buildSteamer } from './models/boats';
 import type { PropMaterials } from './props';
-import { BEND_GLSL, LIGHT_GLSL, register, shared } from './shading';
+import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, register, shared } from './shading';
 import { Kit } from './world/kit';
 import { WATER_Y } from './world/bridge';
 import type { ChunkInfo } from './world/sequence';
@@ -70,11 +70,11 @@ class Flock {
           side: 2,
           vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 uniform float uTime;
 uniform vec3 uHead;
 attribute float aWing;
 attribute vec4 iPos;
-varying vec3 vP;
 varying float vS;
 void main() {
   // Flügelschlag mit Gleitphasen
@@ -86,17 +86,18 @@ void main() {
   vec3 f = normalize(uHead);
   vec3 r = normalize(cross(f, vec3(0.0, 1.0, 0.0)));
   vec3 w = iPos.xyz + (r * p.x + vec3(0.0, 1.0, 0.0) * p.y - f * p.z) * 1.25;
-  vP = bendWorld(w);
+  vec3 q = bendWorld(w);
+  vFog = fogAt(q, w);
   vS = 0.75 + 0.25 * beat * aWing;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0);
 }`,
           fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
-varying vec3 vP;
+varying vec4 vFog;
 varying float vS;
 void main() {
   vec3 col = vec3(0.16, 0.17, 0.2) * (uAmbSky + uSunCol * 0.12) * vS;
-  gl_FragColor = finish(applyFog(col, vP, vP));
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
         }),
       ),
@@ -268,7 +269,7 @@ export class Ambient {
       b(k);
       const parts: [BufferGeometry, Material][] = [[k.g.build(), mats.solid]];
       if (k.glass.ni) parts.push([k.glass.build(), mats.glass]);
-      return new Batch(parts, 4, false);
+      return new Batch(parts, 4);
     });
     this.group.add(this.flock.mesh, this.motes, ...this.boats.flatMap((b) => b.meshes));
   }

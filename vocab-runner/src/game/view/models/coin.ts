@@ -1,4 +1,5 @@
 // Münze der „Wortstadt“: Perlrand, vertieftes Feld und ein erhabener Stern auf beiden Seiten.
+import { BufferAttribute, BufferGeometry } from 'three';
 import { Geo } from '../mesh';
 
 export function coinGeo(far: boolean): Geo {
@@ -39,5 +40,23 @@ export function coinGeo(far: boolean): Geo {
     });
     for (let i = 0; i < 10; i++) g.tri3([0, 0, side * (far ? 0.05 : 0.062)], pts[i], pts[(i + 1) % 10]);
   }
+  return g;
+}
+
+/** Schattenkörper der Münze: eine schlichte Scheibe. */
+export function coinDisc(): BufferGeometry {
+  const n = 12;
+  const p: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    for (const z of [0.04, -0.04]) p.push(Math.cos(a) * 0.34, Math.sin(a) * 0.34, z);
+    const [f, b, f1, b1] = [i * 2, i * 2 + 1, ((i + 1) % n) * 2, ((i + 1) % n) * 2 + 1];
+    idx.push(f, b, b1, f, b1, f1);
+    if (i > 0 && i < n - 1) idx.push(0, f, f1, 1, b1, b);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+  g.setIndex(idx);
   return g;
 }

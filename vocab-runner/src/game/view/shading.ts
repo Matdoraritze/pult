@@ -2,6 +2,7 @@
 // Dunst. Alle Materialien (Stadt, Züge, Figuren, Münzen …) benutzen dieselben Bausteine und dieselben Uniforms –
 // dadurch wirkt alles wie aus einem Guss, und ein Stimmungswechsel ist nur das Ändern weniger Werte.
 import { STREET_LAMP } from '../config';
+import { LAYERS, LAYER_NAMES } from './atlas';
 import {
   Color,
   FrontSide,
@@ -43,8 +44,19 @@ export const U = {
   uShadowP: { value: new Vector4(1 / 1024, 1 / 2048, 1, 0) },
   uAlb: { value: null as Texture | null },
   uNrm: { value: null as Texture | null },
-  /** nur ohne Nachbearbeitung: Belichtung direkt im Material */
+  /** mittlere Rauheit je Oberfläche (Sparfassung ohne Reliefbild) */
+  uRough: { value: LAYER_NAMES.map((n) => LAYERS[n].rough) },
+  /** Richtung, aus der die Seiten im Himmelslicht am hellsten sind (waagerecht zur Sonne hin) */
+  uSunSide: { value: new Vector3(0, 0.25, 1).normalize() },
+  // nur ohne Nachbearbeitung: Belichtung, Farbabstimmung und Bildrand direkt im Material
   uExposure: { value: 1 },
+  /** Kontrast, Sättigung, Randabdunklung */
+  uGrade: { value: new Vector4(0, 1, 0, 0) },
+  uLo: { value: new Color(1, 1, 1) },
+  uHi: { value: new Color(1, 1, 1) },
+  uEdge: { value: new Vector4() },
+  /** 1/Breite, 1/Höhe, Streckung der Randabdunklung */
+  uPx: { value: new Vector4(1, 1, 1, 0) },
 };
 
 /** Merkmale, die von der Grafikstufe abhängen (als #define in allen Materialien). */
@@ -54,10 +66,12 @@ export interface ShadeFeatures {
   normalMaps: boolean;
   /** Tonwertkurve im Material (ohne Nachbearbeitung) */
   direct: boolean;
+  /** Sparfassung für schwache Geräte: weniger Texturzugriffe, einfachere Spiegelung */
+  lite: boolean;
 }
 
 const registry = new Set<ShaderMaterial>();
-let features: ShadeFeatures = { shadow: 0, normalMaps: false, direct: true };
+let features: ShadeFeatures = { shadow: 0, normalMaps: false, direct: true, lite: false };
 
 function applyFeatures(m: ShaderMaterial) {
   const d = m.defines;
@@ -68,11 +82,12 @@ function applyFeatures(m: ShaderMaterial) {
   set('SHADOW', features.shadow || false);
   set('NORMALMAPS', features.normalMaps ? 1 : false);
   set('DIRECT', features.direct ? 1 : false);
+  set('LITE', features.lite ? 1 : false);
   m.needsUpdate = true;
 }
 
 export function setFeatures(f: ShadeFeatures) {
-  if (f.shadow === features.shadow && f.normalMaps === features.normalMaps && f.direct === features.direct) return false;
+  if (f.shadow === features.shadow && f.normalMaps === features.normalMaps && f.direct === features.direct && f.lite === features.lite) return false;
   features = { ...f };
   for (const m of registry) applyFeatures(m);
   return true;
@@ -103,6 +118,55 @@ vec3 tone(vec3 c) {
 vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(0.41666)) - 0.055, step(0.0031308, c));
 }
+/** Vom Licht zur fertigen Bildschirmfarbe. g: Kontrast, Sättigung, Randabdunklung; r: Abstand² von der Bildmitte. */
+vec3 grade(vec3 c, vec3 lo, vec3 hi, vec4 g, vec4 edge, float r) {
+  c *= 1.0 - g.z * smoothstep(0.08, 0.75, r);
+  c = tone(c);
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, g.y);
+  c *= mix(lo, hi, smoothstep(0.05, 0.75, l));
+  c = mix(c, c * c * (3.0 - 2.0 * c), g.x);
+  c = mix(c, edge.rgb, edge.a * smoothstep(0.06, 0.6, r));
+  return toSrgb(clamp(c, 0.0, 1.0));
+}
+`;
+
+/** Ausgabe eines Materials: hoher Helligkeitsumfang für die Nachbearbeitung oder gleich die Bildschirmfarbe. */
+export const FINISH_GLSL = /* glsl */ `
+#ifdef DIRECT
+uniform float uExposure;
+uniform vec3 uLo, uHi;
+uniform vec4 uGrade, uEdge, uPx;
+${TONE_GLSL}
+vec4 finish(vec3 c) {
+  vec2 q = (gl_FragCoord.xy * uPx.xy - vec2(0.5, 0.52)) * vec2(uPx.z, 1.0);
+  return vec4(grade(c * uExposure, uLo, uHi, uGrade, uEdge, dot(q, q)), 1.0);
+}
+#else
+vec4 finish(vec3 c) { return vec4(min(c, vec3(60.0)), 1.0); }
+#endif
+`;
+
+/** Dunst entlang des Sehstrahls, je Eckpunkt berechnet (ändert sich langsam genug). Nur der Teil im Freien zählt. */
+export const FOG_GLSL = /* glsl */ `
+uniform vec3 uFogA, uFogB, uSunDir;
+uniform vec4 uFogP, uTunnel;
+varying vec4 vFog;
+vec4 fogAt(vec3 p, vec3 w) {
+  vec3 d = p - cameraPosition;
+  float len = max(length(d), 0.01);
+  float c = cameraPosition.z, z = w.z;
+  float in1 = max(0.0, min(c, uTunnel.x) - max(z, uTunnel.y));
+  float in2 = max(0.0, min(c, uTunnel.z) - max(z, uTunnel.w));
+  // Punkte über dem Tunnel sieht man durch die freie Luft
+  vec2 q = step(uTunnel.yw, vec2(z)) * step(vec2(z), uTunnel.xz);
+  if (q.x + q.y > 0.0 && (abs(w.x) > 4.8 || w.y > 8.4)) in1 = in2 = 0.0;
+  float outside = len * clamp(1.0 - (in1 + in2) / max(1.0, c - z), 0.0, 1.0);
+  float f = 1.0 - exp(-pow(max(0.0, outside - uFogP.x) * uFogP.y, 1.6));
+  f = min(f * exp(-max(0.0, p.y - 6.0) * uFogP.z), uFogP.w);
+  float s = max(0.0, dot(d / len, uSunDir));
+  return vec4(mix(uFogA, uFogB, s * s * (0.35 + 0.65 * s)), f);
+}
 `;
 
 /** Krümmung der Welt – in jedem Vertex-Shader. */
@@ -118,14 +182,11 @@ vec3 bendWorld(vec3 w) {
 export const LIGHT_GLSL = /* glsl */ `
 const float LAMP_X = ${STREET_LAMP.x.toFixed(2)};
 const float LAMP_Y = ${STREET_LAMP.y.toFixed(2)};
-uniform vec3 uSunDir, uSunCol, uAmbSky, uAmbGround, uAmbSun, uFogA, uFogB, uLampCol;
+uniform vec3 uSunDir, uSunCol, uSunSide, uAmbSky, uAmbGround, uAmbSun, uFogA, uFogB, uLampCol;
 uniform vec4 uFogP, uTunnel, uLamp;
 uniform float uTime;
 uniform samplerCube uEnv;
-#ifdef DIRECT
-uniform float uExposure;
-${TONE_GLSL}
-#endif
+${FINISH_GLSL}
 #ifdef SHADOW
 uniform highp sampler2DShadow uShadow;
 uniform mat4 uShadowM;
@@ -206,7 +267,7 @@ vec3 lampStreaks(vec3 w, vec3 r) {
 
 vec3 ambientAt(vec3 n) {
   float up = 0.5 + 0.5 * n.y;
-  float side = max(0.0, dot(n, normalize(vec3(uSunDir.x, 0.25, uSunDir.z))) * 0.6 + 0.4);
+  float side = max(0.0, dot(n, uSunSide) * 0.6 + 0.4);
   return uAmbSky * up * up + uAmbGround * (1.0 - up) * (1.0 - up * 0.4) + uAmbSun * side * side;
 }
 
@@ -216,17 +277,18 @@ struct Light {
   float sun;     // Sonne trifft auf (Schatten, ohne Winkel)
 };
 
-Light lightAt(vec3 w, vec3 ng) {
+Light lightOn(vec3 w, vec3 ng, bool lit) {
   Light L;
   float td = tunnelDepth(w);
   L.open = daylight(td);
   L.inside = smoothstep(-1.0, 3.0, td);
-  L.sun = 1.0 - smoothstep(0.0, 5.0, td);
+  L.sun = lit ? 1.0 - smoothstep(0.0, 5.0, td) : 0.0;
 #ifdef SHADOW
-  L.sun *= mix(1.0, shadowAt(w, ng), uShadowP.z);
+  if (L.sun > 0.0) L.sun *= mix(1.0, shadowAt(w, ng), uShadowP.z);
 #endif
   return L;
 }
+Light lightAt(vec3 w, vec3 ng) { return lightOn(w, ng, true); }
 
 /** Glanz beruhigen: Wo sich die Normale von Bildpunkt zu Bildpunkt stark ändert, gilt die Fläche als rauer. */
 float calm(vec3 n, float rough) {
@@ -251,12 +313,18 @@ vec3 shade(vec3 alb, vec3 n, float rough, float metal, float ao, vec3 w, vec3 v,
 
   // Spiegelung: Himmel aus der Umgebungskarte, im Tunnel die Lampenreihen
   vec3 r = reflect(-v, n);
-  float lod = sqrt(rough) * 6.0;
-  vec3 env = textureLod(uEnv, r, lod).rgb * L.open;
+  vec3 env = amb;
   vec2 hit = w.xz + r.xz * ((6.3 - w.y) / max(r.y, 0.02));
   // überspringt ein Bildpunkt ganze Lampen, zählt ihr Mittelwert – sonst flimmern Schienen im flachen Winkel
   vec2 foot = fwidth(hit);
-  if (L.inside > 0.0 && r.y > 0.02) {
+#ifdef LITE
+  // raue Flächen spiegeln kaum: Dort genügt das Himmelslicht
+  bool mirror = rough < 0.62;
+#else
+  const bool mirror = true;
+#endif
+  if (mirror) env = textureLod(uEnv, r, sqrt(rough) * 6.0).rgb * L.open;
+  if (mirror && L.inside > 0.0 && r.y > 0.02) {
     float sz = abs(fract(-hit.y / 6.0) - 0.5) * 6.0;
     float bl = 0.12 + rough * 1.6;
     float k = smoothstep(0.32 + bl + foot.x, 0.32 - bl * 0.4, abs(abs(hit.x) - 2.55)) / (1.0 + foot.x * 1.5);
@@ -282,33 +350,6 @@ vec3 shade(vec3 alb, vec3 n, float rough, float metal, float ao, vec3 w, vec3 v,
     col += uSunCol * (ndl * L.sun) * (dif + f0 * min(spec, 40.0));
   }
   return col;
-}
-
-/** Dunst entlang des Sehstrahls – nur der Teil im Freien zählt, im Tunnel bleibt die Luft klar. */
-vec3 applyFog(vec3 col, vec3 p, vec3 w) {
-  vec3 d = p - cameraPosition;
-  float len = length(d);
-  float c = cameraPosition.z, z = w.z;
-  float in1 = max(0.0, min(c, uTunnel.x) - max(z, uTunnel.y));
-  float in2 = max(0.0, min(c, uTunnel.z) - max(z, uTunnel.w));
-  // Punkte über dem Tunnel sieht man durch die freie Luft
-  vec2 q = step(uTunnel.yw, vec2(z)) * step(vec2(z), uTunnel.xz);
-  if (q.x + q.y > 0.0 && (abs(w.x) > 4.8 || w.y > 8.4)) in1 = in2 = 0.0;
-  float span = max(1.0, c - z);
-  float outside = len * clamp(1.0 - (in1 + in2) / span, 0.0, 1.0);
-  float f = 1.0 - exp(-pow(max(0.0, outside - uFogP.x) * uFogP.y, 1.6));
-  f = min(f * exp(-max(0.0, p.y - 6.0) * uFogP.z), uFogP.w);
-  float toSun = max(0.0, dot(d / len, uSunDir));
-  vec3 fog = mix(uFogA, uFogB, toSun * toSun * (0.35 + 0.65 * toSun));
-  return mix(col, fog, f);
-}
-
-vec4 finish(vec3 c) {
-#ifdef DIRECT
-  return vec4(toSrgb(tone(c * uExposure)), 1.0);
-#else
-  return vec4(min(c, vec3(60.0)), 1.0);
-#endif
 }
 `;
 
@@ -377,18 +418,24 @@ export function solidMaterial(opts: { fade?: { value: number }; bias?: { value: 
       defines: { ...(fade ? { FADE: 1 } : {}), ...(bias ? { BIAS: 1 } : {}) },
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 ${PACKED_VERTEX}
 ${BIAS_GLSL}
-varying vec3 vW, vP, vN, vT, vTint;
+varying vec3 vW, vN, vT, vTint;
 varying vec2 vUv;
 varying float vAo;
 flat varying vec4 vMat;
 flat varying float vHand;
+#ifdef LITE
+uniform float uRough[${LAYER_NAMES.length}];
+flat varying float vRough;
+#endif
 void main() {
   mat4 m = objectMatrix();
   vec4 w = m * vec4(position.xyz, 1.0);
   vW = w.xyz;
-  vP = bendWorld(w.xyz);
+  vec3 p = bendWorld(w.xyz);
+  vFog = fogAt(p, w.xyz);
   mat3 m3 = mat3(m);
   vec3 n = normalize(aNrm.xyz);
   vec3 b1, b2;
@@ -404,7 +451,10 @@ void main() {
 #endif
   vAo = aTint.a;
   vMat = vec4(floor(aMat.x * 255.0 + 0.5), aMat.yzw);
-  gl_Position = projectBiased(vP);
+#ifdef LITE
+  vRough = uRough[int(vMat.x)];
+#endif
+  gl_Position = projectBiased(p);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
@@ -412,18 +462,27 @@ ${LIGHT_GLSL}
 uniform float uFade;
 #endif
 uniform mediump sampler2DArray uAlb;
-uniform mediump sampler2DArray uNrm;
-varying vec3 vW, vP, vN, vT, vTint;
+varying vec3 vW, vN, vT, vTint;
+varying vec4 vFog;
 varying vec2 vUv;
 varying float vAo;
 flat varying vec4 vMat;
 flat varying float vHand;
+#ifdef LITE
+flat varying float vRough;
+#else
+uniform mediump sampler2DArray uNrm;
+#endif
 void main() {
   vec3 ng = normalize(vN);
-  vec3 v = normalize(cameraPosition - vP);
+  vec3 v = normalize(cameraPosition - vW);
   vec3 q = vec3(vUv, vMat.x);
   vec3 alb = texture(uAlb, q).rgb;
+#ifdef LITE
+  vec4 d = vec4(0.5, 0.5, vRough, 0.8);
+#else
   vec4 d = texture(uNrm, q);
+#endif
   // großflächige Unruhe, damit sich keine Kachel wiederholt
   float big = sin(vW.x * 0.61 + sin(vW.z * 0.23) * 2.1 + vW.y * 0.37) * sin(vW.z * 0.47 + sin(vW.x * 0.29 + vW.y * 0.2) * 1.7);
   alb *= vTint * (1.0 + 0.06 * big);
@@ -440,7 +499,8 @@ void main() {
   rough = calm(n, rough);
 #endif
   float ao = vAo * mix(0.72, 1.0, d.w);
-  Light L = lightAt(vW, ng);
+  // von der Sonne abgewandt: kein Schatten nachzusehen
+  Light L = lightOn(vW, ng, dot(ng, uSunDir) > 0.0);
   // Nässe: Boden spiegelt, Pfützen stehen in den Vertiefungen
   if (uLamp.w > 0.0 && ng.y > 0.9) {
     float pud = smoothstep(0.15, 0.75, big * 0.5 + 0.55 - d.w * 0.6) * uLamp.w;
@@ -455,7 +515,7 @@ void main() {
     col += lampStreaks(vW, reflect(-v, normalize(mix(n, ng, 0.75)))) * (fr * uLamp.w * uLamp.y * (1.0 - L.inside) * (1.0 - smoothstep(0.25, 0.7, rough) * 0.85));
   }
   col += alb * (vMat.w * vMat.w * 9.0);
-  gl_FragColor = finish(applyFog(col, vP, vW));
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 #ifdef FADE
   gl_FragColor.a = uFade;
 #endif

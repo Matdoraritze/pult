@@ -25,7 +25,7 @@ import { Batch } from './batch';
 import type { Halos } from './halos';
 import { buildPower, ringGeo } from './models/powerups';
 import { contactGeometry, type PropMaterials } from './props';
-import { BEND_GLSL, LIGHT_GLSL, register, shared } from './shading';
+import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, register, shared } from './shading';
 
 /** Farben der Power-ups (gleich in Welt und Anzeige). */
 export const POWER_COLOR: Record<PowerKind, number> = {
@@ -55,11 +55,13 @@ export function orbMaterial(): ShaderMaterial {
       blendDst: OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 varying vec3 vN, vP, vW, vC, vL;
 void main() {
   vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vW = w.xyz;
   vP = bendWorld(w.xyz);
+  vFog = fogAt(vP, vW);
   vL = normalize(position);
   vN = mat3(modelMatrix) * mat3(instanceMatrix) * vL;
   vC = instanceColor;
@@ -67,6 +69,7 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+varying vec4 vFog;
 varying vec3 vN, vP, vW, vC, vL;
 void main() {
   vec3 n = normalize(vN);
@@ -87,7 +90,7 @@ void main() {
   float rim = smoothstep(0.55, 0.95, 1.0 - ndv);
   vec3 col = env * (0.02 + 0.6 * f) + vC * (f * (0.95 + 0.7 * b) + 0.55 * rim + 0.012) + vec3(1.0, 0.97, 0.9) * spec;
   float a = clamp(0.02 + 0.5 * f + 0.25 * rim, 0.0, 0.8);
-  vec4 o = finish(applyFog(col / max(a, 0.001), vP, vW));
+  vec4 o = finish(mix(col / max(a, 0.001), vFog.rgb, vFog.a));
   gl_FragColor = vec4(o.rgb * a, a);
 }`,
     }),
@@ -203,11 +206,11 @@ export class PowerItems {
       if (p.solid) parts.push([p.solid.build(), mats.solid]);
       if (p.gold) parts.push([p.gold.build(), mats.gold]);
       if (p.sign) parts.push([p.sign.build(), mats.sign]);
-      const b = new Batch(parts, 6, true);
+      const b = new Batch(parts, 6, parts[0][0]);
       this.items.set(k, b);
       this.group.add(...b.meshes);
     }
-    this.rings = new Batch([[ringGeo().build(), mats.solid]], 12, false);
+    this.rings = new Batch([[ringGeo().build(), mats.solid]], 12);
     this.orbs = new Colored(new SphereGeometry(0.5, 30, 20), orbMaterial(), 12, 6);
     this.discs = new Colored(contactGeometry(), discMaterial(), 12, 2);
     this.group.add(...this.rings.meshes, this.orbs.mesh, this.discs.mesh);

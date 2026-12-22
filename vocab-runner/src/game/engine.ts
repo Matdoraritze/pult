@@ -1,5 +1,5 @@
 // Verbindet Spiellogik (GameSim) und Darstellung (three.js): Hauptschleife, Ereignisse, Licht, Leistung.
-import { Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMapping, Scene, Vector3, WebGLRenderer } from 'three';
+import { Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMapping, Scene, SkinnedMesh, Texture, Vector3, WebGLRenderer, type ShaderMaterial } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
 import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from './config';
@@ -20,7 +20,7 @@ import { MomentShow } from './view/moment';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
 import { Stage } from './view/stage';
-import { autoQuality, below, learn, type GraphicsSetting, type QualityName } from './view/quality';
+import { FRAME_GOAL, FRAME_LIMIT, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
 import type { RunProgress } from '../vocab/achievements';
 import type { Tempo } from '../vocab/types';
@@ -109,6 +109,24 @@ export const FONT_STACK = `-apple-system, BlinkMacSystemFont, "Inter Variable", 
 /** quit: Lauf abgebrochen – Bild bleibt stehen, bis es weitergeht. */
 type Mode = 'attract' | 'run' | 'paused' | 'over' | 'quit';
 
+/**
+ * Zeichenfläche öffnen. Mittlere und hohe Stufe glätten in einem eigenen Zwischenbild; die niedrige zeichnet ohne
+ * Umweg auf den Bildschirm und braucht dafür eine Fläche mit eingebauter Kantenglättung – das ist auf Handys am billigsten.
+ */
+function openCanvas(pick: (gl: WebGL2RenderingContext) => QualityName) {
+  const open = (plain: boolean) => {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2', { antialias: plain, depth: plain, alpha: false, stencil: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('Dieser Browser kann keine 3D-Grafik (WebGL 2) anzeigen.');
+    return { canvas, gl };
+  };
+  const first = open(false);
+  const quality = pick(first.gl);
+  if (quality !== 'low') return { ...first, quality };
+  first.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return { ...open(true), quality };
+}
+
 export class Engine {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -173,13 +191,12 @@ export class Engine {
     private container: HTMLElement,
     graphics: GraphicsSetting = 'auto',
   ) {
-    // Kantenglättung übernimmt die Bühne (eigenes Zwischenbild), der Bildschirmpuffer braucht keine
-    this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false, depth: false });
-    this.renderer.toneMapping = NoToneMapping;
     this.setting = graphics;
-    this.stage = new Stage(this.renderer, this.scene, this.pickQuality());
+    const { canvas, gl, quality } = openCanvas((c) => this.pickQuality(c));
+    this.renderer = new WebGLRenderer({ canvas, context: gl });
+    this.renderer.toneMapping = NoToneMapping;
+    this.stage = new Stage(this.renderer, this.scene, quality);
     this.renderer.setClearColor(CLEAR);
-    const canvas = this.renderer.domElement;
     canvas.className = 'game-canvas';
     canvas.setAttribute('aria-label', 'Spielfeld');
     container.appendChild(canvas);
@@ -205,6 +222,8 @@ export class Engine {
     this.shadow.frustumCulled = false;
     this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.moments.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
+    this.stage.casters = this.world.casters;
+    this.stage.movers = [this.simRoot];
 
     this.sim = this.attractSim();
     this.controls = new Controls(container, {
@@ -232,8 +251,29 @@ export class Engine {
     e.preventDefault(); // nur dann gibt der Browser sie zurück
     this.lost = true;
     this.pause();
+    this.letGo();
     this.onGraphics?.(false);
   };
+
+  /**
+   * Alles freigeben, was auf der Grafikkarte lag – jetzt, solange die Aufrufe ins Leere gehen. Nach der Rückkehr
+   * gehören die alten Dinge zu keiner gültigen Zeichenfläche mehr, und jedes Aufräumen wäre ein Fehler.
+   */
+  private letGo() {
+    this.scene.traverse((o) => {
+      const m = o as Mesh;
+      m.geometry?.dispose();
+      for (const x of [m.material].flat()) {
+        x?.dispose();
+        for (const u of Object.values((x as ShaderMaterial | undefined)?.uniforms ?? {})) if (u.value instanceof Texture) u.value.dispose();
+      }
+      if (o instanceof InstancedMesh) o.dispose();
+      if (o instanceof SkinnedMesh) o.skeleton.dispose();
+    });
+    for (const set of this.world.factory.sets()) for (const g of Object.values(set)) g.dispose();
+    for (const t of this.gates.textures()) t.dispose();
+    this.stage.dispose();
+  }
 
   private onRestored = async () => {
     // three.js hat sich da schon neu eingerichtet (dabei die Hintergrundfarbe vergessen); alles wieder hochladen
@@ -262,6 +302,7 @@ export class Engine {
     }
     this.upload();
     this.scene.remove(warm);
+    await this.calibrate();
     this.stage.render(this.rig.cam);
     this.loop(performance.now());
     // Klänge erst jetzt berechnen: Bis hierhin gehört die Rechenzeit dem Bild
@@ -557,10 +598,14 @@ export class Engine {
   }
 
   private setting: GraphicsSetting = 'auto';
-  private pickQuality(): QualityName {
-    const forced = new URLSearchParams(location.search).get('grafik') as QualityName | null;
-    if (forced === 'low' || forced === 'medium' || forced === 'high') return forced;
-    return this.setting === 'auto' ? autoQuality(this.renderer.getContext()) : this.setting;
+  /** Grafikstufe aus der Adresse (?grafik=…), für Tests und Bilder */
+  private get forced(): QualityName | null {
+    const q = new URLSearchParams(location.search).get('grafik');
+    return q === 'low' || q === 'medium' || q === 'high' ? q : null;
+  }
+
+  private pickQuality(gl: WebGL2RenderingContext): QualityName {
+    return this.forced ?? (this.setting === 'auto' ? autoQuality(gl) : this.setting);
   }
 
   /** Werte der Grafikstufe übernehmen (Auflösung, Reichweite, Menge an Teilchen). */
@@ -572,6 +617,7 @@ export class Engine {
     p.ratio = p.max;
     p.cap = p.max;
     this.world.near = q.near;
+    this.props.reach = q.near * 0.62;
     this.fx.amount = q.particles;
     this.character.size = q.name === 'low' ? 512 : 1024;
     this.sfx.dry = q.name === 'low';
@@ -586,7 +632,7 @@ export class Engine {
   /** Grafikstufe aus den Einstellungen – wirkt sofort, auch mitten im Startbildschirm. */
   async setGraphics(setting: GraphicsSetting) {
     this.setting = setting;
-    await this.changeQuality(this.pickQuality());
+    await this.changeQuality(this.pickQuality(this.renderer.getContext() as WebGL2RenderingContext));
   }
 
   private async changeQuality(name: QualityName) {
@@ -597,6 +643,40 @@ export class Engine {
     this.resize();
     await job;
     if (!this.lost) this.upload();
+  }
+
+  /**
+   * Vor dem ersten sichtbaren Bild messen, wie lange das Gerät zum Zeichnen braucht, und die Auflösung danach wählen.
+   * Sonst müsste ein schwächeres Handy erst ein paar Sekunden ruckeln, bis die Automatik greift.
+   */
+  private async calibrate() {
+    const p = this.perf;
+    if (this.forced || this.container.clientWidth < 10) return;
+    const gl = this.renderer.getContext();
+    const px = new Uint8Array(4);
+    const time = (ratio: number, atLeast: number) => {
+      this.setRatio(ratio);
+      const end = performance.now() + atLeast;
+      let best = Infinity;
+      for (let i = 0; i < 3 || (i < 12 && performance.now() < end); i++) {
+        const t = performance.now();
+        this.stage.render(this.rig.cam);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // wartet, bis das Bild wirklich fertig ist
+        best = Math.min(best, performance.now() - t);
+      }
+      return best;
+    };
+    // erst warmlaufen lassen: Handys takten den Grafikchip nur unter Last hoch
+    const full = time(p.max, 90);
+    const small = full > FRAME_GOAL && p.min < p.max ? time(p.min, 40) : full;
+    p.ratio = p.cap = startRatio(full, small, p.max, p.min);
+    this.setRatio(p.ratio);
+    if (this.setting !== 'auto' || small < FRAME_LIMIT) return;
+    const q = below(this.stage.quality.name);
+    if (!q) return;
+    learn(q);
+    await this.changeQuality(q);
+    await this.calibrate();
   }
 
   /**

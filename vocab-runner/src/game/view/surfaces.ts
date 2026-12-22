@@ -74,6 +74,7 @@ export class Surfaces {
     private renderer: WebGLRenderer,
     readonly size: number,
     private withRelief: boolean,
+    private aniso: number,
   ) {
     const n = LAYER_NAMES.length;
     this.albedo = new DataArrayTexture(null, size, size, n);
@@ -86,7 +87,7 @@ export class Surfaces {
     t.magFilter = LinearFilter;
     t.minFilter = LinearMipmapLinearFilter;
     t.generateMipmaps = true;
-    t.anisotropy = Math.min(this.size >= 512 ? 8 : 4, this.renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy = Math.min(this.aniso, this.renderer.capabilities.getMaxAnisotropy());
   }
 
   /** Lädt alle Schichten. Nach einem Kontextverlust erneut aufrufen. */
@@ -119,8 +120,11 @@ export class Surfaces {
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     U.uAlb.value = this.albedo;
 
-    // Relief: aus den Höhen Normale, Rauheit und Vertiefung berechnen
+    // Relief: aus den Höhen Normale, Rauheit und Vertiefung berechnen (die Sparfassung kommt ohne aus)
     this.relief?.dispose();
+    this.relief = null;
+    U.uNrm.value = null;
+    if (!this.withRelief) return;
     const rt = new WebGLArrayRenderTarget(size, size, n, { depthBuffer: false, type: UnsignedByteType });
     this.setup(rt.texture);
     rt.texture.generateMipmaps = false;

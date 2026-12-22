@@ -1,13 +1,13 @@
 // Die Bühne: Licht, Himmel, Schatten, Oberflächen und Bildausgabe an einem Ort. Spiel und Schaufenster benutzen sie
 // gemeinsam – was hier eingestellt wird, gilt für alles im Bild.
-import { Color, Vector3, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { Color, Vector3, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import { clamp, damp, smoothstep } from '../util';
 import { LEAF_TEX, loadLeaves } from './materials';
 import { MOODS, cloneMood, mixMood, type Mood } from './moods';
 import { Pipeline, defaultLook, hdrSupported, type Look } from './pipeline';
 import { QUALITY, type Quality, type QualityName } from './quality';
 import { U, setFeatures } from './shading';
-import { SunShadow } from './shadows';
+import { SunShadow, type Casters } from './shadows';
 import { Sky } from './sky';
 import { Surfaces } from './surfaces';
 import type { TunnelSpan } from './world';
@@ -19,7 +19,7 @@ export interface StageFrame {
   cam: PerspectiveCamera;
   /** Tunnel in der Nähe (absolute Meter) */
   tunnels: readonly TunnelSpan[];
-  /** neue Netze in der Welt: Schattenkarte neu zeichnen */
+  /** in der Nähe ist etwas Neues aufgetaucht: Schattenkarte erneuern */
   changed: boolean;
   /** Geschwindigkeitsrausch 0–1 */
   rush: number;
@@ -51,6 +51,9 @@ export class Stage {
   draw = true;
   /** Krümmung der Strecke an/aus (0–1) */
   curve = 1;
+  /** Schattenwurf: die feste Welt und darüber alles Bewegliche */
+  casters: Casters = () => {};
+  movers: Object3D[] = [];
 
   constructor(
     private renderer: WebGLRenderer,
@@ -58,6 +61,8 @@ export class Stage {
     q: QualityName,
   ) {
     renderer.info.autoReset = false;
+    // Weltmatrizen einmal je Bild berechnen (in render), nicht in jedem Durchgang
+    scene.matrixWorldAutoUpdate = false;
     this.quality = QUALITY[q];
     this.hdr = hdrSupported(renderer);
     this.sky = new Sky(this.hdr);
@@ -69,11 +74,15 @@ export class Stage {
 
   private build() {
     const q = this.quality;
-    setFeatures({ shadow: q.shadow?.taps ?? 0, normalMaps: q.relief, direct: !this.hdr });
+    // Die niedrige Stufe rechnet gleich in Bildschirmfarben: ohne Zwischenbild, wenn die Zeichenfläche selbst glättet
+    const lite = q.name === 'low';
+    const direct = lite || !this.hdr;
+    const a = this.renderer.getContext().getContextAttributes();
+    setFeatures({ shadow: q.shadow?.taps ?? 0, normalMaps: q.relief, direct, lite });
     this.shadow?.dispose();
     this.shadow = q.shadow ? new SunShadow(q.shadow.w, q.shadow.h, 105, LEAF_TEX) : null;
     this.pipe?.dispose();
-    this.pipe = new Pipeline(this.renderer, { samples: q.samples, bloom: q.bloom && this.hdr, shafts: q.shafts && this.hdr, direct: !this.hdr });
+    this.pipe = new Pipeline(this.renderer, { samples: q.samples, bloom: q.bloom && !direct, shafts: q.shafts && !direct, direct, screen: direct && !!a?.antialias && !!a.depth });
     this.pipe.setSize(this.w, this.h);
   }
 
@@ -84,7 +93,7 @@ export class Stage {
   }
 
   private async loadSurfaces() {
-    const s = new Surfaces(this.renderer, this.quality.tex, this.quality.relief);
+    const s = new Surfaces(this.renderer, this.quality.tex, this.quality.relief, this.quality.aniso);
     await s.load();
     this.surfaces?.dispose();
     this.surfaces = s;
@@ -95,7 +104,7 @@ export class Stage {
     const old = this.quality;
     this.quality = QUALITY[name];
     this.build();
-    if (old.tex !== this.quality.tex || old.relief !== this.quality.relief) await this.loadSurfaces();
+    if (old.tex !== this.quality.tex || old.relief !== this.quality.relief || old.aniso !== this.quality.aniso) await this.loadSurfaces();
   }
 
   /** Nach verlorener Grafik: alles, was nur auf der Karte lag, neu anlegen. */
@@ -126,6 +135,7 @@ export class Stage {
   private applyMood() {
     const m = this.mood;
     U.uSunDir.value.copy(m.sunDir);
+    U.uSunSide.value.set(m.sunDir.x, 0.25, m.sunDir.z).normalize();
     U.uSunCol.value.copy(m.sunCol);
     U.uAmbSky.value.copy(m.ambSky);
     U.uAmbGround.value.copy(m.ambGround);
@@ -238,12 +248,14 @@ export class Stage {
     this.renderer.info.reset();
     cam.updateMatrixWorld();
     cam.getWorldDirection(_v);
-    this.shadow?.render(this.renderer, this.scene, cam.position.z, _v.z > 0.15 ? 1 : -1);
+    this.scene.updateMatrixWorld();
+    this.shadow?.render(this.renderer, this.casters, this.movers, cam.position.z, _v.z > 0.15 ? 1 : -1);
     this.pipe.render(this.scene, cam, this.look, !this.frugal);
   }
 
+  /** wie oft die Schattenkarte der festen Welt neu entstand, davon ohne Verteilung auf mehrere Bilder */
   get shadowRedraws() {
-    return this.shadow?.redraws ?? 0;
+    return { all: this.shadow?.redraws ?? 0, atOnce: this.shadow?.atOnce ?? 0 };
   }
 
   dispose() {

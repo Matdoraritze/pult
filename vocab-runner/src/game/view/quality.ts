@@ -9,6 +9,8 @@ export interface Quality {
   minRatio: number;
   /** Kantenlänge der Oberflächenbilder */
   tex: number;
+  /** Schärfe der Oberflächen im flachen Winkel (Abtastungen) */
+  aniso: number;
   /** Reliefs (Normalen) */
   relief: boolean;
   /** Schattenkarte: Breite, Höhe, Abtastpunkte */
@@ -23,10 +25,27 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityName, Quality> = {
-  low: { name: 'low', ratio: 1.5, minRatio: 0.85, tex: 256, relief: false, shadow: null, samples: 4, bloom: false, shafts: false, near: 34, particles: 0.5 },
-  medium: { name: 'medium', ratio: 2, minRatio: 1, tex: 512, relief: true, shadow: { w: 896, h: 1792, taps: 2 }, samples: 4, bloom: true, shafts: false, near: 52, particles: 0.8 },
-  high: { name: 'high', ratio: 2, minRatio: 1, tex: 512, relief: true, shadow: { w: 1280, h: 2560, taps: 5 }, samples: 4, bloom: true, shafts: true, near: 74, particles: 1 },
+  low: { name: 'low', ratio: 1.5, minRatio: 0.85, tex: 256, aniso: 2, relief: false, shadow: null, samples: 4, bloom: false, shafts: false, near: 34, particles: 0.5 },
+  medium: { name: 'medium', ratio: 2, minRatio: 1, tex: 512, aniso: 4, relief: true, shadow: { w: 896, h: 1792, taps: 2 }, samples: 4, bloom: true, shafts: false, near: 52, particles: 0.8 },
+  high: { name: 'high', ratio: 2, minRatio: 1, tex: 512, aniso: 8, relief: true, shadow: { w: 1280, h: 2560, taps: 5 }, samples: 4, bloom: true, shafts: true, near: 74, particles: 1 },
 };
+
+/** Zeichenzeit je Bild (ms), die beim Start angepeilt wird, und ab der selbst die kleinste Auflösung nicht reicht */
+export const FRAME_GOAL = 10;
+export const FRAME_LIMIT = 19;
+
+/**
+ * Auflösung für den Start aus zwei Messungen: bei größter und kleinster Auflösung. Ein Teil der Zeit ist fest
+ * (Dreiecke, Schatten), der Rest wächst mit der Zahl der Bildpunkte.
+ */
+export function startRatio(full: number, small: number, max: number, min: number): number {
+  if (full <= FRAME_GOAL || max <= min) return max;
+  const k = (full - small) / (max * max - min * min);
+  if (k <= 0) return min;
+  const fixed = small - k * min * min;
+  const r = Math.sqrt(Math.max(0, FRAME_GOAL - fixed) / k);
+  return Math.min(max, Math.max(min, Math.floor(r * 8) / 8));
+}
 
 const ORDER: QualityName[] = ['low', 'medium', 'high'];
 const KEY = 'vocab-runner-grafik';

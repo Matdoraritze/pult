@@ -21,7 +21,7 @@ import {
 import cloudColor from '../assets/himmel.c.webp?url';
 import cloudAlpha from '../assets/himmel.a.webp?url';
 import type { Mood } from './moods';
-import { TONE_GLSL, U, register } from './shading';
+import { FINISH_GLSL, U, register } from './shading';
 import { loadBitmap } from './surfaces';
 
 const SKY_GLSL = /* glsl */ `
@@ -90,6 +90,11 @@ export class Sky {
       uCloudA: { value: null as Texture | null },
       uSunDir: U.uSunDir,
       uExposure: U.uExposure,
+      uGrade: U.uGrade,
+      uLo: U.uLo,
+      uHi: U.uHi,
+      uEdge: U.uEdge,
+      uPx: U.uPx,
     };
     const vertexShader = /* glsl */ `
 varying vec3 vD;
@@ -105,7 +110,7 @@ void main() {
         new ShaderMaterial({
           uniforms: this.uniforms,
           vertexShader,
-          fragmentShader: `${SKY_GLSL}\n#ifdef DIRECT\nuniform float uExposure;\n${TONE_GLSL}\n#endif\nvarying vec3 vD;\nvoid main() {\n  vec3 c = skyColor(normalize(vD), 0.0);\n#ifdef DIRECT\n  gl_FragColor = vec4(toSrgb(tone(c * uExposure)), 1.0);\n#else\n  gl_FragColor = vec4(min(c, vec3(60.0)), 1.0);\n#endif\n}`,
+          fragmentShader: `${SKY_GLSL}\n${FINISH_GLSL}\nvarying vec3 vD;\nvoid main() { gl_FragColor = finish(skyColor(normalize(vD), 0.0)); }`,
           side: BackSide,
           depthWrite: false,
         }),

@@ -318,7 +318,7 @@ export class PowerAura {
     this.shield.renderOrder = 9;
     this.field = new Mesh(fieldGeometry(8, 26), fieldMaterial(this.fu));
     this.field.renderOrder = 7;
-    this.coins = new Batch([[coinGeo(true).build(), gold]], 6, false);
+    this.coins = new Batch([[coinGeo(true).build(), gold]], 6);
     this.wind = new Mesh(windGeometry(), windMaterial(this.wu));
     this.wind.renderOrder = 7;
     for (const m of [this.shield, this.field, this.wind]) {

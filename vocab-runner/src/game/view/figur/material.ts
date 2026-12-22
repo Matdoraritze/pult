@@ -1,6 +1,6 @@
 // Haut, Stoff, Haare, Metall und Augen der Figuren – im selben Licht wie die ganze Welt.
 import { Color, ShaderMaterial, Vector4, type Texture } from 'three';
-import { BEND_GLSL, LIGHT_GLSL, register, shared } from '../shading';
+import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, register, shared } from '../shading';
 
 export interface FigureUniforms {
   uMapC: { value: Texture | null };
@@ -41,6 +41,7 @@ export function figureMaterial(u: FigureUniforms): ShaderMaterial {
       uniforms: shared(u as unknown as Record<string, { value: unknown }>),
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 #include <skinning_pars_vertex>
 varying vec3 vW, vP, vN;
 varying mat3 vS;
@@ -51,6 +52,7 @@ void main() {
   vec4 w = m * (bindMatrix * vec4(position.xyz, 1.0));
   vW = w.xyz;
   vP = bendWorld(w.xyz);
+  vFog = fogAt(vP, vW);
   vS = mat3(m);
   vN = vS * normal.xyz;
   vUv = uv * 4.0;
@@ -58,6 +60,7 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+varying vec4 vFog;
 uniform sampler2D uMapC, uMapN, uMapP;
 uniform vec4 uEye, uGaze, uGlow;
 uniform vec3 uIris, uLid, uFill;
@@ -130,7 +133,7 @@ void main() {
   col += alb * uFill * ((0.25 + 0.75 * max(0.0, dot(n, normalize(v + vec3(0.35, 0.45, 0.0))))) * ao);
   col += uGlow.rgb * (uGlow.w * (rim * 2.2 + 0.05));
   col += alb * (emit * 5.0);
-  gl_FragColor = finish(applyFog(col, vP, vW));
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
     }),
   );

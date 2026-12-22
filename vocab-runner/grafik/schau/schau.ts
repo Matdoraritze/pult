@@ -6,7 +6,6 @@ import { Geo } from '../../src/game/view/mesh';
 import { MOODS } from '../../src/game/view/moods';
 import { Pipeline, defaultLook, hdrSupported } from '../../src/game/view/pipeline';
 import { U, setFeatures, solidMaterial } from '../../src/game/view/shading';
-import { CAST_LEAVES, CAST_STATIC, SunShadow } from '../../src/game/view/shadows';
 import { Sky } from '../../src/game/view/sky';
 import { Surfaces } from '../../src/game/view/surfaces';
 import { LEAF_TEX, clearMaterial, glassMaterial, leafMaterial, loadLeaves, signMaterial, waterMaterial } from '../../src/game/view/materials';
@@ -26,7 +25,7 @@ import { SkinnedMesh } from 'three';
 import { loadFigure } from '../../src/game/view/figur/datei';
 import { figureMaterial, figureUniforms } from '../../src/game/view/figur/material';
 import { Rig } from '../../src/game/view/figur/skelett';
-import { CAST_MOVING } from '../../src/game/view/shadows';
+import { CAST_FIXED, CAST_MOVING, SunShadow } from '../../src/game/view/shadows';
 import { Motion, type Gesture } from '../../src/game/view/figur/bewegung';
 import { Runner, type Action } from '../../src/game/runner';
 
@@ -56,7 +55,7 @@ function probe(scene: Scene) {
   const geo = g.build(64);
   const m = new Mesh(geo, solidMaterial());
   m.scale.setScalar(64);
-  m.layers.enable(CAST_STATIC);
+  m.layers.enable(CAST_FIXED);
   scene.add(m);
 }
 
@@ -72,9 +71,9 @@ function place(scene: Scene, k: Kit, z: number, mirror = false) {
     mesh.frustumCulled = false;
     scene.add(mesh);
   };
-  add(k.g, mats.solid, CAST_STATIC);
+  add(k.g, mats.solid, CAST_FIXED);
   add(k.glass, mats.glass, 0);
-  add(k.leaf, mats.leaf, CAST_LEAVES);
+  add(k.leaf, mats.leaf, CAST_FIXED);
   add(k.clear, mats.clear, 0);
   add(k.water, mats.water, 0);
   add(mirror ? k.signMirrored : k.sign, mats.sign, 0);
@@ -158,7 +157,7 @@ function modelle(scene: Scene) {
       const m = new Mesh(coinGeo(far).build(), goldMaterial());
       m.position.set(x, 0.95, -0.5);
       m.rotation.y = 0.5 + i * 0.5;
-      m.layers.enable(CAST_STATIC);
+      m.layers.enable(CAST_FIXED);
       scene.add(m);
       console.log('Münze', coinGeo(far).triangles);
       return;
@@ -171,7 +170,7 @@ function modelle(scene: Scene) {
       mesh.frustumCulled = false;
       scene.add(mesh);
     };
-    place1(k.g, mats.solid, CAST_STATIC);
+    place1(k.g, mats.solid, CAST_FIXED);
     place1(k.glass, mats.glass, 0);
     place1(k.sign, mats.sign, 0);
   });
@@ -342,9 +341,9 @@ async function main() {
   renderer.info.autoReset = false;
   const low = q.get('stufe') === 'low';
   const hdr = hdrSupported(renderer) && !low;
-  setFeatures({ shadow: low ? 0 : 5, normalMaps: !low, direct: !hdr });
+  setFeatures({ shadow: low ? 0 : 5, normalMaps: !low, direct: !hdr, lite: low });
   const scene = new Scene();
-  const surf = new Surfaces(renderer, low ? 256 : 512, !low);
+  const surf = new Surfaces(renderer, low ? 256 : 512, !low, 8);
   const sky = new Sky(hdr);
   await Promise.all([surf.load(), sky.load(), loadLeaves(renderer), document.fonts.load('700 40px "Inter Variable"')]);
   const signs = { value: signTexture() };
@@ -352,6 +351,7 @@ async function main() {
   scene.add(sky.mesh);
   const mood = MOODS[Number(q.get('stimmung') ?? 0)];
   U.uSunDir.value.copy(mood.sunDir);
+  U.uSunSide.value.set(mood.sunDir.x, 0.25, mood.sunDir.z).normalize();
   U.uSunCol.value.copy(mood.sunCol);
   U.uAmbSky.value.copy(mood.ambSky);
   U.uAmbGround.value.copy(mood.ambGround);
@@ -378,7 +378,10 @@ async function main() {
   pipe?.setSize(W * pr, H * pr);
   const t0 = performance.now();
   renderer.info.reset();
-  shadow?.render(renderer, scene, cam.position.z);
+  scene.updateMatrixWorld();
+  const fixed: Mesh[] = [];
+  scene.traverse((o) => o instanceof Mesh && o.layers.isEnabled(CAST_FIXED) && fixed.push(o));
+  shadow?.render(renderer, (_view, solid, leaves) => fixed.forEach((m) => (m.material === mats.leaf ? leaves : solid).push(m)), [scene], cam.position.z);
   if (pipe) pipe.render(scene, cam, look);
   else renderer.render(scene, cam);
   const gl = renderer.getContext();

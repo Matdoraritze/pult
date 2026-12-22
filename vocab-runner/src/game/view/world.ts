@@ -5,7 +5,7 @@ import { CHUNK_LEN, VIEW_AHEAD } from '../config';
 import { smoothstep } from '../util';
 import { clearMaterial, glassMaterial, leafMaterial, signMaterial, waterMaterial } from './materials';
 import { solidMaterial } from './shading';
-import { CAST_LEAVES, CAST_STATIC } from './shadows';
+import { CAST_FIXED, type Casters } from './shadows';
 import { ChunkFactory, type PartSet } from './world/factory';
 import { horizonMesh } from './world/horizon';
 import { baseOf, keyOf, type PartName } from './world/parts';
@@ -17,7 +17,11 @@ export { VARIANTS, ZoneSequence, type ChunkInfo, type ChunkKind, type ZoneKind }
 
 const L = CHUNK_LEN;
 const PARTS: readonly PartName[] = ['g', 'glass', 'clear', 'water', 'leaf', 'sign'];
-const CAST: Partial<Record<PartName, number>> = { g: CAST_STATIC, leaf: CAST_LEAVES };
+/** Diese Teile werfen Schatten: Körper und Laub */
+const SOLID = PARTS.indexOf('g');
+const LEAF = PARTS.indexOf('leaf');
+/** so weit reicht der Schatten – neue Netze dahinter ändern nichts daran */
+const SHADOW_REACH = 125;
 
 /** Ein Tunnel auf der Strecke: Einfahrt und Ausfahrt (absolute Meter) und seine laufende Nummer. */
 export interface TunnelSpan {
@@ -40,17 +44,16 @@ class ChunkView {
   constructor(mats: Record<PartName, ShaderMaterial>) {
     this.group.matrixAutoUpdate = false;
     for (const list of [this.base, this.body])
-      for (const p of PARTS) {
+      PARTS.forEach((p, i) => {
         const m = new Mesh(undefined, mats[p]);
         m.matrixAutoUpdate = false;
         m.frustumCulled = false;
         m.visible = false;
         if (p === 'water') m.renderOrder = 10;
-        const c = CAST[p];
-        if (c) m.layers.enable(c);
+        if (i === SOLID || i === LEAF) m.layers.enable(CAST_FIXED);
         list.push(m);
         this.group.add(m);
-      }
+      });
   }
 
   fill(list: Mesh[], set: PartSet, mirror: boolean) {
@@ -93,7 +96,7 @@ export class World {
   near = 62;
   /** so viel bleibt hinter der Figur stehen (im Menü mehr: dort schaut die Kamera zurück) */
   keep = 130;
-  /** neue Netze sind aufgetaucht: Schattenkarte muss neu gezeichnet werden */
+  /** in Reichweite des Schattens ist etwas aufgetaucht, das vorher fehlte */
   changed = true;
   /** Bildbogen aller Schilder (auch für Züge und Hindernisse) */
   readonly signs = { value: signTexture() };
@@ -114,9 +117,6 @@ export class World {
     this.seq = new ZoneSequence(seed);
     this.warm.position.y = -900;
     this.root.add(this.horizon, this.warm);
-    this.factory.onReady = () => {
-      this.changed = true;
-    };
   }
 
   /** Alles, was am Anfang im Bild ist, bauen lassen (der Rest folgt im Hintergrund). */
@@ -145,8 +145,6 @@ export class World {
         const m = new Mesh(g, this.mats[p]);
         m.frustumCulled = false;
         m.scale.setScalar(0.0001);
-        const c = CAST[p];
-        if (c) m.layers.enable(c);
         this.warm.add(m);
       }
     }
@@ -185,6 +183,8 @@ export class World {
       if (v.far !== wantFar) {
         const set = this.factory.get(keyOf(i.kind, i.variant, wantFar));
         if (set) {
+          // Fassungswechsel ändern den Schatten kaum, die nächste Karte bringt sie mit
+          if (v.far === null && Math.abs(i.s0 - camS) < SHADOW_REACH) this.changed = true;
           v.fill(v.body, set, i.mirror);
           v.far = wantFar;
         }
@@ -193,6 +193,7 @@ export class World {
       if (b && v.baseFar !== wantFar) {
         const set = this.factory.get(keyOf(b, 0, wantFar));
         if (set) {
+          if (v.baseFar === null && Math.abs(i.s0 - camS) < SHADOW_REACH) this.changed = true;
           v.fill(v.base, set, false);
           v.baseFar = wantFar;
         }
@@ -204,6 +205,19 @@ export class World {
     }
     this.upload(1);
   }
+
+  /** Feste Netze, deren Schatten in das Lichtfenster fallen kann. */
+  readonly casters: Casters = (view, solid, leaves) => {
+    for (const v of this.live) {
+      this.box.min.set(-17, -1, -v.info.s0 - L);
+      this.box.max.set(17, 19, -v.info.s0);
+      if (!view.intersectsBox(this.box)) continue;
+      for (const list of [v.base, v.body]) {
+        if (list[SOLID].visible) solid.push(list[SOLID]);
+        if (list[LEAF].visible) leaves.push(list[LEAF]);
+      }
+    }
+  };
 
   /** Den nächsten Abschnitt an die Strecke anbauen. */
   private append() {

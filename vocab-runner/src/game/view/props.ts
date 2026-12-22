@@ -6,7 +6,7 @@ import { SPEC, nearEdge, type Coin, type Obstacle } from '../track';
 import { Batch } from './batch';
 import type { Halos } from './halos';
 import { goldMaterial, glassMaterial, signMaterial } from './materials';
-import { coinGeo } from './models/coin';
+import { coinDisc, coinGeo } from './models/coin';
 import { buildBarrier, buildCart, buildOverhead, buildTarp } from './models/obstacles';
 import { LIVERIES, buildTram } from './models/tram';
 import { BEND_GLSL, LIGHT_GLSL, register, shared, solidMaterial } from './shading';
@@ -14,8 +14,6 @@ import { Kit } from './world/kit';
 import type { Texture } from 'three';
 
 const TRAM_CAR = SPEC.tram.len;
-/** ab dieser Entfernung genügt das einfache Modell */
-const FAR = 46;
 
 const tmpM = new Matrix4();
 const tmpQ = new Quaternion();
@@ -43,10 +41,12 @@ class Model {
       const parts: [BufferGeometry, Material][] = [[k.g.build(), mats.solid]];
       if (k.glass.ni) parts.push([k.glass.build(), mats.glass]);
       if (k.sign.ni) parts.push([k.sign.build(), mats.sign]);
-      return new Batch(parts, capacity, true);
+      return parts;
     };
-    this.near = make(false);
-    this.far = make(true);
+    const far = make(true);
+    // Schatten wirft immer das einfache Modell
+    this.near = new Batch(make(false), capacity, far[0][0]);
+    this.far = new Batch(far, capacity, far[0][0]);
   }
   get meshes() {
     return [...this.near.meshes, ...this.far.meshes];
@@ -55,8 +55,8 @@ class Model {
     this.near.begin();
     this.far.begin();
   }
-  add(m: Matrix4, dist: number) {
-    (dist > FAR ? this.far : this.near).add(m);
+  add(m: Matrix4, far: boolean) {
+    (far ? this.far : this.near).add(m);
   }
   end() {
     this.near.end();
@@ -134,6 +134,8 @@ export class Props {
   private contact: InstancedMesh;
   private pops: Popping[] = [];
   private spin = 0;
+  /** ab dieser Entfernung (m) genügen die einfachen Modelle */
+  reach = 46;
 
   constructor(
     mats: PropMaterials,
@@ -142,8 +144,8 @@ export class Props {
     this.trams = LIVERIES.map((l) => new Model((k) => buildTram(k, l), mats, 16));
     this.barriers = [buildBarrier, buildCart].map((b) => new Model(b, mats, 18));
     this.overheads = [buildOverhead, buildTarp].map((b) => new Model(b, mats, 14));
-    this.coinNear = new Batch([[coinGeo(false).build(), mats.gold]], 80, true);
-    this.coinFar = new Batch([[coinGeo(true).build(), mats.gold]], 240, false);
+    this.coinNear = new Batch([[coinGeo(false).build(), mats.gold]], 80, coinDisc());
+    this.coinFar = new Batch([[coinGeo(true).build(), mats.gold]], 240);
     this.contact = new InstancedMesh(contactGeometry(), contactMaterial(), 64);
     this.contact.instanceMatrix.setUsage(DynamicDrawUsage);
     this.contact.frustumCulled = false;
@@ -190,7 +192,7 @@ export class Props {
         const model = this.trams[(o.variant + o.lane) % this.trams.length];
         for (let c = 0; c < cars; c++) {
           tmpM.makeTranslation(x, 0, -(s + c * TRAM_CAR));
-          model.add(tmpM, dist + c * TRAM_CAR);
+          model.add(tmpM, dist + c * TRAM_CAR > this.reach);
         }
         addContact(x, -(s + o.len / 2), 3.3, o.len + 1.6);
         // Scheinwerfer: entgegenkommende Bahnen haben Fernlicht
@@ -204,7 +206,7 @@ export class Props {
         const tall = o.kind === 'overhead';
         const set = tall ? this.overheads : this.barriers;
         const v = o.variant % set.length;
-        set[v].add(tmpM, dist);
+        set[v].add(tmpM, dist > this.reach);
         addContact(x, -s - 0.25, tall ? 2.9 : 2.5, tall ? 1.4 : 1.5);
         if (dist > -1 && dist < 90) {
           const l = blink * (0.8 + night * 0.7);
@@ -220,7 +222,7 @@ export class Props {
     this.contact.instanceMatrix.needsUpdate = true;
 
     // Münzen: drehen sich als Welle, ab und zu blitzt eine auf
-    const near = playerS + 34;
+    const near = playerS + this.reach * 0.7;
     for (const c of coins) {
       if (c.taken || c.s > max || c.s < playerS - 12) continue;
       const a = this.spin + c.s * 0.12;

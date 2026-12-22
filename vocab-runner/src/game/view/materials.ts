@@ -1,7 +1,7 @@
 // Besondere Materialien der Welt: Fensterglas mit echten Räumen dahinter, Laub, Schilder, Wasser.
 import { DoubleSide, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, ShaderMaterial, Texture, type WebGLRenderer } from 'three';
 import leafUrl from '../assets/blatt.webp?url';
-import { BEND_GLSL, LIGHT_GLSL, PACKED_VERTEX, register, shared } from './shading';
+import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, PACKED_VERTEX, register, shared } from './shading';
 import { loadBitmap } from './surfaces';
 
 export const LEAF_TEX = { value: null as Texture | null };
@@ -29,6 +29,7 @@ export function leafMaterial(smooth: boolean): ShaderMaterial {
       defines: smooth ? { COVERAGE: 1 } : {},
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 ${PACKED_VERTEX}
 uniform float uTime;
 varying vec3 vW, vP, vN, vTint;
@@ -46,6 +47,7 @@ void main() {
   w.z += cos(uTime * 1.6 + ph * 1.3) * a * 0.10;
   vW = w.xyz;
   vP = bendWorld(w.xyz);
+  vFog = fogAt(vP, vW);
   vN = mat3(m) * normalize(aNrm.xyz);
   vUv = aUv * 32.0;
   vTint = aTint.rgb * aTint.rgb * 1.6;
@@ -55,6 +57,7 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+varying vec4 vFog;
 uniform sampler2D uLeaf;
 varying vec3 vW, vP, vN, vTint;
 varying vec2 vUv;
@@ -77,7 +80,7 @@ void main() {
   // Sonne scheint durch die Blätter
   float through = max(0.0, 0.35 - dot(n, uSunDir)) * 0.55 + 0.9 * pow(max(0.0, dot(-v, uSunDir)), 5.0);
   col += uSunCol * alb * vec3(1.15, 1.1, 0.45) * (through * L.sun * vTrans * (0.35 + 0.65 * vAo));
-  gl_FragColor = finish(applyFog(col, vP, vW));
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
   gl_FragColor.a = cov;
 }`,
     }),
@@ -95,6 +98,7 @@ export function glassMaterial(): ShaderMaterial {
       uniforms: shared(),
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 ${PACKED_VERTEX}
 varying vec3 vW, vP, vN, vT, vTint;
 varying vec2 vUv;
@@ -105,6 +109,7 @@ void main() {
   vec4 w = m * vec4(position.xyz, 1.0);
   vW = w.xyz;
   vP = bendWorld(w.xyz);
+  vFog = fogAt(vP, vW);
   mat3 m3 = mat3(m);
   vec3 n = normalize(aNrm.xyz);
   vec3 b1, b2;
@@ -120,6 +125,7 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+varying vec4 vFog;
 varying vec3 vW, vP, vN, vT, vTint;
 varying vec2 vUv;
 varying float vAo;
@@ -286,7 +292,7 @@ void main() {
     col = mix(fl, col, smoothstep(0.045, 0.075, bar));
   }
   col *= vAo;
-  gl_FragColor = finish(applyFog(col, vP, vW));
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
     }),
   );
@@ -302,6 +308,7 @@ export function clearMaterial(): ShaderMaterial {
       depthWrite: false,
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 ${PACKED_VERTEX}
 varying vec3 vW, vP, vN, vTint;
 void main() {
@@ -309,12 +316,14 @@ void main() {
   vec4 w = m * vec4(position.xyz, 1.0);
   vW = w.xyz;
   vP = bendWorld(w.xyz);
+  vFog = fogAt(vP, vW);
   vN = mat3(m) * normalize(aNrm.xyz);
   vTint = aTint.rgb * aTint.rgb * 1.6;
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+varying vec4 vFog;
 varying vec3 vW, vP, vN, vTint;
 void main() {
   vec3 v = normalize(cameraPosition - vP);
@@ -328,7 +337,7 @@ void main() {
   float glint = pow(max(dot(n, h), 0.0), 700.0) * 20.0 * L.sun;
   float a = F + 0.10;
   vec3 col = (env * F + vTint * ambientAt(n) * 0.10 * L.open + vTint * uLampCol * uLamp.z * 0.02) / a + uSunCol * glint;
-  col = applyFog(col, vP, vW);
+  col = mix(col, vFog.rgb, vFog.a);
   gl_FragColor = finish(col);
   gl_FragColor.a = clamp(a + glint, 0.0, 1.0);
 }`,
@@ -343,6 +352,7 @@ export function waterMaterial(): ShaderMaterial {
       uniforms: shared(),
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 ${PACKED_VERTEX}
 varying vec3 vW, vP, vTint;
 varying float vAo;
@@ -351,12 +361,14 @@ void main() {
   vec4 w = m * vec4(position.xyz, 1.0);
   vW = w.xyz;
   vP = bendWorld(w.xyz);
+  vFog = fogAt(vP, vW);
   vTint = aTint.rgb * aTint.rgb * 1.6;
   vAo = aTint.a;
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+varying vec4 vFog;
 varying vec3 vW, vP, vTint;
 varying float vAo;
 vec2 wave(vec2 p, vec2 d, float k, float s, float a) {
@@ -386,7 +398,7 @@ void main() {
   col += uSunCol * s * L.sun * min(1.0, F * 4.0 + 0.1);
   if (uLamp.y > 0.01) col += lampStreaks(vW + vec3(0.0, 5.1 + vW.y, 0.0) * 0.0, r) * (F * uLamp.y);
   col *= vAo;
-  gl_FragColor = finish(applyFog(col, vP, vW));
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
     }),
   );
@@ -399,6 +411,7 @@ export function signMaterial(map: { value: Texture | null }): ShaderMaterial {
       uniforms: shared({ uSign: map }),
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 ${PACKED_VERTEX}
 varying vec3 vW, vP, vN, vTint;
 varying vec2 vUv;
@@ -409,6 +422,7 @@ void main() {
   vec4 w = m * vec4(position.xyz, 1.0);
   vW = w.xyz;
   vP = bendWorld(w.xyz);
+  vFog = fogAt(vP, vW);
   vN = mat3(m) * normalize(aNrm.xyz);
   vUv = aUv * 32.0;
   vTint = aTint.rgb * aTint.rgb * 1.6;
@@ -418,6 +432,7 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+varying vec4 vFog;
 uniform sampler2D uSign;
 varying vec3 vW, vP, vN, vTint;
 varying vec2 vUv;
@@ -432,7 +447,7 @@ void main() {
   Light L = lightAt(vW, n);
   vec3 col = shade(alb, n, 0.5 * (1.0 - vMat.y), 0.0, vAo, vW, v, L);
   col += alb * vMat.w * (0.25 + 1.5 * uLamp.z + 1.2 * L.inside);
-  gl_FragColor = finish(applyFog(col, vP, vW));
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
     }),
   );
@@ -448,6 +463,7 @@ export function goldMaterial(): ShaderMaterial {
       uniforms: shared(),
       vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${FOG_GLSL}
 ${PACKED_VERTEX}
 varying vec3 vW, vP, vN, vTint;
 void main() {
@@ -455,12 +471,14 @@ void main() {
   vec4 w = m * vec4(position.xyz, 1.0);
   vW = w.xyz;
   vP = bendWorld(w.xyz);
+  vFog = fogAt(vP, vW);
   vN = mat3(m) * normalize(aNrm.xyz);
   vTint = aTint.rgb;
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
+varying vec4 vFog;
 varying vec3 vW, vP, vN, vTint;
 void main() {
   vec3 n = normalize(vN);
@@ -478,7 +496,7 @@ void main() {
   float fr = pow(1.0 - max(0.0, dot(n, v)), 4.0);
   vec3 col = env * mix(gold, vec3(1.0, 0.9, 0.7), fr * 0.6) * lum;
   col += gold * 0.12;
-  gl_FragColor = finish(applyFog(col, vP, vW));
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
     }),
   );
