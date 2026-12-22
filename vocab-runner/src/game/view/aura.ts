@@ -35,6 +35,8 @@ export interface AuraInput {
   power: Record<PowerKind, number>;
   /** Anfangspunkte der Leuchtspuren (Schuhe, Hände) */
   heads: readonly Vector3[];
+  /** Goldene Serie (ab 30 in Folge), 0–1 */
+  gold: number;
 }
 
 /** Energiehülle mit Wabenmuster: baut sich von unten auf, Treffer laufen als Welle darüber. */
@@ -99,7 +101,9 @@ void main() {
   float td = tunnelDepth(vW);
   vec3 env = textureLod(uEnv, r, 1.5).rgb * daylight(td);
   vec3 hv = normalize(uSunDir + v);
-  float spec = pow(max(dot(n, hv), 0.0), 160.0) * 3.5 + pow(max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0), 50.0) * 0.45;
+  // Glanz als schmaler Bogen am oberen Rand statt als Fleck
+  float arc = exp(-pow((vL.y - 0.80 + 0.10 * vL.x) * 22.0, 2.0)) * smoothstep(0.75, 0.15, abs(vL.x + 0.12));
+  float spec = pow(max(dot(n, hv), 0.0), 500.0) * 0.8 + arc * 0.55 * smoothstep(-0.3, 0.4, vL.z);
   float glow = f * 1.35 + 0.045 + line * (0.16 + 0.75 * f + 0.6 * sweep + 1.8 * ripple) + cell * 0.12 + ripple * 0.7;
   vec3 col = base * glow + vec3(0.65, 0.9, 1.0) * (line * ripple * 1.6 + front * 2.2) + env * f * 0.35 + vec3(0.9, 0.97, 1.0) * spec;
   float a = clamp(0.06 + 0.42 * f + line * 0.10, 0.0, 0.7);
@@ -198,7 +202,90 @@ function fieldGeometry(lines: number, seg: number): BufferGeometry {
   return g;
 }
 
+/** Windkegel beim Boost: Luft teilt sich vor der Figur und reißt in hellen Streifen nach hinten. */
+function windMaterial(u: Record<string, { value: unknown }>): ShaderMaterial {
+  return register(
+    new ShaderMaterial({
+      uniforms: shared(u),
+      transparent: true,
+      depthWrite: false,
+      side: 2,
+      forceSinglePass: true,
+      blending: AdditiveBlending,
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+varying vec2 vQ;
+varying vec3 vN, vP;
+void main() {
+  vQ = uv;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vP = bendWorld(w.xyz);
+  vN = mat3(modelMatrix) * normal;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+uniform float uOn;
+varying vec2 vQ;
+varying vec3 vN, vP;
+float h1(float p) { return fract(sin(p * 127.1) * 43758.5453); }
+void main() {
+  // vQ.x einmal herum, vQ.y 0 = Spitze, 1 = Ende
+  float f = pow(1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 1.6);
+  float a = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float n = i == 0 ? 26.0 : 41.0;
+    float id = floor(vQ.x * n);
+    float r = h1(id + float(i) * 57.0);
+    float x = fract(vQ.x * n) - 0.5;
+    float run = fract(vQ.y * (0.7 + 0.5 * r) - uTime * (2.6 + 2.2 * r) + r * 9.0);
+    a += exp(-x * x * 40.0) * smoothstep(0.0, 0.25, run) * smoothstep(0.75, 0.35, run) * step(0.42, r);
+  }
+  float tip = exp(-vQ.y * 7.0);
+  float o = (a * 0.55 + f * 0.30 + tip * 0.5) * (1.0 - vQ.y) * smoothstep(0.0, 0.05, vQ.y) * uOn;
+#ifdef DIRECT
+  o *= 0.6;
+#endif
+  gl_FragColor = vec4(mix(vec3(0.75, 0.35, 1.7), vec3(1.7, 1.6, 2.1), clamp(a * 0.6 + tip * 0.4, 0.0, 1.0)) * o, 1.0);
+}`,
+    }),
+  );
+}
+
+/** Hülle des Windkegels: spitz vor der Figur (−z), nach hinten offen. */
+function windGeometry(): BufferGeometry {
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const A = 30;
+  const B = 10;
+  for (let j = 0; j <= B; j++) {
+    const v = j / B;
+    const r = 1.02 * Math.sqrt(v);
+    for (let i = 0; i <= A; i++) {
+      const a = (i / A) * Math.PI * 2;
+      const n = new Vector3(Math.cos(a), Math.sin(a), -0.9 * (1 - v)).normalize();
+      pos.push(Math.cos(a) * r, Math.sin(a) * r * 1.12, -1.05 + v * 3.1);
+      nrm.push(n.x, n.y, n.z);
+      uv.push(i / A, v);
+      if (i < A && j < B) {
+        const p = j * (A + 1) + i;
+        idx.push(p, p + 1, p + A + 2, p, p + A + 2, p + A + 1);
+      }
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nrm), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setIndex(idx);
+  return g;
+}
+
 const BOOST = new Color(0.8, 0.3, 1.7);
+const GOLDEN = new Color(1.7, 1.0, 0.22);
+const tmpC = new Color();
 const tmpM = new Matrix4();
 const tmpQ = new Quaternion();
 const tmpP = new Vector3();
@@ -214,7 +301,10 @@ export class PowerAura {
   private coins: Batch;
   private coinOn = 0;
   readonly trails = new Trails(4);
+  private wind: Mesh;
+  private wu = { uOn: { value: 0 } };
   private boostOn = 0;
+  private goldOn = 0;
   private time = 0;
   private breaking = 0;
   private place = new Vector3(0, 0.95, 0);
@@ -229,11 +319,13 @@ export class PowerAura {
     this.field = new Mesh(fieldGeometry(8, 26), fieldMaterial(this.fu));
     this.field.renderOrder = 7;
     this.coins = new Batch([[coinGeo(true).build(), gold]], 6, false);
-    for (const m of [this.shield, this.field]) {
+    this.wind = new Mesh(windGeometry(), windMaterial(this.wu));
+    this.wind.renderOrder = 7;
+    for (const m of [this.shield, this.field, this.wind]) {
       m.visible = false;
       m.frustumCulled = false;
     }
-    this.group.add(this.shield, this.field, ...this.coins.meshes, this.trails.mesh);
+    this.group.add(this.shield, this.field, this.wind, ...this.coins.meshes, this.trails.mesh);
   }
 
   /** Schild hat einen Aufprall abgefangen: Welle über die Hülle, dann zerspringt sie. */
@@ -306,7 +398,17 @@ export class PowerAura {
     // Boost: Bänder an Schuhen und Händen
     const bo = p.power.boost;
     this.boostOn = damp(this.boostOn, bo > 0 ? smoothstep(0, 0.8, bo) : 0, bo > 0 ? 5 : 4, dt);
-    this.trails.update(dt, p.heads, this.boostOn, BOOST, 0.085);
-    if (this.boostOn > 0.02) this.halos.add(p.x, p.y + 0.9, p.z + 0.2, 1.4, 0.22 * this.boostOn, 0.09 * this.boostOn, 0.42 * this.boostOn);
+    // goldene Serie: dieselben Bänder in Gold, schmaler und ruhiger; ein laufender Boost hat Vorrang
+    this.goldOn = damp(this.goldOn, p.gold, 3, dt);
+    const k = Math.max(this.boostOn, this.goldOn * 0.55);
+    this.trails.update(dt, p.heads, k, tmpC.lerpColors(GOLDEN, BOOST, smoothstep(0.05, 0.6, this.boostOn)), 0.055 + 0.03 * this.boostOn);
+    this.wu.uOn.value = this.boostOn;
+    this.wind.visible = this.boostOn > 0.02;
+    if (this.wind.visible) {
+      const low = p.sliding ? 0.6 : 1;
+      this.wind.position.set(p.x, p.y + 0.98 * low, p.z - 0.1);
+      this.wind.scale.set(1, low, 1);
+    }
+    if (this.boostOn > 0.02) this.halos.add(p.x, p.y + 0.9, p.z - 0.3, 1.5, 0.12 * this.boostOn, 0.05 * this.boostOn, 0.24 * this.boostOn);
   }
 }

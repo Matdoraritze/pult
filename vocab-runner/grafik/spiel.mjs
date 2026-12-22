@@ -1,7 +1,8 @@
 // Bilder aus dem echten Spiel an einer gewünschten Stelle – für die Entwicklung, ohne auf den Lauf zu warten:
 //   node grafik/spiel.mjs <ausgabe-ordner> "<name>|<breite>x<höhe>@<dpr>|<angaben>" …
-// Angaben: menue · m=<Strecke in Metern> · pilot=correct · grafik=high · js=<Ausdruck vor dem Bild, e = Engine> · nach=<Sekunden nach js>
-import { mkdirSync, writeFileSync } from 'node:fs';
+// film=0.2,0.6,… nimmt statt eines Bildes eine Reihe auf (Sekunden nach js), nebeneinander in einem Bild.
+// Angaben: menue · m=<Strecke in Metern> · pilot=correct · grafik=high · js=<Ausdruck vor dem Bild, e = Engine; oder @datei> · nach=<Sekunden nach js>
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 
@@ -16,6 +17,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const run = async (job) => {
   const [name, size, ...rest] = job.split('|');
   const o = Object.fromEntries(rest.join('|').split('&').map((x) => [x.split('=')[0], x.split('=').slice(1).join('=')]));
+  if (o.js?.startsWith('@')) o.js = readFileSync(o.js.slice(1), 'utf8');
   const [, w, h, d] = size.match(/(\d+)x(\d+)@?([\d.]*)/);
   const context = await browser.newContext({ viewport: { width: +w, height: +h }, deviceScaleFactor: +(d || 1), isMobile: +w < 700, hasTouch: +w < 700, locale: 'de-DE' });
   const page = await context.newPage();
@@ -29,7 +31,7 @@ const run = async (job) => {
     await page.waitForFunction('window.__engine.mode === "run"', null, { timeout: 15000 });
   }
   const res = await page.evaluate(
-    async ({ m, pilot, js, nach, dauer }) => {
+    async ({ m, pilot, js, nach, dauer, film }) => {
       const e = window.__engine;
       cancelAnimationFrame(e.raf);
       e.active = false;
@@ -41,6 +43,24 @@ const run = async (job) => {
       while (!e.world.factory.done) await new Promise((r) => setTimeout(r, 30));
       if (js) await new Function('e', 'run', `return (async () => { ${js} })()`)(e, run);
       if (nach) run(+nach);
+      if (film) {
+        const c = document.createElement('canvas');
+        const times = film.split(',').map(Number);
+        const src = e.renderer.domElement;
+        c.width = src.width * times.length;
+        c.height = src.height;
+        const g = c.getContext('2d');
+        e.world.uploadAll();
+        let t = 0;
+        times.forEach((end, i) => {
+          for (; t < end - 1 / 120; t += 1 / 60) {
+            e.stage.draw = t + 1 / 60 >= end - 1 / 120;
+            e.frame(1 / 60);
+          }
+          g.drawImage(src, i * src.width, 0);
+        });
+        return { url: c.toDataURL('image/png'), P: Math.round(e.sim.P), mode: e.mode, calls: e.renderer.info.render.calls, tris: e.renderer.info.render.triangles };
+      }
       run(0.05);
       e.world.uploadAll();
       e.stage.draw = true;
@@ -51,7 +71,7 @@ const run = async (job) => {
       const url = e.renderer.domElement.toDataURL('image/png');
       return { url, ms: Math.round(performance.now() - t0), calls: e.renderer.info.render.calls, tris: e.renderer.info.render.triangles, P: Math.round(e.sim.P), mode: e.mode, err: gl.getError(), mem: { ...e.renderer.info.memory } };
     },
-    { m: o.m, pilot: o.pilot, js: o.js, nach: o.nach, dauer: o.dauer },
+    { m: o.m, pilot: o.pilot, js: o.js, nach: o.nach, dauer: o.dauer, film: o.film },
   );
   console.log(`[${name}]`, JSON.stringify({ ...res, url: undefined }));
   if ('ui' in o || 'menue' in o) {

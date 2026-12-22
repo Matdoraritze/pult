@@ -99,9 +99,7 @@ export class CameraRig {
   }
 
   /** Abstand Kamera → Figur entlang der Strecke. */
-  get followDistance() {
-    return this.back;
-  }
+  followDistance = 8;
 
   shake(amp: number) {
     this.shakeAmp = Math.max(this.shakeAmp, this.calm ? amp * 0.25 : amp);
@@ -164,6 +162,7 @@ export class CameraRig {
 
     // das Tempo öffnet den Blick etwas, beim Lesen der Tore nur halb so viel
     const a = smoothstep(0, 1, this.attract);
+    this.followDistance = back;
     let fov = this.fovBase + speedFrac * 5 * (1 - this.focus * 0.5) - this.focus * this.focusZoom + (this.kick * 4 + rush * 5 * (1 - this.focus) + surge * 4) * (1 - a) - a * 14;
 
     // Große Serie: tief und nah hinter die Figur, langsam zur Seite schwenkend – die Zahl steht über ihr im Himmel
@@ -176,6 +175,7 @@ export class CameraRig {
       gx = lerp(gx, cx, m1);
       gy = lerp(gy, 2.35 + py * 0.3, m1);
       gz = lerp(gz, -s + Math.cos(w) * far, m1);
+      this.followDistance = gz + s;
       lx = lerp(lx, this.momentX, m1);
       ly = lerp(ly, 1.98 + py * 0.4, m1);
       lz = lerp(lz, -s - 0.6, m1);

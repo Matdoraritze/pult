@@ -2,12 +2,12 @@
 import { Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMapping, Scene, Vector3, WebGLRenderer } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
-import { LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, type ComboBonus, type PowerKind } from './config';
+import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from './config';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
 import { GameSim, type AnswerLog, type SimEvent } from './sim';
-import { clamp, elapsed, hashString, smoothstep } from './util';
+import { clamp, damp, elapsed, hashString, smoothstep } from './util';
 import { Ambient } from './view/ambient';
 import { PowerAura } from './view/aura';
 import { CameraRig } from './view/camera';
@@ -15,6 +15,7 @@ import { Character } from './view/figur/figur';
 import { Fx } from './view/fx';
 import { Gates, READ_PX } from './view/gates';
 import { Halos } from './view/halos';
+import { MomentShow } from './view/moment';
 import { SKY } from './view/palette';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
@@ -75,7 +76,8 @@ export interface EngineCallbacks {
   onPower?(kind: PowerKind, total: number): void;
   /** Power-up abgelaufen oder (Schild) verbraucht. */
   onPowerEnd?(kind: PowerKind, used: boolean): void;
-  onCombo?(bonus: ComboBonus): void;
+  /** Combo-Stufe erreicht. moment: große Serie (10, 20, 30 …), sie wird mit einer Zeitlupe gefeiert. */
+  onCombo?(bonus: ComboBonus, moment: StreakMoment | null): void;
   /** Falsche Antwort hat eine Combo beendet. */
   onComboLost?(streak: number): void;
   onCrash?(livesLeft: number): void;
@@ -98,6 +100,8 @@ export interface RunOptions {
 /** Farbe des Lichtsaums beim Einsammeln */
 const POWER_GLOW: Record<PowerKind, [number, number, number]> = { magnet: [1.0, 0.32, 0.26], shield: [0.35, 0.75, 1.0], double: [1.0, 0.72, 0.2], boost: [0.72, 0.42, 1.0] };
 
+const MOMENT_GLOW: Record<1 | 2 | 3, [number, number, number]> = { 1: [1.0, 0.7, 0.2], 2: [0.45, 0.8, 1.1], 3: [1.1, 0.5, 0.8] };
+
 export const FONT_STACK = `-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", Roboto, system-ui, sans-serif`;
 
 /** quit: Lauf abgebrochen – Bild bleibt stehen, bis es weitergeht. */
@@ -117,6 +121,7 @@ export class Engine {
   readonly powerItems: PowerItems;
   readonly powerAura: PowerAura;
   readonly halos = new Halos(140);
+  readonly moments: MomentShow;
   readonly ambient: Ambient;
   readonly controls: Controls;
   sim: GameSim;
@@ -146,6 +151,8 @@ export class Engine {
   /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
   private powerOrder: readonly PowerKind[] = POWER_KINDS;
   private fxT = 0;
+  /** Zeitlupe hat ihren langsamsten Punkt erreicht */
+  private peak = false;
   /** Schuhe und Hände: Anfangspunkte der Leuchtspuren */
   private heads = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   /** Das Gerät hat den Grafikspeicher entzogen (knapper Speicher, App im Hintergrund): Das Bild ist so lange leer. */
@@ -178,6 +185,7 @@ export class Engine {
     this.fx = new Fx();
     this.powerItems = new PowerItems(mats, this.halos);
     this.powerAura = new PowerAura(mats.gold, this.halos);
+    this.moments = new MomentShow(this.fx, this.halos);
     this.ambient = new Ambient(mats);
     this.applyQuality();
     this.renderer.setPixelRatio(this.perf.ratio);
@@ -185,7 +193,7 @@ export class Engine {
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
     this.shadow.frustumCulled = false;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.fx.group, this.halos.mesh);
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.moments.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
 
     this.sim = this.attractSim();
@@ -197,6 +205,7 @@ export class Engine {
       },
     });
     this.controls.enabled = false;
+    this.rig.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(container);
@@ -227,7 +236,7 @@ export class Engine {
 
   /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
   async init() {
-    await Promise.all([this.stage.load(), this.world.prepare(this.offset + this.sim.P), this.character.lookId ? this.character.ready : this.character.setLook('juna')]);
+    await Promise.all([this.stage.load(), this.moments.load(), this.world.prepare(this.offset + this.sim.P), this.character.lookId ? this.character.ready : this.character.setLook('juna')]);
     const warm = this.gates.warm();
     warm.position.set(0, -500, 0);
     this.scene.add(warm);
@@ -304,6 +313,8 @@ export class Engine {
     this.offset += this.sim.P;
     this.world.calm = false;
     this.clearGates();
+    this.moments.stop();
+    this.rig.endMoment();
     this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz });
     this.sim.runner.reset(this.nearLane());
     this.hidden.clear();
@@ -471,7 +482,12 @@ export class Engine {
       ghost: s.invulnerable > 0 && s.state === 'running',
       fill: this.rig.attract,
     });
-    const hs = 1 - Math.min(0.6, r.y / 3);
+    const golden = this.mode === 'run' && s.streak >= 30;
+    this.character.shine = damp(this.character.shine, golden ? 1 : 0, 3, sdt);
+    // Freudensprung: alles, was an der Figur hängt, geht mit
+    const up = r.y + this.character.lift;
+    if (this.character.motion?.touch) this.fx.land(r.x, -P, 0.9);
+    const hs = 1 - Math.min(0.6, up / 3);
     this.shadow.position.set(r.x, 0.035, -P + 0.05);
     this.shadow.scale.set(1.15 * hs * (r.sliding ? 1.3 : 1), 1, 1.15 * hs * (r.sliding ? 1.9 : 1.15));
 
@@ -479,8 +495,12 @@ export class Engine {
     this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, r, this.stage.mood.lamps);
     this.powerItems.update(sdt, P, s.spawner.powerups, r);
     for (let i = 0; i < 4; i++) this.character.point(i, this.heads[i]);
-    this.powerAura.update({ dt: sdt, x: r.x, y: r.y, z: -P, sliding: r.sliding, power: s.power, heads: this.heads });
-    this.powerTrails(sdt);
+    this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0 });
+    this.trailFx(sdt);
+    const look = this.stage.look;
+    look.edge.w = 0;
+    const live = this.mode === 'paused' || this.mode === 'quit' ? 0 : dt;
+    this.moments.update({ dt: live, x: r.x, y: up, z: -P, cam: this.rig.cam, root: this.simRoot.position.z, sky: !this.world.isTunnel(this.offset + P + 38), night: this.stage.mood.lamps }, look.edge);
     this.halos.end();
     this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x);
     this.fx.update(sdt);
@@ -488,6 +508,12 @@ export class Engine {
     const absS = this.offset + P;
     const speedFrac = clamp((s.speed - TEMPO.normal.v0) / (TEMPO.normal.vmax - TEMPO.normal.v0), 0, 1);
     if (this.mode !== 'paused') this.rig.focusTarget = this.readFocus();
+    // Boost: weiter Blick, Schleier zum Bildrand hin und ein Hauch Violett
+    this.rig.rush = this.mode === 'attract' ? 0 : clamp((s.pace - 1) / (BOOST.pace - 1), 0, 1.25);
+    if (look.edge.w < 0.08 * this.rig.rush) look.edge.set(0.2, 0.05, 0.5, 0.08 * this.rig.rush);
+    // Große Serie: Die Kamera fährt zurück, sobald die Zeit wieder anläuft
+    if (s.momentK > 0.99) this.peak = true;
+    if (!s.moment || (this.peak && s.momentK < 0.97)) this.rig.endMoment();
     this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed');
     const cam = this.rig.cam;
     cam.updateMatrixWorld();
@@ -495,7 +521,7 @@ export class Engine {
     this.world.update(absS, cam);
     this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), chunks: this.world.chunks });
 
-    this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: 0 });
+    this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8) });
     this.world.changed = false;
     this.legend();
     this.hudT += dt;
@@ -585,8 +611,8 @@ export class Engine {
     });
   }
 
-  /** Münz-Multiplikator glitzert an der Figur, der Punkte-Booster zieht eine Leuchtspur. */
-  private powerTrails(dt: number) {
+  /** Laufende Effekte an der Figur: Glitzern, Leuchtspuren, Staub und Funken beim Rutschen, Schrittstaub. */
+  private trailFx(dt: number) {
     const s = this.sim;
     if (dt <= 0 || s.state !== 'running') return;
     this.fxT += dt;
@@ -595,7 +621,27 @@ export class Engine {
       this.fxT -= 1 / 30;
       if (s.power.double > 0 && Math.random() < 0.4) this.fx.sparkle(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P);
       if (s.power.boost > 0 && Math.random() < 0.7) this.fx.streaks(r.x, r.y, -s.P, s.speed);
+      if (this.character.shine > 0.5 && Math.random() < 0.5) this.fx.gild(r.x, r.y, -s.P);
+      if (r.sliding && r.slideLeft > 0.12) this.fx.slide(r.x, -s.P);
     }
+    const step = this.character.motion?.step ?? 0;
+    if (step && !r.airborne && !r.sliding) {
+      const f = this.heads[step - 1];
+      this.fx.step(f.x, f.z, 1 + this.rig.rush * 0.6);
+    }
+  }
+
+  /** 10, 20, 30 … richtige Antworten in Folge: Kamerafahrt, goldene Zahl, Freudensprung. */
+  private startMoment(m: StreakMoment) {
+    const s = this.sim;
+    this.peak = false;
+    this.moments.start(m);
+    this.rig.startMoment(m.stage, s.runner.x);
+    this.fx.streak(s.runner.x, -s.P, m.stage);
+    this.character.play(m.stage === 1 ? 'both' : m.stage === 2 ? 'leap' : 'spin');
+    this.character.glow(...MOMENT_GLOW[m.stage], 1.3);
+    this.sfx.combo(3);
+    if (this.haptics) haptic([20, 40, 20, 40, 20, 40, 60]);
   }
 
   private handle(events: SimEvent[]) {
@@ -604,7 +650,7 @@ export class Engine {
       switch (e.type) {
         case 'coin':
           this.props.pop(e.coin, s.runner.x, e.magnet);
-          if (e.magnet) this.fx.coin(s.runner.x, s.runner.y + 1.0, -s.P - 0.3);
+          if (e.magnet) this.fx.coin(s.runner.x, s.runner.y + 1.0, -s.P - 0.3, true);
           else this.fx.coin(LANE_X[e.coin.lane], e.coin.y, -e.coin.s);
           this.sfx.coin();
           this.character.motion?.coin(e.magnet ? 0 : LANE_X[e.coin.lane] - s.runner.x);
@@ -613,7 +659,11 @@ export class Engine {
           const p = e.p;
           this.powerItems.pop(p);
           this.fx.power(p.kind, LANE_X[p.lane], p.y, -p.s);
-          if (p.kind === 'boost') this.fx.launch(s.runner.x, s.runner.y, -s.P);
+          if (p.kind === 'boost') {
+            this.fx.launch(s.runner.x, s.runner.y, -s.P);
+            this.rig.launch();
+          }
+          if (p.kind === 'double') this.moments.double();
           this.sfx.power(p.kind);
           this.character.play(p.kind);
           this.character.glow(...POWER_GLOW[p.kind], 1.1);
@@ -638,14 +688,20 @@ export class Engine {
           this.rig.shake(0.22);
           if (this.haptics) haptic([20, 30, 40]);
           break;
-        case 'combo':
+        case 'combo': {
+          const big = streakMoment(e.bonus.streak);
+          this.cb.onCombo?.({ ...e.bonus, points: e.bonus.points * s.boost }, big);
+          this.emitHud();
+          if (big) break; // wird größer gefeiert
           this.fx.combo(s.runner.x, -s.P, e.bonus.level);
           this.sfx.combo(e.bonus.level);
           this.character.play(e.bonus.level > 1 ? 'both' : 'fist');
           this.rig.fovKick(1 + e.bonus.level * 0.3);
           if (this.haptics) haptic([12, 24, 12, 24, 30]);
-          this.cb.onCombo?.({ ...e.bonus, points: e.bonus.points * s.boost });
-          this.emitHud();
+          break;
+        }
+        case 'moment':
+          this.startMoment(e.moment);
           break;
         case 'combo-lost':
           this.cb.onComboLost?.(e.streak);
@@ -660,8 +716,9 @@ export class Engine {
           break;
         case 'answer': {
           const g = e.gate;
-          this.gates.resolve(g);
-          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct);
+          const big = g.correct && !!streakMoment(s.streak);
+          this.gates.resolve(g, big);
+          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big);
           this.sfx.gate();
           if (g.correct) {
             this.sfx.correct();
@@ -685,6 +742,8 @@ export class Engine {
           break;
         case 'crash':
           this.sfx.crash();
+          this.moments.stop();
+          this.rig.endMoment();
           this.rig.shake(0.42);
           this.fx.impact(s.runner.x, 1.0, -s.P - 0.6);
           if (this.haptics) haptic([50, 40, 80]);
@@ -717,6 +776,7 @@ export class Engine {
               break;
             case 'lane':
               this.sfx.lane();
+              if (!s.runner.airborne) this.fx.step(s.runner.x, -s.P, 1.7);
               break;
             case 'edge':
               this.rig.shake(0.05);

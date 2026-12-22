@@ -244,7 +244,8 @@ export class Props {
         const sc = 1 - 0.55 * k * k;
         tmpP.set(p.x + (player.x - p.x) * e, p.y + (player.y + 1.0 - p.y) * e + Math.sin(k * Math.PI) * 0.5, p.z + (-playerS - p.z) * e);
         tmpM.compose(tmpP, tmpQ, tmpS.set(sc, sc, sc));
-        this.halos.add(tmpP.x, tmpP.y, tmpP.z, 0.55, 0.7, 0.45, 0.1);
+        const g = Math.sin(k * Math.PI) * 0.9;
+        this.halos.add(tmpP.x, tmpP.y, tmpP.z, 0.5, 0.7 * g, 0.45 * g, 0.1 * g);
       } else {
         const k = p.t / POP_TIME;
         const sc = (1 + k * 0.5) * (1 - k * k);

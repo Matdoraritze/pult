@@ -27,6 +27,8 @@ export class Character {
   size = 1024;
   /** fertig, sobald die gewählte Figur sichtbar ist */
   ready: Promise<void> = Promise.resolve();
+  /** ruhiger goldener Saum während einer goldenen Serie (0–1) */
+  shine = 0;
   private pop = 0;
   private flash = 0;
   private time = 0;
@@ -91,6 +93,11 @@ export class Character {
     this.motion?.play(g);
   }
 
+  /** so hoch trägt ein Freudensprung die Figur gerade über ihre Bahn */
+  get lift() {
+    return this.motion?.lift ?? 0;
+  }
+
   update(p: CharacterInput) {
     this.time += p.dt;
     this.pop = damp(this.pop, 0, 7, p.dt);
@@ -98,6 +105,8 @@ export class Character {
     const u = this.u;
     if (this.flash > 0 && this.pop > 0.3) u.uGlow.value.set(1, 1, 1, 0);
     u.uGlow.value.w = this.flash;
+    const s = this.shine * (0.2 + 0.06 * Math.sin(this.time * 5));
+    if (s > this.flash) u.uGlow.value.set(1.0, 0.68, 0.18, s);
     u.uFill.value.setRGB(0.95, 0.88, 0.82).multiplyScalar(p.fill);
     u.uGhost.value = p.ghost ? 0.32 + 0.3 * Math.sin(this.time * 21) : 0;
     const m = this.motion;

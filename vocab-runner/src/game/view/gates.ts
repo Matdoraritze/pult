@@ -175,7 +175,8 @@ void main() {
     a += exp(-pow((r - k) * 5.0, 2.0)) * max(0.0, 1.0 - vH * 1.3) * 1.6 + exp(-vH * 6.0) * 0.7 * (1.0 - y);
   }
   float len = length(vP - cameraPosition);
-  a *= exp(-pow(max(0.0, len - uFogP.x) * uFogP.y * 0.7, 1.6)) * uFade;
+  // dicht vor der Kamera vergeht das Licht, sonst füllt es das ganze Bild
+  a *= exp(-pow(max(0.0, len - uFogP.x) * uFogP.y * 0.7, 1.6)) * uFade * smoothstep(2.0, 9.0, len);
   vec3 c = vC.rgb * a;
 #ifdef DIRECT
   gl_FragColor = vec4(c * 0.6, 1.0);
@@ -426,6 +427,8 @@ interface Instance {
   resolvedAt: number;
   /** Echtzeit der Auswertung (läuft auch in der Zeitlupe normal weiter). */
   resolvedReal: number;
+  /** Große Serie: Das Tor räumt schneller das Bild. */
+  quick: boolean;
   /** Tafeln, die in den nächsten Bildern neu gezeichnet werden (eine je Bild). */
   todo: (() => void)[];
 }
@@ -481,7 +484,7 @@ export class Gates {
     chevrons.renderOrder = 2;
     group.add(curtain, chevrons);
     for (const m of [frame, panel, curtain, chevrons, ...boards.map((b) => b.mesh)]) m.frustumCulled = false;
-    const inst: Instance = { group, boardGroup, boards, curtain, solids: [frame, panel], frameFade, boardFade, chevrons, gate: null, room: 1, k: 1, bias, sel: [0, 0, 0], askedAt: -1, resolvedAt: -1, resolvedReal: -1, todo: [] };
+    const inst: Instance = { group, boardGroup, boards, curtain, solids: [frame, panel], frameFade, boardFade, chevrons, gate: null, room: 1, k: 1, bias, sel: [0, 0, 0], askedAt: -1, resolvedAt: -1, resolvedReal: -1, quick: false, todo: [] };
     this.pool.push(inst);
     return inst;
   }
@@ -502,6 +505,7 @@ export class Gates {
     inst.askedAt = -1;
     inst.resolvedAt = -1;
     inst.resolvedReal = -1;
+    inst.quick = false;
     inst.todo.length = 0;
     inst.sel = [0, 0, 0];
     inst.group.position.set(0, 0, -g.s);
@@ -524,12 +528,13 @@ export class Gates {
     g.question.answers.forEach((a, i) => (inst.boards[i].next = a));
   }
 
-  /** Durchgelaufen: gewähltes Tor grün oder rot, das richtige zusätzlich grün. */
-  resolve(g: GateSlot) {
+  /** Durchgelaufen: gewähltes Tor grün oder rot, das richtige zusätzlich grün. @param quick Tor rasch ausblenden */
+  resolve(g: GateSlot, quick = false) {
     const inst = this.find(g);
     if (!inst || !g.question) return;
     inst.resolvedAt = this.time;
     inst.resolvedReal = this.real;
+    inst.quick = quick;
     const ci = g.question.correctIndex;
     const col = inst.curtain.material.uniforms.uCol.value as Color[];
     g.question.answers.forEach((a, i) => {
@@ -598,7 +603,7 @@ export class Gates {
       // Ausblenden, bevor die Kamera die Tafeln erreicht – und kurz nach dem Durchlaufen (gerade in der Zeitlupe
       // sollen sie nicht groß im Bild hängen, dann gehört der Blick der Lernkarte und der Figur)
       const near = smoothstep(3.2, 8.2, depth);
-      const passed = inst.resolvedReal >= 0 ? 1 - smoothstep(0.3, 0.75, this.real - inst.resolvedReal) : 1;
+      const passed = inst.resolvedReal >= 0 ? 1 - smoothstep(inst.quick ? 0.06 : 0.3, inst.quick ? 0.3 : 0.75, this.real - inst.resolvedReal) : 1;
       const fade = Math.min(near, passed);
       // Leuchttafeln haben keinen Dunst: ganz hinten sanft einblenden statt aufploppen
       const far = 1 - smoothstep(VIEW_AHEAD - 45, VIEW_AHEAD - 5, depth);

@@ -257,7 +257,7 @@ export class BigNumber {
     this.t += dt;
     const t = this.t;
     const n = this.text.length;
-    const into = 0.34 + n * 0.07;
+    const into = 0.4 + n * 0.08;
     const end = into + this.hold;
     if (t > end + this.out) {
       this.stop();
@@ -275,7 +275,7 @@ export class BigNumber {
       const m = this.meshes[i];
       m.visible = i < n;
       if (i >= n) continue;
-      const ti = t - 0.04 - i * 0.07;
+      const ti = t - 0.12 - i * 0.08;
       const k = spring(ti, 0.42);
       // Abgang: nacheinander eine Vierteldrehung, dann klein und nach oben davon
       const o = clamp((t - end - i * 0.05) / (this.out - n * 0.05), 0, 1);
@@ -298,7 +298,7 @@ export class BigNumber {
       this.ru.uOn.value = on;
       this.ru.uTurn.value = t * 0.9;
       const w = Math.max(size * 2.5, this.width * s * 1.9) * (0.7 + 0.3 * spring(t, 0.5));
-      this.rays.matrix.compose(tmpP.set(x - sy * -0.35, y, z - cy * 0.35), tmpQ.setFromEuler(tmpE.set(0, yaw, 0)), tmpS.set(w, w, 1));
+      this.rays.matrix.compose(tmpP.set(x - sy * 0.35, y, z - cy * 0.35), tmpQ.setFromEuler(tmpE.set(0, yaw, 0)), tmpS.set(w, w, 1));
       this.rays.matrixWorldNeedsUpdate = true;
     }
   }

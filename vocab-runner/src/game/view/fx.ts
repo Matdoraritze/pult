@@ -21,6 +21,8 @@ type RGB = readonly [number, number, number];
 
 /** Arten: Funke (Strich), Lichtpunkt, Staub, Stern, stehende Welle, Bodenwelle, Splitter */
 const SPARK = 0;
+/** Funke, der den Hintergrund etwas abdeckt */
+const BURST = 0.25;
 const GLOW = 1;
 const DUST = 2;
 const STAR = 3;
@@ -107,11 +109,14 @@ void main() {
     s *= 0.25 + 0.75 * (1.0 - pow(1.0 - q, 2.6));
     w += (vK < 4.5 ? vec3(position.xy, 0.0) : vec3(position.x, 0.0, -position.y)) * s;
     vP = bendWorld(w);
+    vC *= smoothstep(1.0, 7.0, length(vP - cameraPosition));
     gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
     return;
   }
   vP = bendWorld(w);
   vec4 v = viewMatrix * vec4(vP, 1.0);
+  // was der Kamera zu nahe kommt, vergeht – sonst wird ein Funke zum Fleck
+  vC *= smoothstep(1.0, 5.0, -v.z);
   if (vK < 0.5) {
     // Funken ziehen sich in Flugrichtung in die Länge
     s *= 1.0 - q * q;
@@ -173,7 +178,8 @@ void main() {
 #ifdef DIRECT
     a *= 0.55;
 #endif
-    o = vec4(vC * a, 0.0);
+    // Feuerwerk deckt etwas: Auch vor hellen Wolken bleiben die Farben satt
+    o = vec4(vC * a, vK > 0.2 && vK < 0.5 ? min(1.0, a * 0.9) : 0.0);
   }
   gl_FragColor = o;
 }`,
@@ -261,7 +267,12 @@ export class Fx {
     this.p.emit(1, x, y, z, { kind: ground ? GROUND : WAVE, color, size, life, jitter: 0 }, true);
   }
 
-  coin(x: number, y: number, z: number) {
+  /** @param soft vom Magneten gezogen: nur ein paar Funken, sonst geht die Figur im Glanz unter */
+  coin(x: number, y: number, z: number, soft = false) {
+    if (soft) {
+      this.p.emit(2, x, y, z, { kind: SPARK, color: [1.5, 0.95, 0.28], size: 0.04, life: 0.36, v: [0, 1.4, -2], spread: 2.4, gravity: 5 });
+      return;
+    }
     this.p.emit(5, x, y, z, { kind: SPARK, color: GOLD, size: 0.05, life: 0.42, v: [0, 1.6, -3], spread: 2.6, gravity: 5 });
     this.p.emit(1, x, y, z, { kind: STAR, color: [3, 2.3, 1.1], size: 0.42, life: 0.3, v: [0, 1.2, -4], jitter: 0.05 }, true);
   }
@@ -300,8 +311,13 @@ export class Fx {
     this.p.emit(10, x, y, z, { kind: DUST, color: [0.8, 0.77, 0.7], size: 0.62, life: 0.65, v: [0, 1.1, 0], spread: 2.2, drag: 2, jitter: 0.4 });
   }
 
-  gate(x: number, z: number, good: boolean) {
+  /** @param quiet große Serie: nur die Wellen, der Rest gehört der Feier */
+  gate(x: number, z: number, good: boolean, quiet = false) {
     const c: RGB = good ? [0.3, 2.3, 0.8] : [2.4, 0.4, 0.25];
+    if (quiet) {
+      this.wave(x, 0.06, z - 1.5, [0.3, 1.2, 0.55], 2.4, 0.5, true);
+      return;
+    }
     this.p.emit(good ? 26 : 12, x, 1.5, z, { kind: SPARK, color: c, size: 0.065, life: 0.7, v: [0, 2.6, -4], spread: good ? 5 : 3, gravity: 7, jitter: 0.5 });
     if (good) {
       this.p.emit(10, x, 1.7, z, { kind: STAR, color: [1.6, 2.6, 1.7], size: 0.34, life: 0.75, v: [0, 1.6, -5], spread: 2.2, gravity: 1.5, jitter: 0.7 });
@@ -341,18 +357,22 @@ export class Fx {
   streak(x: number, z: number, stage: number) {
     const hue: RGB[] = [GOLD, [0.7, 1.9, 2.6], [2.5, 0.8, 2.3]];
     const c = hue[Math.min(2, stage - 1)];
-    for (let i = 0; i < 1 + stage; i++) this.p.emit(1, x, 1.1, z - i * 0.5, { kind: WAVE, color: i % 2 ? WHITE : c, size: 2.4 + i * 1.1, life: 0.7 + i * 0.16, v: [0, 0, -4], jitter: 0 }, true);
-    this.wave(x, 0.06, z, c, 5 + stage, 0.9, true);
-    this.p.emit(26 + stage * 16, x, 1.2, z, { kind: SPARK, color: c, size: 0.075, life: 1.3, v: [0, 5.5, -4], spread: 4.5 + stage, gravity: 7, jitter: 0.4 });
-    this.p.emit(12 + stage * 9, x, 2, z - 1, { kind: STAR, color: [2.8, 2.5, 1.9], size: 0.44, life: 1.3, v: [0, 1.2, -4], spread: 3.4, gravity: 0.6, jitter: 1.4 });
+    const soft: RGB = [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55];
+    for (let i = 0; i < 1 + stage; i++) this.p.emit(1, x, 1.1, z - 1 - i * 0.6, { kind: WAVE, color: i % 2 ? [1, 0.95, 0.85] : soft, size: 2.2 + i * 0.9, life: 0.55 + i * 0.14, v: [0, 0, -7], jitter: 0 }, true);
+    this.wave(x, 0.06, z, soft, 5 + stage, 0.9, true);
+    this.p.emit(26 + stage * 16, x, 1.3, z - 0.6, { kind: SPARK, color: c, size: 0.06, life: 1.3, v: [0, 5.5, -9], spread: 4.5 + stage, gravity: 7, jitter: 0.4 });
+    this.p.emit(10 + stage * 8, x, 2, z - 2.5, { kind: STAR, color: [2.4, 2.1, 1.6], size: 0.3, life: 1.3, v: [0, 1.2, -9], spread: 3.4, gravity: 0.6, jitter: 1.4 });
   }
 
   /** Feuerwerk über der Stadt: heller Kern, Kugel aus Funken, glitzernder Nachregen. */
-  firework(x: number, y: number, z: number, hue: number) {
-    const all: RGB[] = [[3.2, 1.9, 0.5], [0.7, 1.9, 3.0], [3.0, 0.8, 1.7], [1.0, 2.8, 1.2], [2.9, 2.6, 2.1]];
+  firework(x: number, y: number, z: number, hue: number, night: number) {
+    const all: RGB[] = [[3.2, 1.5, 0.25], [0.35, 1.5, 3.1], [3.1, 0.45, 1.4], [0.6, 2.8, 0.8], [2.6, 0.9, 3.0]];
     const c = all[hue % all.length];
-    this.p.emit(1, x, y, z, { kind: GLOW, color: [c[0] * 1.2, c[1] * 1.2, c[2] * 1.2], size: 5, life: 0.32, jitter: 0 }, true);
-    this.p.emit(44, x, y, z, { kind: SPARK, color: c, size: 0.17, life: 1.25, spread: 13, gravity: 3.2, drag: 1.9, jitter: 0.1 });
+    // am Tag satt statt grell: Vor hellen Wolken trägt die Farbe, nachts das Leuchten
+    const k = 0.3 + 0.55 * night;
+    const d: RGB = [c[0] * k, c[1] * k, c[2] * k];
+    this.p.emit(1, x, y, z, { kind: GLOW, color: c, size: 4, life: 0.32, jitter: 0 }, true);
+    this.p.emit(46, x, y, z, { kind: BURST, color: d, size: 0.24, life: 1.3, spread: 14, gravity: 3.2, drag: 1.9, jitter: 0.1 });
     this.p.emit(18, x, y, z, { kind: STAR, color: [2.8, 2.5, 2.0], size: 0.7, life: 1.5, spread: 8, gravity: 2.6, drag: 1.7, jitter: 0.6 });
   }
 
@@ -378,11 +398,13 @@ export class Fx {
 
   /** Geschwindigkeitsboost: Lichtstriche ziehen an der Figur vorbei. */
   streaks(x: number, y: number, z: number, speed: number) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 1.1 + Math.random() * 1.9;
-    const px = x + Math.cos(a) * r;
-    const py = Math.max(0.15, y + 1.2 + Math.sin(a) * r * 0.9);
-    this.p.emit(1, px, py, z - 9, { kind: SPARK, color: Math.random() < 0.6 ? [1.0, 0.5, 2.1] : [1.5, 1.5, 1.9], size: 0.035, life: 0.5, v: [0, 0, speed * 0.55], drag: 0.05, jitter: 0 }, true);
+    for (let i = 0; i < 2; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 1.2 + Math.random() * 2.4;
+      const px = x + Math.cos(a) * r;
+      const py = Math.max(0.12, y + 1.3 + Math.sin(a) * r);
+      this.p.emit(1, px, py, z - 12, { kind: SPARK, color: Math.random() < 0.6 ? [1.3, 0.6, 2.7] : [1.9, 1.8, 2.4], size: 0.045, life: 0.55, v: [0, 0, speed * 0.6], drag: 0.05, jitter: 0 }, true);
+    }
   }
 
   /** Start des Boosts: Stoßwelle nach hinten. */

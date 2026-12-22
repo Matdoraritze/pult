@@ -56,12 +56,12 @@ def main():
     count = first = 0
     for ch, items in GLYPHS.items():
         part = {}
-        for kind, (r, depth, z, tri) in enumerate(((R, 0.105, 0.0, 620), (R + 0.043, 0.085, -0.055, 380))):
+        for kind, (r, depth, z, tri) in enumerate(((R, 0.105, 0.0, 1300), (R + 0.043, 0.085, -0.055, 700))):
             f = Figure(ch)
             p = f.part('z', 0xffffff)
             strokes(p, items, r, depth, z)
             s = F.finalize(f.compile())
-            h = 0.0125
+            h = 0.0085
             lo = s.lo - 0.05
             n = np.array([(int(v) // 8 + 1) * 8 for v in np.ceil((s.hi + 0.05 - lo) / h)])
             V, T_, _, _ = marching_cubes(F.volume(*s.a, lo, h, n, 8, np.full((n // 8 + 1), 2, np.uint8)), 0.0)
@@ -75,7 +75,7 @@ def main():
             if ((fn * N[T_[:, 0]]).sum(1) > 0).mean() < 0.5:
                 T_ = T_[:, ::-1]
             V.astype(np.float32).tofile(f'{TMP}/roh.pos'), N.astype(np.float32).tofile(f'{TMP}/roh.att')
-            T_.astype(np.uint32).tofile(f'{TMP}/roh.idx'), np.array([0.25] * 3, np.float32).tofile(f'{TMP}/roh.wgt')
+            T_.astype(np.uint32).tofile(f'{TMP}/roh.idx'), np.array([0.12] * 3, np.float32).tofile(f'{TMP}/roh.wgt')
             subprocess.run(['node', f'{HERE}/netz.mjs', 'einfach', TMP, str(tri)], check=True, capture_output=True)
             keep = np.fromfile(f'{TMP}/netz.keep', np.uint32)
             t = np.fromfile(f'{TMP}/netz.idx', np.uint32)
