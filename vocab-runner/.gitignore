@@ -4,4 +4,4 @@ dist/
 public/ocr/
 test-results/
 *.log
-grafik/__pycache__/
+grafik/**/__pycache__/
