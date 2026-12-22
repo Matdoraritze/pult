@@ -20,12 +20,14 @@ export default async function ({ browser, BASE }) {
       e.autopilot = null;
       window.__free = setInterval(() => (e.sim.spawner.obstacles.length = 0), 20);
     });
+    await page.locator('.hint').waitFor({ timeout: 5000 }); // Steuerungshilfe des ersten Laufs
     const names = { double: 'Münzen ×2', boost: 'Punkte ×2', shield: 'Schild', magnet: 'Magnet' };
     const before = (await info(page)).powerupsCollected;
     for (const [kind, name] of Object.entries(names)) {
       await drop(page, kind);
       await page.locator(`.power-chip[aria-label^="${name}"]`).waitFor({ timeout: 8000 });
       assert((await info(page)).power[kind] > 0, `${name} wirkt nicht`);
+      assert(!(await page.locator('.hint').count()), 'Steuerungshilfe liegt über den Power-ups');
     }
     await shot(page, '14-power-ups');
     // mindestens vier – unterwegs kann noch eins von selbst dazukommen

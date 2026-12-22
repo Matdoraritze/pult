@@ -323,9 +323,11 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   const done = () => back({ name: 'home' });
 
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // Die Steuerungshilfe der ersten Läufe macht Platz, solange dort Power-ups oder eine Erfolgsmeldung stehen
+  const showHint = hint && !ach && !hud.powers.length;
 
   return (
-    <div class={`play${hint ? ' has-hint' : ''}${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}`} aria-label="Spiel">
+    <div class={`play${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}`} aria-label="Spiel">
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">
@@ -419,7 +421,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
           )}
         </div>
       )}
-      {hint && (
+      {showHint && (
         <div class={`hint${hint === 'out' ? ' out' : ''}`} aria-hidden="true">
           <div>
             <span class="hint-icons">
