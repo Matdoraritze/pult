@@ -1,0 +1,178 @@
+// Oberflächen der Spielwelt: Ziegel, Putz, Schotter, Pflaster … als Schichten einer einzigen Textur.
+// So kommt ein ganzer Straßenabschnitt mit einem einzigen Zeichenaufruf aus.
+// Die Bilder entstehen in grafik/texturen.py; hier werden sie geladen und die Reliefs auf der Grafikkarte berechnet.
+import {
+  DataArrayTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  OrthographicCamera,
+  PlaneGeometry,
+  RepeatWrapping,
+  SRGBColorSpace,
+  Scene,
+  ShaderMaterial,
+  Texture,
+  UnsignedByteType,
+  WebGLArrayRenderTarget,
+  type WebGLRenderer,
+} from 'three';
+import { LAYERS, LAYER_INDEX, LAYER_NAMES, type LayerName } from './atlas';
+import { U } from './shading';
+
+const files = import.meta.glob<string>('../assets/tex/*.webp', { eager: true, query: '?url', import: 'default' });
+const urlOf = (name: string, kind: 'c' | 'h') => files[`../assets/tex/${name}.${kind}.webp`];
+
+/** Bild laden und (falls gewünscht) verkleinern. */
+export async function loadBitmap(url: string, size?: number): Promise<ImageBitmap> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Grafik nicht geladen: ${url.slice(0, 80)} (${res.status})`);
+  const blob = await res.blob();
+  const opts: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  if (size) Object.assign(opts, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' });
+  try {
+    return await createImageBitmap(blob, opts);
+  } catch {
+    // ältere Browser kennen die Optionen nicht
+    const raw = await createImageBitmap(blob);
+    if (!size || raw.width === size) return raw;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    c.getContext('2d')!.drawImage(raw, 0, 0, size, size);
+    return createImageBitmap(c);
+  }
+}
+
+const reliefShader = {
+  vertexShader: 'void main() { gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }',
+  fragmentShader: /* glsl */ `
+uniform sampler2D uH;
+uniform vec4 uP; // Relief, Rauheit, Rauheit je Höhe, Größe
+float h(ivec2 p) { int n = int(uP.w); return texelFetch(uH, (p + n) % n, 0).r; }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float gx = (h(p + ivec2(1, 0)) - h(p - ivec2(1, 0))) * 0.5 * uP.x;
+  float gy = (h(p + ivec2(0, 1)) - h(p - ivec2(0, 1))) * 0.5 * uP.x;
+  vec3 n = normalize(vec3(-gx, gy, 1.0));
+  float c = h(p);
+  // Vertiefung gegenüber der Umgebung (für die Verdeckung)
+  float m = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7853982;
+    m += h(p + ivec2(vec2(cos(a), sin(a)) * 5.0));
+  }
+  float cav = clamp(0.80 + (c - m / 8.0) * 1.6, 0.0, 1.0);
+  gl_FragColor = vec4(n.xy * 0.5 + 0.5, clamp(uP.y + uP.z * (c - 0.5), 0.04, 1.0), cav);
+}`,
+};
+
+export class Surfaces {
+  readonly albedo: DataArrayTexture;
+  relief: WebGLArrayRenderTarget | null = null;
+
+  constructor(
+    private renderer: WebGLRenderer,
+    readonly size: number,
+    private withRelief: boolean,
+  ) {
+    const n = LAYER_NAMES.length;
+    this.albedo = new DataArrayTexture(null, size, size, n);
+    this.albedo.colorSpace = SRGBColorSpace;
+    this.setup(this.albedo);
+  }
+
+  private setup(t: Texture) {
+    t.wrapS = t.wrapT = RepeatWrapping;
+    t.magFilter = LinearFilter;
+    t.minFilter = LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = Math.min(this.size >= 512 ? 8 : 4, this.renderer.capabilities.getMaxAnisotropy());
+  }
+
+  /** Lädt alle Schichten. Nach einem Kontextverlust erneut aufrufen. */
+  async load(): Promise<void> {
+    const { renderer, size } = this;
+    const n = LAYER_NAMES.length;
+    const names: LayerName[] = LAYER_NAMES.filter((x) => x !== 'glatt');
+    const [colors, heights] = await Promise.all([
+      Promise.all(names.map((x) => loadBitmap(urlOf(x, 'c'), size === 512 ? undefined : size))),
+      this.withRelief ? Promise.all(names.map((x) => loadBitmap(urlOf(x, 'h'), size === 512 ? undefined : size))) : Promise.resolve([] as ImageBitmap[]),
+    ]);
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    if (gl.isContextLost()) return;
+
+    // Farbe: Speicher anlegen lassen, Schichten einzeln hochladen
+    this.albedo.source.dataReady = false;
+    this.albedo.needsUpdate = true;
+    renderer.initTexture(this.albedo);
+    const props = renderer.properties.get(this.albedo) as { __webglTexture: WebGLTexture };
+    renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, props.__webglTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    const white = new Uint8Array(size * size * 4).fill(255);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, white);
+    names.forEach((x, i) => {
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, LAYER_INDEX[x], size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, colors[i]);
+      colors[i].close();
+    });
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    U.uAlb.value = this.albedo;
+
+    // Relief: aus den Höhen Normale, Rauheit und Vertiefung berechnen
+    this.relief?.dispose();
+    const rt = new WebGLArrayRenderTarget(size, size, n, { depthBuffer: false, type: UnsignedByteType });
+    this.setup(rt.texture);
+    rt.texture.generateMipmaps = false;
+    const mat = new ShaderMaterial({ ...reliefShader, uniforms: { uH: { value: null as Texture | null }, uP: { value: [0, 0, 0, size] } }, depthTest: false, depthWrite: false });
+    const scene = new Scene();
+    const quad = new Mesh(new PlaneGeometry(1, 1), mat);
+    quad.frustumCulled = false;
+    scene.add(quad);
+    const cam = new OrthographicCamera();
+    const prev = renderer.getRenderTarget();
+    LAYER_NAMES.forEach((x, i) => {
+      const L = LAYERS[x];
+      const h = i > 0 && this.withRelief ? heights[names.indexOf(x)] : null;
+      const tex = new Texture(h ?? blank());
+      tex.minFilter = tex.magFilter = LinearFilter;
+      tex.generateMipmaps = false;
+      tex.flipY = false;
+      tex.needsUpdate = true;
+      mat.uniforms.uH.value = tex;
+      mat.uniforms.uP.value = [h ? L.relief * (size / 512) : 0, L.rough, h ? L.roughH : 0, h ? size : 4];
+      renderer.setRenderTarget(rt, i);
+      renderer.render(scene, cam);
+      tex.dispose();
+      h?.close();
+    });
+    renderer.setRenderTarget(prev);
+    const rp = renderer.properties.get(rt.texture) as { __webglTexture: WebGLTexture };
+    renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, rp.__webglTexture);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, Math.log2(size));
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    renderer.state.unbindTexture();
+    quad.geometry.dispose();
+    mat.dispose();
+    this.relief = rt;
+    U.uNrm.value = rt.texture;
+  }
+
+  dispose() {
+    this.albedo.dispose();
+    this.relief?.dispose();
+  }
+}
+
+let blankCanvas: HTMLCanvasElement | null = null;
+/** Kleine graue Fläche für Schichten ohne Relief. */
+function blank() {
+  if (!blankCanvas) {
+    blankCanvas = document.createElement('canvas');
+    blankCanvas.width = blankCanvas.height = 4;
+    const g = blankCanvas.getContext('2d')!;
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, 4, 4);
+  }
+  return blankCanvas;
+}

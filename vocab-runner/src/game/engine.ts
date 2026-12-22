@@ -1,13 +1,12 @@
 // Verbindet Spiellogik (GameSim) und Darstellung (three.js): Hauptschleife, Ereignisse, Licht, Leistung.
 import {
-  Color,
   DirectionalLight,
-  Fog,
   Group,
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
-  NeutralToneMapping,
+  MeshLambertMaterial,
+  NoToneMapping,
   PlaneGeometry,
   Scene,
   WebGLRenderer,
@@ -15,7 +14,7 @@ import {
 } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
-import { CHUNK_LEN, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, VIEW_AHEAD, nextComboAt, prevComboAt, type ComboBonus, type PowerKind } from './config';
+import { CHUNK_LEN, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, type ComboBonus, type PowerKind } from './config';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
@@ -29,7 +28,9 @@ import { Gates, READ_PX } from './view/gates';
 import { LIGHT, SKY } from './view/palette';
 import { POWER_COLOR, PowerAura, PowerItems } from './view/powerups';
 import { Props } from './view/props';
-import { blobTexture, dotTexture, glowTexture, stationSignAtlas, trackTexture } from './view/textures';
+import { blobTexture, dotTexture, glowTexture } from './view/textures';
+import { Stage } from './view/stage';
+import { autoQuality, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
 import type { RunProgress } from '../vocab/achievements';
 import type { Tempo } from '../vocab/types';
@@ -115,6 +116,7 @@ export class Engine {
   readonly scene = new Scene();
   readonly rig = new CameraRig();
   readonly sfx = new Sfx();
+  readonly stage: Stage;
   readonly world: World;
   readonly character = new Character();
   readonly props: Props;
@@ -135,7 +137,6 @@ export class Engine {
   private offset = 0;
   private hemi: HemisphereLight;
   private sun: DirectionalLight;
-  private fog: Fog;
   private shadow: Mesh;
   private raf = 0;
   private last = 0;
@@ -149,8 +150,6 @@ export class Engine {
   private attractTimer = 0;
   private perf = { ema: 16, slowFor: 0, fastFor: 0, ratio: 1, max: 2 };
   private resizeObs: ResizeObserver;
-  private fogBase = new Color(SKY.fog);
-  private fogTunnel = new Color(SKY.tunnelFog);
   private startClock = 0;
   private powerKinds: PowerKind[] = [];
   /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
@@ -162,13 +161,18 @@ export class Engine {
   /** Grafik verloren (false) bzw. wieder da (true). */
   onGraphics?: (ok: boolean) => void;
 
-  constructor(private container: HTMLElement) {
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
-    this.perf.max = Math.min(window.devicePixelRatio || 1, 2);
+  constructor(
+    private container: HTMLElement,
+    graphics: GraphicsSetting = 'auto',
+  ) {
+    // Kantenglättung übernimmt die Bühne (eigenes Zwischenbild), der Bildschirmpuffer braucht keine
+    this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false, depth: false });
+    this.renderer.toneMapping = NoToneMapping;
+    this.setting = graphics;
+    this.stage = new Stage(this.renderer, this.scene, this.pickQuality());
+    this.perf.max = Math.min(window.devicePixelRatio || 1, this.stage.quality.ratio);
     this.perf.ratio = this.perf.max;
     this.renderer.setPixelRatio(this.perf.ratio);
-    this.renderer.toneMapping = NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
     this.renderer.setClearColor(SKY.horizon);
     const canvas = this.renderer.domElement;
     canvas.className = 'game-canvas';
@@ -176,19 +180,20 @@ export class Engine {
     container.appendChild(canvas);
 
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    this.world = new World(1, trackTexture(aniso), stationSignAtlas(FONT_STACK));
+    this.world = new World(1, this.stage.quality.samples > 0);
+    this.world.near = this.stage.quality.near;
+    const lit = new MeshLambertMaterial({ vertexColors: true });
+    const glow = new MeshBasicMaterial({ vertexColors: true });
     // Eigene Materialien für instanzierte Objekte: Teilen sie sich eins mit den Häusern, muss three.js in jedem Bild
     // mehrmals zwischen zwei Programmvarianten desselben Materials umschalten (kostet spürbar Rechenzeit)
-    const litInst = this.world.mats.lit.clone();
-    this.props = new Props(litInst, this.world.mats.glow.clone(), blobTexture());
-    this.gates = new Gates(this.world.mats.lit, this.world.mats.glow, FONT_STACK, aniso);
+    const litInst = lit.clone();
+    this.props = new Props(litInst, glow.clone(), blobTexture());
+    this.gates = new Gates(lit, glow, FONT_STACK, aniso);
     this.fx = new Fx(dotTexture());
     this.powerItems = new PowerItems(glowTexture());
     this.powerAura = new PowerAura();
     this.ambient = new Ambient(litInst);
 
-    this.fog = new Fog(SKY.fog, 42, VIEW_AHEAD - 8);
-    this.scene.fog = this.fog;
     this.hemi = new HemisphereLight(LIGHT.hemiSky, LIGHT.hemiGround, 1.55);
     this.sun = new DirectionalLight(LIGHT.sun, 2.35);
     this.sun.position.set(16, 30, 12);
@@ -236,13 +241,15 @@ export class Engine {
 
   /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
   async init() {
-    this.world.prebuild();
+    await Promise.all([this.stage.load(), this.world.prepare(this.offset + this.sim.P)]);
     const warm = new Group();
-    warm.add(this.world.allVariantMeshes(), this.gates.warm(), this.powerItems.warm(), this.powerAura.warm(), this.ambient.warm());
+    warm.add(this.gates.warm(), this.powerItems.warm(), this.powerAura.warm(), this.ambient.warm());
     warm.position.set(0, -500, 0);
     this.scene.add(warm);
-    this.world.update(this.offset + this.sim.P, 0, 0);
     this.rig.update(0, 0, 0, this.offset, 0, false);
+    this.rig.cam.updateMatrixWorld();
+    this.world.update(this.offset + this.sim.P, this.rig.cam);
+    this.world.uploadAll();
     try {
       await this.renderer.compileAsync(this.scene, this.rig.cam);
     } catch {
@@ -250,7 +257,7 @@ export class Engine {
     }
     this.upload();
     this.scene.remove(warm);
-    this.renderer.render(this.scene, this.rig.cam);
+    this.stage.render(this.rig.cam);
     this.loop(performance.now());
   }
 
@@ -267,7 +274,7 @@ export class Engine {
       o.visible = true;
       o.frustumCulled = false;
     });
-    this.renderer.render(this.scene, this.rig.cam);
+    this.stage.render(this.rig.cam);
     for (const [o, visible, culled] of changed) {
       o.visible = visible;
       o.frustumCulled = culled;
@@ -282,7 +289,7 @@ export class Engine {
   startAttract() {
     if (this.mode === 'attract') return;
     // unter freiem Himmel weiterlaufen: Die Figur soll im Menü nicht im Tunnel verschwinden
-    this.offset = this.world.openAir(this.offset + this.sim.P + 40);
+    this.offset = this.world.openAir(this.offset + this.sim.P + 90);
     this.sim = this.attractSim();
     this.hidden.clear();
     this.mode = 'attract';
@@ -393,10 +400,12 @@ export class Engine {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
+    const pr = this.renderer.getPixelRatio();
+    this.stage.setSize(Math.floor(w * pr), Math.floor(h * pr));
     this.rig.setView(w / h, h);
     this.fx.setScale(h * this.renderer.getPixelRatio(), this.rig.fovBase);
     // Größenänderung leert die Zeichenfläche – sofort neu zeichnen, sonst blitzt ein leeres Bild auf
-    if (this.active) this.renderer.render(this.scene, this.rig.cam);
+    if (this.active && this.raf) this.stage.render(this.rig.cam);
   }
 
   private loop = (now: number) => {
@@ -479,7 +488,9 @@ export class Engine {
     if (this.mode !== 'paused') this.rig.focusTarget = this.readFocus();
     this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed');
     const cam = this.rig.cam;
-    this.world.update(absS, cam.position.x, cam.position.z);
+    cam.updateMatrixWorld();
+    this.world.keep = this.mode === 'attract' ? 130 : 30;
+    this.world.update(absS, cam);
     this.ambient.update({
       dt: sdt,
       camX: cam.position.x,
@@ -490,16 +501,12 @@ export class Engine {
       chunkLen: CHUNK_LEN,
     });
 
-    // Licht: im Tunnel dunkler, Nebel enger und dunkler – maßgeblich ist, wo die Kamera ist
+    this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: 0 });
+    this.world.changed = false;
     const camS = -cam.position.z;
     const tun = this.world.tunnelFactor(camS);
-    this.world.updateExitGlow(camS);
     this.hemi.intensity = lerp(1.55, 0.75, tun);
     this.sun.intensity = lerp(2.35, 0.55, tun);
-    this.fog.color.copy(this.fogBase).lerp(this.fogTunnel, tun);
-    this.fog.near = lerp(42, 18, tun);
-    this.fog.far = lerp(VIEW_AHEAD - 8, 110, tun);
-    this.world.setDim(lerp(1, 0.35, tun));
     this.ambient.setDim(lerp(1, 0.35, tun));
     this.sun.position.set(cam.position.x + 16, 30, -absS + 12);
     this.sun.target.position.set(cam.position.x, 0, -absS);
@@ -510,7 +517,14 @@ export class Engine {
       this.hudT = 0;
       this.emitHud();
     }
-    this.renderer.render(this.scene, cam);
+    this.stage.render(cam);
+  }
+
+  private setting: GraphicsSetting = 'auto';
+  private pickQuality(): QualityName {
+    const forced = new URLSearchParams(location.search).get('grafik') as QualityName | null;
+    if (forced === 'low' || forced === 'medium' || forced === 'high') return forced;
+    return this.setting === 'auto' ? autoQuality(this.renderer.getContext()) : this.setting;
   }
 
   /**

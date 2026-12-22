@@ -1,0 +1,415 @@
+// Besondere Materialien der Welt: Fensterglas mit echten Räumen dahinter, Laub, Schilder, Wasser.
+import { DoubleSide, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, ShaderMaterial, Texture, type WebGLRenderer } from 'three';
+import leafUrl from '../assets/blatt.webp?url';
+import { BEND_GLSL, LIGHT_GLSL, PACKED_VERTEX, register, shared } from './shading';
+import { loadBitmap } from './surfaces';
+
+export const LEAF_TEX = { value: null as Texture | null };
+
+export async function loadLeaves(renderer: WebGLRenderer) {
+  const img = await loadBitmap(leafUrl);
+  const t = new Texture(img);
+  t.flipY = false;
+  t.colorSpace = SRGBColorSpace;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  t.needsUpdate = true;
+  LEAF_TEX.value?.dispose();
+  LEAF_TEX.value = t;
+}
+
+/** Laub: Karten mit Deckung, vom Wind bewegt, im Gegenlicht durchscheinend. aMat: –, Schwung, Durchscheinen, Takt. */
+export function leafMaterial(smooth: boolean): ShaderMaterial {
+  return register(
+    new ShaderMaterial({
+      uniforms: shared({ uLeaf: LEAF_TEX }),
+      side: DoubleSide,
+      alphaToCoverage: smooth,
+      defines: smooth ? { COVERAGE: 1 } : {},
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+${PACKED_VERTEX}
+uniform float uTime;
+varying vec3 vW, vP, vN, vTint;
+varying vec2 vUv;
+varying float vAo;
+flat varying float vTrans;
+void main() {
+  mat4 m = objectMatrix();
+  vec4 w = m * vec4(position.xyz, 1.0);
+  float ph = aMat.w * 6.2831853 + w.x * 0.35 + w.z * 0.22;
+  float gust = 0.65 + 0.35 * sin(uTime * 0.55 + w.z * 0.05);
+  float a = aMat.y * gust;
+  w.x += (sin(uTime * 1.9 + ph) + 0.4 * sin(uTime * 4.7 + ph * 2.3)) * a * 0.16;
+  w.y += sin(uTime * 2.6 + ph * 1.7) * a * 0.06;
+  w.z += cos(uTime * 1.6 + ph * 1.3) * a * 0.10;
+  vW = w.xyz;
+  vP = bendWorld(w.xyz);
+  vN = mat3(m) * normalize(aNrm.xyz);
+  vUv = aUv * 32.0;
+  vTint = aTint.rgb * aTint.rgb * 1.6;
+  vAo = aTint.a;
+  vTrans = aMat.z;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+uniform sampler2D uLeaf;
+varying vec3 vW, vP, vN, vTint;
+varying vec2 vUv;
+varying float vAo;
+flat varying float vTrans;
+void main() {
+  vec4 t = texture2D(uLeaf, vUv);
+#ifdef COVERAGE
+  float cov = clamp((t.a - 0.40) / max(fwidth(t.a), 0.02) + 0.5, 0.0, 1.0);
+  if (cov < 0.03) discard;
+#else
+  float cov = 1.0;
+  if (t.a < 0.42) discard;
+#endif
+  vec3 n = normalize(vN);
+  vec3 v = normalize(cameraPosition - vP);
+  vec3 alb = t.rgb * vTint;
+  Light L = lightAt(vW, n);
+  vec3 col = shade(alb, n, 0.62, 0.0, vAo, vW, v, L);
+  // Sonne scheint durch die Blätter
+  float through = max(0.0, 0.35 - dot(n, uSunDir)) * 0.55 + 0.9 * pow(max(0.0, dot(-v, uSunDir)), 5.0);
+  col += uSunCol * alb * vec3(1.15, 1.1, 0.45) * (through * L.sun * vTrans * (0.35 + 0.65 * vAo));
+  gl_FragColor = finish(applyFog(col, vP, vW));
+  gl_FragColor.a = cov;
+}`,
+    }),
+  );
+}
+
+
+/**
+ * Fensterglas: Der Raum dahinter wird je Bildpunkt aus dem Blickwinkel berechnet (Wände, Decke, Regale, Vorhänge),
+ * davor spiegeln sich Himmel und die Häuser gegenüber. aMat: Art, Zufall, Breite/8, Höhe/8; Bildlage in Metern.
+ */
+export function glassMaterial(): ShaderMaterial {
+  return register(
+    new ShaderMaterial({
+      uniforms: shared(),
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+${PACKED_VERTEX}
+varying vec3 vW, vP, vN, vT, vTint;
+varying vec2 vUv;
+varying float vAo;
+flat varying vec4 vMat;
+void main() {
+  mat4 m = objectMatrix();
+  vec4 w = m * vec4(position.xyz, 1.0);
+  vW = w.xyz;
+  vP = bendWorld(w.xyz);
+  mat3 m3 = mat3(m);
+  vec3 n = normalize(aNrm.xyz);
+  vec3 b1, b2;
+  basis(n, b1, b2);
+  float a = aNrm.w * 3.14159265;
+  vN = m3 * n;
+  vT = m3 * (b1 * cos(a) + b2 * sin(a));
+  vUv = aUv * 32.0;
+  vTint = aTint.rgb * aTint.rgb * 1.6;
+  vAo = aTint.a;
+  vMat = vec4(floor(aMat.x * 255.0 + 0.5), aMat.y, aMat.zw * 8.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec3 vW, vP, vN, vT, vTint;
+varying vec2 vUv;
+varying float vAo;
+flat varying vec4 vMat;
+float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+float h2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+void main() {
+  vec3 n = normalize(vN);
+  vec3 v = normalize(cameraPosition - vP);
+  vec3 t = normalize(vT);
+  vec3 b = vec3(0.0, 1.0, 0.0);
+  float kind = vMat.x, seed = vMat.y;
+  // Fassung für die Ferne: Rahmen und Sprossen zeichnet das Glas gleich mit
+  bool framed = kind > 7.5;
+  if (framed) kind -= 8.0;
+  vec2 size = vMat.zw;
+  vec2 p = vec2(vUv.x, -vUv.y);
+  Light L = lightAt(vW, n);
+  float day = L.open;
+  vec3 col;
+  float ndv = clamp(dot(n, v), 0.02, 1.0);
+  float lit = step(h1(seed * 7.0 + 0.3), 0.72) * uLamp.z;
+  vec3 dayIn = ambientAt(n) * day;
+
+  if (kind < 4.5) {
+    // Blickstrahl im Raum: rechts, oben, hinein
+    vec3 d = vec3(-dot(v, t), -v.y, ndv);
+    float shop = step(1.5, kind) * step(kind, 3.5);
+    float D = kind > 3.5 ? 2.0 : mix(3.4, 3.0, shop);
+    vec2 lo = mix(vec2(-0.7, -0.85), vec2(0.0), shop);
+    vec2 hi = size + mix(vec2(0.7, 0.35), vec2(0.0), shop);
+    vec2 inv = 1.0 / (abs(d.xy) + 1e-4);
+    vec2 side = mix(p - lo, hi - p, step(0.0, d.xy)) * inv;
+    float tz = D / d.z;
+    float tm = min(tz, min(side.x, side.y));
+    vec3 q = vec3(p, 0.0) + d * tm;
+    float hue = h1(seed * 13.0);
+    vec3 wall = mix(vec3(0.62, 0.55, 0.45), vec3(0.45, 0.52, 0.56), step(0.6, hue)) * (0.85 + 0.3 * h1(seed * 3.0));
+    vec3 c = wall;
+    if (tm == tz) {
+      if (kind > 1.5 && kind < 2.5) {
+        // Laden: Regale voller Ware
+        vec2 g = vec2(q.x / 0.24, q.y / 0.42);
+        vec2 id = floor(g), f = fract(g);
+        float item = h2(id + floor(seed * 57.0));
+        float ht = 0.45 + 0.42 * h2(id + 9.0);
+        vec3 ware = 0.5 + 0.42 * cos(6.2831 * (item * 1.0 + vec3(0.02, 0.36, 0.62)) + hue * 3.0);
+        float on = step(0.10, f.x) * step(f.x, 0.90) * step(0.10, f.y) * step(f.y, ht + 0.1) * step(0.16, item);
+        c = mix(vec3(0.24, 0.17, 0.11) * (0.5 + 0.5 * step(f.y, 0.10)), ware, on);
+        // Regale enden, darüber und daneben Wand
+        c = mix(wall, c, step(q.y, 2.3) * step(0.25, fract(q.x / 1.9 + hue)));
+      } else if (kind > 2.5 && kind < 3.5) {
+        // Café: Theke, Tafel, Flaschen
+        c = mix(vec3(0.30, 0.19, 0.11), wall, step(1.05, q.y));
+        vec2 g = vec2(q.x / 0.13, (q.y - 1.35) / 0.36);
+        float bt = h2(floor(g));
+        if (q.y > 1.35 && q.y < 2.07) c = mix(c * 0.6, vec3(0.2 + bt * 0.6, 0.35 + 0.3 * fract(bt * 7.0), 0.18), step(0.25, fract(g.x)) * step(fract(g.y), 0.7));
+      } else {
+        // Wohnung und Büro: Bild an der Wand, Tür
+        vec2 r2 = abs(q.xy - vec2(size.x * (0.25 + 0.5 * hue), 1.15)) - vec2(0.34, 0.26);
+        if (max(r2.x, r2.y) < 0.0) c = mix(vec3(0.12), 0.45 + 0.4 * cos(6.28 * (seed * 5.0 + vec3(0.0, 0.33, 0.6))), step(max(r2.x, r2.y), -0.05));
+      }
+    } else if (tm == side.y) c = d.y > 0.0 ? wall * 1.25 : vec3(0.24, 0.17, 0.12);
+    else c = wall * 0.8;
+    if (shop > 0.5) {
+      // Tresen oder Tische mitten im Raum, dazu Pendelleuchten
+      float tc = 1.35 / d.z;
+      vec2 e = p + d.xy * tc;
+      if (tc < tm) {
+        float seg = fract(e.x / 1.7 + seed * 3.0);
+        if (e.y < 0.92 && seg > 0.22 && seg < 0.86) {
+          c = mix(vec3(0.34, 0.22, 0.13), vec3(0.62, 0.45, 0.28), step(0.86, e.y));
+          q.z = 1.35;
+        } else if (e.y > 0.92 && e.y < 1.16 && seg > 0.3 && seg < 0.8) {
+          float it = h2(vec2(floor(e.x / 0.16), floor(seed * 91.0)));
+          if (e.y < 0.92 + 0.2 * it && fract(e.x / 0.16) > 0.18) { c = 0.5 + 0.42 * cos(6.2831 * (it * 3.0 + vec3(0.0, 0.33, 0.6))); q.z = 1.35; }
+        }
+        vec2 lp = vec2((fract(e.x / 1.5 + 0.5) - 0.5) * 1.5, e.y - (size.y - 0.62));
+        float bulb = smoothstep(0.17, 0.13, length(lp * vec2(1.0, 1.5)));
+        c = mix(c, vec3(9.0, 6.4, 3.6) * (0.35 + 0.9 * uLamp.z), bulb);
+      }
+    }
+    // Licht im Raum: tagsüber vom Fenster, abends von der Lampe
+    float depth = q.z;
+    vec3 light = dayIn * (0.75 / (1.0 + depth * 0.55)) + uSunCol * (0.055 * day) + vec3(1.0, 0.68, 0.38) * (lit * (1.9 - 0.25 * depth)) * (shop > 0.5 ? 1.5 : 1.0);
+    // Läden und Cafés haben auch am Tag Licht an
+    light += vec3(1.0, 0.80, 0.55) * (0.34 * shop * day);
+    if (kind > 3.5) light += vec3(1.0, 0.93, 0.82) * (0.32 + 0.9 * uLamp.z + 0.8 * L.inside);
+    col = c * light;
+    // Vorhänge oder Lamellen kurz hinter dem Glas
+    if (kind < 1.5) {
+      vec2 e = p + d.xy * (0.10 / d.z);
+      if (kind > 0.5) {
+        float cw = size.x * (0.13 + 0.17 * h1(seed * 31.0));
+        float inside = min(e.x, size.x - e.x);
+        float fold = 0.72 + 0.28 * sin(e.x * 58.0 + 2.0 * sin(e.y * 1.3 + seed * 20.0));
+        float cv = 1.0 - smoothstep(cw - 0.02, cw + 0.01, inside + 0.05 * sin(e.y * 2.2 + seed * 9.0));
+        vec3 cc = vTint * fold * (dayIn * 0.85 + uSunCol * 0.09 * day * L.sun + vec3(1.0, 0.7, 0.42) * lit * 0.8);
+        col = mix(col, cc, cv * 0.96);
+      } else {
+        float drop = size.y * (1.0 - 0.75 * h1(seed * 17.0));
+        float slat = 0.6 + 0.4 * smoothstep(0.15, 0.6, fract(e.y / 0.075));
+        float on = step(drop, e.y);
+        col = mix(col, vec3(0.72) * slat * (dayIn * 0.8 + uSunCol * 0.07 * day * L.sun + vec3(1.0, 0.8, 0.55) * lit * 0.7), on * 0.95);
+      }
+    }
+  } else {
+    // Glasdach, Geländer: nur getönt
+    col = vTint * (dayIn * 0.9 + uSunCol * 0.16 * L.sun * day) + uLampCol * 0.10 * uLamp.z;
+  }
+
+  // jede Scheibe steht eine Spur anders – dadurch bricht sich die Spiegelung wie bei echten Fenstern
+  vec3 nn = normalize(n + t * (h1(seed * 5.0) - 0.5) * 0.035 + b * (h1(seed * 11.0) - 0.5) * 0.03);
+  vec3 r = reflect(-v, nn);
+  vec3 env = textureLod(uEnv, r, 0.6).rgb * day;
+  if (kind < 3.5 && abs(r.x) > 0.02) {
+    // Häuserzeile gegenüber
+    float k = (-sign(vW.x) * 8.4 - vW.x) / r.x;
+    if (k > 0.0) {
+      vec3 hit = vW + r * k;
+      float cell = floor(hit.z / 11.0);
+      float top = 9.0 + 5.0 * h1(cell * 1.7);
+      vec3 fac = mix(vec3(0.55, 0.42, 0.30), vec3(0.62, 0.56, 0.48), h1(cell * 3.1));
+      vec2 w2 = fract(vec2(hit.z / 2.6, hit.y / 3.2));
+      float win = step(0.3, w2.x) * step(w2.x, 0.72) * step(0.3, w2.y) * step(w2.y, 0.8);
+      vec3 fc = fac * mix(1.0, 0.25, win) * (dayIn * 0.7 + uSunCol * 0.10 * day) + vec3(1.0, 0.65, 0.35) * win * uLamp.z * 0.5 * step(0.4, h2(floor(vec2(hit.z / 2.6, hit.y / 3.2))));
+      env = mix(fc, env, smoothstep(top - 0.15, top + 0.15, hit.y));
+    }
+  }
+  float F = 0.05 + 0.95 * pow(1.0 - ndv, 4.5);
+  col = mix(col, env, clamp(F, 0.0, 1.0));
+  // Glanzlicht der Sonne
+  vec3 h = normalize(uSunDir + v);
+  col += uSunCol * (pow(max(dot(nn, h), 0.0), 900.0) * 14.0 * L.sun);
+  if (framed) {
+    vec2 e = min(p, size - p);
+    float bar = min(min(e.x, e.y), kind < 1.5 ? min(abs(p.x - size.x * 0.5), abs(p.y - size.y * 0.70) + 0.01) : 9.0);
+    vec3 fr = vec3(0.80, 0.78, 0.74) * (kind < 1.5 ? 1.0 : 0.22);
+    vec3 fl = fr * (dayIn + uSunCol * max(0.0, dot(n, uSunDir)) * L.sun);
+    col = mix(fl, col, smoothstep(0.045, 0.075, bar));
+  }
+  col *= vAo;
+  gl_FragColor = finish(applyFog(col, vP, vW));
+}`,
+    }),
+  );
+}
+
+/** Durchsichtiges Glas: leicht getönt, spiegelt den Himmel, fängt die Sonne. */
+export function clearMaterial(): ShaderMaterial {
+  return register(
+    new ShaderMaterial({
+      uniforms: shared(),
+      side: DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+${PACKED_VERTEX}
+varying vec3 vW, vP, vN, vTint;
+void main() {
+  mat4 m = objectMatrix();
+  vec4 w = m * vec4(position.xyz, 1.0);
+  vW = w.xyz;
+  vP = bendWorld(w.xyz);
+  vN = mat3(m) * normalize(aNrm.xyz);
+  vTint = aTint.rgb * aTint.rgb * 1.6;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec3 vW, vP, vN, vTint;
+void main() {
+  vec3 v = normalize(cameraPosition - vP);
+  vec3 n = normalize(vN);
+  if (dot(n, v) < 0.0) n = -n;
+  float ndv = clamp(dot(n, v), 0.0, 1.0);
+  float F = 0.05 + 0.75 * pow(1.0 - ndv, 4.0);
+  Light L = lightAt(vW, n);
+  vec3 env = textureLod(uEnv, reflect(-v, n), 1.0).rgb * L.open;
+  vec3 h = normalize(uSunDir + v);
+  float glint = pow(max(dot(n, h), 0.0), 700.0) * 20.0 * L.sun;
+  float a = F + 0.10;
+  vec3 col = (env * F + vTint * ambientAt(n) * 0.10 * L.open + vTint * uLampCol * uLamp.z * 0.02) / a + uSunCol * glint;
+  col = applyFog(col, vP, vW);
+  gl_FragColor = finish(col);
+  gl_FragColor.a = clamp(a + glint, 0.0, 1.0);
+}`,
+    }),
+  );
+}
+
+/** Wasser: gekräuselte Fläche mit Himmelsspiegelung, Sonnenglitzern und Tiefe. */
+export function waterMaterial(): ShaderMaterial {
+  return register(
+    new ShaderMaterial({
+      uniforms: shared(),
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+${PACKED_VERTEX}
+varying vec3 vW, vP, vTint;
+varying float vAo;
+void main() {
+  mat4 m = objectMatrix();
+  vec4 w = m * vec4(position.xyz, 1.0);
+  vW = w.xyz;
+  vP = bendWorld(w.xyz);
+  vTint = aTint.rgb * aTint.rgb * 1.6;
+  vAo = aTint.a;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec3 vW, vP, vTint;
+varying float vAo;
+vec2 wave(vec2 p, vec2 d, float k, float s, float a) {
+  float f = dot(p, d) * k + uTime * s;
+  return d * cos(f + 1.4 * sin(dot(p, d.yx) * k * 0.37 + uTime * 0.3)) * a;
+}
+void main() {
+  vec2 p = vW.xz;
+  float dist = length(cameraPosition - vP);
+  float fade = 1.0 / (1.0 + dist * 0.012);
+  vec2 g = wave(p, vec2(0.80, 0.60), 0.55, 0.9, 0.050) + wave(p, vec2(-0.45, 0.89), 0.92, 1.2, 0.045)
+         + wave(p, vec2(0.97, -0.24), 1.9, 1.7, 0.040) + wave(p, vec2(-0.71, -0.70), 3.1, 2.3, 0.034)
+         + wave(p, vec2(0.24, 0.97), 5.3, 3.1, 0.026) * fade + wave(p, vec2(0.62, -0.78), 8.7, 4.0, 0.022) * fade;
+  vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+  vec3 v = normalize(cameraPosition - vP);
+  float ndv = clamp(dot(n, v), 0.02, 1.0);
+  float F = 0.03 + 0.97 * pow(1.0 - ndv, 5.0);
+  Light L = lightAt(vW, vec3(0.0, 1.0, 0.0));
+  vec3 r = reflect(-v, n);
+  r.y = abs(r.y) + 0.02;
+  vec3 env = textureLod(uEnv, r, 0.8).rgb * L.open;
+  // Wasserkörper: von oben grünlich klar, Himmelslicht streut zurück
+  vec3 deep = vTint * (uAmbSky * 0.75 + uSunCol * 0.16 * max(0.0, uSunDir.y) * L.sun) * L.open;
+  vec3 col = mix(deep, env, F);
+  vec3 h = normalize(uSunDir + v);
+  float s = pow(max(dot(n, h), 0.0), 420.0) * 34.0 + pow(max(dot(n, h), 0.0), 60.0) * 0.35;
+  col += uSunCol * s * L.sun * min(1.0, F * 4.0 + 0.1);
+  if (uLamp.y > 0.01) col += lampStreaks(vW + vec3(0.0, 5.1 + vW.y, 0.0) * 0.0, r) * (F * uLamp.y);
+  col *= vAo;
+  gl_FragColor = finish(applyFog(col, vP, vW));
+}`,
+    }),
+  );
+}
+
+/** Schilder und Aushänge aus einem Bildbogen; abends leuchten sie. aMat: –, Glätte, –, Leuchten. */
+export function signMaterial(map: { value: Texture | null }): ShaderMaterial {
+  return register(
+    new ShaderMaterial({
+      uniforms: shared({ uSign: map }),
+      vertexShader: /* glsl */ `
+${BEND_GLSL}
+${PACKED_VERTEX}
+varying vec3 vW, vP, vN, vTint;
+varying vec2 vUv;
+varying float vAo;
+flat varying vec4 vMat;
+void main() {
+  mat4 m = objectMatrix();
+  vec4 w = m * vec4(position.xyz, 1.0);
+  vW = w.xyz;
+  vP = bendWorld(w.xyz);
+  vN = mat3(m) * normalize(aNrm.xyz);
+  vUv = aUv * 32.0;
+  vTint = aTint.rgb * aTint.rgb * 1.6;
+  vAo = aTint.a;
+  vMat = aMat;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+uniform sampler2D uSign;
+varying vec3 vW, vP, vN, vTint;
+varying vec2 vUv;
+varying float vAo;
+flat varying vec4 vMat;
+void main() {
+  vec4 t = texture2D(uSign, vUv);
+  if (t.a < 0.5) discard;
+  vec3 n = normalize(vN);
+  vec3 v = normalize(cameraPosition - vP);
+  vec3 alb = t.rgb * vTint;
+  Light L = lightAt(vW, n);
+  vec3 col = shade(alb, n, 0.5 * (1.0 - vMat.y), 0.0, vAo, vW, v, L);
+  col += alb * vMat.w * (0.25 + 1.5 * uLamp.z + 1.2 * L.inside);
+  gl_FragColor = finish(applyFog(col, vP, vW));
+}`,
+    }),
+  );
+}
