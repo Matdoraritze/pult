@@ -3,8 +3,12 @@ import { defineConfig, type Plugin } from 'vite';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
+/** Figur, die von Anfang an dabei ist (DEFAULT_CHARACTER) */
+const FIRST_FIGURE = 'juna';
+
 /**
  * Service Worker für den Offline-Betrieb: erzeugt sw.js mit der Liste aller gebauten Dateien.
+ * Die übrigen Figuren stehen in einer eigenen Liste und werden erst gespeichert, wenn sie zu sehen waren.
  * Die Modelle der Texterkennung (ocr/…) sind nicht dabei – sie haben einen eigenen, geprüften Speicher.
  */
 function serviceWorker(): Plugin {
@@ -13,12 +17,35 @@ function serviceWorker(): Plugin {
     apply: 'build',
     generateBundle(_opts, bundle) {
       const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
-      const shell = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg', ...files];
+      const figure = (f: string) => {
+        const b = bundle[f];
+        return b.type === 'asset' ? b.originalFileNames.map((n) => /figuren\/([a-z]+)\./.exec(n)?.[1]).find(Boolean) : undefined;
+      };
+      const later = files.filter((f) => (figure(f) ?? FIRST_FIGURE) !== FIRST_FIGURE);
+      if (!later.length) this.error('Service Worker: Figuren nicht erkannt');
+      const shell = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg', ...files.filter((f) => !later.includes(f))];
       const version = `${pkg.version}-${Date.now().toString(36)}`;
       const source = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')
         .replace('__SW_VERSION__', version)
-        .replace('__SW_FILES__', JSON.stringify(shell));
+        .replace('__SW_FILES__', JSON.stringify(shell))
+        .replace('__SW_LATER__', JSON.stringify(later));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+    },
+  };
+}
+
+/** Die 3D-Bühne kommt als eigene Datei. Der Browser soll sie sofort holen, nicht erst, wenn die Oberfläche geladen ist. */
+function preloadStage(): Plugin {
+  return {
+    name: 'vocab-runner-preload',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const engine = Object.values(ctx.bundle ?? {}).find((b) => b.type === 'chunk' && b.isDynamicEntry && b.name === 'engine');
+        if (!engine) throw new Error('3D-Bühne im Bündel nicht gefunden');
+        return [{ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: '', href: `./${engine.fileName}` }, injectTo: 'head' }];
+      },
     },
   };
 }
@@ -29,11 +56,11 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   worker: { format: 'es' },
-  plugins: [serviceWorker()],
+  plugins: [serviceWorker(), preloadStage()],
   build: {
     target: 'es2020',
     sourcemap: false,
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 1000, // die 3D-Bühne samt three.js, eigene Datei
     assetsInlineLimit: 4096,
   },
   server: { host: true, port: 5173 },

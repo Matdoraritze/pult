@@ -1,7 +1,7 @@
 // App-Rahmen: eine 3D-Bühne für Start und Spiel (bleibt erhalten), darüber die Seiten.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Engine } from '../game/engine';
-import { useStore } from '../vocab/store';
+import type { Engine } from '../game/engine';
+import { getState, useStore } from '../vocab/store';
 import { ToastHost } from './kit';
 import { useRoute } from './router';
 import { Characters } from './screens/Characters';
@@ -13,6 +13,9 @@ import { Play } from './screens/Play';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Trophies } from './screens/Trophies';
+
+/** Die 3D-Bühne ist der größte Teil des Programms und kommt als eigene Datei: Die Oberfläche steht schon vorher. */
+const stageCode = import('../game/engine');
 
 declare global {
   interface Window {
@@ -34,25 +37,32 @@ export function App() {
   // erst wenn die Einstellungen geladen sind: Die Grafikstufe entscheidet, welche Bilder überhaupt geladen werden
   useEffect(() => {
     if (!ready) return;
-    let e: Engine;
-    try {
-      e = new Engine(stage.current!, graphics);
-    } catch (err) {
-      console.error(err);
-      setEngineState('failed');
-      return;
-    }
-    window.__engine = e;
-    e.onGraphics = (ok) => setGraphicsLost(!ok);
-    setEngine(e);
-    e.init().then(
-      () => setEngineState('ready'),
-      (err) => {
+    let e: Engine | null = null;
+    let gone = false;
+    stageCode
+      .then(async ({ Engine }) => {
+        if (gone) return;
+        try {
+          e = new Engine(stage.current!, graphics);
+        } catch (err) {
+          console.error(err);
+          setEngineState('failed');
+          return;
+        }
+        window.__engine = e;
+        e.onGraphics = (ok) => setGraphicsLost(!ok);
+        setEngine(e);
+        await e.init(getState().profile.character);
+        setEngineState('ready');
+      })
+      .catch((err) => {
         console.error(err);
-        setEngineState('failed');
-      },
-    );
-    return () => e.dispose();
+        setEngineState('broken');
+      });
+    return () => {
+      gone = true;
+      e?.dispose();
+    };
   }, [ready]);
   useEffect(() => engine?.sfx.set({ sound, volume, music }), [engine, sound, volume, music]);
   useEffect(() => void engine?.setGraphics(graphics), [engine, graphics]);
@@ -63,7 +73,12 @@ export function App() {
   }, [engine, onStage]);
   // gewählte Figur auf der Bühne (die Figurenauswahl zeigt zusätzlich ihre Vorschau)
   useEffect(() => {
-    if (route.name !== 'characters') engine?.setCharacter(character);
+    if (!engine || route.name === 'characters') return;
+    const show = () => void engine.setCharacter(character);
+    show();
+    // ohne Netz fehlt eine Figur, die auf diesem Gerät noch nie zu sehen war – nachholen, sobald es wieder da ist
+    addEventListener('online', show);
+    return () => removeEventListener('online', show);
   }, [engine, character, route.name]);
 
   return (

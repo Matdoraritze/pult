@@ -2,7 +2,7 @@
 // geht das nicht (alter Browser), baut die Seite selbst in kleinen Happen.
 import type { BufferGeometry } from 'three';
 import { unpack } from '../mesh';
-import { allKeys, buildParts, type PackedParts, type PartName } from './parts';
+import { allKeys, type PackedParts, type PartName } from './names';
 
 export type PartSet = Partial<Record<PartName, BufferGeometry>>;
 
@@ -13,7 +13,9 @@ export class ChunkFactory {
   private worker: Worker | null = null;
   private busy = 0;
   private stopped = false;
-  private waiters: { keys: string[]; done: () => void }[] = [];
+  private waiters: { keys: string[]; done: () => void; fail: (err: unknown) => void }[] = [];
+  /** Baucode für die Seite selbst – nur geladen, wenn es ohne Worker gehen muss */
+  private builder: Promise<typeof import('./parts')> | null = null;
   /** fertig gebaut, aber noch nicht auf der Grafikkarte */
   readonly fresh: PartSet[] = [];
   onReady: ((key: string) => void) | null = null;
@@ -24,7 +26,7 @@ export class ChunkFactory {
       this.worker.onmessage = (e: MessageEvent<{ key: string; parts?: PackedParts; error?: string }>) => {
         this.busy--;
         if (e.data.parts) this.finish(e.data.key, e.data.parts);
-        else this.finish(e.data.key, buildParts(e.data.key));
+        else void this.buildHere(e.data.key);
         this.pump();
       };
       this.worker.onerror = (e) => {
@@ -44,6 +46,17 @@ export class ChunkFactory {
     for (const k of this.asked) if (!this.store.has(k)) this.queue.unshift(k);
     this.asked.clear();
     this.pump();
+  }
+
+  private async buildHere(key: string) {
+    try {
+      const { buildParts } = await (this.builder ??= import('./parts'));
+      // dazwischen kommt die Seite zum Zeichnen
+      await new Promise((r) => setTimeout(r, 8));
+      if (!this.stopped) this.finish(key, buildParts(key));
+    } catch (err) {
+      for (const w of this.waiters.splice(0)) w.fail(err);
+    }
   }
 
   private finish(key: string, parts: PackedParts) {
@@ -68,11 +81,10 @@ export class ChunkFactory {
       this.busy++;
       if (this.worker) this.worker.postMessage(key);
       else
-        setTimeout(() => {
+        void this.buildHere(key).then(() => {
           this.busy--;
-          this.finish(key, buildParts(key));
           this.pump();
-        }, 8);
+        });
     }
   }
 
@@ -101,7 +113,7 @@ export class ChunkFactory {
     // in der gewünschten Reihenfolge nach vorn
     for (const k of [...missing].reverse()) this.get(k);
     if (!missing.length) return Promise.resolve();
-    return new Promise((done) => this.waiters.push({ keys: missing, done }));
+    return new Promise((done, fail) => this.waiters.push({ keys: missing, done, fail }));
   }
 
   get done() {

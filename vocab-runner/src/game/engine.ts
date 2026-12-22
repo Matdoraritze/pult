@@ -286,8 +286,8 @@ export class Engine {
   };
 
   /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
-  async init() {
-    await Promise.all([this.stage.load(), this.world.prepare(this.offset + this.sim.P), this.character.lookId ? this.character.ready : this.character.setLook('juna')]);
+  async init(character: string) {
+    await Promise.all([this.stage.load(), this.world.prepare(this.offset + this.sim.P), this.setCharacter(character)]);
     const warm = this.gates.warm();
     warm.position.set(0, -500, 0);
     this.scene.add(warm);
@@ -978,9 +978,12 @@ export class Engine {
     };
   }
 
-  /** Figur wechseln (Auswahl im Menü) – sofort sichtbar, auch mitten im Startbildschirm. */
-  async setCharacter(id: string) {
-    await this.character.setLook(id);
+  /**
+   * Figur wechseln (Auswahl im Menü) – sofort sichtbar, auch mitten im Startbildschirm. Ergebnis: Ist sie zu sehen?
+   * Ohne Netz fehlen Figuren, die auf diesem Gerät noch nie zu sehen waren.
+   */
+  setCharacter(id: string): Promise<boolean> {
+    return this.character.setLook(id);
   }
 
   /** Vorschau in der Figurenauswahl: Springen oder Rutschen auf dem Startbildschirm vorführen. */

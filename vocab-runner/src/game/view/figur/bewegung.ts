@@ -792,7 +792,8 @@ export class Motion {
         break;
       }
       case 'wave': {
-        arm(R, 12, 138, -10, 44 + 26 * Math.sin(t * 13));
+        // Oberarm zur Seite, Unterarm nach oben gedreht: Die Hand winkt neben dem Kopf, nie vor dem Gesicht
+        arm(R, 4, 92, -88, 58 + 24 * Math.sin(t * 13));
         o[R + CLAV] += 14 * w;
         o[C_ROLL] += 6 * w;
         o[H_ROLL] -= 7 * w;

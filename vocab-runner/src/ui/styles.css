@@ -1320,7 +1320,7 @@ textarea.field {
   }
 
   /* der allgemeine Hinweis entfällt hier, die Bestätigung nach dem Freischalten nicht */
-  .chars-note:not(.done) {
+  .chars-note:not(.done, .info) {
     display: none;
   }
 }
@@ -1410,6 +1410,23 @@ textarea.field {
   position: relative;
   display: block;
   line-height: 0;
+}
+
+/* Figur lädt noch: ein Bogen läuft um das Porträt */
+.char-avatar.loading::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2.5px solid transparent;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 /* Porträt aus dem 3D-Modell */

@@ -14,6 +14,8 @@ export function Characters({ engine }: { engine: Engine | null }) {
   const [shown, setShown] = useState(profile.character);
   /** gerade freigeschaltete Figur (für die Bestätigung unter dem Knopf) */
   const [fresh, setFresh] = useState<string | null>(null);
+  /** Figur wird noch geladen (nur bei langsamem Netz zu sehen) bzw. ist ohne Netz nicht zu haben */
+  const [waiting, setWaiting] = useState<'loading' | 'missing' | null>(null);
   const def = characterById(shown);
   const owned = profile.characters.includes(def.id);
   const active = profile.character === def.id;
@@ -31,7 +33,22 @@ export function Characters({ engine }: { engine: Engine | null }) {
     };
   }, [engine]);
   useEffect(() => {
-    engine?.setCharacter(shown);
+    if (!engine) return;
+    let current = true;
+    const show = () => {
+      setWaiting(null);
+      const timer = setTimeout(() => current && setWaiting('loading'), 250);
+      void engine.setCharacter(shown).then((ok) => {
+        clearTimeout(timer);
+        if (current) setWaiting(ok ? null : 'missing');
+      });
+    };
+    show();
+    addEventListener('online', show);
+    return () => {
+      current = false;
+      removeEventListener('online', show);
+    };
   }, [engine, shown]);
   // beim Verlassen die tatsächlich gewählte Figur (aktueller Stand, nicht der vom letzten Zeichnen)
   useEffect(
@@ -93,7 +110,7 @@ export function Characters({ engine }: { engine: Engine | null }) {
                 class={`char-card${c.id === shown ? ' shown' : ''}${has ? '' : ' locked'}`}
                 onClick={() => setShown(c.id)}
               >
-                <span class="char-avatar">
+                <span class={`char-avatar${c.id === shown && waiting === 'loading' ? ' loading' : ''}`}>
                   <Avatar of={c} size={60} />
                   {c.id === profile.character && (
                     <span class="char-active" aria-label="ausgewählt">
@@ -140,8 +157,12 @@ export function Characters({ engine }: { engine: Engine | null }) {
             Freischalten · <i class="coin" /> {num(def.price)}
           </button>
         )}
-        <p class={`chars-note${fresh === shown ? ' done' : ''}`} role="status">
-          {fresh === shown ? `${def.name} ist freigeschaltet und läuft ab jetzt für dich.` : 'Münzen sammelst du beim Laufen, mit Combos und für Erfolge.'}
+        <p class={`chars-note${waiting === 'missing' ? ' info' : fresh === shown ? ' done' : ''}`} role="status">
+          {waiting === 'missing'
+            ? `${def.name} braucht einmal eine Internetverbindung, um hier zu erscheinen.`
+            : fresh === shown
+              ? `${def.name} ist freigeschaltet und läuft ab jetzt für dich.`
+              : 'Münzen sammelst du beim Laufen, mit Combos und für Erfolge.'}
         </p>
       </section>
     </div>

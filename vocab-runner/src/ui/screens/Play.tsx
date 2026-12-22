@@ -315,7 +315,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   }, [engine, engineState]);
 
   useEffect(() => {
-    if (engineState === 'failed') go({ name: 'home' }, true);
+    if (engineState === 'failed' || engineState === 'broken') go({ name: 'home' }, true);
   }, [engineState]);
 
   // Große Serie: Die goldene Zahl in der Welt bleibt unter Ergebniskarte und Bonuszeile

@@ -1,5 +1,6 @@
 // Die Spielfigur: lädt Netz und Texturen, bewegt das Skelett und zeigt Glanz, Augen und Schutzflimmern.
 import { Group, SkinnedMesh, Vector3 } from 'three';
+import { DEFAULT_CHARACTER } from '../../characters';
 import { damp } from '../../util';
 import { CAST_MOVING } from '../shadows';
 import { Motion, type Gesture, type MotionInput } from './bewegung';
@@ -25,8 +26,8 @@ export class Character {
   lookId = '';
   /** Kantenlänge der Texturen */
   size = 1024;
-  /** fertig, sobald die gewählte Figur sichtbar ist */
-  ready: Promise<void> = Promise.resolve();
+  /** fertig, sobald feststeht, ob die gewählte Figur zu sehen ist */
+  ready: Promise<boolean> = Promise.resolve(false);
   /** ruhiger goldener Saum während einer goldenen Serie (0–1) */
   shine = 0;
   private pop = 0;
@@ -37,13 +38,27 @@ export class Character {
     this.mesh.name = 'figur';
   }
 
-  /** Figur wechseln. Die bisherige bleibt sichtbar, bis die neue geladen ist. */
-  setLook(id: string): Promise<void> {
-    if (!hasFigure(id)) id = 'juna';
+  /** Figur wechseln. Die bisherige bleibt sichtbar, bis die neue geladen ist. Ergebnis: Ist die neue zu sehen? */
+  setLook(id: string): Promise<boolean> {
+    if (!hasFigure(id)) id = DEFAULT_CHARACTER;
     if (id === this.lookId) return this.ready;
     this.lookId = id;
-    this.ready = this.load(id);
+    this.ready = this.load(id).then(
+      () => this.data?.id === id,
+      (err) => this.missing(id, err),
+    );
     return this.ready;
+  }
+
+  /** Dateien nicht erreichbar (ohne Netz und noch nie angesehen): bei der bisherigen Figur bleiben, später erneut versuchen. */
+  private async missing(id: string, err: unknown): Promise<boolean> {
+    if (this.lookId !== id) return false;
+    this.lookId = this.data?.id ?? '';
+    if (this.data) return false;
+    // noch gar keine Figur da: Die erste liegt immer im Speicher
+    if (id === DEFAULT_CHARACTER) throw err;
+    await this.setLook(DEFAULT_CHARACTER);
+    return false;
   }
 
   private async load(id: string) {

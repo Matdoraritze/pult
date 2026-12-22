@@ -82,6 +82,23 @@ function texture(img: ImageBitmap, srgb: boolean): Texture {
 
 export const hasFigure = (id: string) => !!urlOf(id, 'fig') && !!urlOf(id, 'c.webp');
 
+/** Dateien der Figuren, die hier schon zu sehen waren */
+const seen = new Set<string>();
+
+/**
+ * Der Offline-Vorrat enthält von Anfang an nur die erste Figur (jede wiegt rund ein halbes Megabyte). Alle anderen
+ * kommen dazu, sobald sie zu sehen waren – dafür meldet die Seite ihre Dateien dem Service Worker.
+ */
+async function keepOffline(id: string) {
+  const sw = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker;
+  if (!sw) return;
+  const tell = () => sw.controller?.postMessage({ keep: [...seen] });
+  // eine neue Fassung bringt einen neuen Vorrat mit
+  if (!seen.size) sw.addEventListener('controllerchange', tell);
+  for (const ext of ['fig', 'c.webp', 'n.webp', 'p.webp']) seen.add(new URL(urlOf(id, ext), location.href).href);
+  tell();
+}
+
 /** Datei holen; eine unvollständige Antwort zählt als Fehler. */
 export async function fetchFigure(id: string): Promise<ArrayBuffer> {
   const r = await fetch(urlOf(id, 'fig'));
@@ -95,6 +112,7 @@ export async function loadFigure(id: string, size = 1024): Promise<FigureData> {
   const s = size < 1024 ? size : undefined;
   const [buf, c, n, p] = await Promise.all([res, loadBitmap(urlOf(id, 'c.webp'), s), loadBitmap(urlOf(id, 'n.webp'), s), loadBitmap(urlOf(id, 'p.webp'), s && s / 2)]);
   const { head, geometry } = await decodeFigure(buf);
+  void keepOffline(id);
   const color = texture(c, true);
   const relief = texture(n, false);
   const params = texture(p, false);

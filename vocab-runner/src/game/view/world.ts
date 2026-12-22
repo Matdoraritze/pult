@@ -8,7 +8,7 @@ import { solidMaterial } from './shading';
 import { CAST_FIXED, type Casters } from './shadows';
 import { ChunkFactory, type PartSet } from './world/factory';
 import { horizonMesh } from './world/horizon';
-import { baseOf, keyOf, type PartName } from './world/parts';
+import { baseOf, keyOf, type PartName } from './world/names';
 import { VARIANTS, ZoneSequence, type ChunkInfo, type ChunkKind, type ZoneKind } from './world/sequence';
 import { signTexture } from './world/signs';
 import { EXIT_OPEN, PORTAL_FACE } from './world/tunnel';
