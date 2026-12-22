@@ -25,12 +25,15 @@ function run(seed: number, tempo: Tempo, seconds: number, interval = 10) {
   const sim = new GameSim({ tempo, interval, seed, quiz: provider(() => true, log), keepPath: true, lives: 99 });
   const questions: number[] = [];
   const answers: number[] = [];
+  /** Zeitpunkte, zu denen der Geschwindigkeitsboost lief */
+  const boosted: number[] = [];
   let crashes = 0;
   let bumps = 0;
   const dt = 1 / 60;
   for (let i = 0; i < seconds / dt; i++) {
     autopilot(sim, (q) => q.correctIndex);
     sim.step(dt);
+    if (sim.pace > 1) boosted.push(sim.clock);
     for (const e of sim.events) {
       if (e.type === 'crash') crashes++;
       if (e.type === 'bump') bumps++;
@@ -39,7 +42,7 @@ function run(seed: number, tempo: Tempo, seconds: number, interval = 10) {
     }
     sim.events.length = 0;
   }
-  return { sim, crashes, bumps, questions, answers };
+  return { sim, crashes, bumps, questions, answers, boosted };
 }
 
 describe('Spielablauf', () => {
@@ -56,13 +59,17 @@ describe('Spielablauf', () => {
 
   it('Fragen erscheinen etwa im eingestellten Abstand, Tore folgen nach der Vorlaufzeit', () => {
     for (const interval of [8, 10, 15]) {
-      const { questions, answers } = run(7, 'normal', 150, interval);
+      const { questions, answers, boosted } = run(7, 'normal', 150, interval);
       expect(questions.length).toBeGreaterThan(150 / interval - 3);
-      const gaps = questions.slice(1).map((t, i) => t - questions[i]);
-      for (const g of gaps) {
-        expect(g).toBeGreaterThan(interval - 1.5);
-        expect(g).toBeLessThan(interval + 1.5);
-      }
+      let plain = 0;
+      questions.slice(1).forEach((t, i) => {
+        // mit Geschwindigkeitsboost ist die Figur etwas früher am nächsten Tor (höchstens um ein Fünftel)
+        const fast = boosted.some((b) => b > questions[i] && b < t);
+        if (!fast) plain++;
+        expect(t - questions[i]).toBeGreaterThan(fast ? interval * 0.8 : interval - 1.5);
+        expect(t - questions[i]).toBeLessThan(interval + 1.5);
+      });
+      expect(plain).toBeGreaterThan(3);
       expect(questions[0]).toBeLessThan(Math.min(7, interval) + 1.5);
       for (let i = 0; i < answers.length; i++) {
         const lead = answers[i] - questions[i];

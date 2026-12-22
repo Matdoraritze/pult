@@ -3,15 +3,16 @@ import math
 
 import numpy as np
 
-from formen import CR, BUMP, CLIP, CUT, FOLDS, GROOVE, NOISE, PAINT, RIBS, RING, STITCH, STRANDS, UNION, WEAVE, Figure, col, euler, frame_y, norm
+from formen import STR, BUMP, CLIP, CUT, FOLDS, GROOVE, NOISE, PAINT, RIBS, RING, STITCH, STRANDS, UNION, WEAVE, Figure, col, euler, frame_y, norm
 
 # ------------------------------------------------------------------ Gelenke der Grundhaltung (Arme schräg nach unten)
 ARM_DIR = norm([0.62, -0.785, 0.0])
 FORE_DIR = norm([0.60, -0.785, -0.14])
 
 
-def joints(leg=1.0, arm=1.0, torso=1.0, shoulder=0.150, hip=0.085):
-    """Gelenkpunkte (rechte Seite), Maße in Metern."""
+def joints(leg=1.0, arm=1.0, torso=1.0, shoulder=1.0, hip=1.0):
+    """Gelenkpunkte (rechte Seite) in Metern; Angaben als Vielfache der Grundmaße."""
+    shoulder, hip = 0.150 * shoulder, 0.085 * hip
     ankle = 0.085
     knee = ankle + 0.345 * leg
     hipy = knee + 0.350 * leg
@@ -37,15 +38,18 @@ def joints(leg=1.0, arm=1.0, torso=1.0, shoulder=0.150, hip=0.085):
     }
 
 
+HEAD_UP = 0.166  # Schädelmitte über dem Kopfgelenk
+
+
 class Head:
     """Kopf mit Gesicht. c = Mitte des Schädels; alle Maße relativ dazu, s = Gesamtgröße."""
 
     def __init__(self, fig, J, skin, s=1.0, jaw=1.0, cheeks=1.0, nose=1.0, lip=0xc4695a, brow=0x3a2a20, iris=0x5b3a22, blush=0xe0705a, eye=1.0, lash=0x2a1c16, wide=1.0, brow_w=1.0, brow_tilt=0.0, smile=1.0, ears=True, female=0.0, skin_dark=None):
         self.f, self.s = fig, s
-        self.c = np.array([0, J['head'][1] + 0.180 * s, -0.004])
+        self.c = np.array([0, J['head'][1] + HEAD_UP * s, -0.004])
         self.skin = skin
         q = self.q
-        p = self.p = fig.part('kopf', skin, 0.36, 0.0, skin='head', mirror=True, importance=2.2)
+        p = self.p = fig.part('kopf', skin, 0.36, 0.0, skin='head', mirror=0.007, importance=2.2)
         # Schädel, Gesichtsfläche, Kiefer, Kinn, Wangen
         p.ell(q(0, 0.018, 0.006), (0.152 * s * wide, 0.158 * s, 0.156 * s))
         p.ell(q(0, -0.045, -0.040), (0.128 * s * wide, 0.108 * s, 0.112 * s), 0.06 * s)
@@ -53,7 +57,7 @@ class Head:
         p.ell(q(0, -0.142, -0.104), (0.028 * jaw * s, 0.020 * s, 0.022 * s), 0.045 * s)
         p.ell(q(0.066, -0.052, -0.092), (0.044 * cheeks * s, 0.036 * s, 0.040 * s), 0.045 * s)
         # Hals
-        p.cone((0, J['neck'][1] - 0.05, 0.024), q(0, -0.09, 0.024), 0.047, 0.043, 0.035)
+        p.cone((0, J['neck'][1] - 0.05, 0.024), q(0, -0.09, 0.022), 0.052, 0.049, 0.035)
         # Stirn oberhalb der Augen, Augenhöhlen
         p.ell(q(0.056, 0.052, -0.116), (0.046 * s, 0.016 * s, 0.030 * s), 0.035 * s)
         ex, ey, ez, er = 0.0585 * s * wide, 0.002 * s, -0.1065 * s, 0.0445 * s * eye
@@ -157,7 +161,7 @@ def lock(p, S, a, m, b, r, k=0.007, flat=1.7, side=None, fine=0.0012):
     n = S.normal(m[0], m[1])
     C = 2 * M - (A + B) / 2  # Kurve läuft durch den Mittelpunkt
     p.bez(A, C, B, *(np.array(r) * S.H.s), k * S.H.s, flat, n, side=side)
-    p.rows[-1][CR:CR + 2] = fine, 0.0072
+    p.rows[-1][STR:STR + 2] = fine, 0.0072
 
 
 def hair_cap(p, S, thick=0.012, front=0.080, side_=0.0):

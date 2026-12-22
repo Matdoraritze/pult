@@ -108,8 +108,9 @@ export class Runner {
     this.events.push('bump');
   }
 
-  update(dt: number) {
-    [this.x, this.vx] = smoothDamp(this.x, LANE_X[this.lane], this.vx, MOVE.laneSmooth, dt);
+  /** @param steer Zeitschritt für den Spurwechsel – in Zeitlupe größer als dt, damit die Steuerung direkt bleibt */
+  update(dt: number, steer = dt) {
+    [this.x, this.vx] = smoothDamp(this.x, LANE_X[this.lane], this.vx, MOVE.laneSmooth, steer);
     if (this.stumble > 0) this.stumble = Math.max(0, this.stumble - dt);
 
     if (this.airborne) {

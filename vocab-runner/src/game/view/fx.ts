@@ -19,8 +19,9 @@ import { BEND_GLSL, LIGHT_GLSL, register, shared } from './shading';
 
 type RGB = readonly [number, number, number];
 
-/** Arten: Funke (Strich), Staub, Stern, stehende Welle, Bodenwelle, Splitter (1 = weicher Lichtpunkt, zurzeit frei) */
+/** Arten: Funke (Strich), Lichtpunkt, Staub, Stern, stehende Welle, Bodenwelle, Splitter */
 const SPARK = 0;
+const GLOW = 1;
 const DUST = 2;
 const STAR = 3;
 const WAVE = 4;
@@ -240,7 +241,7 @@ const rgb = (c: Color, k = 1): RGB => [c.r * k, c.g * k, c.b * k];
 
 export class Fx {
   readonly group = new Group();
-  private p = new Particles(640);
+  private p = new Particles(960);
 
   constructor() {
     this.group.add(this.p.mesh);
@@ -344,6 +345,30 @@ export class Fx {
     this.wave(x, 0.06, z, c, 5 + stage, 0.9, true);
     this.p.emit(26 + stage * 16, x, 1.2, z, { kind: SPARK, color: c, size: 0.075, life: 1.3, v: [0, 5.5, -4], spread: 4.5 + stage, gravity: 7, jitter: 0.4 });
     this.p.emit(12 + stage * 9, x, 2, z - 1, { kind: STAR, color: [2.8, 2.5, 1.9], size: 0.44, life: 1.3, v: [0, 1.2, -4], spread: 3.4, gravity: 0.6, jitter: 1.4 });
+  }
+
+  /** Feuerwerk über der Stadt: heller Kern, Kugel aus Funken, glitzernder Nachregen. */
+  firework(x: number, y: number, z: number, hue: number) {
+    const all: RGB[] = [[3.2, 1.9, 0.5], [0.7, 1.9, 3.0], [3.0, 0.8, 1.7], [1.0, 2.8, 1.2], [2.9, 2.6, 2.1]];
+    const c = all[hue % all.length];
+    this.p.emit(1, x, y, z, { kind: GLOW, color: [c[0] * 1.2, c[1] * 1.2, c[2] * 1.2], size: 5, life: 0.32, jitter: 0 }, true);
+    this.p.emit(44, x, y, z, { kind: SPARK, color: c, size: 0.17, life: 1.25, spread: 13, gravity: 3.2, drag: 1.9, jitter: 0.1 });
+    this.p.emit(18, x, y, z, { kind: STAR, color: [2.8, 2.5, 2.0], size: 0.7, life: 1.5, spread: 8, gravity: 2.6, drag: 1.7, jitter: 0.6 });
+  }
+
+  /** Zahl löst sich auf: Goldstaub fliegt nach vorn und oben davon. */
+  dissolve(x: number, y: number, z: number, wide: number, stage: number) {
+    const c = [GOLD, [0.8, 1.9, 2.8] as RGB, [2.7, 0.9, 1.8] as RGB][Math.min(2, stage - 1)];
+    for (let i = 0; i < 5; i++) {
+      const px = x + (i / 4 - 0.5) * wide;
+      this.p.emit(6, px, y, z, { kind: SPARK, color: i % 2 ? c : GOLD, size: 0.055, life: 0.85, v: [0, 2.4, -9], spread: 2.6, gravity: 3, jitter: 0.25 });
+      this.p.emit(3, px, y, z, { kind: STAR, color: [2.8, 2.3, 1.4], size: 0.34, life: 0.9, v: [0, 1.6, -8], spread: 1.6, gravity: 1, jitter: 0.3 });
+    }
+  }
+
+  /** Goldene Serie (ab 30): feiner Goldstaub hinter der Figur. */
+  gild(x: number, y: number, z: number) {
+    this.p.emit(1, x, y + 0.7, z + 0.15, { kind: STAR, color: [2.7, 1.9, 0.7], size: 0.2, life: 0.75, v: [0, 0.35, 1.2], spread: 0.5, gravity: 0.7, drag: 1.2, jitter: 0.42 }, true);
   }
 
   /** Münz-Verdoppler: Glitzern am Körper. */

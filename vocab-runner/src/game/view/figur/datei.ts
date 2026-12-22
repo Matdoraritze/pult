@@ -20,20 +20,26 @@ export interface FigureData {
 
 const STRIDE = 24;
 
-/** Datei entpacken (auch für Tests ohne Grafikkarte). */
-export async function decodeFigure(buf: ArrayBuffer): Promise<{ head: FigureHeader; geometry: BufferGeometry }> {
+/** Verdichtetes Netz: Kopf (JSON), Punkte und Dreiecke. */
+export async function unpack<H extends { vertices: number; indices: number; vbytes: number; ibytes: number }>(buf: ArrayBuffer): Promise<{ head: H; raw: Uint8Array; idx: Uint16Array }> {
   await MeshoptDecoder.ready;
   const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== 0x31474946) throw new Error('Keine Figurendatei');
+  if (buf.byteLength < 8 || dv.getUint32(0, true) !== 0x31474946) throw new Error('Keine Figurendatei');
   const len = dv.getUint32(4, true);
-  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, len))) as FigureHeader;
-  if (head.bones.length !== BONES.length || head.bones.some((b, i) => b !== BONES[i])) throw new Error('Figur passt nicht zum Skelett');
-  const n = head.vertices;
-  const raw = new Uint8Array(n * STRIDE);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, len))) as H;
+  const raw = new Uint8Array(head.vertices * STRIDE);
   const at = 8 + len;
-  MeshoptDecoder.decodeVertexBuffer(raw, n, STRIDE, new Uint8Array(buf, at, head.vbytes));
+  MeshoptDecoder.decodeVertexBuffer(raw, head.vertices, STRIDE, new Uint8Array(buf, at, head.vbytes));
   const idx = new Uint16Array(head.indices);
   MeshoptDecoder.decodeIndexBuffer(new Uint8Array(idx.buffer), head.indices, 2, new Uint8Array(buf, at + Math.ceil(head.vbytes / 4) * 4, head.ibytes));
+  return { head, raw, idx };
+}
+
+/** Figur entpacken (auch für Tests ohne Grafikkarte). */
+export async function decodeFigure(buf: ArrayBuffer): Promise<{ head: FigureHeader; geometry: BufferGeometry }> {
+  const { head, raw, idx } = await unpack<FigureHeader>(buf);
+  if (head.bones.length !== BONES.length || head.bones.some((b, i) => b !== BONES[i])) throw new Error('Figur passt nicht zum Skelett');
+  const n = head.vertices;
   const src = new DataView(raw.buffer);
   const pos = new Uint16Array(n * 4);
   const nrm = new Int8Array(n * 4);
@@ -74,14 +80,18 @@ function texture(img: ImageBitmap, srgb: boolean): Texture {
   return t;
 }
 
-export const hasFigure = (id: string) => !!urlOf(id, 'fig');
+export const hasFigure = (id: string) => !!urlOf(id, 'fig') && !!urlOf(id, 'c.webp');
+
+/** Datei holen; eine unvollständige Antwort zählt als Fehler. */
+export async function fetchFigure(id: string): Promise<ArrayBuffer> {
+  const r = await fetch(urlOf(id, 'fig'));
+  if (!r.ok) throw new Error(`Figur nicht geladen: ${id} (${r.status})`);
+  return r.arrayBuffer();
+}
 
 /** Figur laden. size: Kantenlänge der Texturen (kleiner auf schwachen Geräten). */
 export async function loadFigure(id: string, size = 1024): Promise<FigureData> {
-  const res = fetch(urlOf(id, 'fig')).then((r) => {
-    if (!r.ok) throw new Error(`Figur nicht geladen: ${id} (${r.status})`);
-    return r.arrayBuffer();
-  });
+  const res = fetchFigure(id);
   const s = size < 1024 ? size : undefined;
   const [buf, c, n, p] = await Promise.all([res, loadBitmap(urlOf(id, 'c.webp'), s), loadBitmap(urlOf(id, 'n.webp'), s), loadBitmap(urlOf(id, 'p.webp'), s && s / 2)]);
   const { head, geometry } = await decodeFigure(buf);

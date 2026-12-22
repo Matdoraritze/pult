@@ -171,8 +171,10 @@ def weights(kind, p, J, D):
         W[:, B['pack']] += k
     elif kind == 'pack':
         rigid(W, p, 'pack')
+    elif kind == 'chest':
+        rigid(W, p, 'chest')
     elif kind == 'hair':
-        chain(W, p, D, B['head'])
+        chain(W, p, D, B[D.get('base', 'head')])
     elif kind == 'tail':
         chain(W, p, D, B['hips'])
     elif kind.startswith('rigid:'):

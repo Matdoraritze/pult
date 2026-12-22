@@ -15,7 +15,8 @@ R0 = 6
 P0 = 15  # 16 Kennwerte
 SIDE, BR, BX = 31, 32, 33  # nur auf dieser Körperseite, Hüllkugel (Radius, Mitte 33..35)
 CR = 36  # Farbe rgb, Glanz, Metall (0 Haut · 0,5 Stoff · 1 Metall), Leuchten, Deckung, weicher Rand
-W = 46
+STR = 45  # Strähnen auf gebogenen Strängen: Höhe, Abstand
+W = 48
 
 ELL, CONE, BOX, CYL, TORUS, BEZ, STAR, PLANE, ARC = range(9)
 RIBS, RING, FOLDS, NOISE, STRANDS, WEAVE, GROOVE, STITCH = 20, 21, 22, 23, 24, 25, 26, 27
@@ -53,7 +54,8 @@ def col(h):
 
 
 class Part:
-    """Ein Teil der Figur. mirror: linke und rechte Seite gleich (Formen nur für x ≥ 0 angeben)."""
+    """Ein Teil der Figur. mirror: linke und rechte Seite gleich (Formen nur für x ≥ 0 angeben);
+    ein Wert < 1 rundet zusätzlich die Naht in der Mitte über diese Breite (Gesichter)."""
 
     def __init__(self, name, color, gloss=0.25, metal=0.5, emit=0.0, skin='body', mirror=False, importance=1.0):
         self.name, self.skin, self.mirror, self.importance = name, skin, mirror, importance
@@ -202,7 +204,7 @@ class Figure:
             cols.append(p.color)
             mir.append(p.mirror)
         B = np.array(bounds)
-        return Scene(np.concatenate(rows), np.array(idx, np.int64), B, np.array(cols), np.array(mir, np.int64), [p.name for p in self.parts], self)
+        return Scene(np.concatenate(rows), np.array(idx, np.int64), B, np.array(cols), np.array(mir, float), [p.name for p in self.parts], self)
 
 
 class Scene:
@@ -352,15 +354,15 @@ def form(P, i, x, y, z, bump=False):
         bz = v * v * p[2] + 2 * u * v * p[5] + u * u * p[8]
         rad = v * v * p[9] + 2 * u * v * p[10] + u * u * p[11]
         qx, qy, qz = lx - bx, ly - by, lz - bz
-        if bump and P[i, CR] > 0:
+        if bump and P[i, STR] > 0:
             # Strähnen laufen mit der Locke
             tx = v * (p[3] - p[0]) + u * (p[6] - p[3])
             ty = v * (p[4] - p[1]) + u * (p[7] - p[4])
             tz = v * (p[5] - p[2]) + u * (p[8] - p[5])
             sx, sy, sz = ty * p[15] - tz * p[14], tz * p[13] - tx * p[15], tx * p[14] - ty * p[13]
-            w = (qx * sx + qy * sy + qz * sz) / (math.sqrt(sx * sx + sy * sy + sz * sz) + 1e-9) / P[i, CR + 1] * 6.283185307
+            w = (qx * sx + qy * sy + qz * sz) / (math.sqrt(sx * sx + sy * sy + sz * sz) + 1e-9) / P[i, STR + 1] * 6.283185307
             w += 0.9 * math.sin(u * 5.0 + p[9] * 900.0)
-            rad += P[i, CR] * (0.6 * math.cos(w) + 0.4 * math.cos(w * 2.37 + 1.3)) * min(1.0, rad / 0.012)
+            rad += P[i, STR] * (0.6 * math.cos(w) + 0.4 * math.cos(w * 2.37 + 1.3)) * min(1.0, rad / 0.012)
         if p[12] == 1.0:
             return math.sqrt(qx * qx + qy * qy + qz * qz) - rad
         n = qx * p[13] + qy * p[14] + qz * p[15]
@@ -451,6 +453,8 @@ def part_d(P, a, b, x, y, z, bump):
         if s != 0 and s * x < 0:
             continue
         u = x if s != 0 else (ax if P[a, W - 1] != 0 else x)
+        if op <= CLIP and s == 0 and 0 < P[a, W - 1] < 1:
+            u = math.sqrt(x * x + P[a, W - 1] ** 2)
         k = r[K]
         if op == SHELL:
             d = max(d, -(d + k))

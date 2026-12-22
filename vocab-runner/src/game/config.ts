@@ -96,8 +96,23 @@ export const POWER: Record<PowerKind, { duration: number; weight: number }> = {
   shield: { duration: 30, weight: 0.2 },
   /** Jede Münze zählt doppelt. */
   double: { duration: 15, weight: 0.25 },
-  /** Doppelte Punkte (Strecke, Münzen, Antworten). */
+  /** Geschwindigkeitsboost: schneller laufen und doppelte Punkte (Strecke, Münzen, Antworten). */
   boost: { duration: 12, weight: 0.25 },
+};
+
+/** So wirkt der Geschwindigkeitsboost. */
+export const BOOST = {
+  /** Tempo während des Boosts und zusätzlicher Antritt am Anfang (klingt ab) */
+  pace: 1.25,
+  burst: 0.35,
+  burstTime: 0.45,
+  /** Steht eine Frage im Raum, läuft die Figur fast normal: Die Antworten bleiben genauso lange lesbar. */
+  asked: 1.04,
+  /** Schneller wird niemand (m/s) – sonst bliebe spät im Lauf zu wenig Zeit zum Ausweichen */
+  limit: 27.5,
+  /** Glättung beim Anziehen und beim Nachlassen (Sekunden) */
+  rise: 0.18,
+  fall: 0.45,
 };
 
 /** Abstände der Power-ups auf der Strecke (Meter): erstes nach first, danach alle gapMin–gapMax. */
@@ -127,6 +142,28 @@ export function comboBonus(streak: number): ComboBonus | null {
   if (streak > 10 && streak % 5 === 0) return { streak, level: 3, points: 1000, coins: 15 };
   return null;
 }
+
+/** Zeitlupe nach einer großen Serie. Zeiten in echten Sekunden. */
+export interface StreakMoment {
+  streak: number;
+  /** 1 = zehn in Folge, 2 = zwanzig (größer), 3 = dreißig und mehr (besondere Belohnung) */
+  stage: 1 | 2 | 3;
+  /** so langsam läuft das Spiel (1 = normal) */
+  slow: number;
+  /** so lange bleibt es langsam (dazu kommen Abbremsen und Anlaufen) */
+  hold: number;
+}
+
+/** Selten, damit es etwas Besonderes bleibt: bei 10, 20 und 30, danach nur noch alle 50. */
+export function streakMoment(streak: number): StreakMoment | null {
+  if (streak === 10) return { streak, stage: 1, slow: 0.3, hold: 0.85 };
+  if (streak === 20) return { streak, stage: 2, slow: 0.26, hold: 1.05 };
+  if (streak === 30 || (streak > 30 && streak % 50 === 0)) return { streak, stage: 3, slow: 0.22, hold: 1.3 };
+  return null;
+}
+
+/** Zeitlupe: erst ist die Figur ein Stück durch das Tor, dann bremst die Zeit sanft und läuft sanft wieder an. */
+export const SLOWMO = { delay: 0.22, ease: 0.22, back: 0.7, steer: 0.72 };
 
 /** Nächste Combo-Stufe (für die Fortschrittsanzeige). */
 export function nextComboAt(streak: number): number {

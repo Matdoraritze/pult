@@ -17,8 +17,10 @@ const L = 16, R = 29;
 const HIP = 0, ABD = 1, TURN = 2, KNEE = 3, ANKLE = 4, TOE = 5, SH = 6, OUT = 7, TWIST = 8, ELBOW = 9, WRIST = 10, CLAV = 11, PLANT = 12;
 export const CHANNELS = 42;
 
-export type Gesture = 'fist' | 'both' | 'magnet' | 'shield' | 'double' | 'boost' | 'wave' | 'wrong';
-const GESTURE_TIME: Record<Gesture, number> = { fist: 0.72, both: 1.05, magnet: 0.62, shield: 0.72, double: 0.7, boost: 0.5, wave: 2.1, wrong: 0.85 };
+export type Gesture = 'fist' | 'both' | 'leap' | 'spin' | 'magnet' | 'shield' | 'double' | 'boost' | 'wave' | 'wrong';
+const GESTURE_TIME: Record<Gesture, number> = { fist: 0.72, both: 1.05, leap: 1.08, spin: 1.14, magnet: 0.62, shield: 0.72, double: 0.7, boost: 0.5, wave: 2.1, wrong: 0.85 };
+/** Freudensprung: Absprung, Landung (Spielzeit) und Höhe. Er ist nur zu sehen – die Steuerung merkt nichts davon. */
+const LEAP = { up: 0.12, down: 0.86, high: 0.62 };
 
 export interface MotionInput {
   /** Spielzeit seit dem letzten Bild (in Zeitlupe kleiner) */
@@ -221,6 +223,10 @@ export class Motion {
   readonly points = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   /** setzt in diesem Bild ein Fuß auf? (für Schrittgeräusch und Staub) */
   step: 0 | 1 | 2 = 0;
+  /** Freudensprung: so hoch ist die Figur gerade über ihrer Bahn, und landet sie in diesem Bild? */
+  lift = 0;
+  touch = false;
+  private leapK = 0;
 
   constructor(public rig: Rig) {
     for (let i = 0; i < rig.bones.length; i++) {
@@ -269,6 +275,9 @@ export class Motion {
   }
   play(name: Gesture) {
     if (this.state === 'crash') return;
+    const g = this.gesture;
+    // ein Freudensprung wird zu Ende gesprungen
+    if (g && (g.name === 'leap' || g.name === 'spin') && g.t < LEAP.down) return;
     this.gesture = { name, t: 0, len: GESTURE_TIME[name] };
   }
   /** neuer Lauf: alles auf Anfang, ohne Übergang */
@@ -663,7 +672,10 @@ export class Motion {
       }
     } else this.waveIn = 2.2;
     const g = this.gesture;
+    this.lift = 0;
+    this.touch = false;
     if (!g) return;
+    const before = g.t;
     g.t += dt;
     if (g.t >= g.len) {
       this.gesture = null;
@@ -698,6 +710,51 @@ export class Motion {
         }
         o[C_PITCH] -= 13 * up * w;
         o[H_PITCH] -= 13 * up * w;
+        break;
+      }
+      case 'leap':
+      case 'spin': {
+        // wer dabei springt, rutscht oder stürzt, bricht den Freudensprung weich ab
+        this.leapK = before === 0 ? 1 : damp(this.leapK, this.state === 'run' ? 1 : 0, 20, dt);
+        const q = this.leapK;
+        if (q < 0.03) {
+          this.gesture = null;
+          return;
+        }
+        const f = clamp((t - LEAP.up) / (LEAP.down - LEAP.up), 0, 1);
+        const air = smoothstep(0, 0.1, f) * (1 - smoothstep(0.9, 1, f)) * q;
+        const crouch = smoothstep(0, 0.08, t) * (1 - smoothstep(0.1, 0.18, t)) * q;
+        const spin = g.name === 'spin';
+        this.lift = 4 * f * (1 - f) * LEAP.high * (spin ? 1.2 : 1) * q;
+        o[Y] += this.lift - 0.13 * crouch;
+        o[PITCH] = lerp(o[PITCH], -7, air) + 12 * crouch;
+        // Drehung um die eigene Achse, dabei Arme und Beine angezogen, zum Schluss alles auf
+        const turn = spin ? smoothstep(0.06, 0.74, f) : 0;
+        const tuck = spin ? Math.sin(Math.PI * clamp(f / 0.7, 0, 1)) : 0;
+        o[YAW] += 360 * turn * (q > 0.5 ? 1 : q * 2) + (spin ? -14 * crouch : 0);
+        const open = air * (1 - 0.85 * tuck);
+        const up = smoothstep(0.06, 0.24, t) * (1 - smoothstep(LEAP.down, g.len, t)) * q;
+        for (const s of [L, R]) {
+          o[s + PLANT] *= 1 - air;
+          o[s + HIP] = lerp(o[s + HIP], (s === R ? 26 : -8) + 34 * tuck, air);
+          o[s + ABD] = lerp(o[s + ABD], 31 - 26 * tuck, air);
+          o[s + TURN] = lerp(o[s + TURN], -6, air);
+          o[s + KNEE] = lerp(o[s + KNEE], (s === R ? 40 : 66) + 34 * tuck, air);
+          o[s + ANKLE] = lerp(o[s + ANKLE], -30, air);
+          o[s + TOE] = lerp(o[s + TOE], 0, air);
+          arm(s, lerp(174, 62, tuck), lerp(-36, 8, tuck), lerp(0, 44, tuck), lerp(12, 116, tuck), up);
+          o[s + CLAV] += 15 * open;
+        }
+        o[S_YAW] *= 1 - air;
+        o[C_YAW] *= 1 - air;
+        o[C_PITCH] = lerp(o[C_PITCH], -13, open) + 6 * crouch;
+        o[H_PITCH] = lerp(o[H_PITCH], -12, open);
+        if (before < LEAP.down && t >= LEAP.down && this.state === 'run') {
+          this.touch = true;
+          this.landT = 0;
+          this.landK = 0.85;
+          this.phase = 0.99;
+        }
         break;
       }
       case 'magnet': {

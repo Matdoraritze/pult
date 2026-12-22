@@ -143,7 +143,7 @@ describe('Power-ups', () => {
     expect(sim.lives).toBe(LIVES - 1);
   });
 
-  it('Münzen ×2 und Punkte ×2 verdoppeln genau das, was sie sollen', () => {
+  it('Münzen ×2 und Geschwindigkeitsboost verändern genau das, was sie sollen', () => {
     const plain = open();
     const double = open();
     const boost = open();
@@ -154,9 +154,12 @@ describe('Power-ups', () => {
       advance(sim, 2);
     }
     expect([plain.coins, double.coins, boost.coins]).toEqual([5, 5 * POWER_FACTOR.double, 5]);
-    expect(plain.P).toBeCloseTo(boost.P, 6);
-    expect(boost.score / plain.score).toBeCloseTo(POWER_FACTOR.boost, 6);
+    expect(plain.P).toBeCloseTo(double.P, 6);
     expect(double.score - plain.score).toBeCloseTo(5 * SCORE.coin, 6);
+    // Boost: spürbar weiter in derselben Zeit – und jeder Meter und jede Münze zählt doppelt
+    expect(boost.P).toBeGreaterThan(plain.P * 1.15);
+    expect(plain.score).toBeCloseTo(plain.P * SCORE.perMeter + 5 * SCORE.coin, 6);
+    expect(boost.score).toBeCloseTo((boost.P * SCORE.perMeter + 5 * SCORE.coin) * POWER_FACTOR.boost, 6);
   });
 });
 
