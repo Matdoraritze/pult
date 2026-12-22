@@ -1985,10 +1985,6 @@ textarea.field {
     gap: 7px 14px;
     font-size: 12px;
   }
-
-  .has-hint .ach-toast {
-    bottom: calc(var(--safe-b) + 122px);
-  }
 }
 
 @keyframes q-out-plain {
@@ -2423,13 +2419,6 @@ textarea.field {
 
   .has-toast .combo-banner {
     bottom: calc(var(--safe-b) + 140px);
-  }
-}
-
-/* Steuerungshinweis der ersten Runden liegt unten in der Mitte: Erfolgsmeldung im Hochformat dann darüber */
-@media (max-aspect-ratio: 5/4) {
-  .has-hint .ach-toast {
-    bottom: calc(var(--safe-b) + 124px);
   }
 }
 

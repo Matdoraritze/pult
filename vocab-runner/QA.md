@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 22.12.2026, Version 2.0.0
+**Stand:** 22.12.2026, Version 2.0.1
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -31,7 +31,7 @@ folgt der Entfernung zur Öffnung.
 
 - [x] Nachgestellt in der veröffentlichten Fassung 1: 54 von 2.395 Bildern an den Ausfahrten waren vollständig beige.
 - [x] Version 2: kein einfarbiges Bild in drei Durchläufen mit je drei Ausfahrten (Handy, Bild für Bild ausgelesen).
-- [x] Der Browser-Test prüft das dauerhaft: 3 Ausfahrten, 1.329 ausgelesene Bilder, höchster Anteil einer Farbe 29 %.
+- [x] Der Browser-Test prüft das dauerhaft: 3 Ausfahrten, 1.327 ausgelesene Bilder, höchster Anteil einer Farbe 28 %.
 
 Bei der Suche fanden sich zwei weitere Wege zu einem leeren Bild. Beide sind behoben:
 
@@ -196,6 +196,9 @@ Die Erkennung ist echt. Es gibt keine simulierten Ergebnisse. Der Teil ist seit 
 - [x] Bleibt es bei `http://`, funktioniert trotzdem alles außer dem Start ohne Netz: Spielen, Speichern, Foto-Import,
   Figuren und Erfolge (einmalig mit zwei Teilen des Browser-Tests über eine unverschlüsselte Adresse geprüft).
 - [x] Keine Fehler in der Konsole, keine fehlenden Dateien (e2e).
+- [x] Die komplette veröffentlichte Website lokal unter ihrem echten Namen nachgestellt: Pult im Hauptverzeichnis, das
+  Spiel unter `/vocab-runner/`. Beide laufen nebeneinander, mit getrennten Daten (einmalig geprüft).
+- [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
 
@@ -213,6 +216,8 @@ Die Erkennung ist echt. Es gibt keine simulierten Ergebnisse. Der Teil ist seit 
 - Auf kleinen Handys und im Querformat verdeckte das Menü die Figur.
 - Im Querformat lag die Fragekarte über den Antworttafeln.
 - Lange Antworten liefen aus der Ergebniskarte heraus.
+- Sammelte man im allerersten Lauf ein Power-up ein, bevor man etwas gedrückt oder gewischt hatte, lag die
+  Steuerungshilfe über den Anzeigen und schob die Erfolgsmeldung vor die Figur. Sie macht jetzt Platz (2.0.1).
 
 **Speicher und Updates**
 
