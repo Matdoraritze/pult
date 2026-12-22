@@ -8,7 +8,9 @@ export type Route =
   | { name: 'list'; id: string }
   | { name: 'import'; id: string }
   | { name: 'stats' }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'characters' }
+  | { name: 'trophies' };
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -23,6 +25,10 @@ export function parse(hash: string): Route {
       return { name: 'stats' };
     case 'einstellungen':
       return { name: 'settings' };
+    case 'figuren':
+      return { name: 'characters' };
+    case 'erfolge':
+      return { name: 'trophies' };
     default:
       return { name: 'home' };
   }
@@ -44,6 +50,10 @@ export function href(r: Route): string {
       return '#/statistik';
     case 'settings':
       return '#/einstellungen';
+    case 'characters':
+      return '#/figuren';
+    case 'trophies':
+      return '#/erfolge';
   }
 }
 

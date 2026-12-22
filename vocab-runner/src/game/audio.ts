@@ -139,6 +139,39 @@ export class Sfx {
   tap() {
     this.tone(1600, 0.04, 'sine', 0.05);
   }
+
+  /** Power-up eingesammelt: aufsteigender Akkord, je Art etwas anders gefärbt. */
+  power(kind: 'magnet' | 'shield' | 'double' | 'boost') {
+    const base = { magnet: 523.25, shield: 440, double: 659.25, boost: 587.33 }[kind];
+    [1, 1.25, 1.5, 2].forEach((m, i) => this.tone(base * m, 0.2, i % 2 ? 'sine' : 'triangle', 0.08, i * 0.055));
+    this.hiss(0.35, 0.04, 2500, 0.7, 0.05, 7000);
+  }
+
+  /** Power-up läuft aus. */
+  powerEnd() {
+    this.tone(784, 0.14, 'sine', 0.05);
+    this.tone(523.25, 0.2, 'sine', 0.045, 0.1);
+  }
+
+  /** Schild fängt einen Aufprall ab. */
+  shield() {
+    this.tone(220, 0.25, 'triangle', 0.14, 0, 440);
+    this.hiss(0.4, 0.12, 4200, 0.6, 0, 900);
+    this.tone(1318.5, 0.3, 'sine', 0.05, 0.08);
+  }
+
+  /** Combo-Stufe erreicht. */
+  combo(level: number) {
+    const notes = [783.99, 987.77, 1174.66, 1567.98].slice(0, 2 + level);
+    notes.forEach((n, i) => this.tone(n, 0.22, 'triangle', 0.08, i * 0.06));
+    this.tone(notes[notes.length - 1] * 2, 0.4, 'sine', 0.035, notes.length * 0.06);
+  }
+
+  /** Erfolg freigeschaltet. */
+  achievement() {
+    [659.25, 830.61, 987.77, 1318.5].forEach((n, i) => this.tone(n, 0.26, 'sine', 0.07, i * 0.08));
+    this.hiss(0.5, 0.03, 5000, 0.5, 0.2, 9000);
+  }
 }
 
 export function haptic(pattern: number | number[]) {

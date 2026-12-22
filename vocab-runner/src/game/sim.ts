@@ -4,23 +4,39 @@ import {
   KEEP_BEHIND,
   LANE_X,
   LIVES,
+  MAGNET_RANGE,
+  POWER,
+  POWER_FACTOR,
+  POWER_KINDS,
   QUIZ,
   SCORE,
+  SHIELD_GRACE,
   SPAWN_AHEAD,
   TEMPO,
   VIEW_AHEAD,
+  comboBonus,
   multiplierFor,
   speedAt,
+  type ComboBonus,
+  type PowerKind,
   type TempoPreset,
 } from './config';
 import { QuizPlan, type GateSlot, type QuizProvider } from './quiz';
 import { Runner, type Action, type RunnerEvent } from './runner';
-import { Spawner, testHit, type Coin, type Obstacle } from './track';
+import { Spawner, testHit, type Coin, type Obstacle, type PowerUp } from './track';
 import { clamp, makeRng, smoothstep } from './util';
 import type { Tempo } from '../vocab/types';
 
 export type SimEvent =
-  | { type: 'coin'; coin: Coin }
+  /** value: so viele Münzen zählt sie (2 mit Münz-Multiplikator); magnet: vom Magneten herangezogen. */
+  | { type: 'coin'; coin: Coin; value: number; magnet: boolean }
+  | { type: 'power'; kind: PowerKind; p: PowerUp }
+  | { type: 'power-end'; kind: PowerKind; used: boolean }
+  /** Der Schild hat einen Aufprall abgefangen (das Hindernis ist weg). */
+  | { type: 'shield-hit'; o: Obstacle }
+  | { type: 'combo'; bonus: ComboBonus }
+  /** Falsche Antwort beendet eine Combo (ab 3 richtigen in Folge). */
+  | { type: 'combo-lost'; streak: number }
   | { type: 'gate-armed'; gate: GateSlot }
   | { type: 'question'; gate: GateSlot }
   | { type: 'answer'; gate: GateSlot }
@@ -80,6 +96,16 @@ export class GameSim {
   crashT = 0;
   /** Echtzeit seit Beginn des Lernmoments (−1 = keiner). */
   learnT = -1;
+  /** Restzeit der Power-ups (Sekunden Spielzeit, 0 = aus). */
+  readonly power: Record<PowerKind, number> = { magnet: 0, shield: 0, double: 0, boost: 0 };
+  powerupsCollected = 0;
+  shieldSaves = 0;
+  /** Erreichte Combo-Stufen und die dadurch gewonnenen Münzen. */
+  combos = 0;
+  comboCoins = 0;
+  /** Münzen, die der Magnet herangezogen hat. */
+  magnetCoins = 0;
+  private grace = 0;
   private bumpCool = 0;
   private overSent = false;
 
@@ -108,6 +134,16 @@ export class GameSim {
 
   get multiplier() {
     return multiplierFor(this.streak);
+  }
+
+  /** Punktefaktor durch den Punkte-Booster. */
+  get boost() {
+    return this.power.boost > 0 ? POWER_FACTOR.boost : 1;
+  }
+
+  /** Münzen pro eingesammelter Münze (Münz-Multiplikator). */
+  get coinValue() {
+    return this.power.double > 0 ? POWER_FACTOR.double : 1;
   }
 
   /** Zeit, zu der die Figur voraussichtlich s erreicht. */
@@ -168,13 +204,9 @@ export class GameSim {
   }
 
   private fillCoinsOnly() {
-    // Startbildschirm: keine Hindernisse, nur ab und zu Münzen
-    const sp = this.spawner;
-    while (sp.frontier < this.P + SPAWN_AHEAD) {
-      const lane = Math.floor(((sp.frontier * 7.31) % 3 + 3) % 3);
-      for (let i = 0; i < 6; i++) sp.coins.push({ id: -Math.floor(sp.frontier * 10 + i), s: sp.frontier + i * 2.1, lane, y: 0.95, taken: false });
-      sp.frontier += 34;
-    }
+    // Startbildschirm und Figurenauswahl: freie Strecke. Die Kamera steht dort vor der Figur – Münzen auf dem Weg
+    // würden direkt an der Kamera vorbeifliegen und die Figur verdecken.
+    this.spawner.frontier = Math.max(this.spawner.frontier, this.P + SPAWN_AHEAD);
   }
 
   private substep(h: number) {
@@ -187,9 +219,11 @@ export class GameSim {
     this.P += this.speed * h;
     this.runner.update(h);
     this.drainRunner();
-    this.score += this.speed * h * SCORE.perMeter * this.multiplier;
+    this.score += this.speed * h * SCORE.perMeter * this.multiplier * this.boost;
     if (this.invulnerable > 0) this.invulnerable = Math.max(0, this.invulnerable - h);
+    if (this.grace > 0) this.grace = Math.max(0, this.grace - h);
     if (this.bumpCool > 0) this.bumpCool -= h;
+    this.tickPowers(h);
     this.collide();
     this.collect();
     this.gates();
@@ -201,8 +235,21 @@ export class GameSim {
     ev.length = 0;
   }
 
+  private tickPowers(h: number) {
+    for (const k of POWER_KINDS) {
+      if (this.power[k] <= 0) continue;
+      this.power[k] = Math.max(0, this.power[k] - h);
+      if (this.power[k] === 0) this.events.push({ type: 'power-end', kind: k, used: false });
+    }
+  }
+
+  /** Power-up einschalten (nochmals eingesammelt: Zeit beginnt von vorn). */
+  activate(kind: PowerKind) {
+    this.power[kind] = POWER[kind].duration;
+  }
+
   private collide() {
-    if (this.invulnerable > 0) return;
+    if (this.invulnerable > 0 || this.grace > 0) return;
     const r = this.runner;
     for (const o of this.spawner.obstacles) {
       if (o.hit) continue;
@@ -210,6 +257,15 @@ export class GameSim {
       if (!hit) continue;
       if (hit.frontal) {
         o.hit = true;
+        if (this.power.shield > 0) {
+          // Schild fängt den Aufprall ab: Hindernis zerplatzt, kein Leben weg, Schild ist verbraucht
+          this.power.shield = 0;
+          this.shieldSaves++;
+          this.grace = SHIELD_GRACE;
+          this.spawner.obstacles = this.spawner.obstacles.filter((x) => x !== o);
+          this.events.push({ type: 'shield-hit', o }, { type: 'power-end', kind: 'shield', used: true });
+          return;
+        }
         this.crash(o);
         return;
       }
@@ -227,7 +283,7 @@ export class GameSim {
     this.state = 'crashed';
     this.crashT = 0;
     this.lives -= 1;
-    this.streak = 0;
+    // Die Combo hängt nur an den Antworten: ein Sturz beendet sie nicht (nur eine falsche Antwort).
     this.learnT = -1;
     this.timeScale = 1;
     this.events.push({ type: 'crash', o, livesLeft: this.lives });
@@ -248,14 +304,32 @@ export class GameSim {
     const r = this.runner;
     const lo = this.P - 0.9;
     const hi = this.P + 0.9;
+    const magnet = this.power.magnet > 0;
+    const mlo = this.P - MAGNET_RANGE.behind;
+    const mhi = this.P + MAGNET_RANGE.ahead;
     for (const c of this.spawner.coins) {
-      if (c.taken || c.s < lo || c.s > hi) continue;
-      if (Math.abs(r.x - LANE_X[c.lane]) > 0.9) continue;
-      if (c.y < r.y - 0.35 || c.y > r.y + r.height + 0.35) continue;
+      if (c.taken) continue;
+      let pulled = false;
+      const touch = c.s >= lo && c.s <= hi && Math.abs(r.x - LANE_X[c.lane]) <= 0.9 && c.y >= r.y - 0.35 && c.y <= r.y + r.height + 0.35;
+      if (!touch) {
+        if (!magnet || c.s < mlo || c.s > mhi) continue;
+        pulled = true;
+      }
       c.taken = true;
-      this.coins += 1;
-      this.score += SCORE.coin;
-      this.events.push({ type: 'coin', coin: c });
+      const value = this.coinValue;
+      this.coins += value;
+      if (pulled) this.magnetCoins += value;
+      this.score += SCORE.coin * value * this.boost;
+      this.events.push({ type: 'coin', coin: c, value, magnet: pulled });
+    }
+    for (const p of this.spawner.powerups) {
+      if (p.taken || p.s < lo || p.s > hi) continue;
+      if (Math.abs(r.x - LANE_X[p.lane]) > 0.95) continue;
+      if (p.y < r.y - 0.5 || p.y > r.y + r.height + 0.5) continue;
+      p.taken = true;
+      this.powerupsCollected++;
+      this.activate(p.kind);
+      this.events.push({ type: 'power', kind: p.kind, p });
     }
   }
 
@@ -277,13 +351,22 @@ export class GameSim {
         if (!g.question) continue;
         g.chosen = this.runner.nearestLane;
         g.correct = g.chosen === g.question.correctIndex;
+        let combo: ComboBonus | null = null;
         if (g.correct) {
           this.streak += 1;
           this.correct += 1;
           this.bestStreak = Math.max(this.bestStreak, this.streak);
-          this.score += SCORE.correct * this.multiplier;
+          this.score += SCORE.correct * this.multiplier * this.boost;
           this.spawner.bonusTrail(g.chosen, g.s + 3.2, 7);
+          combo = comboBonus(this.streak);
+          if (combo) {
+            this.combos++;
+            this.comboCoins += combo.coins;
+            this.coins += combo.coins;
+            this.score += combo.points * this.boost;
+          }
         } else {
+          if (this.streak >= 3) this.events.push({ type: 'combo-lost', streak: this.streak });
           this.streak = 0;
           this.wrong += 1;
           this.learnT = 0;
@@ -291,6 +374,7 @@ export class GameSim {
         this.answers.push({ gate: g, at: this.clock });
         q.answered(g.question, g.chosen, g.correct);
         this.events.push({ type: 'answer', gate: g });
+        if (combo) this.events.push({ type: 'combo', bonus: combo });
       }
     }
   }

@@ -1,13 +1,17 @@
 // Spielbildschirm: HUD, Fragekarte über dem Spiel, Lernmoment, Pause und Rundenende.
 // Die eigentlichen Antworttore stehen in der 3D-Welt (engine/gates) – hier ist nur die Anzeige oben.
+import type { JSX, SVGAttributes } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { LIVES } from '../../game/config';
+import { CHARACTERS } from '../../game/characters';
+import { LIVES, type ComboBonus, type PowerKind } from '../../game/config';
 import type { Engine, HudState, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
-import { activeList, finishRun, getState, useStore } from '../../vocab/store';
+import { achievementById, type AchievementDef } from '../../vocab/achievements';
+import { activeList, finishRun, getState, grantAchievements, useStore } from '../../vocab/store';
 import type { RunSummary } from '../../vocab/types';
-import { IconArrow, IconCheck, IconPause, IconX } from '../icons';
+import { IconArrow, IconBoost, IconCheck, IconDouble, IconFlame, IconInfo, IconMagnet, IconPause, IconShieldFill, IconX } from '../icons';
 import { Sheet, num } from '../kit';
+import { Badge } from '../parts/Badge';
 import { canPlay, createQuizProvider, type QuestionMeta, type QuizSession } from '../quiz-provider';
 import { back, go } from '../router';
 import type { EngineState } from './Home';
@@ -26,10 +30,26 @@ interface QView {
 }
 
 const LANE_NAMES = ['Links', 'Mitte', 'Rechts'];
-const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0 };
+const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3 };
 
-export function Play(props: { engine: Engine | null; engineState: EngineState }) {
-  const { engine, engineState } = props;
+/** Beschreibungen bewusst kurz: Sie müssen auf dem Handy neben die Combo-Anzeige passen. */
+const POWER_META: Record<PowerKind, { name: string; desc: string; color: string; Icon: (p: SVGAttributes<SVGSVGElement>) => JSX.Element }> = {
+  magnet: { name: 'Magnet', desc: 'holt Münzen', color: '#ff453a', Icon: IconMagnet },
+  shield: { name: 'Schild', desc: 'schützt einmal', color: '#0a84ff', Icon: IconShieldFill },
+  double: { name: 'Münzen ×2', desc: 'zählen doppelt', color: '#ffb800', Icon: IconDouble },
+  boost: { name: 'Punkte ×2', desc: 'zählen doppelt', color: '#bf5af2', Icon: IconBoost },
+};
+
+/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10 in Folge. */
+const comboLevel = (streak: number) => (streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0);
+
+interface Toast<T> {
+  id: number;
+  data: T;
+}
+
+export function Play(props: { engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
+  const { engine, engineState, graphicsLost } = props;
   const gamesPlayed = useStore((s) => s.profile.gamesPlayed);
   const [hud, setHud] = useState<HudState>(EMPTY_HUD);
   const [q, setQ] = useState<QView | null>(null);
@@ -39,14 +59,21 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
   const [vignette, setVignette] = useState<{ kind: 'good' | 'bad'; on: boolean }>({ kind: 'good', on: false });
   const [floats, setFloats] = useState<{ id: number; text: string }[]>([]);
   const [life, setLife] = useState<{ id: number; text: string } | null>(null);
-  const [multKey, setMultKey] = useState(0);
+  const [fresh, setFresh] = useState<Partial<Record<PowerKind, { id: number; first: boolean }>>>({});
+  const [banner, setBanner] = useState<Toast<ComboBonus> | null>(null);
+  const [lost, setLost] = useState<Toast<number> | null>(null);
+  const [ach, setAch] = useState<Toast<AchievementDef> | null>(null);
+  const [runUnlocks, setRunUnlocks] = useState<AchievementDef[]>([]);
 
   const run = useRef<{ quiz: QuizSession; listId: string; finished: boolean } | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
-  const lastMult = useRef(1);
   const floatId = useRef(0);
+  const achQueue = useRef<AchievementDef[]>([]);
+  const lastCheck = useRef(0);
+  const achBusy = useRef(false);
+  const seenKinds = useRef(new Set<string>());
 
   const later = (fn: () => void, ms: number) => {
     const t = setTimeout(() => {
@@ -63,12 +90,40 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
     qTimer.current = null;
   };
 
+  const nextId = () => ++floatId.current;
+
+  /** Erfolgsmeldungen nacheinander zeigen (am unteren Rand, verdeckt weder Frage noch Strecke vor der Figur). */
+  const pumpAch = () => {
+    if (achBusy.current || !mounted.current) return;
+    const next = achQueue.current.shift();
+    if (!next) return;
+    achBusy.current = true;
+    const id = nextId();
+    setAch({ id, data: next });
+    engine?.sfx.achievement();
+    later(() => setAch((a) => (a?.id === id ? null : a)), 2800);
+    later(() => {
+      achBusy.current = false;
+      pumpAch();
+    }, 3100);
+  };
+
+  /** Erfolge sofort freischalten, sobald ihre Bedingung erfüllt ist (nicht erst am Rundenende). */
+  const checkAchievements = () => {
+    if (!engine || !run.current || run.current.finished) return;
+    const got = grantAchievements(engine.runProgress());
+    if (!got.length) return;
+    setRunUnlocks((u) => [...u, ...got]);
+    achQueue.current.push(...got);
+    pumpAch();
+  };
+
   /** Lauf speichern (Highscore, Münzen …). Mehrfachaufrufe werden ignoriert. */
   const save = (r: RunResult): RunSummary | null => {
     const cur = run.current;
     if (!cur || cur.finished) return null;
     cur.finished = true;
-    return finishRun({
+    const summary = finishRun({
       score: r.score,
       coins: r.coins,
       distance: r.distance,
@@ -79,7 +134,15 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
       answers: cur.quiz.records,
       listId: cur.listId,
       endedAt: Date.now(),
+      powerups: r.powerups,
+      powerKinds: r.powerKinds,
+      shieldSaves: r.shieldSaves,
+      combos: r.combos,
+      comboCoins: r.comboCoins,
     });
+    const late = (summary.unlocked ?? []).map(achievementById).filter((a): a is AchievementDef => !!a);
+    if (late.length) setRunUnlocks((u) => [...u, ...late]);
+    return summary;
   };
 
   const showQuestion = (g: GateSlot) => {
@@ -101,17 +164,16 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
     });
   };
 
-  const showAnswer = (g: GateSlot, info: { streak: number; multiplier: number }) => {
+  const showAnswer = (g: GateSlot, info: { streak: number; multiplier: number; points: number }) => {
     setQ((cur) => (cur && cur.id === g.id ? { ...cur, result: g.correct ? 'good' : 'bad', chosen: g.chosen, legend: false } : cur));
     setVignette({ kind: g.correct ? 'good' : 'bad', on: true });
     later(() => setVignette((v) => ({ ...v, on: false })), g.correct ? 520 : 1300);
     if (g.correct) {
-      const id = ++floatId.current;
-      setFloats((f) => [...f, { id, text: `+${num(150 * info.multiplier)}` }]);
+      const id = nextId();
+      setFloats((f) => [...f, { id, text: `+${num(info.points)}` }]);
       later(() => setFloats((f) => f.filter((x) => x.id !== id)), 1150);
     }
-    if (info.multiplier > lastMult.current) setMultKey((k) => k + 1);
-    lastMult.current = info.multiplier;
+    checkAchievements();
     // Ergebnis stehen lassen, dann ausblenden (falsch: länger – kurzer Lernmoment)
     if (qTimer.current) clearTimeout(qTimer.current);
     qTimer.current = setTimeout(
@@ -139,7 +201,15 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
     setSummary(null);
     setFloats([]);
     setLife(null);
-    lastMult.current = 1;
+    setFresh({});
+    setBanner(null);
+    setLost(null);
+    setAch(null);
+    setRunUnlocks([]);
+    achQueue.current = [];
+    achBusy.current = false;
+    seenKinds.current = new Set(getState().profile.powerKinds);
+    lastCheck.current = 0;
     const quiz = createQuizProvider(list.id, settings.direction);
     run.current = { quiz, listId: list.id, finished: false };
     if (gamesPlayed < 3) {
@@ -149,15 +219,51 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
     } else setHint(null);
 
     engine.cb = {
-      onHud: (h) => setHud(h),
+      onHud: (h) => {
+        setHud(h);
+        // Münzen, Strecke, Punkte: etwa jede Sekunde prüfen
+        if (h.distance - lastCheck.current >= 15) {
+          lastCheck.current = h.distance;
+          checkAchievements();
+        }
+      },
       onQuestion: showQuestion,
       onBoardsReadable: (g) => setQ((cur) => (cur && cur.id === g.id && !cur.result ? { ...cur, legend: false } : cur)),
       onAnswer: showAnswer,
       onCrash: (left) => {
         if (left <= 0) return;
-        const id = Date.now();
+        const id = nextId();
         setLife({ id, text: left === 1 ? 'Letztes Leben' : `Noch ${left} Leben` });
         later(() => setLife((l) => (l?.id === id ? null : l)), 1700);
+      },
+      onPower: (kind) => {
+        const id = nextId();
+        // beim allerersten Mal etwas länger und mit kurzer Erklärung
+        const first = !seenKinds.current.has(kind);
+        seenKinds.current.add(kind);
+        setFresh((f) => ({ ...f, [kind]: { id, first } }));
+        later(() => setFresh((f) => (f[kind]?.id === id ? { ...f, [kind]: undefined } : f)), first ? 3200 : 1700);
+        checkAchievements();
+      },
+      onPowerEnd: (kind, used) => {
+        if (kind === 'shield' && used) {
+          const id = nextId();
+          setLife({ id, text: 'Der Schild hat dich geschützt' });
+          later(() => setLife((l) => (l?.id === id ? null : l)), 1600);
+          checkAchievements();
+        }
+      },
+      onCombo: (bonus) => {
+        const id = nextId();
+        setBanner({ id, data: bonus });
+        // endet mit der Ergebniskarte darüber, sonst würde das Schild beim Verschwinden der Karte hochspringen
+        later(() => setBanner((b) => (b?.id === id ? null : b)), 1800);
+        checkAchievements();
+      },
+      onComboLost: (streak) => {
+        const id = nextId();
+        setLost({ id, data: streak });
+        later(() => setLost((l) => (l?.id === id ? null : l)), 1300);
       },
       onOver: (r) => {
         const s = save(r);
@@ -219,21 +325,16 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
   return (
-    <div class="play" aria-label="Spiel">
+    <div class={`play${hint ? ' has-hint' : ''}${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}`} aria-label="Spiel">
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">
-            <span class="hud-pill hud-points" aria-label={`Punkte: ${hud.score}`}>
+            <span class={`hud-pill hud-points${hud.powers.some((p) => p.kind === 'boost') ? ' boosted' : ''}`} aria-label={`Punkte: ${hud.score}`}>
               {num(hud.score)}
             </span>
-            {hud.multiplier > 1 && (
-              <span class="hud-pill hud-mult bump" key={multKey} aria-label={`Multiplikator ${hud.multiplier}`}>
-                ×{hud.multiplier}
-              </span>
-            )}
           </div>
           <div class="hud-right">
-            <span class="hud-pill" aria-label={`Münzen: ${hud.coins}`}>
+            <span class={`hud-pill${hud.powers.some((p) => p.kind === 'double') ? ' doubled' : ''}`} aria-label={`Münzen: ${hud.coins}`}>
               <i class="coin" />
               {num(hud.coins)}
             </span>
@@ -248,7 +349,54 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
           </div>
         </div>
 
-        {q && <QuestionCard q={q} />}
+        {/* Karten untereinander am oberen Rand: Dort liegt nur Himmel, die Strecke bleibt frei */}
+        <div class="hud-mid">
+          {q && <QuestionCard q={q} />}
+          {banner && (
+            <div class={`combo-banner level-${banner.data.level}`} key={banner.id} role="status">
+              <span class="cb-title">
+                <IconFlame />
+                Combo {banner.data.streak}
+              </span>
+              <span class="cb-sub">
+                +{num(banner.data.points)} Punkte · +{banner.data.coins} Münzen
+              </span>
+            </div>
+          )}
+          {life && (
+            <div class="toast-life" key={life.id} role="status">
+              {life.text}
+            </div>
+          )}
+        </div>
+
+        <div class="hud-bottom">
+          <div class="hud-powers" aria-label="Aktive Power-ups">
+            {hud.powers.map((p) => {
+              const meta = POWER_META[p.kind];
+              const f = fresh[p.kind];
+              return (
+                <div
+                  key={p.kind}
+                  class={`power-chip${f ? ' fresh' : ''}${f?.first ? ' first' : ''}${p.left < 3 ? ' ending' : ''}`}
+                  style={`--c:${meta.color};--p:${(p.left / p.total).toFixed(3)}`}
+                  aria-label={`${meta.name}: noch ${Math.ceil(p.left)} Sekunden`}
+                >
+                  <span class="power-ring">
+                    <span class="power-core">
+                      <meta.Icon />
+                    </span>
+                  </span>
+                  <span class="power-text">
+                    <b>{meta.name}</b>
+                    <small>{f?.first ? meta.desc : `${Math.ceil(p.left)} s`}</small>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <Combo hud={hud} lost={lost} />
+        </div>
       </div>
 
       <div class={`vignette ${vignette.kind}${vignette.on ? ' on' : ''}`} />
@@ -257,9 +405,18 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
           {f.text}
         </div>
       ))}
-      {life && (
-        <div class="toast-life" key={life.id}>
-          {life.text}
+      {ach && (
+        <div class="ach-toast" key={ach.id} role="status">
+          <Badge a={ach.data} size={38} />
+          <span class="ach-text">
+            <small>Erfolg freigeschaltet</small>
+            <b>{ach.data.name}</b>
+          </span>
+          {ach.data.reward > 0 && (
+            <span class="ach-reward">
+              <i class="coin" />+{ach.data.reward}
+            </span>
+          )}
         </div>
       )}
       {hint && (
@@ -283,15 +440,23 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
         </div>
       )}
 
-      <Sheet open={paused && !summary} onClose={resume} title="Pause">
+      <Sheet open={paused && !summary} onClose={resume} title="Pause" dismissible={!graphicsLost}>
         <p class="sheet-text">
           {num(hud.score)} Punkte · {num(hud.coins)} Münzen
         </p>
+        {graphicsLost && (
+          <p class="notice pause-notice" role="status">
+            <IconInfo />
+            <span>
+              <b>3D-Grafik unterbrochen.</b> Dein Gerät hat sie angehalten. Meist ist sie nach wenigen Sekunden wieder da. „Runde beenden“ sichert Punkte und Münzen.
+            </span>
+          </p>
+        )}
         <div class="stack">
-          <button class="btn btn-primary btn-block btn-lg" data-autofocus onClick={resume}>
+          <button class="btn btn-primary btn-block btn-lg" data-autofocus disabled={graphicsLost} onClick={resume}>
             Weiter
           </button>
-          <button class="btn btn-secondary btn-block" onClick={restart}>
+          <button class="btn btn-secondary btn-block" disabled={graphicsLost} onClick={restart}>
             Neu starten
           </button>
           <button class="btn btn-plain btn-block" onClick={quitRun}>
@@ -301,8 +466,36 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
       </Sheet>
 
       <Sheet open={!!summary} dismissible={false} class="summary-sheet">
-        {summary && <Summary s={summary} onAgain={restart} onDone={done} />}
+        {summary && <Summary s={summary} unlocks={runUnlocks} onAgain={restart} onDone={done} />}
       </Sheet>
+    </div>
+  );
+}
+
+/** Combo-Anzeige unten rechts: Flamme, Anzahl in Folge, Multiplikator und Weg bis zur nächsten Combo-Stufe. */
+function Combo({ hud, lost }: { hud: HudState; lost: Toast<number> | null }) {
+  const showLost = !!lost && hud.streak === 0;
+  if (hud.streak === 0 && !showLost) return null;
+  const streak = showLost ? lost!.data : hud.streak;
+  const level = showLost ? 0 : comboLevel(streak);
+  const pct = showLost ? 0 : ((streak - hud.comboPrev) / Math.max(1, hud.comboNext - hud.comboPrev)) * 100;
+  const label = showLost ? 'Combo vorbei' : streak >= 3 ? 'Combo' : 'in Folge';
+  return (
+    <div class={`hud-combo level-${level}${showLost ? ' lost' : ''}`} key={showLost ? `lost-${lost!.id}` : 'combo'} aria-label={`${streak} richtig in Folge`}>
+      <IconFlame class="combo-flame" />
+      <span class="combo-count" key={streak}>
+        {streak}
+      </span>
+      <span class="combo-meta">
+        <span class="combo-label">
+          {label}
+          {!showLost && hud.multiplier > 1 && <b>×{hud.multiplier}</b>}
+        </span>
+        <span class="combo-bar">
+          <i style={`width:${pct.toFixed(1)}%`} />
+        </span>
+        {!showLost && <span class="combo-next">noch {hud.comboNext - streak} bis Combo {hud.comboNext}</span>}
+      </span>
     </div>
   );
 }
@@ -351,13 +544,19 @@ function QuestionCard({ q }: { q: QView }) {
   );
 }
 
-function Summary({ s, onAgain, onDone }: { s: RunSummary; onAgain: () => void; onDone: () => void }) {
+function Summary({ s, unlocks, onAgain, onDone }: { s: RunSummary; unlocks: AchievementDef[]; onAgain: () => void; onDone: () => void }) {
+  const profile = useStore((st) => st.profile);
   const mins = Math.floor(s.durationSec / 60);
   const secs = String(s.durationSec % 60).padStart(2, '0');
+  const seen = new Set<string>();
+  const earned = unlocks.filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
+  const achCoins = earned.reduce((n, a) => n + a.reward, 0);
+  // nächste Figur, die man sich jetzt leisten kann
+  const affordable = CHARACTERS.find((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
   return (
     <div class="summary">
       <div class="summary-head">
-        {s.newHighscore ? <span class="badge">Neuer Rekord</span> : <span class="summary-eyebrow">Runde beendet</span>}
+        {s.newHighscore ? <span class="badge">Neuer Rekord</span> : <span class="summary-eyebrow">{s.rank && s.rank <= 3 ? `Platz ${s.rank} deiner Bestenliste` : 'Runde beendet'}</span>}
         <div class="summary-score">{num(s.score)}</div>
         <div class="muted">
           Punkte · {num(s.distance)} m · {mins}:{secs} min
@@ -378,7 +577,71 @@ function Summary({ s, onAgain, onDone }: { s: RunSummary; onAgain: () => void; o
           <b class="no">{s.wrong}</b>
           <span>Falsch</span>
         </div>
+        <div>
+          <b>{s.bestStreak}</b>
+          <span>Beste Serie</span>
+        </div>
+        <div>
+          <b>{s.combos ?? 0}</b>
+          <span>Combos</span>
+        </div>
+        <div>
+          <b>{s.powerups ?? 0}</b>
+          <span>Power-ups</span>
+        </div>
       </div>
+
+      {(earned.length > 0 || (s.comboCoins ?? 0) > 0 || affordable) && (
+        <>
+          <h3 class="section-title">Belohnungen</h3>
+          <div class="group reward-list">
+            {(s.comboCoins ?? 0) > 0 && (
+              <div class="row reward-row">
+                <span class="reward-icon combo">
+                  <IconFlame />
+                </span>
+                <span class="row-main">
+                  <span class="row-title">Combo-Bonus</span>
+                  <span class="row-sub">{s.combos === 1 ? '1 Combo-Stufe erreicht' : `${s.combos} Combo-Stufen erreicht`}</span>
+                </span>
+                <span class="reward-coins">
+                  <i class="coin" />+{s.comboCoins}
+                </span>
+              </div>
+            )}
+            {earned.map((a) => (
+              <div class="row reward-row" key={a.id}>
+                <Badge a={a} size={36} />
+                <span class="row-main">
+                  <span class="row-title">{a.name}</span>
+                  <span class="row-sub wrap">{a.desc}</span>
+                </span>
+                {a.reward > 0 && (
+                  <span class="reward-coins">
+                    <i class="coin" />+{a.reward}
+                  </span>
+                )}
+              </div>
+            ))}
+            {affordable && (
+              <button class="row reward-row" onClick={() => go({ name: 'characters' })}>
+                <span class="reward-icon unlock">
+                  <i class="coin" />
+                </span>
+                <span class="row-main">
+                  <span class="row-title">{affordable.name} freischalten</span>
+                  <span class="row-sub wrap">
+                    {num(profile.coins)} Münzen reichen für {affordable.name} ({num(affordable.price)})
+                  </span>
+                </span>
+                <span class="reward-go">Ansehen</span>
+              </button>
+            )}
+          </div>
+          {achCoins > 0 && <p class="footnote">Belohnungen für Erfolge sind schon in deinem Geldbeutel.</p>}
+        </>
+      )}
+
       {s.answers.length > 0 ? (
         <>
           <h3 class="section-title">Diese Runde</h3>

@@ -85,6 +85,22 @@ export function blobTexture(): Texture {
   return t;
 }
 
+/** Weiches Leuchten (Mitte hell, zum Rand ganz durchsichtig) – z. B. Tageslicht am Tunnelausgang. */
+export function glowTexture(): Texture {
+  const c = canvas(128, 128);
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.72)');
+  grad.addColorStop(0.8, 'rgba(255,255,255,0.18)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const t = new CanvasTexture(c);
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Weicher Punkt für Partikel. */
 export function dotTexture(): Texture {
   const c = canvas(64, 64);

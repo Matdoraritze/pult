@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter';
 import { render } from 'preact';
 import './ui/styles.css';
+import { preferHttps } from './https';
 import { App } from './ui/App';
 import { initStore } from './vocab/store';
 
@@ -22,7 +23,7 @@ function fatal(err: unknown) {
 void document.fonts?.load('700 64px "Inter Variable"').catch(() => {});
 
 root.textContent = '';
-initStore().catch(fatal);
+initStore().then(preferHttps).catch(fatal);
 try {
   render(<App />, root);
 } catch (err) {
@@ -32,6 +33,11 @@ try {
 // Offline-Fähigkeit: Service Worker nur im fertigen Build (nicht beim Entwickeln)
 if (import.meta.env.PROD && 'serviceWorker' in navigator && isSecureContext) {
   addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // Ausdrücklich nach einer neuen Fassung fragen: Von selbst tut der Browser das erst im Leerlauf, und neben der
+    // laufenden 3D-Bühne kann das sehr lange dauern.
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => reg.active && reg.update())
+      .catch(() => {});
   });
 }

@@ -1,12 +1,14 @@
 // Zentraler Zustand: Vokabellisten + Profil (Statistik, Münzen, Einstellungen).
 // Alles bleibt lokal im Browser (IndexedDB, notfalls localStorage). Kein Konto, kein Server.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { CHARACTERS, DEFAULT_CHARACTER } from '../game/characters';
+import { newlyReached, progressOf, type AchievementDef, type RunProgress } from './achievements';
 import { openKv, type KV } from './kv';
 import { sampleList } from './sample';
 import { applyAnswer } from './srs';
 import { tidy, uid } from './text';
 import { DEFAULT_SETTINGS, defaultProfile } from './types';
-import type { AnswerRecord, LangCode, Profile, RunSummary, Settings, VocabEntry, VocabList } from './types';
+import type { AnswerRecord, HighscoreEntry, LangCode, Profile, RunSummary, Settings, VocabEntry, VocabList } from './types';
 
 export interface State {
   ready: boolean;
@@ -17,6 +19,7 @@ export interface State {
 
 const MAX_TEXT = 160;
 const MAX_MISTAKES = 150;
+const MAX_HIGHSCORES = 10;
 
 let kv: KV | null = null;
 let state: State = { ready: false, lists: [], profile: defaultProfile(), storage: 'pending' };
@@ -97,10 +100,41 @@ function sanitizeList(l: Partial<VocabList>, now: number): VocabList | null {
   };
 }
 
+const num0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** Gespeichertes Profil mit den Standardwerten auffüllen – ältere Spielstände bleiben gültig. */
 function mergeProfile(p: Partial<Profile> | undefined): Profile {
   const d = defaultProfile();
   if (!p || typeof p !== 'object') return d;
-  return { ...d, ...p, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) }, mistakes: Array.isArray(p.mistakes) ? p.mistakes : [] };
+  const known = new Set(CHARACTERS.map((c) => c.id));
+  const characters = [DEFAULT_CHARACTER, ...strings(p.characters).filter((id) => known.has(id) && id !== DEFAULT_CHARACTER)];
+  const character = typeof p.character === 'string' && characters.includes(p.character) ? p.character : DEFAULT_CHARACTER;
+  const achievements: Record<string, number> = {};
+  if (p.achievements && typeof p.achievements === 'object') for (const [k, v] of Object.entries(p.achievements)) if (num0(v)) achievements[k] = v as number;
+  const highscores: HighscoreEntry[] = (Array.isArray(p.highscores) ? (p.highscores as (Partial<HighscoreEntry> | null)[]) : [])
+    .filter((h): h is Partial<HighscoreEntry> => !!h && num0(h.score) > 0)
+    .map((h) => ({ score: num0(h.score), distance: num0(h.distance), correct: num0(h.correct), at: num0(h.at), character: String(h.character ?? DEFAULT_CHARACTER) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_HIGHSCORES);
+  // Ältere Spielstände kennen nur den Rekord selbst: Er eröffnet die Bestenliste (ohne Datum und Strecke)
+  const record = num0(p.highscore);
+  if (!highscores.length && record) highscores.push({ score: record, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
+  return {
+    ...d,
+    ...p,
+    settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) },
+    mistakes: Array.isArray(p.mistakes) ? p.mistakes : [],
+    characters: [...new Set(characters)],
+    character,
+    achievements,
+    powerups: num0(p.powerups),
+    powerKinds: [...new Set(strings(p.powerKinds))],
+    shieldSaves: num0(p.shieldSaves),
+    combos: num0(p.combos),
+    bestDistance: Math.max(num0(p.bestDistance), num0(p.lastRun?.distance)),
+    highscores,
+  };
 }
 
 /** Beim Start einmal aufrufen. */
@@ -129,6 +163,13 @@ export async function initStore(backend?: KV): Promise<void> {
     addEventListener('pagehide', bye);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && bye());
   }
+}
+
+/** Noch nichts gespeichert, das beim Wechsel der Adresse verloren ginge: keine Runde, Liste und Einstellungen wie ab Werk. */
+export function isUntouched(): boolean {
+  const { profile: p, lists } = state;
+  const onlySample = lists.length === 1 && !!lists[0].sample && pristine(lists[0]);
+  return !p.onboarded && !p.gamesPlayed && !p.correct && !p.wrong && onlySample && JSON.stringify(p.settings) === JSON.stringify(DEFAULT_SETTINGS);
 }
 
 /** Browser bitten, die Daten nicht bei Speicherknappheit zu löschen (wirkt v. a. auf Android/Chrome). */
@@ -169,7 +210,8 @@ export function updateList(id: string, patch: Partial<Pick<VocabList, 'name' | '
 
 export function deleteList(id: string) {
   const lists = state.lists.filter((l) => l.id !== id);
-  const profile = state.profile.activeListId === id ? { ...state.profile, activeListId: lists[0]?.id ?? null } : state.profile;
+  // onboarded: Eine gelöschte Beispielliste kommt beim nächsten Start nicht wieder
+  const profile = { ...state.profile, onboarded: true, activeListId: state.profile.activeListId === id ? (lists[0]?.id ?? null) : state.profile.activeListId };
   commit({ lists, profile }, ['index', `list:${id}`, 'profile']);
 }
 
@@ -244,11 +286,6 @@ export function updateSettings(patch: Partial<Settings>) {
   commit({ profile: { ...state.profile, settings: { ...state.profile.settings, ...patch } } }, ['profile']);
 }
 
-export function markOnboarded() {
-  if (state.profile.onboarded) return;
-  commit({ profile: { ...state.profile, onboarded: true } }, ['profile']);
-}
-
 /** Eine Antwort im Spiel: Lernstand der Vokabel + Gesamtzählung sofort sichern. */
 export function recordAnswer(rec: AnswerRecord) {
   const l = findList(rec.listId);
@@ -267,11 +304,34 @@ export function recordAnswer(rec: AnswerRecord) {
   commit({ profile, lists: state.lists.map((x) => (x.id === l.id ? { ...l, entries } : x)) }, ['profile', `list:${l.id}`]);
 }
 
-/** Ende eines Laufs: Highscore, Münzen, Zähler. Gibt zurück, ob ein neuer Highscore erreicht wurde. */
-export function finishRun(run: Omit<RunSummary, 'newHighscore'>): RunSummary {
+/** Erfolge freischalten, deren Bedingung jetzt erfüllt ist (Belohnung landet sofort im Geldbeutel). */
+export function grantAchievements(run?: RunProgress): AchievementDef[] {
+  const p = state.profile;
+  const reached = newlyReached(p, progressOf(p, run));
+  if (!reached.length) return [];
+  const now = Date.now();
+  const achievements = { ...p.achievements };
+  let coins = 0;
+  for (const a of reached) {
+    achievements[a.id] = now;
+    coins += a.reward;
+  }
+  commit({ profile: { ...p, achievements, coins: p.coins + coins } }, ['profile']);
+  return reached;
+}
+
+/** Ende eines Laufs: Highscore, Münzen, Zähler, Bestenliste, Erfolge. */
+export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'rank'>): RunSummary {
   const p = state.profile;
   const newHighscore = run.score > p.highscore && run.score > 0;
-  const summary: RunSummary = { ...run, newHighscore };
+  let highscores = p.highscores;
+  let rank = 0;
+  if (run.score > 0) {
+    const entry: HighscoreEntry = { score: run.score, distance: run.distance, correct: run.correct, at: run.endedAt, character: p.character };
+    highscores = [...p.highscores, entry].sort((a, b) => b.score - a.score).slice(0, MAX_HIGHSCORES);
+    rank = highscores.indexOf(entry) + 1;
+  }
+  const kinds = new Set([...p.powerKinds, ...(run.powerKinds ?? [])]);
   commit(
     {
       profile: {
@@ -282,14 +342,41 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore'>): RunSummary {
         gamesPlayed: p.gamesPlayed + 1,
         bestStreak: Math.max(p.bestStreak, run.bestStreak),
         totalDistance: p.totalDistance + run.distance,
-        lastRun: { ...summary, answers: summary.answers.slice(0, 60) },
+        bestDistance: Math.max(p.bestDistance, run.distance),
+        powerups: p.powerups + (run.powerups ?? 0),
+        powerKinds: [...kinds],
+        shieldSaves: p.shieldSaves + (run.shieldSaves ?? 0),
+        combos: p.combos + (run.combos ?? 0),
+        highscores,
         onboarded: true,
       },
     },
     ['profile'],
   );
+  const unlocked = grantAchievements().map((a) => a.id);
+  const summary: RunSummary = { ...run, newHighscore, unlocked, rank };
+  commit({ profile: { ...state.profile, lastRun: { ...summary, answers: summary.answers.slice(0, 60) } } }, ['profile']);
   void flush();
   return summary;
+}
+
+// ---------------------------------------------------------------- Figuren
+
+/** Figur mit Münzen freischalten (und gleich auswählen). false: schon da, unbekannt oder zu wenig Münzen. */
+export function buyCharacter(id: string): boolean {
+  const p = state.profile;
+  const def = CHARACTERS.find((c) => c.id === id);
+  if (!def || p.characters.includes(id) || p.coins < def.price) return false;
+  commit({ profile: { ...p, coins: p.coins - def.price, characters: [...p.characters, id], character: id } }, ['profile']);
+  grantAchievements();
+  void flush();
+  return true;
+}
+
+export function selectCharacter(id: string) {
+  const p = state.profile;
+  if (!p.characters.includes(id) || p.character === id) return;
+  commit({ profile: { ...p, character: id } }, ['profile']);
 }
 
 export function resetStats() {
@@ -297,7 +384,17 @@ export function resetStats() {
   const fresh = defaultProfile();
   commit(
     {
-      profile: { ...fresh, settings: p.settings, activeListId: p.activeListId, onboarded: true, coins: p.coins },
+      // Münzen, freigeschaltete Figuren und Erfolge bleiben – zurückgesetzt wird nur die Statistik
+      profile: {
+        ...fresh,
+        settings: p.settings,
+        activeListId: p.activeListId,
+        onboarded: true,
+        coins: p.coins,
+        characters: p.characters,
+        character: p.character,
+        achievements: p.achievements,
+      },
       lists: state.lists.map((l) => ({ ...l, entries: l.entries.map(({ stats: _s, ...e }) => e) })),
     },
     ['profile', ...state.lists.map((l) => `list:${l.id}`)],

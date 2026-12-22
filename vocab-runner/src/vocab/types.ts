@@ -69,11 +69,29 @@ export interface RunSummary {
   answers: AnswerRecord[];
   listId: string | null;
   endedAt: number;
+  /** Power-ups, Schild-Rettungen, Combo-Stufen und Bonus-Münzen dieser Runde (ältere Runden: fehlt). */
+  powerups?: number;
+  powerKinds?: string[];
+  shieldSaves?: number;
+  combos?: number;
+  comboCoins?: number;
+  /** Beim Rundenende freigeschaltete Erfolge (ids). */
+  unlocked?: string[];
+  /** Platz in der Bestenliste (1 = bester Lauf, 0 = nicht drin). */
+  rank?: number;
+}
+
+export interface HighscoreEntry {
+  score: number;
+  distance: number;
+  correct: number;
+  at: number;
+  character: string;
 }
 
 export interface Profile {
   highscore: number;
-  /** Münzen im Geldbeutel (Spielwährung, für einen späteren Shop). */
+  /** Münzen im Geldbeutel (Spielwährung – damit schaltet man Figuren frei). */
   coins: number;
   coinsCollected: number;
   gamesPlayed: number;
@@ -87,6 +105,19 @@ export interface Profile {
   mistakes: AnswerRecord[];
   onboarded: boolean;
   lastRun: RunSummary | null;
+  /** Freigeschaltete Figuren (die Standardfigur ist immer dabei) und die gewählte. */
+  characters: string[];
+  character: string;
+  /** Erfolge: id → Zeitpunkt der Freischaltung. */
+  achievements: Record<string, number>;
+  /** Gesamtzählung für Erfolge und Statistik. */
+  powerups: number;
+  powerKinds: string[];
+  shieldSaves: number;
+  combos: number;
+  bestDistance: number;
+  /** Beste Läufe (höchstens 10, bester zuerst). */
+  highscores: HighscoreEntry[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -112,5 +143,14 @@ export function defaultProfile(): Profile {
     mistakes: [],
     onboarded: false,
     lastRun: null,
+    characters: ['juna'],
+    character: 'juna',
+    achievements: {},
+    powerups: 0,
+    powerKinds: [],
+    shieldSaves: 0,
+    combos: 0,
+    bestDistance: 0,
+    highscores: [],
   };
 }

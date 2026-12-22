@@ -1,7 +1,7 @@
 // Hindernisse und Münzen entlang der Strecke – reine Logik (testbar).
 // Der Erzeuger baut Reihe für Reihe einen garantiert lösbaren Weg („Pfad“): Pro Reihe darf der Pfad höchstens
 // eine Spur wechseln, Bahnen stehen nie auf dem Pfad, Sprung- und Rutschhindernisse nur mit genug Abstand.
-import { KEEP_BEHIND, LANE_X, PLAYER, START_CLEAR, VIEW_AHEAD } from './config';
+import { KEEP_BEHIND, LANE_X, PLAYER, POWER, POWER_KINDS, POWER_SPAWN, START_CLEAR, VIEW_AHEAD, type PowerKind } from './config';
 import { lerp, weighted, type Rng } from './util';
 
 export type ObstacleKind = 'barrier' | 'overhead' | 'tram';
@@ -42,6 +42,18 @@ export interface Coin {
   bonus?: boolean;
 }
 
+/** Einsammelbares Power-up (schwebt über der Spur). */
+export interface PowerUp {
+  id: number;
+  kind: PowerKind;
+  s: number;
+  lane: number;
+  y: number;
+  taken: boolean;
+}
+
+export const POWER_Y = 1.15;
+
 export interface PathPoint {
   s: number;
   lane: number;
@@ -66,6 +78,7 @@ export const COIN_Y = 0.95;
 export class Spawner {
   obstacles: Obstacle[] = [];
   coins: Coin[] = [];
+  powerups: PowerUp[] = [];
   /** Der garantierte Weg (nur für Tests und Fehlersuche). */
   path: PathPoint[] = [];
   frontier: number;
@@ -77,15 +90,20 @@ export class Spawner {
   private lastActionS = -1e9;
   private gentle = true;
   private nextId = 1;
+  /** Ab hier darf das nächste Power-up liegen. */
+  private nextPowerS: number;
   readonly keepPath: boolean;
+  readonly withPowers: boolean;
 
   constructor(
     private rng: Rng,
     private ctx: SpawnContext,
-    opts: { start?: number; keepPath?: boolean } = {},
+    opts: { start?: number; keepPath?: boolean; powerups?: boolean } = {},
   ) {
     this.frontier = opts.start ?? START_CLEAR;
     this.keepPath = !!opts.keepPath;
+    this.withPowers = opts.powerups !== false;
+    this.nextPowerS = this.frontier + POWER_SPAWN.first;
   }
 
   fill(upTo: number) {
@@ -98,6 +116,7 @@ export class Spawner {
     const limit = playerS - KEEP_BEHIND;
     this.obstacles = this.obstacles.filter((o) => nearEdge(o, playerS) + o.len > limit);
     this.coins = this.coins.filter((c) => c.s > limit && !(c.taken && c.s < playerS - 2));
+    this.powerups = this.powerups.filter((p) => p.s > limit && !(p.taken && p.s < playerS - 2));
     if (this.keepPath) return;
     while (this.path.length > 64) this.path.shift();
   }
@@ -218,8 +237,18 @@ export class Spawner {
       blocks++;
     }
 
+    // Power-up gelegentlich am Anfang der Lücke auf dem Pfad (dort ist sicher frei), Münzen erst dahinter
+    let trailFrom = Math.max(s0 + 2.5, this.blockedUntil[lane] + 2);
+    const trailTo = s - (action === 'none' ? 1.5 : 4.8);
+    if (this.withPowers && s0 >= this.nextPowerS && trailTo - trailFrom > 5) {
+      const kind = weighted(rng, POWER_KINDS.map((k) => [k, POWER[k].weight] as [PowerKind, number]));
+      const ps = trailFrom + 1.4;
+      this.powerups.push({ id: this.nextId++, kind, s: ps, lane, y: POWER_Y, taken: false });
+      this.nextPowerS = s + lerp(POWER_SPAWN.gapMin, POWER_SPAWN.gapMax, rng());
+      trailFrom = ps + 2.2;
+    }
     // Münzen entlang des Pfads, über Sprunghindernisse im Bogen, unter Rutschhindernissen tief
-    if (rng() < lerp(0.8, 0.55, d)) this.trail(lane, Math.max(s0 + 2.5, this.blockedUntil[lane] + 2), s - (action === 'none' ? 1.5 : 4.8));
+    if (rng() < lerp(0.8, 0.55, d)) this.trail(lane, trailFrom, trailTo);
     if (action === 'jump') {
       for (let i = -3; i <= 3; i++) {
         const t = i / 3.6;

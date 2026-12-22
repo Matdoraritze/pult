@@ -1,23 +1,28 @@
 // Die Spielfigur: eine einzige SkinnedMesh (1 Draw Call) aus einfachen, runden Formen, prozedural animiert.
-// Läuft in −z-Richtung; die Kamera sieht meist den Rücken (Kapuzenpulli, Rucksack, Turnschuhe).
+// Läuft in −z-Richtung; die Kamera sieht meist den Rücken. Aussehen je Figur aus characters.ts – alle Figuren
+// teilen Skelett und Bewegungen.
 import {
   Bone,
   BufferAttribute,
   BufferGeometry,
   CapsuleGeometry,
+  Color,
+  ConeGeometry,
+  CylinderGeometry,
   Matrix4,
   MeshLambertMaterial,
   Skeleton,
   SkinnedMesh,
   SphereGeometry,
+  TorusGeometry,
   Uint16BufferAttribute,
   Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, damp, lerp, smoothstep } from '../util';
-import { GeoBuilder, at } from './builder';
-import { PLAYER_COLORS as C } from './palette';
+import { characterById, type Look } from '../characters';
+import { GeoBuilder, at, rotX, rotY, rotZ } from './builder';
 
 const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'armR', 'foreR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'] as const;
 type BoneName = (typeof BONES)[number];
@@ -65,61 +70,229 @@ function capsule(r: number, len: number) {
 }
 const roundBox = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 2, r);
 const sphere = (r: number, ws = 14, hs = 10) => new SphereGeometry(r, ws, hs);
+/** Obere Halbkugel (Mützen, Kappen). */
+const dome = (r: number, ws = 18, hs = 8) => new SphereGeometry(r, ws, hs, 0, Math.PI * 2, 0, Math.PI / 2);
+const cyl = (r: number, h: number, seg = 14) => new CylinderGeometry(r, r, h, seg);
+const sm = (x: number, y: number, z: number, sx: number, sy: number, sz: number, r?: Matrix4) => {
+  const t = new Matrix4().makeTranslation(x, y, z);
+  if (r) t.multiply(r);
+  return t.scale(new Vector3(sx, sy, sz));
+};
+const shade = (c: number, k: number) => new Color(c).multiplyScalar(k);
 
-function buildParts(): Map<BoneName, GeoBuilder> {
+/** Teile der Figur je Knochen – Formen und Farben aus dem Aussehen (Look). */
+function buildParts(L: Look): Map<BoneName, GeoBuilder> {
   const parts = new Map<BoneName, GeoBuilder>();
   const b = (n: BoneName) => {
     if (!parts.has(n)) parts.set(n, new GeoBuilder());
     return parts.get(n)!;
   };
   const m = (x: number, y: number, z: number, r?: Matrix4) => at(x, y, z, r);
+  const robot = L.topStyle === 'robot';
+  const fur = L.topStyle === 'fur';
+  const suit = L.topStyle === 'suit';
+  const jersey = L.topStyle === 'jersey';
 
   // Becken + Hose
-  b('hips').geometry(roundBox(0.33, 0.2, 0.21, 0.07), m(0, 0.88, 0), C.pants);
-  // Unterer Rumpf (Pulli)
-  b('spine').geometry(roundBox(0.37, 0.26, 0.23, 0.09), m(0, 1.04, 0), C.hoodieDark);
-  b('spine').geometry(roundBox(0.24, 0.1, 0.05, 0.03), m(0, 1.02, -0.11), C.hoodieDark); // Bauchtasche
+  const hp = b('hips');
+  hp.geometry(roundBox(0.33, 0.2, 0.21, 0.07), m(0, 0.88, 0), L.pants);
+  if (robot || suit) hp.geometry(roundBox(0.355, 0.055, 0.23, 0.025), m(0, 0.965, 0), L.topDark);
+  if (L.tail) {
+    // buschiger Schwanz, schwingt mit der Hüfte
+    hp.geometry(sphere(0.08, 12, 10), sm(0, 0.84, 0.19, 0.85, 0.85, 1.35, rotX(-0.35)), L.top);
+    hp.geometry(sphere(0.1, 14, 10), sm(0, 0.92, 0.33, 0.9, 0.9, 1.4, rotX(-0.6)), L.top);
+    hp.geometry(sphere(0.078, 12, 10), sm(0, 1.02, 0.45, 0.95, 0.95, 1.2, rotX(-0.8)), L.accent);
+  }
+
+  // Unterer Rumpf
+  const sp = b('spine');
+  sp.geometry(roundBox(0.37, 0.26, 0.23, 0.09), m(0, 1.04, 0), jersey ? L.top : L.topDark);
+  if (L.topStyle === 'hoodie') sp.geometry(roundBox(0.24, 0.1, 0.05, 0.03), m(0, 1.02, -0.11), L.topDark); // Bauchtasche
+  if (L.topStyle === 'jacket') sp.geometry(roundBox(0.018, 0.22, 0.02, 0.008), m(0, 1.05, -0.116), L.accent); // Reißverschluss
+  if (fur) sp.geometry(sphere(0.12, 12, 8), sm(0, 1.05, -0.08, 1.1, 1.15, 0.5), L.accent); // Bauch
+  if (robot) for (const y of [0.98, 1.06]) sp.geometry(roundBox(0.26, 0.018, 0.02, 0.008), m(0, y, -0.116), L.topDark);
+
   // Oberkörper
   const ch = b('chest');
-  ch.geometry(roundBox(0.42, 0.3, 0.25, 0.1), m(0, 1.27, 0), C.hoodie);
-  ch.geometry(sphere(0.13, 12, 8), new Matrix4().makeTranslation(0, 1.4, 0.08).scale(new Vector3(1.25, 0.7, 0.9)), C.hoodieDark); // Kapuze
-  // Kordeln
-  for (const x of [-0.045, 0.045]) ch.geometry(capsule(0.008, 0.09), m(x, 1.32, -0.13), 0xffffff);
-  // Rucksack + Träger
-  ch.geometry(roundBox(0.3, 0.36, 0.14, 0.06), m(0, 1.2, 0.18), C.pack);
-  ch.geometry(roundBox(0.22, 0.14, 0.05, 0.03), m(0, 1.11, 0.26), C.packDark);
-  ch.geometry(roundBox(0.06, 0.03, 0.02, 0.01), m(0, 1.36, 0.255), 0xf2f2f2);
-  for (const x of [-0.12, 0.12]) ch.geometry(roundBox(0.045, 0.3, 0.03, 0.012), m(x, 1.29, -0.12), C.packDark);
+  ch.geometry(roundBox(0.42, 0.3, 0.25, 0.1), m(0, 1.27, 0), L.top);
+  switch (L.topStyle) {
+    case 'hoodie':
+      ch.geometry(sphere(0.13, 12, 8), sm(0, 1.4, 0.08, 1.25, 0.7, 0.9), L.topDark); // Kapuze
+      for (const x of [-0.045, 0.045]) ch.geometry(capsule(0.008, 0.09), m(x, 1.32, -0.13), L.accent); // Kordeln
+      break;
+    case 'jacket':
+      ch.geometry(roundBox(0.25, 0.075, 0.21, 0.035), m(0, 1.415, 0), L.topDark); // Kragen
+      ch.geometry(roundBox(0.018, 0.27, 0.02, 0.008), m(0, 1.26, -0.126), L.accent);
+      ch.geometry(roundBox(0.43, 0.035, 0.255, 0.015), m(0, 1.3, 0), L.accent); // Streifen
+      break;
+    case 'jersey':
+      ch.geometry(roundBox(0.43, 0.055, 0.258, 0.025), m(0, 1.22, 0), L.accent);
+      ch.geometry(roundBox(0.15, 0.13, 0.012, 0.03), m(0, 1.31, 0.127), L.accent); // Rückennummer-Feld
+      ch.geometry(roundBox(0.06, 0.07, 0.014, 0.012), m(0, 1.31, 0.132), L.topDark);
+      break;
+    case 'fur':
+      ch.geometry(sphere(0.13, 12, 10), sm(0, 1.25, -0.09, 1.1, 1.1, 0.5), L.accent);
+      ch.geometry(sphere(0.12, 12, 8), sm(0, 1.4, 0.04, 1.3, 0.55, 1.0), L.topDark); // Nackenfell
+      break;
+    case 'robot':
+      ch.geometry(cyl(0.07, 0.03, 18).rotateX(Math.PI / 2), m(0, 1.29, -0.123), L.topDark);
+      ch.geometry(cyl(0.05, 0.04, 18).rotateX(Math.PI / 2), m(0, 1.29, -0.128), L.accent); // Leuchtkern
+      for (const x of [-0.2, 0.2]) ch.geometry(sphere(0.055, 10, 8), m(x, 1.38, 0), L.topDark);
+      ch.geometry(roundBox(0.22, 0.16, 0.03, 0.02), m(0, 1.27, 0.13), L.topDark);
+      for (const y of [1.23, 1.27, 1.31]) ch.geometry(roundBox(0.16, 0.015, 0.012, 0.005), m(0, y, 0.147), L.accent);
+      break;
+    case 'suit':
+      ch.geometry(roundBox(0.18, 0.1, 0.06, 0.02), m(0, 1.24, -0.13), L.topDark); // Bedienfeld
+      [L.accent, 0x34c759, 0x0a84ff].forEach((c, i) => ch.geometry(cyl(0.014, 0.02, 10).rotateX(Math.PI / 2), m(-0.05 + i * 0.05, 1.245, -0.163), c));
+      ch.geometry(cyl(0.135, 0.05, 22), m(0, 1.425, 0), L.topDark); // Helmring
+      ch.geometry(roundBox(0.07, 0.045, 0.012, 0.01), m(-0.17, 1.34, -0.1, rotY(0.5)), L.accent); // Abzeichen
+      break;
+  }
+  if (L.pack?.kind === 'backpack') {
+    ch.geometry(roundBox(0.3, 0.36, 0.14, 0.06), m(0, 1.2, 0.18), L.pack.color);
+    ch.geometry(roundBox(0.22, 0.14, 0.05, 0.03), m(0, 1.11, 0.26), L.pack.dark);
+    ch.geometry(roundBox(0.06, 0.03, 0.02, 0.01), m(0, 1.36, 0.255), 0xf2f2f2);
+    for (const x of [-0.12, 0.12]) ch.geometry(roundBox(0.045, 0.3, 0.03, 0.012), m(x, 1.29, -0.12), L.pack.dark);
+  } else if (L.pack?.kind === 'tank') {
+    ch.geometry(roundBox(0.34, 0.42, 0.16, 0.06), m(0, 1.21, 0.19), L.pack.color);
+    for (const x of [-0.085, 0.085]) {
+      ch.geometry(cyl(0.055, 0.34, 16), m(x, 1.21, 0.29), L.pack.dark);
+      ch.geometry(cyl(0.035, 0.04, 12), m(x, 1.4, 0.29), 0x8a9199);
+    }
+    ch.geometry(roundBox(0.05, 0.03, 0.02, 0.008), m(0, 1.36, 0.275), L.accent);
+  }
+
   // Hals + Kopf
-  b('neck').geometry(capsule(0.055, 0.06), m(0, 1.44, 0), C.skin);
+  if (robot) b('neck').geometry(cyl(0.045, 0.09, 12), m(0, 1.44, 0), L.topDark);
+  else b('neck').geometry(capsule(0.055, 0.06), m(0, 1.44, 0), L.skin);
   const hd = b('head');
-  hd.geometry(sphere(0.165, 18, 14), m(0, 1.62, 0), C.skin);
-  hd.geometry(sphere(0.172, 18, 12), new Matrix4().makeTranslation(0, 1.665, 0.022).scale(new Vector3(1.0, 0.86, 1.0)), C.hair);
-  hd.geometry(sphere(0.07, 10, 8), new Matrix4().makeTranslation(0.05, 1.77, -0.09).scale(new Vector3(1.6, 0.55, 1)), C.hair); // Strähne
-  for (const x of [-0.158, 0.158]) hd.geometry(sphere(0.04, 8, 6), m(x, 1.6, 0.005), C.skin); // Ohren
-  for (const x of [-0.058, 0.058]) hd.geometry(sphere(0.024, 8, 6), new Matrix4().makeTranslation(x, 1.615, -0.152).scale(new Vector3(0.8, 1.15, 0.5)), C.eye);
-  hd.geometry(sphere(0.02, 8, 6), new Matrix4().makeTranslation(0, 1.565, -0.16).scale(new Vector3(1.6, 0.6, 0.6)), 0xc98d73); // Mund
+  const H = 1.62;
+  if (L.head === 'robot') {
+    hd.geometry(roundBox(0.3, 0.27, 0.28, 0.08), m(0, H + 0.02, 0), L.headColor);
+    hd.geometry(roundBox(0.25, 0.095, 0.03, 0.035), m(0, H + 0.035, -0.135), 0x1b2430); // Visier
+    for (const x of [-0.056, 0.056]) hd.geometry(sphere(0.026, 10, 8), sm(x, H + 0.035, -0.15, 1.3, 0.75, 0.5), L.headColor2);
+    hd.geometry(roundBox(0.1, 0.018, 0.012, 0.006), m(0, H - 0.065, -0.141), shade(L.headColor, 0.7));
+    for (const x of [-0.158, 0.158]) hd.geometry(cyl(0.052, 0.04, 16).rotateZ(Math.PI / 2), m(x, H + 0.02, 0), L.topDark);
+    hd.geometry(cyl(0.008, 0.13, 6), m(0.07, H + 0.21, 0.03), L.topDark);
+    hd.geometry(sphere(0.026, 10, 8), m(0.07, H + 0.285, 0.03), 0xff453a);
+  } else if (L.head === 'helmet') {
+    hd.geometry(sphere(0.235, 22, 16), m(0, H + 0.025, 0), L.headColor);
+    hd.geometry(sphere(0.19, 22, 14), sm(0, H + 0.02, -0.13, 1, 0.8, 0.6), L.headColor2); // goldenes Visier (ragt vorn heraus)
+    hd.geometry(roundBox(0.05, 0.04, 0.05, 0.012), m(0.205, H + 0.09, -0.04), L.accent); // Lampe
+    hd.geometry(cyl(0.006, 0.1, 6), m(-0.17, H + 0.2, 0.06, rotZ(0.3)), 0x8a9199); // Antenne
+  } else if (L.head === 'fox') {
+    hd.geometry(sphere(0.165, 18, 14), sm(0, H, 0, 1.0, 0.95, 1.05), L.skin);
+    hd.geometry(sphere(0.085, 14, 10), sm(0, H - 0.045, -0.15, 0.9, 0.68, 1.3), L.headColor); // Schnauze
+    hd.geometry(sphere(0.026, 10, 8), m(0, H - 0.03, -0.255), L.headColor2); // Nase
+    for (const x of [-0.085, 0.085]) hd.geometry(sphere(0.07, 12, 8), sm(x, H - 0.065, -0.085, 1, 0.8, 0.9), L.headColor);
+    for (const sd of [-1, 1]) {
+      hd.geometry(new ConeGeometry(0.065, 0.16, 12), m(sd * 0.1, H + 0.17, 0.01, rotZ(-sd * 0.32)), L.skin);
+      hd.geometry(new ConeGeometry(0.04, 0.1, 10), m(sd * 0.097, H + 0.16, -0.022, rotZ(-sd * 0.32)), L.headColor);
+      hd.geometry(new ConeGeometry(0.034, 0.055, 10), m(sd * 0.125, H + 0.245, 0.01, rotZ(-sd * 0.32)), L.headColor2);
+    }
+    for (const x of [-0.064, 0.064]) hd.geometry(sphere(0.024, 8, 6), sm(x, H + 0.03, -0.148, 0.85, 1.15, 0.5), L.eye);
+  } else {
+    hd.geometry(sphere(0.165, 18, 14), m(0, H, 0), L.skin);
+    // Haare
+    if (L.hairStyle === 'short' || L.hairStyle === 'ponytail') {
+      hd.geometry(sphere(0.172, 18, 12), sm(0, H + 0.045, 0.022, 1.0, 0.86, 1.0), L.hair);
+      if (L.hairStyle === 'short') hd.geometry(sphere(0.07, 10, 8), sm(0.05, H + 0.15, -0.09, 1.6, 0.55, 1), L.hair); // Strähne
+      else {
+        hd.geometry(sphere(0.06, 10, 8), m(0, H + 0.08, 0.17), L.accent); // Haargummi
+        hd.geometry(capsule(0.05, 0.16), m(0, H - 0.03, 0.22, rotX(0.45)), L.hair);
+        hd.geometry(sphere(0.045, 10, 8), m(0, H - 0.12, 0.26), L.hair);
+      }
+    } else if (L.hairStyle === 'curly') {
+      hd.geometry(sphere(0.18, 18, 12), sm(0, H + 0.05, 0.02, 1.02, 0.9, 1.02), L.hair);
+      const puffs: [number, number, number][] = [
+        [0, 0.2, 0.02], [0.1, 0.17, -0.06], [-0.1, 0.17, -0.06], [0.13, 0.12, 0.08], [-0.13, 0.12, 0.08], [0, 0.15, 0.13], [0.15, 0.04, 0.02], [-0.15, 0.04, 0.02], [0.07, 0.08, 0.16], [-0.07, 0.08, 0.16],
+      ];
+      for (const [x, y, z] of puffs) hd.geometry(sphere(0.075, 10, 8), m(x, H + y, z), L.hair);
+    }
+    if (L.head !== 'headphones') for (const x of [-0.158, 0.158]) hd.geometry(sphere(0.04, 8, 6), m(x, H - 0.02, 0.005), L.skin); // Ohren
+    for (const x of [-0.058, 0.058]) hd.geometry(sphere(0.024, 8, 6), sm(x, H - 0.005, -0.152, 0.8, 1.15, 0.5), L.eye);
+    hd.geometry(sphere(0.02, 8, 6), sm(0, H - 0.055, -0.16, 1.6, 0.6, 0.6), shade(L.skin, 0.82)); // Mund
+    if (L.glasses) {
+      for (const x of [-0.058, 0.058]) hd.geometry(new TorusGeometry(0.036, 0.008, 6, 18), m(x, H - 0.003, -0.166), 0x1d1d1f);
+      hd.geometry(roundBox(0.04, 0.008, 0.008, 0.003), m(0, H + 0.004, -0.168), 0x1d1d1f);
+      for (const x of [-0.15, 0.15]) hd.geometry(roundBox(0.008, 0.008, 0.15, 0.003), m(x, H, -0.09), 0x1d1d1f);
+    }
+    switch (L.head) {
+      case 'cap':
+        hd.geometry(dome(0.18), sm(0, H + 0.05, 0.005, 1.0, 0.78, 1.0), L.headColor);
+        hd.geometry(roundBox(0.2, 0.022, 0.14, 0.01), m(0, H + 0.06, 0.2, rotX(-0.18)), L.headColor2); // Schirm nach hinten
+        hd.geometry(sphere(0.02, 8, 6), m(0, H + 0.19, 0.005), L.headColor2);
+        hd.geometry(roundBox(0.1, 0.035, 0.02, 0.01), m(0, H + 0.07, 0.17), shade(L.headColor, 0.8)); // Verschluss
+        break;
+      case 'beanie':
+        hd.geometry(dome(0.183), sm(0, H + 0.03, 0.005, 1.0, 1.02, 1.0), L.headColor);
+        hd.geometry(new TorusGeometry(0.172, 0.032, 8, 26).rotateX(Math.PI / 2), m(0, H + 0.045, 0.005), shade(L.headColor, 0.88));
+        hd.geometry(sphere(0.052, 10, 8), m(0, H + 0.225, 0.005), L.headColor2);
+        break;
+      case 'headphones':
+        hd.geometry(new TorusGeometry(0.188, 0.018, 8, 24, Math.PI), m(0, H + 0.0, 0.0), L.headColor);
+        for (const x of [-0.178, 0.178]) {
+          hd.geometry(cyl(0.066, 0.055, 18).rotateZ(Math.PI / 2), m(x, H - 0.01, 0), L.headColor);
+          hd.geometry(cyl(0.045, 0.06, 16).rotateZ(Math.PI / 2), m(x * 1.06, H - 0.01, 0), L.headColor2);
+        }
+        break;
+      case 'headband':
+        hd.geometry(new TorusGeometry(0.168, 0.024, 8, 28).rotateX(Math.PI / 2), m(0, H + 0.075, 0.0), L.headColor);
+        hd.geometry(roundBox(0.06, 0.03, 0.02, 0.008), m(0, H + 0.075, -0.17), L.headColor2);
+        break;
+    }
+  }
+
   // Arme
   for (const [side, up, fo] of [[-1, 'armL', 'foreL'], [1, 'armR', 'foreR']] as const) {
-    b(up).geometry(capsule(0.062, 0.17), m(side * 0.245, 1.215, 0), C.hoodie);
-    b(fo).geometry(capsule(0.054, 0.15), m(side * 0.25, 0.955, 0), C.hoodie);
-    b(fo).geometry(capsule(0.058, 0.02), m(side * 0.25, 0.86, 0), C.hoodieDark); // Bündchen
-    b(fo).geometry(sphere(0.052, 10, 8), m(side * 0.25, 0.8, -0.005), C.skin);
+    const u = b(up);
+    const f = b(fo);
+    if (jersey) {
+      u.geometry(capsule(0.068, 0.06), m(side * 0.245, 1.285, 0), L.top); // kurzer Ärmel
+      u.geometry(capsule(0.052, 0.15), m(side * 0.245, 1.2, 0), L.skin);
+      f.geometry(capsule(0.048, 0.15), m(side * 0.25, 0.955, 0), L.skin);
+      f.geometry(capsule(0.052, 0.02), m(side * 0.25, 0.86, 0), L.accent); // Schweißband
+    } else {
+      u.geometry(capsule(0.062, 0.17), m(side * 0.245, 1.215, 0), L.top);
+      f.geometry(capsule(0.054, 0.15), m(side * 0.25, 0.955, 0), L.top);
+      if (!fur) f.geometry(capsule(0.058, 0.02), m(side * 0.25, 0.86, 0), suit ? L.accent : L.topDark); // Bündchen
+    }
+    if (L.topStyle === 'jacket') u.geometry(capsule(0.012, 0.15), m(side * 0.302, 1.215, 0), L.accent);
+    if (robot) {
+      u.geometry(sphere(0.07, 12, 8), m(side * 0.245, 1.33, 0), L.topDark); // Schultergelenk
+      f.geometry(sphere(0.06, 12, 8), m(side * 0.25, 1.075, 0), L.topDark); // Ellbogen
+    }
+    const hand = suit ? L.shoe : fur ? L.headColor2 : L.skin;
+    f.geometry(sphere(suit ? 0.06 : 0.052, 10, 8), m(side * 0.25, 0.8, -0.005), hand);
   }
   // Beine
   for (const [side, th, sh, ft] of [[-1, 'thighL', 'shinL', 'footL'], [1, 'thighR', 'shinR', 'footR']] as const) {
-    b(th).geometry(capsule(0.083, 0.26), m(side * 0.1, 0.68, 0), C.pants);
-    b(sh).geometry(capsule(0.068, 0.27), m(side * 0.1, 0.29, 0), C.pants);
+    const x = side * 0.1;
+    const t = b(th);
+    const s = b(sh);
+    if (L.shorts) {
+      t.geometry(capsule(0.088, 0.15), m(x, 0.74, 0), L.pants);
+      t.geometry(capsule(0.07, 0.2), m(x, 0.62, 0), L.skin);
+      s.geometry(capsule(0.062, 0.27), m(x, 0.29, 0), L.skin);
+      s.geometry(capsule(0.066, 0.06), m(x, 0.16, 0), L.accent); // Socken
+    } else {
+      t.geometry(capsule(0.083, 0.26), m(x, 0.68, 0), L.pants);
+      s.geometry(capsule(0.068, 0.27), m(x, 0.29, 0), L.pants);
+      if (fur) s.geometry(capsule(0.072, 0.14), m(x, 0.2, 0), L.headColor2); // dunkle Pfoten-Strümpfe
+      if (suit) s.geometry(capsule(0.074, 0.05), m(x, 0.42, 0), L.topDark); // Kniepolster
+    }
+    if (robot) s.geometry(sphere(0.07, 12, 8), m(x, 0.48, 0), L.topDark); // Knie
     const f = b(ft);
-    f.geometry(roundBox(0.13, 0.085, 0.27, 0.04), m(side * 0.1, 0.06, -0.045), C.shoe);
-    f.geometry(roundBox(0.135, 0.03, 0.28, 0.012), m(side * 0.1, 0.017, -0.045), C.sole);
-    f.geometry(roundBox(0.11, 0.05, 0.08, 0.02), m(side * 0.1, 0.1, 0.05), 0xe6e6e3);
+    const big = suit || robot ? 1.12 : 1;
+    f.geometry(roundBox(0.13 * big, 0.085 * big, 0.27, 0.04), m(x, 0.06, -0.045), L.shoe);
+    f.geometry(roundBox(0.135 * big, 0.03, 0.28, 0.012), m(x, 0.017, -0.045), L.sole);
+    f.geometry(roundBox(0.11, 0.05, 0.08, 0.02), m(x, 0.1, 0.05), fur || robot ? shade(L.shoe, 1.25) : 0xe6e6e3);
   }
   return parts;
 }
 
-function buildGeometry(): BufferGeometry {
-  const parts = buildParts();
+function buildGeometry(look: Look): BufferGeometry {
+  const parts = buildParts(look);
   const geos: BufferGeometry[] = [];
   for (const [name, builder] of parts) {
     const g = builder.build();
@@ -140,6 +313,7 @@ function buildGeometry(): BufferGeometry {
   }
   const merged = mergeGeometries(geos, false)!;
   merged.computeBoundingSphere();
+  for (const g of geos) g.dispose();
   return merged;
 }
 
@@ -173,8 +347,13 @@ export class Character {
   private bank = 0;
   private landKick = 0;
 
-  constructor() {
-    const geo = buildGeometry();
+  /** Aktuelle Figur (id aus characters.ts). */
+  lookId: string;
+
+  constructor(id?: string) {
+    const def = characterById(id);
+    this.lookId = def.id;
+    const geo = buildGeometry(def.look);
     const mat = new MeshLambertMaterial({ vertexColors: true });
     this.mesh = new SkinnedMesh(geo, mat);
     const list: Bone[] = [];
@@ -195,6 +374,16 @@ export class Character {
     this.mesh.bind(new Skeleton(list));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
+  }
+
+  /** Figur wechseln: nur die Geometrie wird ersetzt, Skelett und Bewegung laufen weiter. */
+  setLook(id: string) {
+    const def = characterById(id);
+    if (def.id === this.lookId) return;
+    this.lookId = def.id;
+    const old = this.mesh.geometry;
+    this.mesh.geometry = buildGeometry(def.look);
+    old.dispose();
   }
 
   private bone(n: BoneName) {

@@ -1,12 +1,16 @@
 // Startbildschirm: Die Figur joggt im Hintergrund durch die Stadt, unten liegt die Karte zum Loslegen.
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
+import type { Engine } from '../../game/engine';
 import { lang } from '../../vocab/languages';
-import { setActiveList, useStore } from '../../vocab/store';
+import { flush, setActiveList, useStore } from '../../vocab/store';
 import type { VocabList } from '../../vocab/types';
-import { IconBook, IconChart, IconCheck, IconChevron, IconCrown, IconGear, IconInfo, IconPlay, IconPlus } from '../icons';
+import { CHARACTERS } from '../../game/characters';
+import { ACHIEVEMENTS } from '../../vocab/achievements';
+import { IconBook, IconChart, IconCheck, IconChevron, IconCrown, IconGear, IconInfo, IconPerson, IconPlay, IconPlus, IconTrophy } from '../icons';
 import { LangTag, Sheet, num, plural } from '../kit';
 import { canPlay } from '../quiz-provider';
 import { go } from '../router';
+import { useStageSlot } from '../stage';
 
 export type EngineState = 'loading' | 'ready' | 'failed';
 
@@ -14,7 +18,13 @@ export function listSummary(l: VocabList) {
   return `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).name} → ${lang(l.targetLang).name}`;
 }
 
-export function Home(props: { engineState: EngineState }) {
+/** Kurzform für schmale Karten: „48 Vokabeln · EN → DE“. */
+const listSummaryShort = (l: VocabList) => `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).short} → ${lang(l.targetLang).short}`;
+
+export function Home(props: { engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  useStageSlot(props.engine, card, bar);
   const profile = useStore((s) => s.profile);
   const lists = useStore((s) => s.lists);
   const [picker, setPicker] = useState(false);
@@ -22,23 +32,32 @@ export function Home(props: { engineState: EngineState }) {
   const playable = canPlay(list);
   const loading = props.engineState === 'loading';
   const failed = props.engineState === 'failed';
+  const lost = props.graphicsLost && !failed;
+  const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
+  // Hinweis-Punkt: eine neue Figur ist bezahlbar
+  const canUnlock = CHARACTERS.some((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
 
   return (
     <main class="home" aria-label="Start">
-      <div class="home-top">
-        <span class="pill-stat" title="Rekord">
-          <IconCrown class="pill-icon" />
-          <span class="tabular">{num(profile.highscore)}</span>
-          <small>Rekord</small>
-        </span>
-        <span class="pill-stat" title="Münzen">
-          <i class="coin" />
-          <span class="tabular">{num(profile.coins)}</span>
-        </span>
+      <div class="home-top" ref={bar}>
+        <div class="home-stats">
+          <span class="pill-stat" title="Rekord">
+            <IconCrown class="pill-icon" />
+            <span class="tabular">{num(profile.highscore)}</span>
+            <small>Rekord</small>
+          </span>
+          <span class="pill-stat" title="Münzen">
+            <i class="coin" />
+            <span class="tabular">{num(profile.coins)}</span>
+          </span>
+        </div>
+        <button class="round-btn light" onClick={() => go({ name: 'settings' })} aria-label="Einstellungen">
+          <IconGear />
+        </button>
       </div>
 
       <div class="home-bottom">
-        <div class="home-card">
+        <div class="home-card" ref={card}>
           <h1 class="wordmark">
             Vocab<span>Runner</span>
           </h1>
@@ -49,7 +68,8 @@ export function Home(props: { engineState: EngineState }) {
               <LangTag code={lang(list.sourceLang).short} />
               <span class="row-main">
                 <span class="row-title">{list.name}</span>
-                <span class="row-sub">{listSummary(list)}</span>
+                <span class="row-sub sum-long">{listSummary(list)}</span>
+                <span class="row-sub sum-short">{listSummaryShort(list)}</span>
               </span>
               <IconChevron />
             </button>
@@ -74,7 +94,15 @@ export function Home(props: { engineState: EngineState }) {
               </span>
             </p>
           )}
-          {!failed && list && !playable && (
+          {lost && (
+            <p class="notice home-notice" role="status">
+              <IconInfo />
+              <span>
+                <b>3D-Grafik unterbrochen.</b> Dein Gerät hat sie angehalten, meist weil der Speicher knapp ist. Dein Fortschritt ist gespeichert.
+              </span>
+            </p>
+          )}
+          {!failed && !lost && list && !playable && (
             <p class="notice home-notice">
               <IconInfo />
               <span>
@@ -83,7 +111,11 @@ export function Home(props: { engineState: EngineState }) {
             </p>
           )}
 
-          {!failed && list && !playable ? (
+          {lost ? (
+            <button class="btn btn-primary btn-lg btn-block" onClick={() => void flush().finally(() => location.reload())}>
+              Neu laden
+            </button>
+          ) : !failed && list && !playable ? (
             <button class="btn btn-primary btn-lg btn-block" onClick={() => go({ name: 'list', id: list.id })}>
               <IconPlus />
               Vokabeln hinzufügen
@@ -106,13 +138,21 @@ export function Home(props: { engineState: EngineState }) {
               <IconBook />
               Vokabeln
             </button>
+            <button onClick={() => go({ name: 'characters' })} aria-label={canUnlock ? 'Figuren – neue Figur verfügbar' : 'Figuren'}>
+              <IconPerson />
+              Figuren
+              {canUnlock && <i class="nav-dot" aria-hidden="true" />}
+            </button>
+            <button onClick={() => go({ name: 'trophies' })} aria-label={`Erfolge – ${trophies} von ${ACHIEVEMENTS.length}`}>
+              <IconTrophy />
+              Erfolge
+              <small class="nav-count">
+                {trophies}/{ACHIEVEMENTS.length}
+              </small>
+            </button>
             <button onClick={() => go({ name: 'stats' })}>
               <IconChart />
               Statistik
-            </button>
-            <button onClick={() => go({ name: 'settings' })}>
-              <IconGear />
-              Einstellungen
             </button>
           </nav>
         </div>

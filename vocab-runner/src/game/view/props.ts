@@ -149,11 +149,11 @@ class Pool {
     this.used++;
   }
   end() {
-    this.mesh.count = this.used;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.glow) {
-      this.glow.count = this.used;
-      this.glow.instanceMatrix.needsUpdate = true;
+    for (const m of [this.mesh, this.glow]) {
+      if (!m) continue;
+      m.count = this.used;
+      m.visible = this.used > 0; // leere Sammlungen gar nicht erst zum Zeichnen anmelden
+      m.instanceMatrix.needsUpdate = true;
     }
   }
 }
@@ -169,7 +169,12 @@ export interface Popping {
   y: number;
   z: number;
   t: number;
+  /** Vom Magneten herangezogen: fliegt zur Figur statt nach oben. */
+  magnet: boolean;
 }
+
+const POP_TIME = 0.28;
+const MAGNET_TIME = 0.24;
 
 /** Alle Hindernisse, Münzen und Kontaktschatten. */
 export class Props {
@@ -206,12 +211,16 @@ export class Props {
     this.group.add(this.coins, this.shadows);
   }
 
-  /** Münze eingesammelt: kurz hochfliegen und verschwinden. */
-  pop(c: Coin, playerX: number) {
-    this.pops.push({ x: LANE_X[c.lane] * 0.6 + playerX * 0.4, y: c.y, z: -c.s, t: 0 });
+  /** Münze eingesammelt: kurz hochfliegen und verschwinden (Magnet: zur Figur fliegen). */
+  pop(c: Coin, playerX: number, magnet = false) {
+    if (magnet) this.pops.push({ x: LANE_X[c.lane], y: c.y, z: -c.s, t: 0, magnet: true });
+    else this.pops.push({ x: LANE_X[c.lane] * 0.6 + playerX * 0.4, y: c.y, z: -c.s, t: 0, magnet: false });
   }
 
-  update(dt: number, playerS: number, obstacles: Obstacle[], coins: Coin[], hidden: Set<number>) {
+  /**
+   * @param player  aktuelle Position der Figur (Ziel herangezogener Münzen)
+   */
+  update(dt: number, playerS: number, obstacles: Obstacle[], coins: Coin[], hidden: Set<number>, player = { x: 0, y: 0 }) {
     this.spin += dt * 3.2;
     for (const p of [this.barrier, this.overhead, this.tram]) p.begin();
     let sh = 0;
@@ -246,6 +255,7 @@ export class Props {
     }
     for (const p of [this.barrier, this.overhead, this.tram]) p.end();
     this.shadows.count = sh;
+    this.shadows.visible = sh > 0;
     this.shadows.instanceMatrix.needsUpdate = true;
 
     // Münzen
@@ -258,17 +268,26 @@ export class Props {
       tmpM.compose(tmpP.set(LANE_X[c.lane], c.y + bob, -c.s), tmpQ, tmpS.set(1, 1, 1));
       this.coins.setMatrixAt(n++, tmpM);
     }
-    // eingesammelte Münzen: hoch, größer, weg
-    this.pops = this.pops.filter((p) => (p.t += dt) < 0.28);
+    // eingesammelte Münzen: hoch, größer, weg – vom Magneten gezogene fliegen im Bogen zur Figur
+    this.pops = this.pops.filter((p) => (p.t += dt) < (p.magnet ? MAGNET_TIME : POP_TIME));
     for (const p of this.pops) {
       if (n >= 260) break;
-      const k = p.t / 0.28;
-      const sc = (1 + k * 0.6) * (1 - k * k);
       tmpQ.setFromAxisAngle(UP, this.spin * 4);
-      tmpM.compose(tmpP.set(p.x, p.y + k * 1.4, p.z - k * 2), tmpQ, tmpS.set(sc, sc, sc));
+      if (p.magnet) {
+        const k = p.t / MAGNET_TIME;
+        const e = k * k * (3 - 2 * k);
+        const sc = 1 - 0.55 * k * k;
+        tmpP.set(p.x + (player.x - p.x) * e, p.y + (player.y + 1.0 - p.y) * e + Math.sin(k * Math.PI) * 0.5, p.z + (-playerS - p.z) * e);
+        tmpM.compose(tmpP, tmpQ, tmpS.set(sc, sc, sc));
+      } else {
+        const k = p.t / POP_TIME;
+        const sc = (1 + k * 0.6) * (1 - k * k);
+        tmpM.compose(tmpP.set(p.x, p.y + k * 1.4, p.z - k * 2), tmpQ, tmpS.set(sc, sc, sc));
+      }
       this.coins.setMatrixAt(n++, tmpM);
     }
     this.coins.count = n;
+    this.coins.visible = n > 0;
     this.coins.instanceMatrix.needsUpdate = true;
   }
 }

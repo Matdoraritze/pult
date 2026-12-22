@@ -28,6 +28,8 @@ class ParticleSystem {
   private baseSize: Float32Array;
   private grav: Float32Array;
   private next = 0;
+  /** lebt gerade ein Funke? Sonst wird weder gerechnet noch gezeichnet. */
+  private alive = false;
   readonly material: ShaderMaterial;
 
   constructor(private capacity: number, tex: Texture, blending: Blending) {
@@ -72,10 +74,13 @@ class ParticleSystem {
     this.points = new Points(g, this.material);
     this.points.frustumCulled = false;
     this.points.renderOrder = 6;
+    this.points.visible = false;
   }
 
   burst(x: number, y: number, z: number, n: number, color: Color, o: { speed?: number; up?: number; life?: number; size?: number; gravity?: number; spread?: number; back?: number } = {}) {
     const speed = o.speed ?? 3;
+    this.alive = true;
+    this.points.visible = true;
     for (let i = 0; i < n; i++) {
       const k = this.next;
       this.next = (this.next + 1) % this.capacity;
@@ -98,15 +103,18 @@ class ParticleSystem {
   }
 
   update(dt: number) {
+    if (!this.alive) return;
+    let alive = false;
+    const drag = Math.exp(-2.2 * dt);
     for (let k = 0; k < this.capacity; k++) {
       if (this.life[k] <= 0) {
         this.alpha[k] = 0;
         continue;
       }
+      alive = true;
       this.life[k] -= dt;
       const t = Math.max(0, this.life[k] / this.maxLife[k]);
       this.vel[k * 3 + 1] -= this.grav[k] * dt;
-      const drag = Math.exp(-2.2 * dt);
       this.vel[k * 3] *= drag;
       this.vel[k * 3 + 2] *= drag;
       this.pos[k * 3] += this.vel[k * 3] * dt;
@@ -115,6 +123,9 @@ class ParticleSystem {
       this.alpha[k] = t * t * (3 - 2 * t);
       this.size[k] = this.baseSize[k] * (0.6 + 0.4 * t);
     }
+    this.alive = alive;
+    this.points.visible = alive;
+    if (!alive) return;
     const g = this.points.geometry;
     g.getAttribute('position').needsUpdate = true;
     g.getAttribute('pcolor').needsUpdate = true;
@@ -127,6 +138,7 @@ interface Ring {
   mesh: Mesh;
   t: number;
   active: boolean;
+  size: number;
 }
 
 export class Fx {
@@ -140,6 +152,17 @@ export class Fx {
     this.sparks = new ParticleSystem(360, dot, AdditiveBlending);
     this.dust = new ParticleSystem(160, dot, NormalBlending);
     this.group.add(this.sparks.points, this.dust.points);
+    for (let i = 0; i < 3; i++) this.newRing();
+  }
+
+  private newRing(): Ring {
+    const mat = new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
+    const r: Ring = { mesh: new Mesh(this.ringGeo, mat), t: 0, active: false, size: 1 };
+    r.mesh.renderOrder = 7;
+    r.mesh.visible = false;
+    this.rings.push(r);
+    this.group.add(r.mesh);
+    return r;
   }
 
   setScale(viewportPxHeight: number, fovDeg: number) {
@@ -172,15 +195,48 @@ export class Fx {
   gate(x: number, z: number, good: boolean) {
     const c = new Color(good ? 0x5ee08a : 0xff6a5f);
     this.sparks.burst(x, 1.6, z, good ? 34 : 16, c, { speed: good ? 4.2 : 2.6, up: 2.2, life: 0.75, size: 0.22, gravity: 4 });
-    let r = this.rings.find((q) => !q.active);
-    if (!r) {
-      r = { mesh: new Mesh(this.ringGeo, new MeshBasicMaterial({ color: c, transparent: true, blending: AdditiveBlending, depthWrite: false })), t: 0, active: false };
-      r.mesh.renderOrder = 7;
-      this.rings.push(r);
-      this.group.add(r.mesh);
-    }
+    this.ring(x, 1.6, z, c);
+  }
+
+  /** Power-up eingesammelt: Funkenkranz und Ringwelle in seiner Farbe. */
+  power(x: number, y: number, z: number, color: number) {
+    const c = new Color(color);
+    this.sparks.burst(x, y, z, 30, c, { speed: 3.6, up: 1.8, life: 0.6, size: 0.2, gravity: 2.5 });
+    this.sparks.burst(x, y, z, 10, new Color(0xffffff), { speed: 2.2, up: 1.2, life: 0.45, size: 0.16, gravity: 1.5 });
+    this.ring(x, y, z, c, 1.25);
+  }
+
+  /** Schild fängt einen Aufprall ab: Splitter in Blau und Weiß. */
+  shieldBreak(x: number, y: number, z: number) {
+    this.sparks.burst(x, y, z, 40, new Color(0x64d2ff), { speed: 5.5, up: 2.4, life: 0.65, size: 0.22, gravity: 6 });
+    this.sparks.burst(x, y, z, 16, new Color(0xffffff), { speed: 4, up: 2, life: 0.4, size: 0.18, gravity: 5 });
+    this.ring(x, y, z, new Color(0x64d2ff), 1.6);
+    this.dust.burst(x, 0.4, z - 0.8, 12, new Color(0xe9e3da), { speed: 2.6, up: 1.4, life: 0.6, size: 0.6, gravity: 0.6 });
+  }
+
+  /** Combo-Stufe erreicht: goldener Kranz um die Figur, je höher die Stufe, desto mehr. */
+  combo(x: number, z: number, level: number) {
+    const gold = new Color(0xffd35a);
+    this.sparks.burst(x, 1.2, z, 24 + level * 16, gold, { speed: 3.2 + level * 0.8, up: 3 + level * 0.5, life: 0.9, size: 0.22, gravity: 3.5 });
+    this.sparks.burst(x, 1.2, z, 10 + level * 6, new Color(0xffffff), { speed: 2.5, up: 2.5, life: 0.6, size: 0.15, gravity: 2 });
+    this.ring(x, 1.0, z, gold, 1.2 + level * 0.25);
+  }
+
+  /** Münz-Multiplikator: kleines Glitzern am Körper. */
+  sparkle(x: number, y: number, z: number) {
+    this.sparks.burst(x + (Math.random() - 0.5) * 0.7, y + 0.3 + Math.random() * 1.3, z + (Math.random() - 0.5) * 0.4, 1, new Color(0xffd35a), { speed: 0.4, up: 0.5, life: 0.5, size: 0.13, gravity: -0.4 });
+  }
+
+  /** Punkte-Booster: Leuchtspur an den Füßen, nach hinten gezogen. */
+  trail(x: number, y: number, z: number) {
+    this.sparks.burst(x + (Math.random() - 0.5) * 0.35, y + 0.15 + Math.random() * 0.5, z + 0.25, 1, new Color(0xbf5af2), { speed: 0.3, up: 0.1, life: 0.42, size: 0.2, gravity: 0, back: 7 });
+  }
+
+  private ring(x: number, y: number, z: number, c: Color, size = 1) {
+    const r = this.rings.find((q) => !q.active) ?? this.newRing();
     (r.mesh.material as MeshBasicMaterial).color.copy(c);
-    r.mesh.position.set(x, 1.6, z);
+    r.mesh.position.set(x, y, z);
+    r.size = size;
     r.t = 0;
     r.active = true;
     r.mesh.visible = true;
@@ -198,7 +254,7 @@ export class Fx {
         r.mesh.visible = false;
         continue;
       }
-      const s = 1.0 + k * 1.6;
+      const s = (1.0 + k * 1.6) * r.size;
       r.mesh.scale.set(s, s, s);
       (r.mesh.material as MeshBasicMaterial).opacity = (1 - k) * (1 - k) * 0.9;
     }
