@@ -106,6 +106,13 @@ const MOMENT_GLOW: Record<1 | 2 | 3, [number, number, number]> = { 1: [1.0, 0.7,
 
 export const FONT_STACK = `-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", Roboto, system-ui, sans-serif`;
 
+/** Startwert aus der Adresse (?seed=wort), für wiederholbare Läufe beim Prüfen. */
+function givenSeed(): number | null {
+  const word = new URLSearchParams(location.search).get('seed');
+  return word ? hashString(word) : null;
+}
+const randomSeed = () => (Math.random() * 2 ** 31) | 0;
+
 /** quit: Lauf abgebrochen – Bild bleibt stehen, bis es weitergeht. */
 type Mode = 'attract' | 'run' | 'paused' | 'over' | 'quit';
 
@@ -186,6 +193,8 @@ export class Engine {
   private unlisten: () => void;
   /** Grafik verloren (false) bzw. wieder da (true). */
   onGraphics?: (ok: boolean) => void;
+  /** Es gilt eine andere Grafikstufe. */
+  onQuality?: (q: QualityName) => void;
 
   constructor(
     private container: HTMLElement,
@@ -202,7 +211,8 @@ export class Engine {
     container.appendChild(canvas);
 
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    this.world = new World(1, this.stage.quality.samples > 0);
+    // Jeder Besuch hat seine eigene Strecke; ?seed= macht sie (und den Lauf) wiederholbar
+    this.world = new World(givenSeed() ?? randomSeed(), this.stage.quality.samples > 0);
     // Eigene Materialien für instanzierte Objekte: Teilen sie sich eins mit den Häusern, muss three.js in jedem Bild
     // mehrmals zwischen zwei Programmvarianten desselben Materials umschalten (kostet spürbar Rechenzeit)
     const mats = propMaterials(this.world.signs);
@@ -214,7 +224,7 @@ export class Engine {
     this.moments = new MomentShow(this.fx, this.halos);
     this.moments.onBurst = (side) => this.sfx.firework(side);
     this.ambient = new Ambient(mats);
-    this.applyQuality();
+    void this.applyQuality();
     this.renderer.setPixelRatio(this.perf.ratio);
 
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
@@ -282,6 +292,7 @@ export class Engine {
     this.world.uploadAll(true);
     this.upload();
     this.lost = false;
+    this.frame(0);
     this.onGraphics?.(true);
   };
 
@@ -363,8 +374,7 @@ export class Engine {
   startRun(o: RunOptions) {
     this.sfx.begin();
     this.haptics = o.haptics;
-    const params = new URLSearchParams(location.search);
-    const seed = o.seed ?? (params.get('seed') ? hashString(params.get('seed')!) : (Math.random() * 2 ** 31) | 0);
+    const seed = o.seed ?? givenSeed() ?? randomSeed();
     // nahtlos aus der aktuellen Position weiterlaufen
     this.offset += this.sim.P;
     this.world.calm = false;
@@ -463,7 +473,8 @@ export class Engine {
     if (this.mode === 'run' && !matchMedia('(pointer: coarse)').matches) this.pause();
   };
 
-  private resize() {
+  /** @param draw gleich neu zeichnen – nicht nötig, wenn ohnehin sofort das nächste Bild kommt */
+  private resize(draw = true) {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
@@ -471,7 +482,7 @@ export class Engine {
     this.stage.setSize(Math.floor(w * pr), Math.floor(h * pr));
     this.rig.setView(w / h, h);
     // Größenänderung leert die Zeichenfläche – sofort neu zeichnen, sonst blitzt ein leeres Bild auf
-    if (this.active && this.raf) this.stage.render(this.rig.cam);
+    if (draw && this.active && this.raf) this.stage.render(this.rig.cam);
   }
 
   private loop = (now: number) => {
@@ -608,8 +619,8 @@ export class Engine {
     return this.forced ?? (this.setting === 'auto' ? autoQuality(gl) : this.setting);
   }
 
-  /** Werte der Grafikstufe übernehmen (Auflösung, Reichweite, Menge an Teilchen). */
-  private applyQuality() {
+  /** Werte der Grafikstufe übernehmen (Auflösung, Reichweite, Menge an Teilchen). Fertig, wenn auch die Figur passt. */
+  private applyQuality(): Promise<unknown> {
     const q = this.stage.quality;
     const p = this.perf;
     p.max = Math.min(window.devicePixelRatio || 1, q.ratio);
@@ -619,9 +630,9 @@ export class Engine {
     this.world.near = q.near;
     this.props.reach = q.near * 0.62;
     this.fx.amount = q.particles;
-    this.character.size = q.name === 'low' ? 512 : 1024;
     this.sfx.dry = q.name === 'low';
     this.stage.frugal = false;
+    return this.character.setSize(q.name === 'low' ? 512 : 1024);
   }
 
   /** Grafikstufe, die gerade gilt */
@@ -635,14 +646,23 @@ export class Engine {
     await this.changeQuality(this.pickQuality(this.renderer.getContext() as WebGL2RenderingContext));
   }
 
-  private async changeQuality(name: QualityName) {
-    if (name === this.stage.quality.name) return;
-    const job = this.stage.setQuality(name);
-    this.applyQuality();
-    this.renderer.setPixelRatio(this.perf.ratio);
-    this.resize();
-    await job;
-    if (!this.lost) this.upload();
+  /** Ergebnis: Gilt jetzt eine andere Stufe? */
+  private async changeQuality(name: QualityName): Promise<boolean> {
+    try {
+      if (!(await this.stage.setQuality(name))) return false;
+    } catch (err) {
+      console.warn('Bilder der Grafikstufe nicht erreichbar, die bisherige bleibt:', err);
+      return false;
+    }
+    const figure = this.applyQuality();
+    this.setRatio(this.perf.ratio);
+    this.onQuality?.(name);
+    await figure;
+    if (!this.lost) {
+      this.upload();
+      this.frame(0); // das Vorbereitungsbild durch ein richtiges ersetzen
+    }
+    return true;
   }
 
   /**
@@ -675,8 +695,7 @@ export class Engine {
     const q = below(this.stage.quality.name);
     if (!q) return;
     learn(q);
-    await this.changeQuality(q);
-    await this.calibrate();
+    if (await this.changeQuality(q)) await this.calibrate();
   }
 
   /**
@@ -960,7 +979,7 @@ export class Engine {
   private setRatio(r: number) {
     this.perf.ratio = r;
     this.renderer.setPixelRatio(r);
-    this.resize();
+    this.resize(false);
   }
 
   /** Stand der laufenden Runde für die Erfolge (noch nicht im Profil verbucht). */

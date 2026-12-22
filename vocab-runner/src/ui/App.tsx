@@ -1,6 +1,7 @@
 // App-Rahmen: eine 3D-Bühne für Start und Spiel (bleibt erhalten), darüber die Seiten.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Engine } from '../game/engine';
+import type { QualityName } from '../game/view/quality';
 import { getState, useStore } from '../vocab/store';
 import { ToastHost } from './kit';
 import { useRoute } from './router';
@@ -33,6 +34,8 @@ export function App() {
   const [engineState, setEngineState] = useState<EngineState>('loading');
   /** Das Gerät hat die 3D-Grafik angehalten (kommt meist nach kurzer Zeit zurück). */
   const [graphicsLost, setGraphicsLost] = useState(false);
+  /** Grafikstufe, die gerade gilt */
+  const [quality, setQuality] = useState<QualityName | null>(null);
 
   // erst wenn die Einstellungen geladen sind: Die Grafikstufe entscheidet, welche Bilder überhaupt geladen werden
   useEffect(() => {
@@ -51,6 +54,8 @@ export function App() {
         }
         window.__engine = e;
         e.onGraphics = (ok) => setGraphicsLost(!ok);
+        e.onQuality = setQuality;
+        setQuality(e.quality);
         setEngine(e);
         await e.init(getState().profile.character);
         setEngineState('ready');
@@ -90,7 +95,7 @@ export function App() {
       {ready && route.name === 'list' && <ListDetail id={route.id} key={route.id} />}
       {ready && route.name === 'import' && <Import id={route.id} key={route.id} />}
       {ready && route.name === 'stats' && <Stats />}
-      {ready && route.name === 'settings' && <Settings engine={engine} />}
+      {ready && route.name === 'settings' && <Settings engine={engine} quality={quality} />}
       {ready && route.name === 'characters' && <Characters engine={engine} />}
       {ready && route.name === 'trophies' && <Trophies />}
       <ToastHost />

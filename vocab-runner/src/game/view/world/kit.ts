@@ -2,7 +2,7 @@
 // gemeinsam verschoben und gedreht. Zwei Fassungen je Abschnitt: nah (alle Details) und fern.
 import { Matrix4, Vector3 } from 'three';
 import { makeRng, range, type Rng } from '../../util';
-import { GLASS, LEAF, type LayerName } from '../atlas';
+import { GLASS, LEAF, type LayerName, type Sash } from '../atlas';
 import { Geo, type Look, type P3 } from '../mesh';
 import { signRect, type SignName } from './signs';
 
@@ -29,9 +29,11 @@ export class Kit {
   readonly sign: Geo;
   /** dieselben Schilder für gespiegelte Abschnitte (Schrift bleibt lesbar) */
   readonly signMirrored: Geo;
-  readonly rng: Rng;
+  rng: Rng;
   /** Stehen die Seitenwände des nächsten Hauses frei? [x = 0, x = Breite] – dann sind sie ausgearbeitet. */
   open: readonly [boolean, boolean] = [true, true];
+  /** zweite Reihe: Häuser, die man nie aus der Nähe sieht – in beiden Fassungen des Abschnitts gleich schlicht */
+  plain = false;
 
   constructor(
     seed: number,
@@ -52,13 +54,27 @@ export class Kit {
     return [this.g, this.glass, this.clear, this.water, this.leaf, this.sign, this.signMirrored];
   }
 
-  /** Etwas in einfacher Fassung bauen (Häuser in der zweiten Reihe). */
+  /**
+   * Ein Bauteil mit eigenen Zufallszahlen bauen. Die genaue Fassung eines Abschnitts braucht mehr davon als die einfache;
+   * ohne Trennung stünde alles, was danach gebaut wird, in den beiden Fassungen verschieden da und spränge beim Wechsel
+   * um: andere Farben, andere Größen, andere Vorhänge.
+   */
+  own<T>(fn: () => T): T {
+    const was = this.rng;
+    this.rng = makeRng(Math.floor(was() * 4294967296));
+    const out = fn();
+    this.rng = was;
+    return out;
+  }
+
+  /** Etwas schlicht bauen (Häuser in der zweiten Reihe). */
   simple(fn: () => void) {
     const was = this.far;
-    this.far = true;
+    this.far = this.plain = true;
     for (const x of this.all) x.far = true;
-    fn();
+    this.own(fn);
     this.far = was;
+    this.plain = false;
     for (const x of this.all) x.far = was;
   }
 
@@ -101,12 +117,13 @@ export class Kit {
 
   /**
    * Fensterscheibe (Unterkante links bei x, y; Ebene z), Blick nach +z. tint = Farbe der Vorhänge.
+   * sash: Rahmen und Sprossen, die der Shader zeichnet (einfache Fassung).
    * room: gemeinsamer Raum für mehrere Scheiben (Ladenfront) – sonst hat jede Scheibe ihr eigenes Zimmer.
    */
-  pane(x: number, y: number, z: number, w: number, h: number, kind: keyof typeof GLASS, tint = 0xf2ece0, ao = 1, framed = false, room?: Room): this {
+  pane(x: number, y: number, z: number, w: number, h: number, kind: keyof typeof GLASS, tint = 0xf2ece0, ao = 1, sash: Sash = 0, room?: Room): this {
     const g = kind === 'glas' ? this.clear : this.glass;
     const R = room ?? { x, y, w, h, seed: this.rng() };
-    g.raw(GLASS[kind] + (framed ? 8 : 0), R.seed, R.w / 8, R.h / 8, tint);
+    g.raw(GLASS[kind] + 8 * sash, R.seed, R.w / 8, R.h / 8, tint);
     const u0 = x - R.x;
     const v0 = y - R.y;
     const a = g.vert(x, y, z, 0, 0, 1, 1, 0, 0, u0, -v0, ao);
@@ -143,6 +160,31 @@ export class Kit {
     return this;
   }
 
+  /** Schild, das sich um eine Säule legt (Achse im Ursprung, Mitte bei +z): Halbmesser r, Breite w entlang des Bogens. */
+  bow(name: SignName, r: number, w: number, h: number, glow = 0): this {
+    const { u0, v0, u1, v1 } = signRect(name);
+    const n = 4;
+    for (const [g, l, m] of [
+      [this.sign, u0, u1],
+      [this.signMirrored, u1, u0],
+    ] as const) {
+      g.raw(0, 0.3, 0, glow);
+      const at = (i: number, up: boolean) => {
+        const a = (i / n - 0.5) * (w / r);
+        const [x, z] = [Math.sin(a), Math.cos(a)];
+        return g.vert(x * r, up ? h : 0, z * r, x, 0, z, z, 0, -x, l + ((m - l) * i) / n, up ? v0 : v1);
+      };
+      for (let i = 0; i < n; i++) {
+        const a = at(i, false);
+        const b = at(i + 1, false);
+        const c = at(i + 1, true);
+        const d = at(i, true);
+        g.tri(a, b, c).tri(a, c, d);
+      }
+    }
+    return this;
+  }
+
   /** Blattkarte: Mitte, halbe Achsen a (rechts) und b (oben), Normale für das Licht. */
   card(part: keyof typeof LEAF, c: P3, a: P3, b: P3, n: P3, tint: number, ao: number | readonly number[] = 1, sway = 0.3, through = 1): this {
     const g = this.leaf;
@@ -164,3 +206,9 @@ export class Kit {
     return this.g.triangles + this.glass.triangles + this.clear.triangles + this.water.triangles + this.leaf.triangles + this.sign.triangles;
   }
 }
+
+/** Bauteil mit eigenen Zufallszahlen (siehe Kit.own). Was beide Fassungen gleich brauchen, wird darin zuerst gezogen. */
+export const part =
+  <A extends unknown[], R>(fn: (k: Kit, ...args: A) => R) =>
+  (k: Kit, ...args: A): R =>
+    k.own(() => fn(k, ...args));

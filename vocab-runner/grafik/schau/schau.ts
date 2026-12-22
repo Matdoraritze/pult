@@ -345,7 +345,7 @@ async function main() {
   const scene = new Scene();
   const surf = new Surfaces(renderer, low ? 256 : 512, !low, 8);
   const sky = new Sky(hdr);
-  await Promise.all([surf.load(), sky.load(), loadLeaves(renderer), document.fonts.load('700 40px "Inter Variable"')]);
+  await Promise.all([surf.fetch().then((x) => surf.upload(x)), sky.load(), loadLeaves(renderer), document.fonts.load('700 40px "Inter Variable"')]);
   const signs = { value: signTexture() };
   mats = { solid: solidMaterial(), glass: glassMaterial(), leaf: leafMaterial(hdr), sign: signMaterial(signs), clear: clearMaterial(), water: waterMaterial() };
   scene.add(sky.mesh);

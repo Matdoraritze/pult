@@ -29,7 +29,10 @@ export class Stage {
   readonly look: Look = defaultLook();
   readonly sky: Sky;
   readonly hdr: boolean;
+  /** Grafikstufe, die gerade gezeichnet wird … */
   quality: Quality;
+  /** … und die gewünschte: Ihre Bilder laden vielleicht noch */
+  private wanted: Quality;
   /** aktuelle Stimmung (gemischt) */
   readonly mood: Mood;
   private from = 0;
@@ -37,6 +40,7 @@ export class Stage {
   private mix = 1;
   private applied = '';
   private surfaces: Surfaces | null = null;
+  private fitting: Promise<void> | null = null;
   private shadow: SunShadow | null = null;
   private pipe!: Pipeline;
   private w = 4;
@@ -63,7 +67,7 @@ export class Stage {
     renderer.info.autoReset = false;
     // Weltmatrizen einmal je Bild berechnen (in render), nicht in jedem Durchgang
     scene.matrixWorldAutoUpdate = false;
-    this.quality = QUALITY[q];
+    this.quality = this.wanted = QUALITY[q];
     this.hdr = hdrSupported(renderer);
     this.sky = new Sky(this.hdr);
     this.mood = cloneMood(MOODS[0]);
@@ -88,27 +92,54 @@ export class Stage {
 
   /** Bilder laden: Oberflächen, Wolken, Blattwerk. */
   async load() {
-    await Promise.all([this.loadSurfaces(), this.sky.load(), loadLeaves(this.renderer)]);
+    await Promise.all([this.fitSurfaces(), this.sky.load(), loadLeaves(this.renderer)]);
     this.applied = '';
   }
 
-  private async loadSurfaces() {
-    const s = new Surfaces(this.renderer, this.quality.tex, this.quality.relief, this.quality.aniso);
-    await s.load();
-    this.surfaces?.dispose();
-    this.surfaces = s;
+  /** Oberflächen zur gewünschten Grafikstufe laden – nie zwei Fassungen zugleich, sonst gälte die, die zufällig später fertig ist. */
+  private fitSurfaces(): Promise<void> {
+    return (this.fitting ??= this.fit().finally(() => (this.fitting = null)));
   }
 
-  async setQuality(name: QualityName) {
-    if (name === this.quality.name) return;
-    const old = this.quality;
-    this.quality = QUALITY[name];
+  private async fit() {
+    for (;;) {
+      const q = this.wanted;
+      if (this.surfaces?.fits(q.tex, q.relief)) return this.surfaces.sharpen(q.aniso);
+      const s = new Surfaces(this.renderer, q.tex, q.relief, q.aniso);
+      const images = await s.fetch();
+      const lost = this.renderer.getContext().isContextLost();
+      if (lost || q !== this.wanted) {
+        for (const x of [...images.colors, ...images.heights]) x.close();
+        if (lost) return; // restore() fängt von vorn an
+        continue; // inzwischen weitergeschaltet
+      }
+      s.upload(images);
+      this.surfaces?.dispose();
+      this.surfaces = s;
+    }
+  }
+
+  /**
+   * Grafikstufe wechseln. Erst kommen die Bilder, dann das Umschalten: Bis dahin zeichnet die bisherige Stufe weiter.
+   * Ergebnis: Gilt jetzt eine andere als vorher?
+   */
+  async setQuality(name: QualityName): Promise<boolean> {
+    this.wanted = QUALITY[name];
+    try {
+      await this.fitSurfaces();
+    } catch (err) {
+      this.wanted = this.quality; // Bilder nicht erreichbar: bei der bisherigen bleiben
+      throw err;
+    }
+    if (this.wanted === this.quality || this.wanted.name !== name) return false;
+    this.quality = this.wanted;
     this.build();
-    if (old.tex !== this.quality.tex || old.relief !== this.quality.relief || old.aniso !== this.quality.aniso) await this.loadSurfaces();
+    return true;
   }
 
   /** Nach verlorener Grafik: alles, was nur auf der Karte lag, neu anlegen. */
   async restore() {
+    this.surfaces = null;
     this.build();
     await this.load();
   }

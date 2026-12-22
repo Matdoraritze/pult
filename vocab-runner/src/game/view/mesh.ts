@@ -401,10 +401,18 @@ export class Geo {
    * Knicke werden automatisch hart, wenn sie schärfer als etwa 40° sind.
    */
   lathe(cx: number, cy: number, cz: number, profile: readonly (readonly [number, number])[], seg = 12, opts: { smooth?: number; a0?: number; a1?: number; aoLow?: number } = {}): this {
-    if (this.far) seg = Math.max(5, Math.ceil(seg * 0.5));
-    const lim = Math.cos(((opts.smooth ?? 42) * Math.PI) / 180);
     const a0 = opts.a0 ?? 0;
     const a1 = opts.a1 ?? Math.PI * 2;
+    if (this.far) {
+      // so viele Ecken, dass der Umriss höchstens 3,5 cm vom Kreis abweicht – und im Mittel gleich breit bleibt
+      const R = Math.max(...profile.map((q) => q[0]));
+      const part = (a1 - a0) / (Math.PI * 2);
+      seg = Math.min(seg, Math.max(5, Math.ceil((part * Math.PI) / Math.acos(1 - Math.min(0.9, 0.035 / R)))));
+      const e = (part * Math.PI) / seg;
+      const f = e / Math.sin(e);
+      profile = profile.map((q) => [q[0] * f, q[1]] as const);
+    }
+    const lim = Math.cos(((opts.smooth ?? 42) * Math.PI) / 180);
     const m = profile.length;
     // Normale je Teilstück im Schnitt (r, y)
     const sn: [number, number][] = [];
@@ -467,12 +475,20 @@ export class Geo {
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     const dz = b[2] - a[2];
+    // in der Ferne genügt ein Stück, solange der Stab nicht weit an der gekrümmten Strecke entlangläuft
+    if (this.far && Math.hypot(dx, dz) < 4) return this.tube([a, b], r, seg, r1);
     return this.tube([a, [a[0] + dx * 0.5, a[1] + dy * 0.5, a[2] + dz * 0.5], b], r, seg, r1);
   }
 
   /** Rohr entlang eines Wegs. */
   tube(path: readonly P3[], r: number, seg = 6, rEnd = r, caps = false): this {
-    if (this.far) seg = Math.max(3, seg - 2);
+    if (this.far) {
+      // weniger Ecken, dafür etwas dicker: im Bild gleich breit wie das runde Rohr
+      seg = Math.min(seg, r > 0.1 ? 6 : r > 0.045 ? 4 : 3);
+      const f = Math.PI / seg / Math.sin(Math.PI / seg);
+      r *= f;
+      rEnd *= f;
+    }
     const m = path.length;
     const dir = new Vector3();
     const n = new Vector3();
@@ -613,9 +629,12 @@ export class Geo {
       const ao = opts.ao ? [opts.ao[i], opts.ao[i], opts.ao[i + 1], opts.ao[i + 1]] : undefined;
       this.quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1], ao, opts.smooth ? [n0, n0, n1, n1] : undefined);
     }
-    if (opts.caps && !this.far) {
-      this.poly(profile.map((p) => [x1, p[1], p[0]] as P3));
-      this.poly(profile.map((p) => [x0, p[1], p[0]] as P3).reverse());
+    if (opts.caps) {
+      // Fächer vom letzten Punkt aus (oben an der Wand): Von dort ist auch ein geschwungenes Profil ganz zu überblicken
+      const face = (x: number) => [profile[m - 1], ...profile.slice(0, m - 1)].map((p) => [x, p[1], p[0]] as P3);
+      this.poly(face(x0));
+      const [top, ...rest] = face(x1);
+      this.poly([top, ...rest.reverse()]);
     }
     return this;
   }
@@ -654,8 +673,15 @@ export class Geo {
       }
     for (let j = 0; j <= nv; j++)
       for (let i = 0; i <= nu; i++) {
-        const a = g(i - 1, j);
-        const b = g(i + 1, j);
+        let a = g(i - 1, j);
+        let b = g(i + 1, j);
+        // Läuft eine Reihe in einem Punkt zusammen (Pol, Spitze), gibt die Nachbarreihe die Richtung vor – sonst
+        // bliebe die Normale leer und die Stelle schwarz
+        if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < 1e-5) {
+          const row = j > 0 ? j - 1 : j + 1;
+          a = g(i - 1, row);
+          b = g(i + 1, row);
+        }
         const c = g(i, j - 1);
         const d = g(i, j + 1);
         const tx = b[0] - a[0];

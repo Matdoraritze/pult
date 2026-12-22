@@ -248,13 +248,22 @@ function cinema(k: Kit, W: number) {
   for (const y of [3.13, 3.9]) g.bevel(m - 3.46, y, 0, m + 3.46, y + 0.07, 1.76, 0.02, 'k');
   k.board('kino', m - 2.7, 3.24, 1.712, 5.4, 0.62, 0.9);
   g.use('glatt', { tint: 0xffe0a8, emit: 0.62 });
-  const n = k.far ? 9 : 19;
-  for (let i = 0; i < n; i++) g.lathe(m - 3.3 + (6.6 * i) / (n - 1), 3.06, 1.68, [[0.001, 0], [0.045, 0.04], [0.02, 0.08]], 6, { smooth: 90 });
+  // in der Ferne sind die Glühlampen nur noch Lichtpunkte
+  const n = 19;
+  for (let i = 0; i < n; i++) {
+    const x = m - 3.3 + (6.6 * i) / (n - 1);
+    if (k.far) g.block(x, 3.065, 1.68, 0.075, 0.07, 0.075, 'tk');
+    else g.lathe(x, 3.06, 1.68, [[0.001, 0], [0.045, 0.04], [0.02, 0.08]], 6, { smooth: 90 });
+  }
   if (!k.far) for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) g.lathe(m - 2.75 + i * 1.1, 3.08, 0.35 + j * 0.45, [[0.001, 0], [0.05, 0.03], [0.02, 0.07]], 6, { smooth: 90 });
   // senkrechtes Leuchtschild quer zur Fassade
   g.use('lack', { tint: 0x1f3440, gloss: 0.5 }).bevel(m - 3.9, 4.6, 0.12, m - 3.62, 9.4, 1.0, 0.04);
   g.use('glatt', { tint: 0xffd694, emit: 0.55 });
-  for (let i = 0; i < (k.far ? 6 : 14); i++) g.lathe(m - 3.76, 4.75 + (i * 4.5) / (k.far ? 5 : 13), 1.02, [[0.001, -0.04], [0.045, 0], [0.001, 0.04]], 6, { smooth: 90 });
+  for (let i = 0; i < 14; i++) {
+    const y = 4.75 + (i * 4.5) / 13;
+    if (k.far) g.block(m - 3.76, y - 0.033, 1.02, 0.072, 0.066, 0.072, 'k');
+    else g.lathe(m - 3.76, y, 1.02, [[0.001, -0.04], [0.045, 0], [0.001, 0.04]], 6, { smooth: 90 });
+  }
   // Schaukästen
   (['p1', 'p4', 'p6', 'p2'] as const).forEach((p, i) => {
     const x = m + (i - 1.5) * 1.5 + (i < 2 ? -0.95 : 0.95) - 0.42;

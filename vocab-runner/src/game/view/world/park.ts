@@ -1,7 +1,7 @@
 // Stadtpark: Rasengleis zwischen Hecken, Lindenallee, Teich, Pavillon, Rosengarten und Brunnen.
 import type { P3 } from '../mesh';
 import { altbau, type AltbauOptions } from './facades';
-import type { Kit } from './kit';
+import { part, type Kit } from './kit';
 import { BLOSSOMS, bush, conifer, crown, flowerBed, hedge, linden, tufts } from './nature';
 import { EDGE, GAUGE, L, LANES, WALK_Y, bench, bin, groovedRails, lamp, planter } from './street';
 
@@ -24,11 +24,13 @@ export function parkBase(k: Kit, t0 = 0, t1 = L) {
   g.use('platten', { tint: 0xc4bdb2 });
   for (const l of LANES) for (const s of [-1, 1]) strip(l + s * GAUGE - 0.2, l + s * GAUGE + 0.2, 0.002);
   groovedRails(k, t0, t1);
-  if (!k.far) {
-    // Trittplatten im Gleis – geben Halt und Rhythmus
-    for (const l of LANES)
-      for (let t = t0 + 0.6; t < t1; t += 1.2) g.use('platten', { tint: k.pick([0xc9c1b5, 0xbdb5a9, 0xd2cabd]) }).bevel(l - 0.3, -0.02, -t - 0.21, l + 0.3, 0.014, -t + 0.21, 0.012, 'b');
-  }
+  // Trittplatten im Gleis – geben Halt und Rhythmus
+  for (const l of LANES)
+    for (let t = t0 + 0.6; t < t1; t += 1.2) {
+      g.use('platten', { tint: k.pick([0xc9c1b5, 0xbdb5a9, 0xd2cabd]) });
+      if (k.far) g.quad([l - 0.3, 0.014, -t + 0.21], [l + 0.3, 0.014, -t + 0.21], [l + 0.3, 0.014, -t - 0.21], [l - 0.3, 0.014, -t - 0.21]);
+      else g.bevel(l - 0.3, -0.02, -t - 0.21, l + 0.3, 0.014, -t + 0.21, 0.012, 'b');
+    }
   for (const s of [-1, 1]) {
     // Bord, Rabatte, Kiesweg
     const q = (x0: number, x1: number, y: number, a0 = 1, a1 = 1) => (s > 0 ? strip(x0, x1, y, a0, a1) : strip(-x1, -x0, y, a1, a0));
@@ -42,8 +44,8 @@ export function parkBase(k: Kit, t0 = 0, t1 = L) {
     g.use('kies', { tint: 0xf1e3c8 });
     q(6.4, 8.8, WALK_Y - 0.02);
     g.use('quader', { tint: 0xd8cfc0 });
-    if (!k.far) q(6.34, 6.44, WALK_Y + 0.01);
-    if (!k.far) q(8.76, 8.86, WALK_Y + 0.01);
+    q(6.34, 6.44, WALK_Y + 0.01);
+    q(8.76, 8.86, WALK_Y + 0.01);
   }
   lamp(k, -1, -(t0 <= 6 && t1 > 6 ? 6 : 1e4));
   lamp(k, 1, -(t0 <= 18 && t1 > 18 ? 18 : 1e4));
@@ -58,8 +60,9 @@ const rise = (x: number, z: number) => {
 function meadow(k: Kit, side: number, hole?: (x: number, t: number) => number) {
   const g = k.g;
   g.use('gras', GRASS);
-  const nu = k.far ? 5 : 12;
-  const nv = k.far ? 4 : 10;
+  // In beiden Fassungen dasselbe Gelände: Sonst würden Ufer, Bäume und Bänke beim Wechsel ein- oder auftauchen.
+  const nu = 12;
+  const nv = 10;
   g.grid(nu, nv, (u, v) => {
     const w = 8.8 + 34 * u * u;
     const x = side > 0 ? w : -(8.8 + 34 * (1 - u) * (1 - u));
@@ -94,22 +97,21 @@ function gazebo(k: Kit, x: number, z: number) {
     const p = at(i, R, 0.36);
     g.lathe(p[0], p[1], p[2], [[0.1, 0], [0.1, 0.12], [0.065, 0.2], [0.055, 2.3], [0.1, 2.42], [0.1, 2.5]], 8, { aoLow: 0.6 });
     const q = at(i + 1, R, 0.36);
-    if (!k.far) {
-      if (i !== 5 && i !== 6) {
-        for (const h of [0.35, 0.85]) g.rod([p[0], p[1] + h, p[2]], [q[0], q[1] + h, q[2]], 0.028, 5);
-        for (let j = 1; j < 6; j++) {
-          const f = j / 6;
-          g.rod([p[0] + (q[0] - p[0]) * f, p[1] + 0.35, p[2] + (q[2] - p[2]) * f], [p[0] + (q[0] - p[0]) * f, p[1] + 0.85, p[2] + (q[2] - p[2]) * f], 0.014, 4);
-        }
-      }
-      // Zierbögen
-      const pts: P3[] = [];
-      for (let j = 0; j <= 6; j++) {
+    if (i !== 5 && i !== 6) {
+      for (const h of [0.35, 0.85]) g.rod([p[0], p[1] + h, p[2]], [q[0], q[1] + h, q[2]], 0.028, 5);
+      for (let j = 1; j < 6; j++) {
         const f = j / 6;
-        pts.push([p[0] + (q[0] - p[0]) * f, p[1] + 2.05 + 0.32 * Math.sin(f * Math.PI), p[2] + (q[2] - p[2]) * f]);
+        g.rod([p[0] + (q[0] - p[0]) * f, p[1] + 0.35, p[2] + (q[2] - p[2]) * f], [p[0] + (q[0] - p[0]) * f, p[1] + 0.85, p[2] + (q[2] - p[2]) * f], 0.014, 4);
       }
-      g.tube(pts, 0.026, 5);
     }
+    // Zierbögen
+    const pts: P3[] = [];
+    const m = k.far ? 4 : 6;
+    for (let j = 0; j <= m; j++) {
+      const f = j / m;
+      pts.push([p[0] + (q[0] - p[0]) * f, p[1] + 2.05 + 0.32 * Math.sin(f * Math.PI), p[2] + (q[2] - p[2]) * f]);
+    }
+    g.tube(pts, 0.026, 5);
     const a = at(i, R + 0.1, 2.86);
     const b = at(i + 1, R + 0.1, 2.86);
     g.quad([a[0], a[1], a[2]], [b[0], b[1], b[2]], [b[0], b[1] + 0.24, b[2]], [a[0], a[1] + 0.24, a[2]]);
@@ -129,13 +131,12 @@ function fountain(k: Kit, x: number, z: number) {
   const g = k.g;
   const y = WALK_Y - 0.04;
   g.use('quader', { tint: 0xe9dec8 });
-  g.lathe(x, y, z, [[2.5, 0], [2.5, 0.12], [2.3, 0.16], [2.24, 0.55], [2.38, 0.6], [2.38, 0.7], [2.05, 0.7], [2.02, 0.35]], k.far ? 16 : 28, { smooth: 30 });
+  g.lathe(x, y, z, [[2.5, 0], [2.5, 0.12], [2.3, 0.16], [2.24, 0.55], [2.38, 0.6], [2.38, 0.7], [2.05, 0.7], [2.02, 0.35]], 28, { smooth: 30 });
   g.lathe(x, y, z, [[0.5, 0.3], [0.3, 0.5], [0.22, 1.3], [0.34, 1.45], [1.15, 1.72], [1.22, 1.84], [1.1, 1.86], [0.4, 1.7]], 20, { smooth: 50 });
   g.lathe(x, y + 1.6, z, [[0.2, 0], [0.13, 0.3], [0.12, 0.8], [0.55, 1.0], [0.6, 1.08], [0.5, 1.1], [0.1, 0.98], [0.06, 1.3], [0.001, 1.42]], 16, { smooth: 50 });
   k.water.raw(0, 0, 0, 0, 0x49a39c);
   k.water.lathe(x, y + 0.56, z, [[2.05, 0], [0.001, 0.001]], 20);
   k.water.lathe(x, y + 1.8, z, [[1.12, 0], [0.001, 0.001]], 14);
-  if (k.far) return;
   // herabfallende Wasserschleier
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
@@ -148,16 +149,15 @@ function fountain(k: Kit, x: number, z: number) {
 function urn(k: Kit, x: number, z: number, c: number) {
   const g = k.g;
   g.use('quader', { tint: 0xeadfc9 }).bevel(x - 0.32, WALK_Y - 0.05, z - 0.32, x + 0.32, WALK_Y + 0.7, z + 0.32, 0.03, 'b', 0.6);
-  g.lathe(x, WALK_Y + 0.7, z, [[0.2, 0], [0.09, 0.1], [0.12, 0.2], [0.34, 0.42], [0.4, 0.5], [0.33, 0.5]], 14, { smooth: 60 });
+  g.lathe(x, WALK_Y + 0.7, z, [[0.2, 0], [0.09, 0.1], [0.12, 0.2], [0.34, 0.42], [0.4, 0.5], [0.33, 0.5], [0.001, 0.44]], 14, { smooth: 60 });
   bush(k, x, WALK_Y + 1.08, z, 0.42, 0.5, undefined, c);
 }
 
 /** Rosenbogen über dem Weg. */
-function roseArch(k: Kit, x: number, z: number, c: number) {
+const roseArch = part((k: Kit, x: number, z: number, c: number) => {
   const g = k.g;
   g.use('lack', { tint: 0x2f3a36, gloss: 0.35 });
-  const n = 12;
-  const pts = (dz: number): P3[] => {
+  const pts = (dz: number, n = 12): P3[] => {
     const o: P3[] = [[x - 1.15, WALK_Y, z + dz]];
     for (let i = 0; i <= n; i++) {
       const a = Math.PI - (i / n) * Math.PI;
@@ -166,7 +166,8 @@ function roseArch(k: Kit, x: number, z: number, c: number) {
     o.push([x + 1.15, WALK_Y, z + dz]);
     return o;
   };
-  g.tube(pts(-0.3), 0.026, 5).tube(pts(0.3), 0.026, 5);
+  const m = k.far ? 7 : 12;
+  g.tube(pts(-0.3, m), 0.026, 5).tube(pts(0.3, m), 0.026, 5);
   const P = pts(0);
   for (let i = 1; i < P.length - 1; i++) {
     const [px, py] = P[i];
@@ -174,10 +175,10 @@ function roseArch(k: Kit, x: number, z: number, c: number) {
     k.card(i % 2 ? 'lindeA' : 'lindeB', [px, py + 0.05, z + 0.12], [0.36, 0, 0.12], [0, 0.36, 0.1], [(px - x) * 0.6, 0.6, 0.7], 0xffffff, 0.9, 0.08, 0.7);
     k.card('bluete', [px + k.r(-0.1, 0.1), py + 0.1, z + 0.36], [0.24, 0, 0], [0, 0.24, 0.05], [0, 0.4, 0.9], c, 1, 0.08, 0.6);
   }
-}
+});
 
 /** Teich mit Schilf, Seerosen und Steg. */
-function pond(k: Kit, side: number) {
+const pond = part((k: Kit, side: number) => {
   const g = k.g;
   const cx = side * 15.5;
   k.water.raw(0, 0, 0, 0, 0x3f8f7d);
@@ -185,12 +186,10 @@ function pond(k: Kit, side: number) {
   // Steg
   g.use('holz', { tint: 0xb58f68, turn: false });
   const x0 = side > 0 ? 8.6 : -14.4;
-  if (k.far) g.box(x0, 0.16, -13, x0 + 5.8, 0.24, -11.6);
-  else {
-    for (let i = 0; i < 20; i++) g.box(x0 + i * 0.29, 0.18, -13, x0 + i * 0.29 + 0.27, 0.24, -11.6, 'b');
-    for (const dx of [1.6, 3.6, 5.5]) for (const z of [-12.95, -11.65]) g.lathe(side > 0 ? x0 + dx : x0 + 5.8 - dx, -0.8, z, [[0.07, 0], [0.07, 1.5], [0.001, 1.52]], 7);
-  }
-  for (let i = 0; i < (k.far ? 6 : 26); i++) {
+  if (k.far) g.box(x0, 0.18, -13, x0 + 5.8, 0.24, -11.6, 'bk', 0.95);
+  else for (let i = 0; i < 20; i++) g.box(x0 + i * 0.29, 0.18, -13, x0 + i * 0.29 + 0.27, 0.24, -11.6, 'b');
+  for (const dx of [1.6, 3.6, 5.5]) for (const z of [-12.95, -11.65]) g.lathe(side > 0 ? x0 + dx : x0 + 5.8 - dx, -0.8, z, [[0.07, 0], [0.07, 1.5], [0.001, 1.52]], 7);
+  for (let i = 0; i < 26; i++) {
     const a = i * 2.39996;
     const q = k.r(0.9, 1.02);
     const x = cx + 0.7 + Math.cos(a) * 6.8 * q;
@@ -200,14 +199,13 @@ function pond(k: Kit, side: number) {
     k.card('gras', [x, 0.05 + s * 0.6, z], [s * 0.6, 0, k.r(-0.2, 0.2)], [0, s, 0], [0, 1, 0.3], k.pick([0xffffff, 0xf0f0c0]), [0.55, 0.55, 1, 1], 0.3, 0.8);
   }
   // Seerosen
-  if (!k.far)
-    for (let i = 0; i < 16; i++) {
-      const x = cx + k.r(-3.6, 5);
-      const z = -12 + k.r(-6, 6);
-      g.use('laub', { tint: 0xe9f5c9, gloss: 0.4 }).lathe(x, -0.165, z, [[0.24, 0], [0.001, 0.012]], 9);
-      if (i % 3 === 0) k.card('bluete', [x, 0.0, z], [0.17, 0, 0], [0, 0.17, 0.05], [0, 0.8, 0.5], 0xffd3e2, 1, 0, 0.4);
-    }
-}
+  for (let i = 0; i < 16; i++) {
+    const x = cx + k.r(-3.6, 5);
+    const z = -12 + k.r(-6, 6);
+    g.use('laub', { tint: 0xe9f5c9, gloss: 0.4 }).lathe(x, -0.165, z, [[0.24, 0], [0.001, 0.012]], 9);
+    if (i % 3 === 0) k.card('bluete', [x, 0.0, z], [0.17, 0, 0], [0, 0.17, 0.05], [0, 0.8, 0.5], 0xffd3e2, 1, 0, 0.4);
+  }
+});
 
 export function buildPark(k: Kit, v: number) {
   const g = k.g;
@@ -343,7 +341,7 @@ export function buildParkEdge(k: Kit, entering: boolean, v: number) {
     const p0 = entering ? t : 0;
     const p1 = entering ? L : t;
     g.use('gras', GRASS);
-    g.grid(k.far ? 4 : 8, k.far ? 2 : 5, (u, w) => {
+    g.grid(k.far ? 7 : 8, k.far ? 3 : 5, (u, w) => {
       const x = s > 0 ? 8.8 + 34 * u * u : -(8.8 + 34 * (1 - u) * (1 - u));
       const tt = p0 + (p1 - p0) * w;
       return [x, rise(x, tt), -tt];

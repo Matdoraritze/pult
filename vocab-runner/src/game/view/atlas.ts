@@ -53,3 +53,7 @@ export const LEAF = {
 
 /** Arten von Fenstern (aMat.x). */
 export const GLASS = { buero: 0, wohnung: 1, laden: 2, cafe: 3, zug: 4, glas: 5 } as const;
+
+/** Rahmen, die das Glas in der einfachen Fassung selbst zeichnet (0 = keiner: dann ist er gebaut oder nicht nötig). */
+export const SASH = { ohne: 0, kreuz: 1, zwei: 2, voll: 3, stahlGitter: 4, stahlZwei: 5, stahlVoll: 6 } as const;
+export type Sash = (typeof SASH)[keyof typeof SASH];

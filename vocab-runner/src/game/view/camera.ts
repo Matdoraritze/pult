@@ -75,6 +75,7 @@ export class CameraRig {
     // 1 = Handy im Querformat: wenig Höhe, aber viel Breite. Längere Brennweite aus größerem Abstand – die Figur
     // bleibt gleich groß, alles in der Ferne (Hindernisse, Antworttafeln) wird deutlich größer.
     const tele = t * clamp((640 - heightPx) / 240, 0, 1);
+    const before = this.fovBase;
     this.fovBase = lerp(lerp(64, 54, t), 41, tele);
     this.back = lerp(lerp(9.0, 7.0, t), 9.6, tele);
     this.height = lerp(lerp(6.0, 4.3, t), 5.0, tele);
@@ -91,7 +92,7 @@ export class CameraRig {
       this.height *= Math.sqrt(k);
     }
     this.cam.aspect = aspect;
-    this.cam.fov = this.fovBase;
+    this.cam.fov += this.fovBase - before; // laufende Kamerabewegung behalten, sonst zuckt das Bild
     this.cam.updateProjectionMatrix();
   }
 

@@ -66,6 +66,11 @@ void main() {
 }`,
 };
 
+/** Bilder aller Schichten: Farben und (falls gebraucht) Höhen */
+type Images = { colors: ImageBitmap[]; heights: ImageBitmap[] };
+
+const names: LayerName[] = LAYER_NAMES.filter((x) => x !== 'glatt');
+
 export class Surfaces {
   readonly albedo: DataArrayTexture;
   relief: WebGLArrayRenderTarget | null = null;
@@ -90,17 +95,40 @@ export class Surfaces {
     t.anisotropy = Math.min(this.aniso, this.renderer.capabilities.getMaxAnisotropy());
   }
 
-  /** Lädt alle Schichten. Nach einem Kontextverlust erneut aufrufen. */
-  async load(): Promise<void> {
+  /** Passt diese Fassung zu einer Grafikstufe? (Die Schärfe im flachen Winkel lässt sich nachträglich ändern.) */
+  fits(size: number, relief: boolean) {
+    return size === this.size && relief === this.withRelief;
+  }
+
+  /** Schärfe im flachen Winkel ändern, ohne etwas neu zu laden. */
+  sharpen(aniso: number) {
+    const { renderer } = this;
+    const ext = renderer.extensions.get('EXT_texture_filter_anisotropic') as EXT_texture_filter_anisotropic | null;
+    const n = Math.min(aniso, renderer.capabilities.getMaxAnisotropy());
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    for (const t of [this.albedo, this.relief?.texture]) {
+      if (!t || t.anisotropy === n) continue;
+      t.anisotropy = n;
+      const { __webglTexture } = renderer.properties.get(t) as { __webglTexture?: WebGLTexture };
+      if (!ext || !__webglTexture) continue;
+      renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, __webglTexture);
+      gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, n);
+      renderer.state.unbindTexture();
+    }
+  }
+
+  /** Bilder aller Schichten holen. */
+  async fetch(): Promise<Images> {
+    const all = (kind: 'c' | 'h') => Promise.all(names.map((x) => loadBitmap(urlOf(x, kind), this.size === 512 ? undefined : this.size)));
+    const [colors, heights] = await Promise.all([all('c'), this.withRelief ? all('h') : []]);
+    return { colors, heights };
+  }
+
+  /** Auf die Grafikkarte legen und einsetzen: in einem Zug, damit nie eine halbe Fassung zu sehen ist. */
+  upload({ colors, heights }: Images) {
     const { renderer, size } = this;
     const n = LAYER_NAMES.length;
-    const names: LayerName[] = LAYER_NAMES.filter((x) => x !== 'glatt');
-    const [colors, heights] = await Promise.all([
-      Promise.all(names.map((x) => loadBitmap(urlOf(x, 'c'), size === 512 ? undefined : size))),
-      this.withRelief ? Promise.all(names.map((x) => loadBitmap(urlOf(x, 'h'), size === 512 ? undefined : size))) : Promise.resolve([] as ImageBitmap[]),
-    ]);
     const gl = renderer.getContext() as WebGL2RenderingContext;
-    if (gl.isContextLost()) return;
 
     // Farbe: Speicher anlegen lassen, Schichten einzeln hochladen
     this.albedo.source.dataReady = false;

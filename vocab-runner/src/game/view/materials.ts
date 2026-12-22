@@ -132,15 +132,17 @@ varying float vAo;
 flat varying vec4 vMat;
 float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+/** Anteil eines Bildpunkts (Breite f), den eine Leiste der halben Breite w im Abstand c bedeckt */
+float bar(float c, float w, float f) { return clamp((w - c) / f + 0.5, 0.0, 1.0) - clamp((-w - c) / f + 0.5, 0.0, 1.0); }
 void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(cameraPosition - vP);
   vec3 t = normalize(vT);
   vec3 b = vec3(0.0, 1.0, 0.0);
   float kind = vMat.x, seed = vMat.y;
-  // Fassung für die Ferne: Rahmen und Sprossen zeichnet das Glas gleich mit
-  bool framed = kind > 7.5;
-  if (framed) kind -= 8.0;
+  // Fassung für die Ferne: Rahmen und Sprossen zeichnet das Glas gleich mit (Nummern siehe SASH in atlas.ts)
+  float sash = floor(kind / 8.0);
+  kind -= sash * 8.0;
   vec2 size = vMat.zw;
   vec2 p = vec2(vUv.x, -vUv.y);
   Light L = lightAt(vW, n);
@@ -285,12 +287,22 @@ void main() {
   // Glanzlicht der Sonne
   vec3 h = normalize(uSunDir + v);
   col += uSunCol * (pow(max(dot(nn, h), 0.0), 900.0) * 14.0 * L.sun);
-  if (framed) {
+  if (sash > 0.5) {
+    bool steel = sash > 3.5;
+    float form = steel ? sash - 3.0 : sash;
     vec2 e = min(p, size - p);
-    float bar = min(min(e.x, e.y), kind < 1.5 ? min(abs(p.x - size.x * 0.5), abs(p.y - size.y * 0.70) + 0.01) : 9.0);
-    vec3 fr = vec3(0.80, 0.78, 0.74) * (kind < 1.5 ? 1.0 : 0.22);
-    vec3 fl = fr * (dayIn + uSunCol * max(0.0, dot(n, uSunDir)) * L.sun);
-    col = mix(fl, col, smoothstep(0.045, 0.075, bar));
+    vec2 f = max(fwidth(p), 1e-4);
+    float clear = (1.0 - bar(e.x - 0.03, 0.035, f.x)) * (1.0 - bar(e.y - 0.03, 0.035, f.y));
+    if (form < 1.5 && steel) {
+      vec2 nn = max(vec2(2.0), floor(size / 0.62 + 0.5));
+      vec2 g = (fract(p / size * nn + 0.5) - 0.5) * size / nn;
+      clear *= (1.0 - bar(g.x, 0.017, f.x)) * (1.0 - bar(g.y, 0.017, f.y));
+    } else if (form < 2.5) {
+      clear *= 1.0 - bar(p.x - size.x * 0.5, 0.04, f.x);
+      if (form < 1.5) clear *= 1.0 - bar(p.y - size.y * 0.7, 0.035, f.y);
+    }
+    vec3 fl = (steel ? vec3(0.05, 0.055, 0.06) : vec3(0.80, 0.78, 0.74)) * (dayIn + uSunCol * max(0.0, dot(n, uSunDir)) * L.sun);
+    col = mix(fl, col, clear);
   }
   col *= vAo;
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));

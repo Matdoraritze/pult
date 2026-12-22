@@ -1,7 +1,7 @@
 // Stahlbrücke über den Fluss: genietetes Fachwerk, Bohlendeck, Gehwege mit Geländer, Türme am Ufer.
 import type { P3 } from '../mesh';
 import { altbau } from './facades';
-import type { Kit } from './kit';
+import { part, type Kit } from './kit';
 import { bush, linden, tufts } from './nature';
 import { FRONT, L, LANES, WALK_Y, ballast, bench, openRails, sidewalk, sleepers } from './street';
 
@@ -12,7 +12,7 @@ const PAINT = { tint: 0x7c3a30, gloss: 0.3 };
 const PAINT2 = { tint: 0x693029, gloss: 0.25 };
 
 /** Doppel-T-Träger zwischen zwei Punkten in der y-z-Ebene bei x. */
-function beam(k: Kit, x: number, a: readonly [number, number], b: readonly [number, number], w: number, h: number, look = PAINT) {
+function beam(k: Kit, x: number, a: readonly [number, number], b: readonly [number, number], w: number, h: number, look = PAINT, end = false) {
   const g = k.g;
   const dy = b[0] - a[0];
   const dz = b[1] - a[1];
@@ -27,6 +27,7 @@ function beam(k: Kit, x: number, a: readonly [number, number], b: readonly [numb
       const j = (i + 1) % 4;
       g.quad(c[0][i], c[1][i], c[1][j], c[0][j], i === 0 ? 0.7 : 1);
     }
+    if (end) g.poly(c[0]);
   };
   if (k.far) {
     slab(-h / 2, h / 2, w / 2);
@@ -40,15 +41,17 @@ function beam(k: Kit, x: number, a: readonly [number, number], b: readonly [numb
 
 /** Knotenblech mit Nieten. */
 function gusset(k: Kit, x: number, y: number, z: number, s: number) {
-  if (k.far) return;
   const g = k.g;
   for (const q of [-1, 1]) {
-    const xx = x + q * 0.1;
+    // in der Ferne genügt die dem Gleis zugewandte Seite ohne Nieten; sie sitzt dort außen auf dem vollen Träger
+    if (k.far && Math.sign(q) === Math.sign(x)) continue;
+    const xx = x + q * (k.far ? 0.155 : 0.1);
     g.use('lack', PAINT2);
     const c: P3[] = [[xx, y - s * 0.6, z + s], [xx, y - s, z + s * 0.4], [xx, y - s, z - s * 0.4], [xx, y - s * 0.6, z - s], [xx, y + s * 0.6, z - s], [xx, y + s, z - s * 0.4], [xx, y + s, z + s * 0.4], [xx, y + s * 0.6, z + s]];
-    if (q > 0) g.poly(c);
+    // beide Bleche zeigen zum Gleis: Von außen sieht sie niemand, zwischen ihnen hindurch schon
+    if (x < 0) g.poly(c);
     else g.poly([...c].reverse());
-    if (Math.sign(q) === -Math.sign(x)) {
+    if (!k.far && Math.sign(q) === -Math.sign(x)) {
       // Nieten nur auf der sichtbaren Innenseite
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + 0.2;
@@ -67,8 +70,8 @@ function truss(k: Kit, t0: number, t1: number) {
   const g = k.g;
   for (const s of [-1, 1]) {
     const x = s * TX;
-    beam(k, x, [0.25, -t0], [0.25, -t1], 0.3, 0.42);
-    beam(k, x, [TOP, -t0], [TOP, -t1], 0.34, 0.4);
+    beam(k, x, [0.25, -t0], [0.25, -t1], 0.3, 0.42, PAINT, true);
+    beam(k, x, [TOP, -t0], [TOP, -t1], 0.34, 0.4, PAINT, true);
     for (let t = Math.ceil(t0 / 6) * 6; t < t1 - 0.01; t += 6) {
       beam(k, x, [0.4, -t], [TOP - 0.2, -t], 0.24, 0.26, PAINT2);
       gusset(k, x, TOP - 0.12, -t, 0.52);
@@ -83,10 +86,6 @@ function truss(k: Kit, t0: number, t1: number) {
   // Querriegel oben mit Eckstreben und Kreuzverband
   for (let t = Math.ceil(t0 / 12) * 12; t < t1 - 0.01; t += 12) {
     g.use('lack', PAINT);
-    if (k.far) {
-      g.box(-TX, TOP - 0.2, -t - 0.12, TX, TOP + 0.12, -t + 0.12, 'lr', 0.8);
-      continue;
-    }
     // Gitterträger: zwei Gurte mit Streben, zu den Pfosten hin gevoutet
     g.box(-TX, TOP + 0.02, -t - 0.12, TX, TOP + 0.14, -t + 0.12, 'lr', 0.8);
     const low: P3[] = [];
@@ -95,14 +94,15 @@ function truss(k: Kit, t0: number, t1: number) {
       const u = (i / n) * 2 - 1;
       low.push([u * TX, TOP - 0.42 - 1.05 * Math.pow(Math.abs(u), 5), -t]);
     }
-    g.tube(low, 0.05, 5);
+    // Der Untergurt ist in der Mitte fast gerade, nur die Vouten außen brauchen alle Punkte.
+    g.tube(k.far ? low.filter((_, i) => i < 4 || i > n - 4 || i === n / 2) : low, 0.05, 5);
     g.use('lack', PAINT2);
     for (let i = 0; i < n; i++) g.rod(i % 2 ? low[i] : [low[i][0], TOP + 0.04, -t], i % 2 ? [low[i + 1][0], TOP + 0.04, -t] : low[i + 1], 0.024, 4);
     if (t + 12 <= t1 + 0.01) g.rod([-TX, TOP + 0.05, -t], [TX, TOP + 0.05, -t - 12], 0.035, 4).rod([TX, TOP + 0.05, -t], [-TX, TOP + 0.05, -t - 12], 0.035, 4);
   }
 }
 
-function deck(k: Kit, t0: number, t1: number) {
+const deck = part((k: Kit, t0: number, t1: number) => {
   const g = k.g;
   // Bohlen quer, Riffelblech zwischen den Gleisen
   g.use('holz', { tint: 0x8c8b86, turn: false });
@@ -123,19 +123,22 @@ function deck(k: Kit, t0: number, t1: number) {
     g.quad([a, 0.008, -t0], [a + 0.72, 0.008, -t0], [a + 0.72, 0.008, -t1], [a, 0.008, -t1]);
     // Kantenträger, Gehweg, Geländer
     g.use('lack', PAINT);
-    g.box(Math.min(s * 4.3, s * 4.62), -0.9, -t1, Math.max(s * 4.3, s * 4.62), 0.34, -t0, 'bkf', 0.6);
+    g.box(Math.min(s * 4.3, s * 4.62), -0.9, -t1, Math.max(s * 4.3, s * 4.62), 0.34, -t0, 'bk', 0.6);
     g.use('holz', { tint: 0xa8a296, turn: true });
     const b = Math.min(s * 5.8, s * 7.4);
     g.quad([b, 0.16, -t0], [b + 1.6, 0.16, -t0], [b + 1.6, 0.16, -t1], [b, 0.16, -t1]);
-    g.use('lack', PAINT2).box(Math.min(s * 7.36, s * 7.5), -0.4, -t1, Math.max(s * 7.36, s * 7.5), 0.2, -t0, 'bkf');
+    g.use('lack', PAINT2).box(Math.min(s * 7.36, s * 7.5), -0.4, -t1, Math.max(s * 7.36, s * 7.5), 0.2, -t0, 'bk');
     g.use('lack', { tint: 0x33403e, gloss: 0.4 });
     for (const y of [0.55, 0.88, 1.24]) g.box(s * 7.43 - 0.02, y - 0.02, -t1, s * 7.43 + 0.02, y + 0.02, -t0, 'kf');
-    if (!k.far) for (let t = t0; t < t1 - 0.01; t += 2) g.lathe(s * 7.43, 0.16, -t, [[0.05, 0], [0.035, 0.06], [0.035, 1.06], [0.06, 1.1], [0.06, 1.16], [0.001, 1.22]], 7, { smooth: 60 });
+    for (let t = t0; t < t1 - 0.01; t += 2) {
+      if (k.far) g.rod([s * 7.43, 0.16, -t], [s * 7.43, 1.34, -t], 0.041, 4);
+      else g.lathe(s * 7.43, 0.16, -t, [[0.05, 0], [0.035, 0.06], [0.035, 1.06], [0.06, 1.1], [0.06, 1.16], [0.001, 1.22]], 7, { smooth: 60 });
+    }
   }
   g.use('lack', { tint: 0x3a3f3d });
   g.quad([-4.4, -0.08, -t0], [4.4, -0.08, -t0], [4.4, -0.08, -t1], [-4.4, -0.08, -t1], 0.35);
   openRails(k, t0, t1, 0);
-}
+});
 
 function river(k: Kit, t0: number, t1: number) {
   k.water.raw(0, 0, 0, 0, 0x2f7f7a);
@@ -168,11 +171,11 @@ function tower(k: Kit, x: number, z: number) {
     g.tri3(p(ax, az, 0.46, 10.7), p(bx, bz, 0.46, 10.7), [x, y + 12.3, z]);
   }
   g.use('metall', { metal: 1, tint: 0xf0c36a, gloss: 0.5 }).lathe(x, y + 12.2, z, [[0.02, 0], [0.03, 0.2], [0.14, 0.3], [0.14, 0.42], [0.03, 0.54], [0.012, 1.1]], 8, { smooth: 60 });
-  if (k.far) return;
+  const flat = k.far ? 'kblrt' : 'k';
   for (const f of [0, 1]) {
     k.at(x, y, z + 0.9);
     k.pane(-0.3, 4.6 + f * 3.6, 0, 0.6, f ? 0.9 : 1.6, 'wohnung', 0xf2ece0, 1);
-    g.use('quader', { tint: 0xf6ebd6 }).box(-0.44, 4.46 + f * 3.6, -0.05, -0.3, 6.3 + f * 2.9, 0.06, 'k').box(0.3, 4.46 + f * 3.6, -0.05, 0.44, 6.3 + f * 2.9, 0.06, 'k').box(-0.44, 6.2 + f * 2.9, -0.05, 0.44, 6.38 + f * 2.9, 0.08, 'k');
+    g.use('quader', { tint: 0xf6ebd6 }).box(-0.44, 4.46 + f * 3.6, -0.05, -0.3, 6.3 + f * 2.9, 0.06, flat).box(0.3, 4.46 + f * 3.6, -0.05, 0.44, 6.3 + f * 2.9, 0.06, flat).box(-0.44, 6.2 + f * 2.9, -0.05, 0.44, 6.38 + f * 2.9, 0.08, flat);
     k.pop();
   }
 }
@@ -212,40 +215,39 @@ function riverRow(k: Kit, z: number) {
   });
 }
 
-export function buildBridge(k: Kit, part: 'in' | 'mid' | 'out', v: number) {
+export function buildBridge(k: Kit, where: 'in' | 'mid' | 'out', v: number) {
   const g = k.g;
-  if (part === 'mid') {
+  if (where === 'mid') {
     deck(k, 0, L);
     truss(k, 0, L);
     river(k, 0, L);
     pier(k, v % 2 ? 6 : 18);
-    if (!k.far) {
-      // Rettungsring am Geländer
-      const x = v % 2 ? 7.36 : -7.36;
-      const ring: P3[] = [];
-      for (let i = 0; i <= 14; i++) ring.push([x, 0.82 + Math.sin((i / 14) * Math.PI * 2) * 0.26, -9 + Math.cos((i / 14) * Math.PI * 2) * 0.26]);
-      g.use('lack', { tint: 0xe7492f, gloss: 0.4 }).tube(ring, 0.06, 6);
-    }
+    // Rettungsring am Geländer
+    const x = v % 2 ? 7.36 : -7.36;
+    const ring: P3[] = [];
+    const m = k.far ? 8 : 14;
+    for (let i = 0; i <= m; i++) ring.push([x, 0.82 + Math.sin((i / m) * Math.PI * 2) * 0.26, -9 + Math.cos((i / m) * Math.PI * 2) * 0.26]);
+    g.use('lack', { tint: 0xe7492f, gloss: 0.4 }).tube(ring, 0.06, 6);
     return;
   }
-  const t = part === 'in' ? 10 : 14;
-  const land = part === 'in' ? [0, t] : [t, L];
-  const water = part === 'in' ? [t, L] : [0, t];
+  const t = where === 'in' ? 10 : 14;
+  const land = where === 'in' ? [0, t] : [t, L];
+  const water = where === 'in' ? [t, L] : [0, t];
   river(k, water[0], water[1]);
   deck(k, water[0], water[1]);
-  truss(k, part === 'in' ? 12 : 0, part === 'in' ? L : 12);
+  truss(k, where === 'in' ? 12 : 0, where === 'in' ? L : 12);
   ballast(k, land[0], land[1]);
   sleepers(k, land[0], land[1], 0.005);
   openRails(k, land[0], land[1], 0.005);
-  quay(k, t, part === 'in' ? 1 : -1);
+  quay(k, t, where === 'in' ? 1 : -1);
   for (const s of [-1, 1]) {
     sidewalk(k, s, land[0], land[1], 11);
     g.use('platten', { tint: 0xddd4c6 });
     const x0 = s > 0 ? 11.4 : -90;
     g.quad([x0, WALK_Y - 0.005, -land[0]], [x0 + 78.6, WALK_Y - 0.005, -land[0]], [x0 + 78.6, WALK_Y - 0.005, -land[1]], [x0, WALK_Y - 0.005, -land[1]]);
-    tower(k, s * 6.9, part === 'in' ? -t + 1.4 : -t - 1.4);
+    tower(k, s * 6.9, where === 'in' ? -t + 1.4 : -t - 1.4);
   }
-  if (part === 'in') {
+  if (where === 'in') {
     for (const s of [-1, 1]) {
       k.facade(s, FRONT + 3.6, 0, 7, WALK_Y);
       altbau(k, 7, { floors: 2, tint: s > 0 ? 0xc3d0c6 : 0xf0cf8e, shops: [], roof: 'ziegel', lintels: ['gesims', 'keil'], shutter: s > 0 ? 0x4f6f86 : undefined, balconies: s < 0 ? [[0, 1]] : undefined });

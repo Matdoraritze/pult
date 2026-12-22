@@ -1,7 +1,7 @@
 // Bahnhofshalle: genietete Stahlbögen mit Glasdach, gusseiserne Säulen, zwei Bahnsteige mit Läden in Ziegelarkaden.
 import { mat4, type P2, type P3 } from '../mesh';
 import { altbau, shopfront, wall, windowUnit, type Hole } from './facades';
-import type { Kit } from './kit';
+import { part, type Kit } from './kit';
 import { L, WALK_Y, ballast, bin, openRails, planter, sleepers } from './street';
 
 const ROT = mat4.rotX(Math.PI / 2);
@@ -28,8 +28,8 @@ function platform(k: Kit, side: number, t0: number, t1: number, back = BACK) {
   };
   // Kante: vorspringender Granit, darunter Klinkersockel
   g.use('beton', { tint: 0xcdc6ba });
-  const top: P2[] = s > 0 ? [[DE, DECK], [DE, DECK - 0.14], [DE + 0.12, DECK - 0.17]] : [[-DE - 0.12, DECK - 0.17], [-DE, DECK - 0.14], [-DE, DECK]];
-  g.extrude(s > 0 ? [...top].reverse() : top, -t1, -t0, { ao: s > 0 ? [0.5, 0.9, 1] : [0.5, 0.9, 1] });
+  if (s > 0) g.extrude([[DE, DECK], [DE, DECK - 0.14], [DE + 0.12, DECK - 0.17]], -t1, -t0, { ao: [1, 0.9, 0.5] });
+  else g.extrude([[-DE - 0.12, DECK - 0.17], [-DE, DECK - 0.14], [-DE, DECK]], -t1, -t0, { ao: [0.5, 0.9, 1] });
   strip(DE, DE + 0.34, DECK);
   g.use('ziegel', { tint: 0xd9c3b4 });
   const f = s * (DE + 0.12);
@@ -46,18 +46,18 @@ function platform(k: Kit, side: number, t0: number, t1: number, back = BACK) {
 function column(k: Kit, x: number, z: number, y = DECK) {
   const g = k.g;
   g.use('lack', IRON);
-  if (k.far) {
-    g.lathe(x, y, z, [[0.2, 0], [0.13, 0.7], [0.11, SPRING - y]], 6);
-    return;
+  if (k.far) g.lathe(x, y, z, [[0.27, 0], [0.2, 0.2], [0.21, 0.8], [0.14, 0.94], [0.12, 4.8], [0.22, 5.08], [0.24, 5.2]], 14, { aoLow: 0.5 });
+  else {
+    g.lathe(x, y, z, [[0.27, 0], [0.27, 0.12], [0.21, 0.18], [0.19, 0.72], [0.23, 0.78], [0.23, 0.86], [0.145, 0.94]], 14, { aoLow: 0.5 });
+    g.lathe(x, y + 0.94, z, [[0.14, 0], [0.115, 3.7], [0.155, 3.75], [0.155, 3.82], [0.12, 3.88], [0.2, 4.12], [0.24, 4.16], [0.24, 4.26]], 14, { smooth: 36 });
   }
-  g.lathe(x, y, z, [[0.27, 0], [0.27, 0.12], [0.21, 0.18], [0.19, 0.72], [0.23, 0.78], [0.23, 0.86], [0.145, 0.94]], 14, { aoLow: 0.5 });
-  g.lathe(x, y + 0.94, z, [[0.14, 0], [0.115, 3.7], [0.155, 3.75], [0.155, 3.82], [0.12, 3.88], [0.2, 4.12], [0.24, 4.16], [0.24, 4.26]], 14, { smooth: 36 });
   g.block(x, y + 5.2, z, 0.36, SPRING - y - 5.2, 0.36, 'bt');
   // Konsolen längs und quer mit Ring
   for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
     const pts: P3[] = [];
-    for (let i = 0; i <= 5; i++) {
-      const a = (i / 5) * Math.PI * 0.5;
+    const m = k.far ? 3 : 5;
+    for (let i = 0; i <= m; i++) {
+      const a = (i / m) * Math.PI * 0.5;
       const e = 0.1 + (1 - Math.cos(a)) * 0.85;
       pts.push([x + dx * e, y + 4.35 + Math.sin(a) * 0.9, z + dz * e]);
     }
@@ -75,7 +75,7 @@ const arcAt = (u: number): P2 => {
 function arch(k: Kit, z: number) {
   const g = k.g;
   g.use('lack', STEEL);
-  const n = k.far ? 10 : 18;
+  const n = 18;
   const outer: P3[] = [];
   const inner: P3[] = [];
   for (let i = 0; i <= n; i++) {
@@ -86,8 +86,7 @@ function arch(k: Kit, z: number) {
     const l = Math.hypot(x / COL, (y - SPRING) / (APEX - SPRING)) || 1;
     inner.push([x - ((x / COL) * d) / l, y - ((y - SPRING + 0.4) / (APEX - SPRING) / l) * d, z]);
   }
-  g.tube(outer, 0.07, k.far ? 4 : 5);
-  if (k.far) return;
+  g.tube(outer, 0.07, 5);
   g.tube(inner, 0.05, 5);
   for (let i = 0; i < n; i++) {
     const a = i % 2 ? outer[i] : inner[i];
@@ -114,20 +113,24 @@ function roof(k: Kit, t0: number, t1: number) {
     else {
       g.use('holz', { tint: 0xc79a6c }).quad([xb, yb + 0.02, -t0], [xa, ya + 0.02, -t0], [xa, ya + 0.02, -t1], [xb, yb + 0.02, -t1], 0.7);
       g.use('blechdach', { tint: 0x7f948f, metal: 0.3 }).quad([xa, ya + 0.09, -t0], [xb, yb + 0.09, -t0], [xb, yb + 0.09, -t1], [xa, ya + 0.09, -t1]);
+      // Kante des Blechs: vorn an der Halle und oben neben dem Glas, durch das man sie sieht
+      g.quad([xa, ya + 0.02, -t0], [xb, yb + 0.02, -t0], [xb, yb + 0.09, -t0], [xa, ya + 0.09, -t0]);
+      if (i === 1) g.quad([xb, yb + 0.02, -t0], [xb, yb + 0.02, -t1], [xb, yb + 0.09, -t1], [xb, yb + 0.09, -t0]);
+      if (i === n - 2) g.quad([xa, ya + 0.02, -t1], [xa, ya + 0.02, -t0], [xa, ya + 0.09, -t0], [xa, ya + 0.09, -t1]);
     }
   }
   // Sprossen des Glasdachs
-  if (!k.far) {
-    g.use('lack', STEEL);
-    for (let t = t0 + 1; t < t1; t += 2) {
-      if (Math.abs(((t + 100) % 8) - 4) < 0.6) continue;
-      const pts: P3[] = [];
-      for (let i = 2; i <= n - 2; i++) {
-        const [x, y] = arcAt((i / n) * 2 - 1);
-        pts.push([x, y - 0.01, -t]);
-      }
-      g.tube(pts, 0.018, 3);
+  g.use('lack', STEEL);
+  for (let t = t0 + 1; t < t1; t += 2) {
+    if (Math.abs(((t + 100) % 8) - 4) < 0.6) continue;
+    const pts: P3[] = [];
+    for (let i = 2; i <= n - 2; i++) {
+      const [x, y] = arcAt((i / n) * 2 - 1);
+      pts.push([x, y - 0.01, -t]);
     }
+    if (!k.far) g.tube(pts, 0.018, 3);
+    // in der Ferne ein schmales Band, dem Betrachter zugewandt
+    else for (let i = 0; i < pts.length - 1; i++) g.quad([pts[i][0], pts[i][1] - 0.02, -t], [pts[i + 1][0], pts[i + 1][1] - 0.02, -t], [pts[i + 1][0], pts[i + 1][1] + 0.015, -t], [pts[i][0], pts[i][1] + 0.015, -t], 0.7);
   }
   // Seitenschiffe
   for (const s of [-1, 1]) {
@@ -143,12 +146,12 @@ function roof(k: Kit, t0: number, t1: number) {
     g.use('blechdach', { tint: 0x7f948f, metal: 0.3 });
     q(a, b, 0.12, true);
     g.use('lack', STEEL).box(s * COL - 0.13, SPRING - 0.42, -t1, s * COL + 0.13, SPRING + 0.04, -t0, 'kft', 0.8);
-    if (!k.far) for (let t = t0 + 2; t < t1; t += 4) g.rod([s * COL, SPRING - 0.2, -t], [s * BACK, SPRING - 1.05, -t], 0.05, 5);
+    for (let t = t0 + 2; t < t1; t += 4) g.rod([s * COL, SPRING - 0.2, -t], [s * BACK, SPRING - 1.05, -t], 0.05, 5);
   }
 }
 
 /** Rückwand: Ziegelbögen mit Läden, Fenstern und Plakaten. */
-function backWall(k: Kit, side: number, t0: number, t1: number, v: number) {
+const backWall = part((k: Kit, side: number, t0: number, t1: number, v: number) => {
   const len = t1 - t0;
   k.facade(side, BACK, t0, t1, DECK);
   const g = k.g;
@@ -174,30 +177,31 @@ function backWall(k: Kit, side: number, t0: number, t1: number, v: number) {
     const x = i * bw;
     g.use('quader', { tint: 0xeee2cc });
     g.box(Math.max(0, x - 0.24), 0, 0, Math.min(len, x + 0.24), H, 0.14, 'kbt', 0.6);
-    if (i < bays && !k.far) {
+    if (i < bays) {
       // Segmentbogen über jedem Feld
-      const seg = 7;
+      const seg = k.far ? 5 : 7;
       for (let j = 0; j < seg; j++) {
         const p = (q: number): P2 => [x + 0.24 + (bw - 0.48) * q, 3.35 + 0.75 * Math.sin(Math.PI * q)];
         const [xa, ya] = p(j / seg);
         const [xb, yb] = p((j + 1) / seg);
         g.quad([xa, ya, 0.1], [xb, yb, 0.1], [xb, yb + 0.24, 0.1], [xa, ya + 0.24, 0.1]);
         g.quad([xb, yb, 0.1], [xa, ya, 0.1], [xa, ya, 0], [xb, yb, 0], 0.6);
+        g.quad([xa, ya + 0.24, 0.1], [xb, yb + 0.24, 0.1], [xb, yb + 0.24, 0], [xa, ya + 0.24, 0]);
       }
     }
   }
-  if (!k.far) {
-    g.use('beton', { tint: 0x9a9186 }).strip(0, len, [[0.05, 0], [0.05, 0.22], [0, 0.26]], { ao: [0.5, 0.9, 1] });
-    for (let i = 0; i < bays; i++) if ((i + v * 2 + (side > 0 ? 1 : 0)) % 3 === 2) {
-      const x = i * bw + bw / 2;
-      (['p1', 'p3', 'p5', 'p6'] as const).slice((i + v) % 3, ((i + v) % 3) + 2).forEach((p, j) => {
-        g.use('metall', { metal: 1, tint: 0xd9b36a, gloss: 0.3 }).box(x - 1.22 + j * 1.28, 1.02, 0, x - 0.06 + j * 1.28, 2.72, 0.05, 'k');
-        k.board(p, x - 1.17 + j * 1.28, 1.08, 0.056, 1.06, 1.52, 0.3);
-      });
-    }
+  g.use('beton', { tint: 0x9a9186 });
+  if (k.far) g.box(0, 0, 0, len, 0.24, 0.05, 'kbtlr', 0.8);
+  else g.strip(0, len, [[0.05, 0], [0.05, 0.22], [0, 0.26]], { ao: [0.5, 0.9, 1] });
+  for (let i = 0; i < bays; i++) if ((i + v * 2 + (side > 0 ? 1 : 0)) % 3 === 2) {
+    const x = i * bw + bw / 2;
+    (['p1', 'p3', 'p5', 'p6'] as const).slice((i + v) % 3, ((i + v) % 3) + 2).forEach((p, j) => {
+      g.use('metall', { metal: 1, tint: 0xd9b36a, gloss: 0.3 }).box(x - 1.22 + j * 1.28, 1.02, 0, x - 0.06 + j * 1.28, 2.72, 0.05, k.far ? 'ktb' : 'k');
+      k.board(p, x - 1.17 + j * 1.28, 1.08, k.far ? 0.062 : 0.056, 1.06, 1.52, 0.3);
+    });
   }
   k.pop();
-}
+});
 
 function hangingSign(k: Kit, x: number, z: number, name: 'gleis1' | 'gleis2' | 'ausgang' | 'st0', w = 1.9) {
   const g = k.g;
@@ -205,13 +209,13 @@ function hangingSign(k: Kit, x: number, z: number, name: 'gleis1' | 'gleis2' | '
   const y = 4.55;
   g.use('lack', { tint: 0x26333a, gloss: 0.4 }).bevel(x - w / 2 - 0.05, y - 0.05, z - 0.07, x + w / 2 + 0.05, y + h + 0.05, z + 0.07, 0.015);
   k.board(name, x - w / 2, y, z + 0.072, w, h, 0.55);
-  if (!k.far) for (const s of [-0.38, 0.38]) g.rod([x + s * w, y + h, z], [x + s * w, 5.9, z], 0.014, 4);
+  for (const s of [-0.38, 0.38]) g.rod([x + s * w, y + h, z], [x + s * w, 5.9, z], 0.014, 4);
 }
 
 function clock(k: Kit, x: number, y: number, z: number, r = 0.42) {
   const g = k.g;
   k.at(x, y, z).push(ROT);
-  g.use('lack', IRON).lathe(0, -0.11, 0, [[r, 0], [r + 0.05, 0.03], [r + 0.05, 0.19], [r, 0.22]], k.far ? 12 : 24);
+  g.use('lack', IRON).lathe(0, -0.11, 0, [[r, 0], [r + 0.05, 0.03], [r + 0.05, 0.19], [r, 0.22]], 24);
   k.pop();
   for (const back of [false, true]) k.board('uhr', -r, -r, back ? -0.115 : 0.115, r * 2, r * 2, 0.45, 0xffffff, back);
   g.rod([0, r, 0], [0, 1.1, 0], 0.025, 5);
@@ -219,26 +223,24 @@ function clock(k: Kit, x: number, y: number, z: number, r = 0.42) {
 }
 
 /** Kiosk-Automat. */
-function vending(k: Kit, side: number, x: number, z: number, tint: number) {
+const vending = part((k: Kit, side: number, x: number, z: number, tint: number) => {
   const g = k.g;
   k.at(x, DECK, z, side > 0 ? -Math.PI / 2 : Math.PI / 2);
   g.use('lack', { tint, gloss: 0.5 }).bevel(-0.45, 0.04, -0.36, 0.45, 1.86, 0.36, 0.03, 'k', 0.6);
   g.use('glatt', { tint: 0xfff2d8, emit: 0.26 }).quad([-0.34, 0.62, 0.362], [0.16, 0.62, 0.362], [0.16, 1.7, 0.362], [-0.34, 1.7, 0.362]);
-  if (!k.far)
-    for (let i = 0; i < 4; i++)
-      for (let j = 0; j < 4; j++) g.use('glatt', { tint: k.pick([0xd8482f, 0x2f7f86, 0xf0b43a, 0x3c7a3f, 0xf4efe2]), emit: 0.12 }).box(-0.31 + i * 0.12, 0.68 + j * 0.26, 0.362, -0.23 + i * 0.12, 0.86 + j * 0.26, 0.39, 'k');
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 4; j++) g.use('glatt', { tint: k.pick([0xd8482f, 0x2f7f86, 0xf0b43a, 0x3c7a3f, 0xf4efe2]), emit: 0.12 }).box(-0.31 + i * 0.12, 0.68 + j * 0.26, 0.362, -0.23 + i * 0.12, 0.86 + j * 0.26, 0.39, k.far ? 'ktb' : 'k');
   g.use('metall', { metal: 1, tint: 0xd0d3d6 }).box(0.22, 0.9, 0.36, 0.38, 1.3, 0.375, 'k');
   k.pop();
-}
+});
 
 /** Gepäckwagen mit Koffern. */
 function luggage(k: Kit, x: number, z: number) {
   const g = k.g;
-  if (k.far) return;
   const y = DECK;
   const box = (dx: number, dy: number, dz: number, sx: number, sy: number, sz: number, tint: number) => {
     g.use('lack', { tint, gloss: 0.25 }).bevel(x + dx - sx / 2, y + dy, z + dz - sz / 2, x + dx + sx / 2, y + dy + sy, z + dz + sz / 2, 0.03);
-    g.use('metall', { metal: 1, tint: 0xd9b36a }).tube([[x + dx - 0.08, y + dy + sy, z + dz], [x + dx - 0.07, y + dy + sy + 0.06, z + dz], [x + dx + 0.07, y + dy + sy + 0.06, z + dz], [x + dx + 0.08, y + dy + sy, z + dz]], 0.012, 4);
+    if (!k.far) g.use('metall', { metal: 1, tint: 0xd9b36a }).tube([[x + dx - 0.08, y + dy + sy, z + dz], [x + dx - 0.07, y + dy + sy + 0.06, z + dz], [x + dx + 0.07, y + dy + sy + 0.06, z + dz], [x + dx + 0.08, y + dy + sy, z + dz]], 0.012, 4);
   };
   box(0, 0.02, 0, 0.28, 0.5, 0.72, 0x7a4a2c);
   box(0, 0.6, 0.04, 0.26, 0.3, 0.52, 0x2f5a60);
@@ -249,8 +251,9 @@ function platformBench(k: Kit, x: number, z: number) {
   const g = k.g;
   g.use('holz', { tint: 0xcf9a63, gloss: 0.2 });
   for (const s of [-1, 1]) {
-    g.bevel(x + s * 0.06, DECK + 0.44, z - 0.95, x + s * 0.5, DECK + 0.49, z + 0.95, 0.012);
-    if (!k.far) g.bevel(x + s * 0.02, DECK + 0.55, z - 0.95, x + s * 0.07, DECK + 0.95, z + 0.95, 0.012);
+    const board = (a: number, b: number, y0: number, y1: number) => g.bevel(x + Math.min(s * a, s * b), DECK + y0, z - 0.95, x + Math.max(s * a, s * b), DECK + y1, z + 0.95, 0.012);
+    board(0.06, 0.5, 0.44, 0.49);
+    board(0.02, 0.07, 0.55, 0.95);
   }
   g.use('lack', IRON);
   for (const dz of [-0.75, 0.75]) g.box(x - 0.44, DECK, z + dz - 0.03, x + 0.44, DECK + 0.44, z + dz + 0.03, 'b', 0.6);
@@ -264,7 +267,7 @@ function gable(k: Kit, t: number) {
   const R = 5.6;
   const cy = 4.5;
   const H = 13.2;
-  const n = k.far ? 10 : 20;
+  const n = 20;
   g.use('ziegel', { tint: 0xf6e2d4 });
   // Wandfläche mit Bogenöffnung
   const ring: P2[] = [];
@@ -298,8 +301,9 @@ function gable(k: Kit, t: number) {
   }
   for (const s of [-1, 1]) {
     g.box(Math.min(s * R, s * R * 1.11), 0, 0, Math.max(s * R, s * R * 1.11), cy, 0.18, 'kbt', 0.6);
-    if (s > 0) g.quad([R, 0, 0.18], [R, 0, -d], [R, cy, -d], [R, cy, 0.18], 0.6);
-    else g.quad([-R, 0, -d], [-R, 0, 0.18], [-R, cy, 0.18], [-R, cy, -d], 0.6);
+    // Laibung unter dem Bogen, zum Durchgang hin
+    if (s > 0) g.quad([R, 0, -d], [R, 0, 0.18], [R, cy, 0.18], [R, cy, -d], 0.6);
+    else g.quad([-R, 0, 0.18], [-R, 0, -d], [-R, cy, -d], [-R, cy, 0.18], 0.6);
     // Eckpfeiler mit Haube
     const c = s * 8.6;
     g.bevel(c - 0.7, 0, 0, c + 0.7, H - 0.6, 0.42, 0.04, 'kb', 0.6);
@@ -321,6 +325,8 @@ function gable(k: Kit, t: number) {
   for (const s of [-1, 1]) {
     const a: P3 = [s * 4.9, H + 0.86, 0.3];
     const b: P3 = [0, H + 3.52, 0.3];
+    const [l, r] = s < 0 ? [a, b] : [b, a];
+    g.quad(r, l, [l[0], l[1], 0.06], [r[0], r[1], 0.06], 0.6);
     if (s < 0) g.quad(a, b, [b[0], b[1] + 0.26, 0.34], [a[0], a[1] + 0.26, 0.34]).quad([a[0], a[1] + 0.26, 0.34], [b[0], b[1] + 0.26, 0.34], [b[0], b[1] + 0.3, -0.6], [a[0], a[1] + 0.3, -0.6]);
     else g.quad(b, a, [a[0], a[1] + 0.26, 0.34], [b[0], b[1] + 0.26, 0.34]).quad([b[0], b[1] + 0.26, 0.34], [a[0], a[1] + 0.26, 0.34], [a[0], a[1] + 0.3, -0.6], [b[0], b[1] + 0.3, -0.6]);
   }

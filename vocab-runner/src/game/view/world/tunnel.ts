@@ -22,20 +22,15 @@ const HALF: readonly P2[] = [
   [1.3, 8.05],
   [0, 8.14],
 ];
-const FAR_HALF: readonly P2[] = [HALF[0], HALF[2], HALF[4], HALF[6]];
 const TILE = 2.75;
 
-const vault = (k: Kit): P2[] => {
-  const h = k.far ? FAR_HALF : HALF;
-  return [...h.map((p) => [-p[0], p[1]] as P2), ...[...h].reverse().slice(1)];
-};
+const VAULT: readonly P2[] = [...HALF.map((p) => [-p[0], p[1]] as P2), ...[...HALF].reverse().slice(1)];
 
 function shell(k: Kit, t0: number, t1: number) {
   const g = k.g;
   // Gewölbe innen: links hoch, über den Scheitel, rechts herunter
   g.use('ziegel', { tint: 0xb9b4b2 });
-  const v = vault(k);
-  g.extrude(v, -t1, -t0, { smooth: 60 });
+  g.extrude(VAULT, -t1, -t0, { smooth: 60 });
   // Wände: Kacheln mit dunklem Band, darüber Putz
   for (const s of [-1, 1]) {
     const w = (x: number, y0: number, y1: number, a0 = 1, a1 = 1) => {
@@ -49,20 +44,19 @@ function shell(k: Kit, t0: number, t1: number) {
     g.use('kacheln', { tint: 0x2f6f68 });
     w(HW - 0.06, TILE, TILE + 0.3);
     g.use('quader', { tint: 0xe9dfcc });
-    if (!k.far) g.box(s > 0 ? HW - 0.1 : -HW, TILE + 0.28, -t1, s > 0 ? HW : -HW + 0.1, TILE + 0.38, -t0, s > 0 ? 'rkf' : 'lkf');
+    g.box(s > 0 ? HW - 0.1 : -HW, TILE + 0.28, -t1, s > 0 ? HW : -HW + 0.1, TILE + 0.38, -t0, s > 0 ? 'rkf' : 'lkf');
     // Randweg mit Kabelkanal
     g.use('beton', { tint: 0xb9b2a7 });
     g.box(s > 0 ? 3.9 : -HW, -0.05, -t1, s > 0 ? HW : -3.9, 0.36, -t0, 'bkf', 0.5);
-    if (!k.far) {
-      g.use('lack', { tint: 0x1f2224 });
-      for (const [y, r] of [[3.55, 0.03], [3.68, 0.022], [3.8, 0.026]] as const) {
-        const pts: P3[] = [];
-        for (let t = t0; t <= t1 + 0.01; t += 1.5) pts.push([s * (HW - 0.09), y - 0.045 * Math.sin(((t % 3) / 3) * Math.PI), -Math.min(t, t1)]);
-        g.tube(pts, r, 4);
-      }
-      g.use('metall', { metal: 1, tint: 0xa9adb0 });
-      for (let t = t0 + (3 - (t0 % 3)) % 3; t < t1; t += 3) g.box(s > 0 ? HW - 0.13 : -HW, 3.48, -t - 0.03, s > 0 ? HW : -HW + 0.13, 3.86, -t + 0.03, s > 0 ? 'r' : 'l');
+    // Kabel hängen zwischen den Haltern leicht durch; auf die Entfernung laufen sie gerade
+    g.use('lack', { tint: 0x1f2224 });
+    for (const [y, r] of [[3.55, 0.03], [3.68, 0.022], [3.8, 0.026]] as const) {
+      const pts: P3[] = [];
+      for (let t = t0; t <= t1 + 0.01; t += k.far ? (t1 - t0) / 3 : 1.5) pts.push([s * (HW - 0.09), y - (k.far ? 0.029 : 0.045 * Math.sin(((t % 3) / 3) * Math.PI)), -Math.min(t, t1)]);
+      g.tube(pts, r, 4);
     }
+    g.use('metall', { metal: 1, tint: 0xa9adb0 });
+    for (let t = t0 + (3 - (t0 % 3)) % 3; t < t1; t += 3) g.box(s > 0 ? HW - 0.13 : -HW, 3.48, -t - 0.03, s > 0 ? HW : -HW + 0.13, 3.86, -t + 0.03, (s > 0 ? 'r' : 'l') + (k.far ? 'ktb' : ''));
   }
   // Fahrbahn: Betonplatte mit Rinne
   g.use('beton', { tint: 0xa59e94 });
@@ -79,8 +73,7 @@ function shell(k: Kit, t0: number, t1: number) {
 function rib(k: Kit, z: number, w = 0.55, d = 0.16) {
   const g = k.g;
   g.use('quader', { tint: 0xd8d0c2 });
-  const v = vault(k);
-  const full: P2[] = [[-HW, 0.3], ...v, [HW, 0.3]];
+  const full: P2[] = [[-HW, 0.3], ...VAULT, [HW, 0.3]];
   const inner = full.map(([x, y]): P2 => {
     const cy = 3.4;
     const l = Math.hypot(x, Math.max(0, y - cy)) || 1;
@@ -97,7 +90,7 @@ function rib(k: Kit, z: number, w = 0.55, d = 0.16) {
       if (q > 0) g.quad(e, c, b, a, 0.75);
       else g.quad(c, e, a, b, 0.75);
     }
-  if (!k.far) for (const s of [-1, 1]) g.bevel(Math.min(s * (HW - 0.34), s * HW), 0.3, z - w / 2 - 0.08, Math.max(s * (HW - 0.34), s * HW), 0.95, z + w / 2 + 0.08, 0.04, 'b' + (s > 0 ? 'r' : 'l'), 0.6);
+  for (const s of [-1, 1]) g.bevel(Math.min(s * (HW - 0.34), s * HW), 0.3, z - w / 2 - 0.08, Math.max(s * (HW - 0.34), s * HW), 0.95, z + w / 2 + 0.08, 0.04, 'b' + (s > 0 ? 'r' : 'l'), 0.6);
 }
 
 /** Hängeleuchte: Röhre in einem Blechtrog, an zwei Stangen (Lage muss zu tunnelLamps() im Shader passen). */
@@ -106,10 +99,8 @@ function lampAt(k: Kit, s: number, z: number) {
   const x = s * 2.55;
   g.use('lack', { tint: 0x3d4a48, gloss: 0.4 });
   g.extrude([[x + 0.17, 6.34], [x + 0.06, 6.5], [x - 0.06, 6.5], [x - 0.17, 6.34]], z - 0.8, z + 0.8);
-  if (!k.far) {
-    for (const q of [-0.6, 0.6]) g.rod([x, 6.5, z + q], [x, 7.72, z + q], 0.014, 4);
-    for (const q of [-0.8, 0.8]) g.box(x - 0.17, 6.3, z + q - 0.02, x + 0.17, 6.5, z + q + 0.02);
-  }
+  for (const q of [-0.6, 0.6]) g.rod([x, 6.5, z + q], [x, 7.72, z + q], 0.014, 4);
+  for (const q of [-0.8, 0.8]) g.box(x - 0.17, 6.3, z + q - 0.02, x + 0.17, 6.5, z + q + 0.02, k.far ? 'klrt' : '');
   g.use('glatt', { tint: 0xffe3b0, emit: 0.74 });
   g.extrude([[x - 0.1, 6.36], [x - 0.05, 6.31], [x + 0.05, 6.31], [x + 0.1, 6.36]], z - 0.76, z + 0.76, { smooth: 60 });
 }
@@ -131,11 +122,18 @@ function niche(k: Kit, s: number, t: number) {
 
 function pipes(k: Kit, s: number, t0: number, t1: number) {
   const g = k.g;
-  if (k.far) return;
   for (const [y, r, c] of [[0.62, 0.09, 0xb8453a], [0.86, 0.06, 0x51626a]] as const) {
     g.use('lack', { tint: c, gloss: 0.35 }).tube([[s * (HW - 0.2), y, -t0], [s * (HW - 0.2), y, -(t0 + t1) / 2], [s * (HW - 0.2), y, -t1]], r, 8);
-    for (let t = t0 + 1; t < t1; t += 2.4) g.at(s * (HW - 0.2), y, -t).push(ROT).lathe(0, -0.05, 0, [[r * 1.3, 0], [r * 1.3, 0.1]], 8).pop().pop();
+    if (!k.far) for (let t = t0 + 1; t < t1; t += 2.4) g.at(s * (HW - 0.2), y, -t).push(ROT).lathe(0, -0.05, 0, [[r * 1.3, 0], [r * 1.3, 0.1]], 8).pop().pop();
   }
+}
+
+/** Docke der Balustrade für die Ferne: nur der Umriss von vorn, die Normalen gewölbt wie beim gedrehten Stein. */
+function baluster(k: Kit, x: number, y: number, z: number) {
+  const L: P3 = [-0.8, 0, 0.6];
+  const R: P3 = [0.8, 0, 0.6];
+  const p = [[0.1, 0], [0.055, 0.14], [0.115, 0.42], [0.062, 0.72], [0.1, 0.88]];
+  for (let i = 0; i < p.length - 1; i++) k.g.quad([x - p[i][0], y + p[i][1], z], [x + p[i][0], y + p[i][1], z], [x + p[i + 1][0], y + p[i + 1][1], z], [x - p[i + 1][0], y + p[i + 1][1], z], 1, [L, R, R, L]);
 }
 
 /** Portal: Wandscheibe mit Bogenöffnung, Keilsteinkranz, Gesims, Balustrade. */
@@ -143,8 +141,7 @@ function portal(k: Kit, t: number) {
   const g = k.g;
   const W = 15;
   const H = 10.6;
-  const h = k.far ? FAR_HALF : HALF;
-  const ring: P2[] = [[-HW, 0], ...h.map((p) => [-p[0], p[1]] as P2), ...[...h].reverse().slice(1), [HW, 0]];
+  const ring: P2[] = [[-HW, 0], ...VAULT, [HW, 0]];
   k.at(0, 0, -t);
   g.use('quader', { tint: 0xcfc6b8 });
   wall(k, -W, -HW, 0, H);
@@ -158,7 +155,7 @@ function portal(k: Kit, t: number) {
   g.axis = null;
   // Keilsteine: abwechselnd lange und kurze Steine
   const c: P2 = [0, 4.2];
-  const steps = k.far ? 9 : 19;
+  const steps = 19;
   const path: P2[] = [];
   const total = ring.length - 1;
   for (let i = 0; i <= steps; i++) {
@@ -200,18 +197,18 @@ function portal(k: Kit, t: number) {
     }
   g.strip(-W, W, [[0, H - 0.55], [0.18, H - 0.48], [0.26, H - 0.22], [0.62, H - 0.08], [0.64, H + 0.14], [0, H + 0.2]], { smooth: 40, ao: [0.6, 0.6, 0.8, 1, 1, 1] });
   g.box(-W, H + 1.05, -0.12, W, H + 1.25, 0.36, '');
-  if (k.far) g.box(-W, H + 0.2, 0, W, H + 1.05, 0.2, 'kb', 0.8);
-  else {
-    for (let x = -W + 0.4; x < W; x += 0.62) g.lathe(x, H + 0.18, 0.14, [[0.1, 0], [0.1, 0.06], [0.05, 0.14], [0.12, 0.42], [0.06, 0.72], [0.1, 0.8], [0.1, 0.88]], 7, { smooth: 60 });
-    for (const x of [-12.6, -6.7, 0, 6.7, 12.6]) g.bevel(x - 0.34, H + 0.16, -0.16, x + 0.34, H + 1.45, 0.44, 0.04, 'b');
+  for (let x = -W + 0.4; x < W; x += 0.62) {
+    if (k.far) baluster(k, x, H + 0.18, 0.16);
+    else g.lathe(x, H + 0.18, 0.14, [[0.1, 0], [0.1, 0.06], [0.05, 0.14], [0.12, 0.42], [0.06, 0.72], [0.1, 0.8], [0.1, 0.88]], 7, { smooth: 60 });
   }
+  for (const x of [-12.6, -6.7, 0, 6.7, 12.6]) g.bevel(x - 0.34, H + 0.16, -0.16, x + 0.34, H + 1.45, 0.44, 0.04, 'b');
   // Tafel (sie sitzt vorn auf dem Schlussstein) und Wandlaternen
   g.use('metall', { metal: 1, tint: 0xd9b36a, gloss: 0.3 }).bevel(-1.7, H - 1.6, 0.02, 1.7, H - 0.9, 0.42, 0.02, 'k');
   k.board('tunnel', -1.6, H - 1.55, 0.425, 3.2, 0.6, 0.25);
   for (const s of [-1, 1]) {
     const x = s * 6.7;
     g.use('lack', { tint: 0x2b302f, gloss: 0.4 });
-    if (!k.far) g.tube([[x, 4.3, 0.5], [x, 4.15, 0.75], [x, 4.35, 0.92], [x, 4.55, 0.92]], 0.03, 6);
+    g.tube([[x, 4.3, 0.5], [x, 4.15, 0.75], [x, 4.35, 0.92], [x, 4.55, 0.92]], 0.03, 6);
     g.lathe(x, 5.12, 0.92, [[0.26, 0], [0.18, 0.14], [0.05, 0.24], [0.03, 0.36], [0.001, 0.38]], 8, { smooth: 30 }).lathe(x, 4.5, 0.92, [[0.05, 0], [0.13, 0.05], [0.15, 0.08]], 8);
     g.use('glatt', { tint: 0xffdc9c, emit: 0.5 }).lathe(x, 4.58, 0.92, [[0.13, 0], [0.2, 0.54]], 8);
   }
@@ -224,10 +221,9 @@ function portal(k: Kit, t: number) {
 function hill(k: Kit, t: number) {
   const g = k.g;
   const H = 10.7;
-  const n = k.far ? 8 : 16;
   g.use('gras', { tint: 0xc9cfa2 });
   const top = (x: number, z: number) => H + 5.2 * Math.min(1, z / 15) + Math.sin(x * 0.31) * 0.5 * Math.min(1, z / 4) + Math.abs(x) * 0.06;
-  g.grid(n, k.far ? 3 : 6, (u, v) => {
+  g.grid(16, 6, (u, v) => {
     const x = -34 + 68 * u;
     const z = 15 * v;
     return [x, top(x, z), -t - z];

@@ -52,6 +52,71 @@ function firstIn(g: BufferGeometry, box: Box): string | null {
   return null;
 }
 
+/** Eine Zelle des Raums: Oberfläche darin (m²) und ihre Farbe (Summe, mit der Fläche gewichtet). */
+interface Cell {
+  area: number;
+  tint: P;
+}
+
+/** Oberflächen eines Bausatzes auf Würfel der Kantenlänge size verteilt. */
+function cells(kit: Kit, size: number): Map<string, Cell> {
+  const map = new Map<string, Cell>();
+  for (const n of PART_NAMES as readonly PartName[]) {
+    if (n === 'signMirrored' || !kit[n].ni) continue;
+    const g = kit[n].build();
+    const t = g.attributes.aTint;
+    for (let i = 0; i < g.index!.count; i += 3) {
+      const [A, B, C] = corners(g, i);
+      const u = [0, 1, 2].map((a) => B[a] - A[a]);
+      const w = [0, 1, 2].map((a) => C[a] - A[a]);
+      const area = Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2;
+      if (area < 1e-7) continue;
+      // große Dreiecke in m² kleine teilen, jedes zählt mit seinem Schwerpunkt
+      const m = Math.min(60, Math.ceil(Math.max(Math.hypot(...u), Math.hypot(...w)) / (size * 0.4)));
+      const j = g.index!.getX(i);
+      for (let x = 0; x < m; x++)
+        for (let y = 0; y < m - x; y++)
+          for (const third of y < m - x - 1 ? [1 / 3, 2 / 3] : [1 / 3]) {
+            const id = [0, 1, 2].map((a) => Math.floor((A[a] + (u[a] * (x + third) + w[a] * (y + third)) / m) / size)).join();
+            const cell = map.get(id) ?? { area: 0, tint: [0, 0, 0] };
+            cell.area += area / (m * m);
+            [t.getX(j), t.getY(j), t.getZ(j)].forEach((c, a) => (cell.tint[a] += (c * area) / (m * m)));
+            map.set(id, cell);
+          }
+    }
+  }
+  return map;
+}
+
+/** Anteil der Flächen in a, an deren Stelle (samt Nachbarzellen) es in b nichts gibt. */
+function lonely(a: Map<string, Cell>, b: Map<string, Cell>, size: number): number {
+  let all = 0;
+  let alone = 0;
+  for (const [id, { area }] of a) {
+    all += area;
+    if (area < 0.25 * size * size) continue;
+    const [x, y, z] = id.split(',').map(Number);
+    let there = 0;
+    for (let i = 0; i < 27; i++) there += b.get([x - 1 + (i % 3), y - 1 + (Math.floor(i / 3) % 3), z - 1 + Math.floor(i / 9)].join())?.area ?? 0;
+    if (there < area * 0.15) alone += area;
+  }
+  return alone / all;
+}
+
+/** Mittlerer Farbunterschied (0–1) dort, wo beide Fassungen nennenswert Fläche haben. */
+function colorGap(a: Map<string, Cell>, b: Map<string, Cell>, size: number): number {
+  let sum = 0;
+  let all = 0;
+  for (const [id, p] of a) {
+    const q = b.get(id);
+    const area = Math.min(p.area, q?.area ?? 0);
+    if (!q || area < 0.4 * size * size) continue;
+    sum += area * Math.max(...[0, 1, 2].map((i) => Math.abs(p.tint[i] / p.area - q.tint[i] / q.area)));
+    all += area;
+  }
+  return sum / all;
+}
+
 /** Zahlen in Ordnung, Verweise gültig; liefert Ausmaße und den Anteil der Fläche, deren Vorderseite zur Normalen passt. */
 function sound(g: BufferGeometry, name: string) {
   const p = g.attributes.position;
@@ -73,6 +138,7 @@ function sound(g: BufferGeometry, name: string) {
   let max = 0;
   let good = 0;
   let all = 0;
+  let blind = 0;
   for (let i = 0; i < idx.count; i += 3) {
     const [A, B, C] = corners(g, i);
     const j = idx.getX(i);
@@ -83,7 +149,9 @@ function sound(g: BufferGeometry, name: string) {
     const area = Math.hypot(...f);
     all += area;
     if (f[0] * n.getX(j) + f[1] * n.getY(j) + f[2] * n.getZ(j) >= 0) good += area;
+    if (area > 1e-6) for (const q of [0, 1, 2]) if (Math.hypot(n.getX(idx.getX(i + q)), n.getY(idx.getX(i + q)), n.getZ(idx.getX(i + q))) < 0.5) blind++;
   }
+  expect(blind, `${name}: Fläche ohne Richtung bliebe schwarz`).toBe(0);
   expect(max, `${name}: Verweis ins Leere`).toBeLessThan(p.count);
   return { lo, hi, tris: idx.count / 3, front: good / all };
 }
@@ -109,10 +177,37 @@ describe('Weltabschnitte', () => {
       expect(firstIn(g, [[-half, 0.45, -28], [half, 4.2, 4]]), `${key} ${n} steht auf der Strecke`).toBeNull();
       expect(firstIn(g, [[-2.3, 4.2, -28], [2.3, 6.9, 4]]), `${key} ${n} hängt vor der Kamera`).toBeNull();
     }
-    // Budget: viele ferne Abschnitte sind gleichzeitig im Bild, nahe nur zwei bis vier
-    expect(tris, key).toBeLessThan(far ? 10_000 : 30_000);
+    // Budget: viele ferne Abschnitte sind gleichzeitig im Bild, nahe nur zwei bis vier. Gemessen über 2,5 km: im
+    // sparsamsten Modus höchstens 220 000 Dreiecke je Bild.
+    expect(tris, key).toBeLessThan(far ? 12_000 : 30_000);
     if (far) near.set(key.slice(0, -1), tris);
     else expect(near.get(key.slice(0, -1))!, `${key}: ferne Fassung spart nichts`).toBeLessThan(tris);
+  });
+});
+
+// Läuft man auf etwas zu, wechselt es von der einfachen auf die genaue Fassung. Stünde dabei ein Baum woanders oder
+// hätte ein Haus eine andere Farbe, spränge das Bild.
+describe('Einfache und genaue Fassung zeigen dasselbe', () => {
+  const compare = (near: Kit, far: Kit, size: number, gap = 0.015) => {
+    const n = cells(near, size);
+    const f = cells(far, size);
+    expect(lonely(n, f, size), 'fehlt in der einfachen Fassung').toBeLessThan(0.001);
+    expect(lonely(f, n, size), 'gibt es nur in der einfachen Fassung').toBeLessThan(0.001);
+    expect(colorGap(n, f, size), 'Farben weichen ab').toBeLessThan(gap);
+  };
+  it.each(allKeys().filter((k) => k.endsWith(':n')))('Abschnitt %s', (key) => compare(buildKit(key), buildKit(`${key.slice(0, -1)}f`), 1));
+  // Bei den beiden kleinen fallen schon die weggelassenen Rückseiten der Riemen und Bretter ins Gewicht.
+  it.each([
+    ['Absperrung', buildBarrier, 0.03],
+    ['Gepäckwagen', buildCart, 0.055],
+    ['Balken', buildOverhead, 0.015],
+    ['Plane', buildTarp, 0.015],
+    ...LIVERIES.map((l, i) => [`Bahn ${i + 1}`, (k: Kit) => buildTram(k, l), 0.015] as const),
+  ] as const)('%s', (_name, build, gap) => {
+    const [near, far] = [false, true].map((f) => new Kit(3, f));
+    build(near);
+    build(far);
+    compare(near, far, 0.3, gap);
   });
 });
 

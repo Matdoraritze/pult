@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LOCAL_OCR_MB, localOcrCached, localOcrSupported, preloadLocalOcr } from '../../ocr/handschrift/local-ocr.js';
 import type { Engine } from '../../game/engine';
+import type { QualityName } from '../../game/view/quality';
 import { lang } from '../../vocab/languages';
 import { activeList, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
 import type { Direction, Graphics, Tempo } from '../../vocab/types';
@@ -15,7 +16,7 @@ const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
 
 const GRAPHICS_NAME = { low: 'Niedrig', medium: 'Mittel', high: 'Hoch' } as const;
 
-export function Settings({ engine }: { engine: Engine | null }) {
+export function Settings({ engine, quality }: { engine: Engine | null; quality: QualityName | null }) {
   const settings = useStore((s) => s.profile.settings);
   const storage = useStore((s) => s.storage);
   useStore((s) => s.profile.activeListId);
@@ -125,8 +126,8 @@ export function Settings({ engine }: { engine: Engine | null }) {
         </div>
       </div>
       <p class="section-note">
-        {settings.graphics === 'auto' && engine
-          ? `Auto richtet sich nach deinem Gerät, gerade: ${GRAPHICS_NAME[engine.quality]}. Wird es zu langsam, schaltet das Spiel von selbst zurück.`
+        {settings.graphics === 'auto' && quality
+          ? `Auto richtet sich nach deinem Gerät, gerade: ${GRAPHICS_NAME[quality]}. Wird es zu langsam, schaltet das Spiel von selbst zurück.`
           : 'Niedrig spart Akku und läuft auf älteren Geräten flüssiger. Hoch zeigt weiche Schatten, Reliefs und Sonnenstrahlen.'}
       </p>
 

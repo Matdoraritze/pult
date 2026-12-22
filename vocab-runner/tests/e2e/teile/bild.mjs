@@ -1,5 +1,5 @@
 // Bild: Grafikstufen umschalten, alle Figuren, Welt ohne Hintergrund-Worker.
-import { PHONE, assert, check, focus, info, shot, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, info, shot, sleep, until, watch } from '../lib.mjs';
 
 const FIGURES = ['juna', 'ben', 'lia', 'kenji', 'zoe', 'flinn', 'robo', 'nova'];
 
@@ -52,6 +52,101 @@ export default async function ({ browser, BASE }) {
     await pick('Niedrig');
     await until(async () => (await info(page)).quality === 'low', 40000, '„Niedrig“ wirkt nicht');
     return seen.slice(0, 3).map((s) => `${s.name}: ${s.calls} Draw Calls, ${Math.round(s.tris / 1000)}k Dreiecke`).join(' · ');
+  });
+
+  await check('Grafikstufen: schnelles Hin und Her, Umschalten beim Laden, Bilder nicht erreichbar', async () => {
+    const quick = await browser.newContext({ ...PHONE, deviceScaleFactor: 1, serviceWorkers: 'block' });
+    const p = await quick.newPage();
+    focus(p);
+    const bad = [];
+    p.on('pageerror', (e) => bad.push(e.message));
+    const heights = /\.h-[\w-]+\.webp/; // Höhenbilder: nur Mittel und Hoch brauchen sie
+    const pick = (name) => p.getByRole('radio', { name, exact: true }).or(p.getByRole('button', { name, exact: true })).first().click();
+    const level = async () => (await info(p)).quality;
+    /** Standbild der ruhenden Bühne als Fingerabdruck, dazu die geladene Fassung der Oberflächen */
+    const still = () =>
+      p.evaluate(() => {
+        const e = window.__engine;
+        e.stage.frugal = false; // auf dem langsamen Testrechner lässt die Automatik sonst den Lichtschein weg
+        e.stage.render(e.rig.cam);
+        const gl = e.renderer.getContext();
+        const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        window.__stills ??= [];
+        const i = window.__stills.push(px) - 1;
+        const s = e.stage.surfaces;
+        return { i, relief: !!s.relief, size: s.size, figure: e.character.data.color.image.width };
+      });
+    const differ = (a, b) =>
+      p.evaluate(([a, b]) => {
+        const [x, y] = [window.__stills[a.i], window.__stills[b.i]];
+        if (x.length !== y.length) return 1;
+        let n = 0;
+        for (let k = 0; k < x.length; k += 4) if (Math.abs(x[k] - y[k]) + Math.abs(x[k + 1] - y[k + 1]) + Math.abs(x[k + 2] - y[k + 2]) > 12) n++;
+        return n / (x.length / 4);
+      }, [a, b]);
+    /** Warten, bis Oberflächen und Häuser fertig sind; danach steht die Bühne in ihrer endgültigen Fassung. */
+    const calm = async () => {
+      await until(() => p.evaluate(() => !window.__engine.stage.fitting), 30000, 'Oberflächen laden endlos');
+      await until(() => p.evaluate(() => window.__engine.world.factory.done), 30000, 'Welt wird nicht fertig gebaut');
+      await p.evaluate(() => window.__engine.frame(0));
+    };
+
+    // schon während des Ladens umstellen
+    await p.goto(`${BASE}#/einstellungen`);
+    await pick('Hoch');
+    await until(async () => await p.evaluate(() => !!window.__engine?.raf || !!window.__engine?.character?.data), 60000, 'Bühne nicht bereit');
+    await p.goto(`${BASE}#/`);
+    await p.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+    await p.goto(`${BASE}#/einstellungen`);
+    await until(async () => (await level()) === 'high', 30000, 'Wahl während des Ladens verloren');
+    await calm();
+    const before = await still();
+    assert(before.relief && before.size === 512 && before.figure === 1024, `nach dem Laden: ${JSON.stringify(before)}`);
+
+    // schnell hin und her: Es zählt die letzte Wahl, das Bild ist dasselbe wie vorher
+    for (const name of ['Niedrig', 'Hoch', 'Niedrig', 'Mittel', 'Niedrig', 'Hoch']) await pick(name);
+    await p.waitForTimeout(300);
+    await calm();
+    assert((await level()) === 'high', `gewählt ist Hoch, gezeichnet wird ${await level()}`);
+    const after = await still();
+    assert(after.relief && after.size === 512, `nach dem Hin und Her: ${JSON.stringify(after)}`);
+    const d = await differ(before, after);
+    // Kamera, Relief und Schatten müssen stimmen; nur Haare und Arme der Figur schwingen vielleicht noch anders
+    assert(d < 0.03, `Bild nach dem Hin und Her anders: ${(d * 100).toFixed(1)} % der Pixel`);
+
+    // „Auto“ nennt die Stufe, die wirklich gilt (die Software-Grafik der Testumgebung zählt als schwaches Gerät).
+    // Langsames Netz: Die Bilder für „Hoch“ kommen erst an, wenn längst wieder „Niedrig“ gilt, und zählen dann nicht mehr.
+    await p.route(heights, async (r) => {
+      await sleep(900);
+      await r.continue();
+    });
+    for (const name of ['Niedrig', 'Hoch', 'Auto']) await pick(name);
+    await until(async () => (await level()) === 'low', 30000, '„Auto“ wirkt nicht');
+    await p.getByText('gerade: Niedrig').waitFor({ timeout: 3000 });
+    await p.waitForTimeout(1500);
+    await calm();
+    await p.unroute(heights);
+    const low = await still();
+    assert(!low.relief && low.size === 256, `in „Niedrig“: ${JSON.stringify(low)}`);
+
+    // Netz weg: Die bisherige Stufe bleibt vollständig stehen und nichts stürzt ab
+    await p.route(heights, (r) => r.abort());
+    await p.evaluate(() => caches.keys().then((k) => Promise.all(k.map((x) => caches.delete(x)))));
+    await pick('Mittel');
+    await p.waitForTimeout(300);
+    await calm();
+    const kept = await still();
+    const blocked = (await level()) === 'low';
+    if (blocked) assert((await differ(low, kept)) < 0.03, 'Bild nach dem Netzausfall verändert');
+    await p.unroute(heights);
+    await pick('Hoch');
+    await until(async () => (await level()) === 'high', 30000, 'nach dem Netzausfall kein Umschalten mehr möglich');
+    await calm();
+    assert((await still()).relief, 'nach dem Netzausfall fehlt das Relief');
+    assert(!bad.length, bad.slice(0, 3).join(' | '));
+    await quick.close();
+    return `Abweichung nach sechsmal Umschalten ${(d * 100).toFixed(2)} %, ohne Netz ${blocked ? 'bleibt die Stufe stehen' : 'half der Zwischenspeicher'}`;
   });
 
   await check('Alle acht Figuren erscheinen in der Auswahl und bewegen sich', async () => {

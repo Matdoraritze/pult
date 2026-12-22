@@ -2,7 +2,7 @@
 // x quer (−links, +rechts), y hoch, z nach hinten negativ (Strecke t = −z).
 import { STREET_LAMP } from '../../config';
 import { mat4, type P2, type P3 } from '../mesh';
-import type { Kit } from './kit';
+import { part, type Kit } from './kit';
 import type { SignName } from './signs';
 import { bush, linden, treePit } from './nature';
 import { awning } from './facades';
@@ -68,7 +68,8 @@ export function sleepers(k: Kit, t0: number, t1: number, y: number, kind: 'beton
       const j = kind === 'holz' ? k.r(-0.03, 0.03) : 0;
       g.use(kind, { tint: kind === 'holz' ? k.pick([0x8f7a68, 0x7d6b5c, 0x9a8674]) : 0xbdb5aa, turn: false });
       if (k.far) {
-        g.quad([l - 1.12, y, -t + 0.12], [l + 1.12, y, -t + 0.12], [l + 1.12, y, -t - 0.12], [l - 1.12, y, -t - 0.12], 0.9);
+        // Oberseite und die dem Läufer zugewandte Kante
+        g.box(l - 1.12 + j, y - 0.045, -t - 0.12, l + 1.12 + j, y, -t + 0.12, 'bklr', 0.72);
         continue;
       }
       g.box(l - 1.12 + j, y - 0.09, -t - 0.12, l + 1.12 + j, y, -t + 0.12, 'bk', 0.55);
@@ -148,6 +149,9 @@ export function sidewalk(k: Kit, side: number, t0 = 0, t1 = L, front = FRONT) {
     g.extrude(p, -t1, -t0);
   }
   q(e + (k.far ? 0 : 0.03), e + 0.2, y);
+  // Stirnseite: Der Abschnitt davor kann tiefer liegen oder eine schmalere Einfassung haben
+  const lo = Math.min(s * e, s * (front + 0.5));
+  g.quad([lo, -0.02, -t0], [lo + front + 0.5 - e, -0.02, -t0], [lo + front + 0.5 - e, y, -t0], [lo, y, -t0], [0.55, 0.55, 1, 1]);
   g.use('pflaster', { tint: 0xbdb5ab });
   q(e + 0.2, e + 0.72, y);
   g.use('platten', { tint: 0xd9d0c4 });
@@ -170,8 +174,7 @@ export function crossing(k: Kit, t: number, w = 3) {
 }
 
 export function manhole(k: Kit, x: number, y: number, z: number) {
-  if (k.far) return;
-  k.g.use('riffel', { metal: 0.8, tint: 0x8c8782 }).lathe(x, y, z, [[0.36, 0.004], [0.34, 0.012], [0.001, 0.013]], 18);
+  k.g.use('riffel', { metal: 0.8, tint: 0x8c8782 }).lathe(x, y, z, k.far ? [[0.355, 0.006], [0.001, 0.013]] : [[0.36, 0.004], [0.34, 0.012], [0.001, 0.013]], 18);
 }
 
 // ---------------------------------------------------------------- Möbel
@@ -186,27 +189,23 @@ export function lamp(k: Kit, side: number, z: number, y = WALK_Y) {
   const by = hy + 0.26;
   const iron = { tint: 0x2f3a38, gloss: 0.42 };
   g.use('lack', iron);
+  // Bogen mit Zierschnecke
+  const arc = (n: number): P3[] => Array.from({ length: n + 1 }, (_, i) => [(px + hx) / 2 + Math.cos((i / n) * Math.PI) * (px - hx) * 0.5, by + Math.sin((i / n) * Math.PI) * 0.62, z]);
+  const curl = (n: number): P3[] =>
+    Array.from({ length: n + 1 }, (_, i) => {
+      const a = (i / n) * Math.PI * 2.6;
+      const r = 0.2 * (1 - (i / n) * 0.8);
+      return [px - side * (0.24 - Math.cos(a) * r), by - 0.08 + Math.sin(a) * r, z];
+    });
   if (k.far) {
-    g.rod([px, y, z], [px, by + 0.38, z], 0.06, 5, 0.04);
-    g.rod([px, by + 0.38, z], [hx, by + 0.43, z], 0.035, 4);
+    g.lathe(px, y, z, [[0.19, 0], [0.135, 0.18], [0.14, 0.62], [0.066, 0.95], [0.046, by - y - 0.17]], 12, { aoLow: 0.5 });
+    g.tube(arc(7), 0.034, 5, 0.026).tube(curl(7), 0.016, 3, 0.01);
+    g.lathe(px, by - 0.22, z, [[0.05, 0], [0.07, 0.1], [0.036, 0.25], [0.001, 0.38]], 10, { smooth: 90 });
   } else {
     g.lathe(px, y, z, [[0.19, 0], [0.19, 0.1], [0.15, 0.16], [0.13, 0.55], [0.15, 0.6], [0.1, 0.68], [0.075, 0.95]], 12, { aoLow: 0.5 });
     g.lathe(px, y + 0.95, z, [[0.066, 0], [0.046, by - y - 1.12]], 10);
     for (const q of [1.6, 3.2, 4.8]) g.lathe(px, y + q, z, [[0.06, -0.03], [0.085, 0], [0.06, 0.03]], 10, { smooth: 90 });
-    // Bogen mit Zierschnecke
-    const arc: P3[] = [];
-    for (let i = 0; i <= 10; i++) {
-      const a = (i / 10) * Math.PI;
-      arc.push([(px + hx) / 2 + Math.cos(a) * (px - hx) * 0.5, by + Math.sin(a) * 0.62, z]);
-    }
-    g.tube(arc, 0.034, 7, 0.026);
-    const curl: P3[] = [];
-    for (let i = 0; i <= 12; i++) {
-      const a = (i / 12) * Math.PI * 2.6;
-      const r = 0.2 * (1 - i / 15);
-      curl.push([px - side * (0.24 - Math.cos(a) * r), by - 0.08 + Math.sin(a) * r, z]);
-    }
-    g.tube(curl, 0.016, 5, 0.01);
+    g.tube(arc(10), 0.034, 7, 0.026).tube(curl(12), 0.016, 5, 0.01);
     g.lathe(px, by - 0.22, z, [[0.05, 0], [0.075, 0.1], [0.03, 0.22], [0.045, 0.28], [0.001, 0.38]], 10, { smooth: 90 });
   }
   // Leuchtenkopf
@@ -222,8 +221,15 @@ export function bench(k: Kit, side: number, x: number, y: number, z: number, len
   k.at(x, y, z, side > 0 ? -Math.PI / 2 : Math.PI / 2);
   g.use('holz', { tint: 0xc98f58, gloss: 0.15 });
   const h = len / 2;
-  if (k.far) g.box(-h, 0.4, -0.22, h, 0.46, 0.22).box(-h, 0.5, -0.27, h, 0.88, -0.22);
-  else {
+  if (k.far) {
+    g.box(-h, 0.42, -0.19, h, 0.455, 0.25);
+    for (let i = 0; i < 3; i++) g.box(-h, 0.56 + i * 0.12, -0.265 - i * 0.03, h, 0.655 + i * 0.12, -0.23 - i * 0.03, 'b');
+    g.use('lack', { tint: 0x2b302e, gloss: 0.35 });
+    for (const sx of [-h + 0.16, h - 0.16]) {
+      g.tube([[sx, 0, 0.24], [sx, 0.41, 0.24]], 0.022, 4).tube([[sx, 0, -0.3], [sx, 0.4, -0.12]], 0.022, 4).tube([[sx, 0.4, -0.16], [sx, 0.92, -0.345]], 0.022, 4);
+      g.tube([[sx, 0.62, -0.26], [sx, 0.66, 0.02], [sx, 0.44, 0.22]], 0.018, 4);
+    }
+  } else {
     for (let i = 0; i < 4; i++) g.bevel(-h, 0.42, -0.19 + i * 0.115, h, 0.455, -0.095 + i * 0.115, 0.008);
     for (let i = 0; i < 3; i++) {
       const yy = 0.56 + i * 0.12;
@@ -244,7 +250,7 @@ export function bench(k: Kit, side: number, x: number, y: number, z: number, len
 export function bin(k: Kit, x: number, y: number, z: number) {
   const g = k.g;
   g.use('lack', { tint: 0x33453f, gloss: 0.35 }).lathe(x, y, z, [[0.2, 0.08], [0.24, 0.14], [0.26, 0.8], [0.28, 0.84], [0.25, 0.88], [0.18, 0.86], [0.17, 0.6]], 14, { aoLow: 0.5 });
-  if (!k.far) g.use('metall', { metal: 1, tint: 0xcfcfd2 }).lathe(x, y, z, [[0.255, 0.5], [0.262, 0.52], [0.262, 0.56], [0.255, 0.58]], 14);
+  g.use('metall', { metal: 1, tint: 0xcfcfd2 }).lathe(x, y, z, k.far ? [[0.262, 0.5], [0.262, 0.58]] : [[0.255, 0.5], [0.262, 0.52], [0.262, 0.56], [0.255, 0.58]], 14);
 }
 
 /** Briefkasten. */
@@ -261,9 +267,8 @@ export function hydrant(k: Kit, x: number, y: number, z: number) {
   const g = k.g;
   g.use('lack', { tint: 0xc8362b, gloss: 0.45 });
   g.lathe(x, y, z, [[0.17, 0], [0.17, 0.05], [0.115, 0.09], [0.11, 0.55], [0.14, 0.58], [0.14, 0.64], [0.1, 0.72], [0.04, 0.8], [0.03, 0.86], [0.001, 0.87]], 14, { aoLow: 0.5, smooth: 50 });
-  if (k.far) return;
-  g.rod([x - 0.19, y + 0.44, z], [x + 0.19, y + 0.44, z], 0.05, 8);
-  g.rod([x, y + 0.4, z], [x, y + 0.4, z + 0.18], 0.06, 8);
+  g.tube([[x - 0.19, y + 0.44, z], [x + 0.19, y + 0.44, z]], 0.05, 8, 0.05, true);
+  g.tube([[x, y + 0.4, z], [x, y + 0.4, z + 0.18]], 0.06, 8, 0.06, true);
 }
 
 /** Pflanzkübel mit Busch. */
@@ -290,24 +295,26 @@ export function adPillar(k: Kit, x: number, y: number, z: number) {
   const o = Math.floor(k.r(0, 6));
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + 0.3;
-    // gebogenes Plakat aus zwei Streifen reicht aus der Nähe
-    k.at(x, y + 0.62, z, a).board(posters[(i + o) % 6], -0.31, 0, 0.565, 0.62, 0.95, 0.12).pop();
-    k.at(x, y + 1.62, z, a + 0.62).board(posters[(i * 2 + o + 1) % 6], -0.31, 0, 0.565, 0.62, 0.95, 0.12).pop();
+    // in der Ferne ist die Säule eckig, die Plakate liegen dort etwas weiter außen
+    const r = k.far ? 0.59 : 0.572;
+    k.at(x, y + 0.62, z, a).bow(posters[(i + o) % 6], r, 0.62, 0.95, 0.12).pop();
+    k.at(x, y + 1.62, z, a + 0.62).bow(posters[(i * 2 + o + 1) % 6], r, 0.62, 0.95, 0.12).pop();
   }
 }
 
 const BIKES = [0x2f6fd0, 0xd8482f, 0x26323a, 0x3e8e6e, 0xf0b43a, 0xe9e4d8];
 
 /** Fahrrad, an z ausgerichtet. */
-export function bicycle(k: Kit, x: number, y: number, z: number, rot: number, tint = k.pick(BIKES)) {
+export const bicycle = part((k: Kit, x: number, y: number, z: number, rot: number, tint: number = k.pick(BIKES)) => {
   const g = k.g;
-  if (k.far) return;
   k.at(x, y, z, rot);
   const r = 0.34;
   for (const wz of [-0.52, 0.52]) {
     const ring: P3[] = [];
-    for (let i = 0; i <= 16; i++) ring.push([0, r + Math.cos((i / 16) * Math.PI * 2) * r, wz + Math.sin((i / 16) * Math.PI * 2) * r]);
+    const m = k.far ? 9 : 16;
+    for (let i = 0; i <= m; i++) ring.push([0, r + Math.cos((i / m) * Math.PI * 2) * r, wz + Math.sin((i / m) * Math.PI * 2) * r]);
     g.use('lack', { tint: 0x1d1f21, gloss: 0.1 }).tube(ring, 0.021, 5);
+    if (k.far) continue;
     g.use('metall', { metal: 1, tint: 0xd8dadd });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI;
@@ -326,7 +333,7 @@ export function bicycle(k: Kit, x: number, y: number, z: number, rot: number, ti
   g.use('lack', { tint: 0x5a3a26 }).bevel(-0.07, 0.88, -0.36, 0.07, 0.94, -0.1, 0.02);
   g.use('holz', { tint: 0xb98a5a }).box(-0.15, 0.72, 0.4, 0.15, 0.92, 0.62, 'b');
   k.pop();
-}
+});
 
 export function bikeStand(k: Kit, x: number, y: number, z: number, n = 3) {
   const g = k.g;
@@ -342,7 +349,16 @@ export function cafeSet(k: Kit, x: number, y: number, z: number, parasol = 0) {
   const g = k.g;
   g.use('lack', { tint: 0x2f3433, gloss: 0.3 }).lathe(x, y, z, [[0.2, 0], [0.2, 0.02], [0.03, 0.06], [0.03, 0.7]], 10);
   g.use('holz', { tint: 0xe0bb8a, gloss: 0.2 }).lathe(x, y + 0.7, z, [[0.33, 0], [0.34, 0.015], [0.34, 0.03], [0.001, 0.032]], 16);
-  if (!k.far) {
+  if (k.far) {
+    g.use('glatt', { tint: 0xffffff, gloss: 0.7 }).block(x + 0.12, y + 0.73, z + 0.05, 0.09, 0.06, 0.09, 'bk').block(x - 0.13, y + 0.73, z - 0.08, 0.09, 0.06, 0.09, 'bk');
+    for (const a of [0.2, 3.3]) {
+      k.at(x + Math.sin(a) * 0.62, y, z + Math.cos(a) * 0.62, a + Math.PI);
+      g.use('holz', { tint: 0xd9a066, gloss: 0.2 }).box(-0.2, 0.43, -0.19, 0.2, 0.46, 0.2).box(-0.19, 0.62, -0.235, 0.19, 0.86, -0.205);
+      g.use('lack', { tint: 0x2f3433, gloss: 0.3 });
+      for (const [a0, b0] of [[-0.17, -0.18], [0.17, -0.18], [-0.17, 0.17], [0.17, 0.17]]) g.rod([a0, b0 < 0 ? 0.84 : 0.43, b0], [a0 * 1.1, 0, b0 * 1.15], 0.012, 3);
+      k.pop();
+    }
+  } else {
     g.use('glatt', { tint: 0xffffff, gloss: 0.7 }).lathe(x + 0.12, y + 0.73, z + 0.05, [[0.06, 0], [0.065, 0.006], [0.025, 0.012], [0.04, 0.07], [0.035, 0.07], [0.03, 0.03]], 10).lathe(x - 0.13, y + 0.73, z - 0.08, [[0.06, 0], [0.065, 0.006], [0.025, 0.012], [0.04, 0.07], [0.035, 0.07], [0.03, 0.03]], 10);
     for (const a of [0.2, 3.3]) {
       k.at(x + Math.sin(a) * 0.62, y, z + Math.cos(a) * 0.62, a + Math.PI);
@@ -364,9 +380,9 @@ export function cafeSet(k: Kit, x: number, y: number, z: number, parasol = 0) {
       g.use('glatt', { tint: i % 2 ? 0xf7efdf : parasol });
       g.quad(p(a, R, 2.06), p(b, R, 2.06), p(b, R * 0.5, 2.36), p(a, R * 0.5, 2.36), 0.98);
       g.tri3(p(a, R * 0.5, 2.36), p(b, R * 0.5, 2.36), p(a, 0, 2.52));
+      g.quad(p(a, R, 1.9), p(b, R, 1.9), p(b, R, 2.06), p(a, R, 2.06));
       if (k.far) continue;
       g.quad(p(b, R, 2.055), p(a, R, 2.055), p(a, 0.02, 2.5), p(b, 0.02, 2.5), 0.45);
-      g.quad(p(a, R, 1.9), p(b, R, 1.9), p(b, R, 2.06), p(a, R, 2.06));
     }
   }
 }
@@ -376,7 +392,7 @@ const CARS = [0xc93a2c, 0x2c5f8d, 0xe8e4da, 0x31574b, 0xe0a32e, 0x54616b, 0x8d2f
 /**
  * Kleinwagen mit gerundeter Karosserie, Fahrtrichtung +z (gedreht über rot).
  */
-export function car(k: Kit, x: number, y: number, z: number, rot: number, tint = k.pick(CARS)) {
+export const car = part((k: Kit, x: number, y: number, z: number, rot: number, tint: number = k.pick(CARS)) => {
   const g = k.g;
   k.at(x, y, z, rot);
   const paint = { tint, gloss: 0.62 };
@@ -522,10 +538,10 @@ export function car(k: Kit, x: number, y: number, z: number, rot: number, tint =
       }
       k.pop();
     }
+    g.use('lack', paint).bevel(Math.min(s * 0.88, s * 1.04), 0.93, 0.6, Math.max(s * 0.88, s * 1.04), 1.05, 0.72, 0.02);
     if (!k.far) {
       g.use('lack', { tint: 0x24282b, gloss: 0.4 });
       for (const zz of [-0.18, -1.0]) g.box(Math.min(s * 0.835, s * 0.86), 0.78, zz - 0.08, Math.max(s * 0.835, s * 0.86), 0.81, zz + 0.08);
-      g.use('lack', paint).bevel(Math.min(s * 0.88, s * 1.04), 0.93, 0.6, Math.max(s * 0.88, s * 1.04), 1.05, 0.72, 0.02);
       // Fugen der Türen
       g.use('lack', { tint: 0x15171a });
       for (const zz of [0.62, -0.32, -1.1]) q([s * 0.862, 0.36, zz], [s * 0.862, 0.36, zz - 0.012], [s * 0.838, 0.92, zz - 0.012], [s * 0.838, 0.92, zz]);
@@ -536,14 +552,12 @@ export function car(k: Kit, x: number, y: number, z: number, rot: number, tint =
   }
   g.use('lack', { tint: 0x202427, gloss: 0.3 });
   g.bevel(-0.84, 0.26, 1.88, 0.84, 0.44, 2.09, 0.03, 'k').bevel(-0.84, 0.28, -2.06, 0.84, 0.46, -1.9, 0.03, 'f');
-  if (!k.far) {
-    g.bevel(-0.36, 0.5, 1.96, 0.36, 0.64, 2.05, 0.015, 'k');
-    g.use('glatt', { tint: 0xf2f2ee }).box(-0.24, 0.3, 2.09, 0.24, 0.4, 2.1, 'k').box(-0.24, 0.32, -2.07, 0.24, 0.42, -2.06, 'f');
-  }
+  g.bevel(-0.36, 0.5, 1.96, 0.36, 0.64, 2.05, 0.015, k.far ? 'kbtlr' : 'k');
+  g.use('glatt', { tint: 0xf2f2ee }).box(-0.24, 0.3, 2.09, 0.24, 0.4, 2.1, k.far ? 'kbtlr' : 'k').box(-0.24, 0.32, -2.07, 0.24, 0.42, -2.06, k.far ? 'fbtlr' : 'f');
   // Schatten unter dem Wagen
   g.use('lack', { tint: 0x1a1a1a }).quad([-0.8, 0.012, 1.95], [0.8, 0.012, 1.95], [0.8, 0.012, -1.95], [-0.8, 0.012, -1.95], 0.35);
   k.pop();
-}
+});
 
 /** Haltestelle: Glasdach, Rückwand mit Plakat, Bank, Anzeiger. */
 export function shelter(k: Kit, side: number, x: number, z: number, name: SignName) {
@@ -600,18 +614,14 @@ function mast(k: Kit, side: number, z: number, h: number) {
   const g = k.g;
   const x = side * (FRONT - 0.35);
   g.use('lack', { tint: 0x2f4a40, gloss: 0.4 });
-  if (k.far) {
-    g.rod([x, WALK_Y, z], [x, h + 0.2, z], 0.07, 5, 0.05);
-    return;
-  }
-  g.lathe(x, WALK_Y, z, [[0.2, 0], [0.2, 0.12], [0.13, 0.2], [0.12, 0.8], [0.15, 0.86], [0.085, 0.96], [0.055, h - WALK_Y + 0.1]], 12, { aoLow: 0.5 });
-  g.use('metall', { metal: 1, tint: 0xe2b867, gloss: 0.4 }).lathe(x, h + 0.28, z, [[0.001, -0.1], [0.09, -0.05], [0.11, 0.02], [0.08, 0.1], [0.001, 0.14]], 12, { smooth: 90 });
+  g.lathe(x, WALK_Y, z, k.far ? [[0.2, 0], [0.14, 0.18], [0.14, 0.86], [0.082, 0.98], [0.055, h - WALK_Y + 0.1]] : [[0.2, 0], [0.2, 0.12], [0.13, 0.2], [0.12, 0.8], [0.15, 0.86], [0.085, 0.96], [0.055, h - WALK_Y + 0.1]], 12, { aoLow: 0.5 });
+  g.use('metall', { metal: 1, tint: 0xe2b867, gloss: 0.4 }).lathe(x, h + 0.28, z, k.far ? [[0.001, -0.1], [0.115, 0.02], [0.001, 0.14]] : [[0.001, -0.1], [0.09, -0.05], [0.11, 0.02], [0.08, 0.1], [0.001, 0.14]], 12, { smooth: 90 });
 }
 
 /** Lichterkette quer über die Straße. poles: Seiten ohne Hauswand (−1 links, 1 rechts) */
 export function lights(k: Kit, z: number, poles: readonly number[] = [], y0 = 7.9) {
   const g = k.g;
-  const n = k.far ? 12 : 22;
+  const n = 22;
   const sag = 0.8;
   const pts: P3[] = [];
   const x0 = poles.includes(-1) ? FRONT - 0.35 : FRONT;
@@ -622,9 +632,13 @@ export function lights(k: Kit, z: number, poles: readonly number[] = [], y0 = 7.
   }
   for (const s of poles) mast(k, s, z, y0);
   g.use('lack', { tint: 0x1f2224 });
-  g.tube(pts, 0.011, 3);
+  g.tube(k.far ? pts.filter((_, i) => i % 2 === 0) : pts, 0.011, 3);
   g.use('glatt', { tint: 0xffd694, emit: 0.55 });
-  for (let i = 1; i < n; i++) g.lathe(pts[i][0], pts[i][1] - 0.13, pts[i][2], [[0.001, 0], [0.048, 0.05], [0.03, 0.1], [0.012, 0.12]], k.far ? 5 : 7, { smooth: 90 });
+  for (let i = 1; i < n; i++) {
+    // auf die Entfernung sind die Birnen nur noch Lichtpunkte
+    if (k.far) g.block(pts[i][0], pts[i][1] - 0.125, pts[i][2], 0.078, 0.092, 0.078, 'tk');
+    else g.lathe(pts[i][0], pts[i][1] - 0.13, pts[i][2], [[0.001, 0], [0.048, 0.05], [0.03, 0.1], [0.012, 0.12]], 7, { smooth: 90 });
+  }
 }
 
 /** Wimpelkette quer über die Straße. poles: Seiten ohne Hauswand (−1 links, 1 rechts) */
@@ -635,7 +649,8 @@ export function pennants(k: Kit, z: number, poles: readonly number[] = [], y0 = 
   const half = (u: number) => (poles.includes(u < 0 ? -1 : 1) ? FRONT - 0.35 : FRONT);
   const at = (u: number): P3 => [u * half(u), y0 - 0.8 * (1 - u * u), z];
   const pts: P3[] = [];
-  for (let i = 0; i <= 14; i++) pts.push(at((i / 14) * 2 - 1));
+  const m = k.far ? 8 : 14;
+  for (let i = 0; i <= m; i++) pts.push(at((i / m) * 2 - 1));
   for (const s of poles) mast(k, s, z, y0);
   g.use('lack', { tint: 0x5a4c40 }).tube(pts, 0.009, 3);
   for (let i = 0; i < n; i++) {
@@ -657,12 +672,12 @@ export function stall(k: Kit, side: number, x: number, z: number) {
   k.at(0, 0, -0.6);
   awning(k, -1.25, 1.25, 2.75, 1.5);
   k.pop();
-  if (!k.far)
-    for (let i = 0; i < 4; i++) {
-      const cx = -0.84 + i * 0.56;
-      g.use('holz', { tint: 0xe0bd8d }).box(cx - 0.25, 0.86, -0.1, cx + 0.25, 0.98, 0.5, 'b');
-      g.use('glatt', { tint: [0xd6452b, 0xf0a92f, 0x86b53c, 0xb23a6b][i], gloss: 0.4 });
-      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) g.lathe(cx - 0.15 + a * 0.15, 0.95, 0.02 + b * 0.19, [[0.001, 0], [0.07, 0.03], [0.075, 0.08], [0.001, 0.14]], 6, { smooth: 90 });
-    }
+  for (let i = 0; i < 4; i++) {
+    const cx = -0.84 + i * 0.56;
+    g.use('holz', { tint: 0xe0bd8d }).box(cx - 0.25, 0.86, -0.1, cx + 0.25, 0.98, 0.5, 'b');
+    g.use('glatt', { tint: [0xd6452b, 0xf0a92f, 0x86b53c, 0xb23a6b][i], gloss: 0.4 });
+    if (k.far) g.box(cx - 0.21, 0.98, -0.04, cx + 0.21, 1.06, 0.46, 'b', 0.85);
+    else for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) g.lathe(cx - 0.15 + a * 0.15, 0.95, 0.02 + b * 0.19, [[0.001, 0], [0.07, 0.03], [0.075, 0.08], [0.001, 0.14]], 6, { smooth: 90 });
+  }
   k.pop();
 }

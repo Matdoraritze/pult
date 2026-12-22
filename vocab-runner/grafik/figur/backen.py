@@ -1,6 +1,6 @@
 """Figur fertig machen: Netz aus dem Abstandsfeld, vereinfachen, Gelenkgewichte, Texturen backen, Datei schreiben.
 
-    python backen.py juna [ben …] [--dreiecke 9000] [--entwurf]
+    python backen.py juna [ben …] [--dreiecke 13000] [--entwurf]
 """
 import json
 import math

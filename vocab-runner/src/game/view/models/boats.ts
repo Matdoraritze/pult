@@ -30,7 +30,7 @@ export function buildSteamer(k: Kit) {
   g.bevel(-1.15, 0.9, -3.6, 1.15, 2.25, 2.2, 0.08, 'b');
   for (const s of [-1, 1]) {
     k.facade(s, -1.155, -2.2, 3.6);
-    for (let i = 0; i < 5; i++) k.pane(0.25 + i * 1.1, 1.3, 0.012, 0.85, 0.62, 'zug', 0xffffff, 1, false);
+    for (let i = 0; i < 5; i++) k.pane(0.25 + i * 1.1, 1.3, 0.012, 0.85, 0.62, 'zug', 0xffffff, 1);
     k.pop();
   }
   g.use('lack', { tint: 0x9e3c30, gloss: 0.4 }).bevel(-1.35, 2.25, -3.9, 1.35, 2.36, 2.6, 0.04);

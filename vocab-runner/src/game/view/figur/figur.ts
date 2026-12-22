@@ -25,7 +25,7 @@ export class Character {
   /** gewählte Figur (evtl. noch im Laden) */
   lookId = '';
   /** Kantenlänge der Texturen */
-  size = 1024;
+  private size = 1024;
   /** fertig, sobald feststeht, ob die gewählte Figur zu sehen ist */
   ready: Promise<boolean> = Promise.resolve(false);
   /** ruhiger goldener Saum während einer goldenen Serie (0–1) */
@@ -50,6 +50,13 @@ export class Character {
     return this.ready;
   }
 
+  /** Schärfe der Texturen. Soll sie steigen, lädt die gewählte Figur nach; die bisherige bleibt so lange stehen. */
+  async setSize(size: number) {
+    const finer = size > this.size;
+    this.size = size;
+    if (finer && this.lookId) await this.load(this.lookId).catch(() => {}); // ohne Netz bleibt es bei der gröberen
+  }
+
   /** Dateien nicht erreichbar (ohne Netz und noch nie angesehen): bei der bisherigen Figur bleiben, später erneut versuchen. */
   private async missing(id: string, err: unknown): Promise<boolean> {
     if (this.lookId !== id) return false;
@@ -62,13 +69,15 @@ export class Character {
   }
 
   private async load(id: string) {
-    const d = await loadFigure(id, this.size);
-    if (id !== this.lookId) {
-      d.dispose(); // inzwischen eine andere gewählt
+    const { size } = this;
+    const d = await loadFigure(id, size);
+    const same = this.data?.id === id;
+    if (id !== this.lookId || (same && size < this.size)) {
+      d.dispose(); // inzwischen eine andere gewählt oder schon schärfer da
       return;
     }
     const rig = new Rig(d.head);
-    const first = !this.body;
+    const swap = this.body && !same;
     const m = new SkinnedMesh(d.geometry, this.material);
     m.add(rig.root);
     m.skeleton = rig.skeleton;
@@ -94,7 +103,7 @@ export class Character {
     this.data = d;
     this.body = m;
     this.mesh.add(m);
-    if (!first) this.pop = this.flash = 1;
+    if (swap) this.pop = this.flash = 1;
   }
 
   /** Lichtsaum in einer Farbe aufblitzen lassen (Power-ups, Münzen, richtige Antworten). */

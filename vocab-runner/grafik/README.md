@@ -22,7 +22,7 @@ python grafik/wolken.py              # Wolkenband → src/game/assets/himmel.*.w
 ## Figuren
 
 Jede Figur ist als Abstandsfeld beschrieben (`figur/figuren.py`, Bausteine in `formen.py`, `koerper.py` und
-`kleidung.py`). `backen.py` macht daraus ein Netz mit rund 9.000 Dreiecken samt Gelenkgewichten und backt Farbe,
+`kleidung.py`). `backen.py` macht daraus ein Netz mit rund 13.000 Dreiecken samt Gelenkgewichten und backt Farbe,
 Falten, Nähte und Schatten in Texturen. Zusätzlich nötig: scikit-image, xatlas und Node.
 
 ```bash

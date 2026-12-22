@@ -1,6 +1,6 @@
 """Wolkenband für den Himmel: Haufenwolken als echte Dichtefelder, beleuchtet aus drei Richtungen.
 
-Ergebnis: ../src/game/assets/himmel.webp (2048 × 512, über 120° Breite kachelbar, 0–48° Höhe)
+Ergebnis: ../src/game/assets/himmel.c.webp (RGB) und himmel.a.webp (Deckung), je 2048 × 512, über 120° Breite kachelbar, 0–48° Höhe
   R = Licht von der Seite, G = Himmelslicht (oben hell, Unterseite dunkel), B = Durchleuchtung von hinten, A = Deckung
 Die Lichtstimmungen im Spiel färben daraus jeweils ihre eigenen Wolken.
 """
