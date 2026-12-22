@@ -89,11 +89,12 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 ### Daten und Offline
 
 - Alles wird lokal im Browser gespeichert, in IndexedDB oder ersatzweise in localStorage. Spielstände aus Version 1
-  werden übernommen.
+  und 2 werden übernommen.
 - Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren.
 - Nach dem ersten Besuch startet die App auch ohne Netz (Service Worker). Sie lässt sich zum Home-Bildschirm
   hinzufügen.
 - Eine neue Version erscheint beim nächsten Öffnen von selbst.
+- **Browser:** ausgelegt für Safari ab iOS 15.4 und andere Browser ab etwa 2021, mit WebGL 2.
 
 ## Lokal starten
 
@@ -125,7 +126,7 @@ Der Browser-Test spielt die App wirklich durch:
 - Tunnel hinein und hinaus Bild für Bild, in niedrigster und höchster Grafikstufe
 - Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
 - Ton erst nach der ersten Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an und aus
-- Grafikstufen umschalten, alle acht Figuren, Verlust der 3D-Grafik
+- Grafikstufen umschalten, alle acht Figuren, Verlust der 3D-Grafik, ältere Browser
 - Vokabeln verwalten und Foto-Import mit echter Texterkennung
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 

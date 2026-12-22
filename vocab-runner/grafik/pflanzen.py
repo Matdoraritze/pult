@@ -1,4 +1,6 @@
-"""Blattwerk mit Deckung: Laubbüschel, Nadelzweige, Efeu, Blüten, Gräser. Ergebnis: ../src/game/assets/blatt.webp (1024²)."""
+"""Blattwerk mit Deckung: Laubbüschel, Nadelzweige, Efeu, Blüten, Gräser. Ergebnis: ../src/game/assets/blatt.c.webp (Farbe)
+und blatt.a.webp (Deckung), je 1024². Getrennt, weil Safari in Bildern mit Deckung die Farbe unter durchsichtigen Stellen
+verwirft: Ferne Bäume bekämen dunkle Ränder."""
 import sys
 from pathlib import Path
 
@@ -208,8 +210,12 @@ if __name__ == '__main__':
     col = np.where(A[..., None] > 0.5, C, np.clip(fill_c, 0, 1))
     img = np.concatenate([np.clip(col, 0, 1), np.clip(A, 0, 1)[..., None]], -1)
     im = Image.fromarray((img * 255 + 0.5).astype(np.uint8), 'RGBA')
-    im.save(OUT / 'blatt.webp', quality=70, alpha_quality=60, method=6, exact=True)
-    print('blatt.webp', (OUT / 'blatt.webp').stat().st_size // 1024, 'kB')
+    im.convert('RGB').save(OUT / 'blatt.c.webp', quality=70, method=6)
+    # 16 Stufen genügen für weiche Ränder
+    cover = Image.fromarray((np.round(np.clip(A, 0, 1) * 15) * 17).astype(np.uint8), 'L')
+    cover.save(OUT / 'blatt.a.webp', lossless=True, quality=100, method=6)
+    for name in ('blatt.c.webp', 'blatt.a.webp'):
+        print(name, (OUT / name).stat().st_size // 1024, 'kB')
     if '--bild' in sys.argv:
         bg = Image.new('RGBA', (S, S), (120, 150, 190, 255))
         Image.alpha_composite(bg, im).convert('RGB').save(sys.argv[sys.argv.index('--bild') + 1])

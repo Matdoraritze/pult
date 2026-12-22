@@ -20,7 +20,7 @@ import { MomentShow } from './view/moment';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
 import { Stage } from './view/stage';
-import { FRAME_GOAL, FRAME_LIMIT, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
+import { FRAME_GOAL, FRAME_LIMIT, Governor, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
 import type { RunProgress } from '../vocab/achievements';
 import type { Tempo } from '../vocab/types';
@@ -171,7 +171,7 @@ export class Engine {
   private firstActionSent = false;
   private readableSent = new Set<number>();
   private attractTimer = 0;
-  private perf = { ema: 16, slowFor: 0, fastFor: 0, sinceUp: 99, ratio: 1, max: 2, min: 1, cap: 2 };
+  private governor = new Governor();
   private resizeObs: ResizeObserver;
   private startClock = 0;
   private powerKinds: PowerKind[] = [];
@@ -225,7 +225,7 @@ export class Engine {
     this.moments.onBurst = (side) => this.sfx.firework(side);
     this.ambient = new Ambient(mats);
     void this.applyQuality();
-    this.renderer.setPixelRatio(this.perf.ratio);
+    this.renderer.setPixelRatio(this.governor.ratio);
 
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
@@ -491,11 +491,19 @@ export class Engine {
     const raw = elapsed(now, this.last);
     this.last = now;
     if (this.lost) return;
-    const dt = Math.min(raw, 1 / 20);
+    const t = performance.now();
     // Auflösung vor dem Zeichnen anpassen (danach würde das fertige Bild gelöscht)
     this.adapt(raw);
-    this.frame(dt);
+    this.frame(Math.min(raw, 1 / 20));
+    if (this.governor.curious) this.governor.measured(this.finish() - t);
   };
+
+  /** Wartet, bis die Grafikkarte das Bild wirklich fertig hat. Ergebnis: Zeitpunkt (ms) */
+  private finish(): number {
+    const gl = this.renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now();
+  }
 
   private result(): RunResult {
     const s = this.sim;
@@ -622,17 +630,17 @@ export class Engine {
   /** Werte der Grafikstufe übernehmen (Auflösung, Reichweite, Menge an Teilchen). Fertig, wenn auch die Figur passt. */
   private applyQuality(): Promise<unknown> {
     const q = this.stage.quality;
-    const p = this.perf;
-    p.max = Math.min(window.devicePixelRatio || 1, q.ratio);
-    p.min = Math.min(p.max, q.minRatio);
-    p.ratio = p.max;
-    p.cap = p.max;
+    this.governor.reset(this.maxRatio, q.minRatio, q.bloom);
     this.world.near = q.near;
     this.props.reach = q.near * 0.62;
     this.fx.amount = q.particles;
     this.sfx.dry = q.name === 'low';
     this.stage.frugal = false;
     return this.character.setSize(q.name === 'low' ? 512 : 1024);
+  }
+
+  private get maxRatio() {
+    return Math.min(window.devicePixelRatio || 1, this.stage.quality.ratio);
   }
 
   /** Grafikstufe, die gerade gilt */
@@ -655,7 +663,7 @@ export class Engine {
       return false;
     }
     const figure = this.applyQuality();
-    this.setRatio(this.perf.ratio);
+    this.setRatio(this.governor.ratio);
     this.onQuality?.(name);
     await figure;
     if (!this.lost) {
@@ -670,10 +678,9 @@ export class Engine {
    * Sonst müsste ein schwächeres Handy erst ein paar Sekunden ruckeln, bis die Automatik greift.
    */
   private async calibrate() {
-    const p = this.perf;
     if (this.forced || this.container.clientWidth < 10) return;
-    const gl = this.renderer.getContext();
-    const px = new Uint8Array(4);
+    const max = this.maxRatio;
+    const min = Math.min(max, this.stage.quality.minRatio);
     const time = (ratio: number, atLeast: number) => {
       this.setRatio(ratio);
       const end = performance.now() + atLeast;
@@ -681,16 +688,16 @@ export class Engine {
       for (let i = 0; i < 3 || (i < 12 && performance.now() < end); i++) {
         const t = performance.now();
         this.stage.render(this.rig.cam);
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // wartet, bis das Bild wirklich fertig ist
-        best = Math.min(best, performance.now() - t);
+        best = Math.min(best, this.finish() - t);
       }
       return best;
     };
     // erst warmlaufen lassen: Handys takten den Grafikchip nur unter Last hoch
-    const full = time(p.max, 90);
-    const small = full > FRAME_GOAL && p.min < p.max ? time(p.min, 40) : full;
-    p.ratio = p.cap = startRatio(full, small, p.max, p.min);
-    this.setRatio(p.ratio);
+    const full = time(max, 90);
+    const small = full > FRAME_GOAL && min < max ? time(min, 40) : full;
+    const ratio = startRatio(full, small, max, min);
+    this.governor.start(ratio, ratio === max ? full : ratio === min ? small : FRAME_GOAL);
+    this.setRatio(ratio);
     if (this.setting !== 'auto' || small < FRAME_LIMIT) return;
     const q = below(this.stage.quality.name);
     if (!q) return;
@@ -925,46 +932,19 @@ export class Engine {
   }
 
   /**
-   * Bildrate beobachten: Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Überstrahlen und
-   * Lichtstrahlen, zuletzt gilt (nur bei „Automatisch“) die nächstkleinere Grafikstufe – die aber erst zwischen zwei
-   * Läufen, weil dafür neue Bilder geladen werden.
+   * Bildrate beobachten und die Grafik anpassen, siehe Governor. Die nächstkleinere Grafikstufe gilt nur bei
+   * „Automatisch“ und erst zwischen zwei Läufen, weil dafür neue Bilder geladen werden.
    */
   private adapt(raw: number) {
-    const ms = raw * 1000;
-    if (ms > 250) return; // Tab war im Hintergrund
-    const p = this.perf;
-    p.ema = p.ema * 0.95 + ms * 0.05;
-    if (p.ema > 21) {
-      p.slowFor += raw;
-      p.fastFor = 0;
-    } else if (p.ema < 17.6) {
-      p.fastFor += raw;
-      p.slowFor = Math.max(0, p.slowFor - raw);
-    } else {
-      p.slowFor = Math.max(0, p.slowFor - raw);
-      p.fastFor = Math.max(0, p.fastFor - raw);
-    }
-    p.sinceUp += raw;
-    if (p.slowFor > 1.5) {
-      p.slowFor = 0;
-      if (p.ratio > p.min) {
-        // gerade erst angehoben und schon zu langsam: diese Auflösung nicht noch einmal versuchen
-        if (p.sinceUp < 10) p.cap = Math.max(p.min, p.ratio - 0.25);
-        this.setRatio(Math.max(p.min, p.ratio - 0.25));
-      } else if (!this.stage.frugal && this.stage.quality.bloom) this.stage.frugal = true;
-      else if (this.setting === 'auto') {
-        const q = below(this.stage.quality.name);
-        if (q && this.nextQuality !== q) {
-          this.nextQuality = q;
-          learn(q);
-        }
-      }
-    } else if (p.fastFor > 9) {
-      p.fastFor = 0;
-      if (this.stage.frugal) this.stage.frugal = false;
-      else if (p.ratio < p.cap) {
-        p.sinceUp = 0;
-        this.setRatio(Math.min(p.cap, p.ratio + 0.25));
+    const g = this.governor;
+    if (g.tick(raw * 1000)) {
+      if (g.ratio !== this.renderer.getPixelRatio()) this.setRatio(g.ratio);
+      this.stage.frugal = g.frugal;
+      const now = this.stage.quality.name;
+      const q = g.lower && this.setting === 'auto' ? below(now) : null;
+      if (this.nextQuality !== q) {
+        this.nextQuality = q;
+        learn(q ?? now);
       }
     }
     if (this.nextQuality && this.mode === 'attract') {
@@ -977,7 +957,6 @@ export class Engine {
   private nextQuality: QualityName | null = null;
 
   private setRatio(r: number) {
-    this.perf.ratio = r;
     this.renderer.setPixelRatio(r);
     this.resize(false);
   }
@@ -1041,7 +1020,7 @@ export class Engine {
       powerupsCollected: s.powerupsCollected,
       shieldSaves: s.shieldSaves,
       character: this.character.lookId,
-      pixelRatio: this.perf.ratio,
+      pixelRatio: this.renderer.getPixelRatio(),
       quality: this.stage.quality.name,
       frugal: this.stage.frugal,
       calls: this.renderer.info.render.calls,

@@ -15,6 +15,7 @@ import {
   Texture,
   UnsignedByteType,
   WebGLArrayRenderTarget,
+  type WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
 import { LAYERS, LAYER_INDEX, LAYER_NAMES, type LayerName } from './atlas';
@@ -30,21 +31,40 @@ export async function loadBitmap(url: string, size?: number): Promise<ImageBitma
   const blob = await res.blob();
   const opts: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   if (size) Object.assign(opts, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' });
+  let img: ImageBitmap;
   try {
-    return await createImageBitmap(blob, opts);
+    img = await createImageBitmap(blob, opts);
   } catch {
-    // ältere Browser kennen die Optionen nicht
-    const raw = await createImageBitmap(blob);
-    if (!size || raw.width === size) return raw;
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    c.getContext('2d')!.drawImage(raw, 0, 0, size, size);
-    return createImageBitmap(c);
+    img = await createImageBitmap(blob);
   }
+  if (!size || img.width === size) return img;
+  // ältere Browser kennen die Optionen nicht: Sie melden einen Fehler oder liefern das Bild in voller Größe
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  c.getContext('2d')!.drawImage(img, 0, 0, size, size);
+  img.close();
+  return createImageBitmap(c);
 }
 
+const board = new Mesh(new PlaneGeometry(1, 1));
+board.frustumCulled = false;
+const easel = new Scene().add(board);
+const eye = new OrthographicCamera();
+
+/** Auf der Grafikkarte malen: mat bestimmt jeden Bildpunkt des Ziels. */
+export function paint(renderer: WebGLRenderer, mat: ShaderMaterial, target: WebGLRenderTarget, layer = 0) {
+  const before = renderer.getRenderTarget();
+  board.material = mat;
+  renderer.setRenderTarget(target, layer);
+  renderer.render(easel, eye);
+  renderer.setRenderTarget(before);
+}
+
+/** Füllt das ganze Ziel, siehe paint. */
+export const PAINT_VERTEX = 'void main() { gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }';
+
 const reliefShader = {
-  vertexShader: 'void main() { gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }',
+  vertexShader: PAINT_VERTEX,
   fragmentShader: /* glsl */ `
 uniform sampler2D uH;
 uniform vec4 uP; // Relief, Rauheit, Rauheit je Höhe, Größe
@@ -157,12 +177,6 @@ export class Surfaces {
     this.setup(rt.texture);
     rt.texture.generateMipmaps = false;
     const mat = new ShaderMaterial({ ...reliefShader, uniforms: { uH: { value: null as Texture | null }, uP: { value: [0, 0, 0, size] } }, depthTest: false, depthWrite: false });
-    const scene = new Scene();
-    const quad = new Mesh(new PlaneGeometry(1, 1), mat);
-    quad.frustumCulled = false;
-    scene.add(quad);
-    const cam = new OrthographicCamera();
-    const prev = renderer.getRenderTarget();
     LAYER_NAMES.forEach((x, i) => {
       const L = LAYERS[x];
       const h = i > 0 && this.withRelief ? heights[names.indexOf(x)] : null;
@@ -173,18 +187,15 @@ export class Surfaces {
       tex.needsUpdate = true;
       mat.uniforms.uH.value = tex;
       mat.uniforms.uP.value = [h ? L.relief * (size / 512) : 0, L.rough, h ? L.roughH : 0, h ? size : 4];
-      renderer.setRenderTarget(rt, i);
-      renderer.render(scene, cam);
+      paint(renderer, mat, rt, i);
       tex.dispose();
       h?.close();
     });
-    renderer.setRenderTarget(prev);
     const rp = renderer.properties.get(rt.texture) as { __webglTexture: WebGLTexture };
     renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, rp.__webglTexture);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, Math.log2(size));
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     renderer.state.unbindTexture();
-    quad.geometry.dispose();
     mat.dispose();
     this.relief = rt;
     U.uNrm.value = rt.texture;

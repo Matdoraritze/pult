@@ -5,5 +5,7 @@ export default defineConfig({
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    // Viele Tests rechnen Netze, Bewegungen und Klänge durch: Der Rechner bei GitHub darf dafür länger brauchen
+    testTimeout: 30_000,
   },
 });

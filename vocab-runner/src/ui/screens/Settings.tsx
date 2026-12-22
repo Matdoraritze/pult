@@ -14,6 +14,9 @@ declare const __APP_VERSION__: string;
 
 const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
 
+/** Nur Geräte von Apple schalten auch Webseiten stumm (iPads geben sich als Mac mit Berührung aus). */
+const mutedBySwitch = /iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iPad' : null;
+
 const GRAPHICS_NAME = { low: 'Niedrig', medium: 'Mittel', high: 'Hoch' } as const;
 
 export function Settings({ engine, quality }: { engine: Engine | null; quality: QualityName | null }) {
@@ -107,6 +110,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
           </label>
         )}
       </div>
+      {mutedBySwitch && settings.sound && <p class="section-note">Kein Ton? Ist dein {mutedBySwitch} stummgeschaltet, bleibt auch das Spiel still.</p>}
 
       <h2 class="section-title">Grafik</h2>
       <div class="group">
@@ -238,7 +242,7 @@ function OcrSection() {
       <div class="group">
         <div class="row">
           <span class="row-main">
-            <span class="row-title">Erkennungsmodelle</span>
+            <span class="row-title">Erkennungs&shy;modelle</span>
             <span class="row-sub wrap">
               {!supported
                 ? 'Dieser Browser nutzt den einfacheren Ersatzweg (Tesseract).'

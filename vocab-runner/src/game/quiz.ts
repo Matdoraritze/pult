@@ -10,6 +10,9 @@ export interface Question {
   /** Drei Antworten: links, Mitte, rechts. */
   answers: string[];
   correctIndex: number;
+  /** Sprache der Antworten und des gefragten Wortes, z. B. „de“ (für die Worttrennung). */
+  lang?: string;
+  promptLang?: string;
   /** Beliebige Zusatzdaten des Anbieters (Listen-/Eintrags-ID …). */
   meta?: unknown;
 }

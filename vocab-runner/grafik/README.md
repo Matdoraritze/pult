@@ -13,7 +13,7 @@ Python mit numpy, scipy, numba und Pillow:
 
 ```bash
 python grafik/texturen.py [name …]   # Oberflächen (Farbe und Höhe) → src/game/assets/tex/
-python grafik/pflanzen.py            # Blattwerk → src/game/assets/blatt.webp
+python grafik/pflanzen.py            # Blattwerk → src/game/assets/blatt.c.webp (Farbe), blatt.a.webp (Deckung)
 python grafik/wolken.py              # Wolkenband → src/game/assets/himmel.*.webp
 ```
 

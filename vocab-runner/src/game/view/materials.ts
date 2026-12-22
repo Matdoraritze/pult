@@ -1,22 +1,56 @@
 // Besondere Materialien der Welt: Fensterglas mit echten Räumen dahinter, Laub, Schilder, Wasser.
-import { DoubleSide, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, ShaderMaterial, Texture, type WebGLRenderer } from 'three';
-import leafUrl from '../assets/blatt.webp?url';
+import { DoubleSide, LinearFilter, LinearMipmapLinearFilter, NearestFilter, SRGBColorSpace, ShaderMaterial, Texture, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import leafCover from '../assets/blatt.a.webp?url';
+import leafColor from '../assets/blatt.c.webp?url';
 import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, PACKED_VERTEX, register, shared } from './shading';
-import { loadBitmap } from './surfaces';
+import { PAINT_VERTEX, loadBitmap, paint } from './surfaces';
 
 export const LEAF_TEX = { value: null as Texture | null };
 
+let leaves: WebGLRenderTarget | null = null;
+
+/**
+ * Blattwerk laden. Farbe und Deckung sind zwei Bilder und kommen erst auf der Grafikkarte zusammen: In einem Bild mit
+ * Deckung verwirft Safari die Farbe unter den durchsichtigen Stellen, und ferne Bäume bekämen dunkle Ränder.
+ */
 export async function loadLeaves(renderer: WebGLRenderer) {
-  const img = await loadBitmap(leafUrl);
-  const t = new Texture(img);
-  t.flipY = false;
-  t.colorSpace = SRGBColorSpace;
-  t.minFilter = LinearMipmapLinearFilter;
-  t.magFilter = LinearFilter;
-  t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  t.needsUpdate = true;
-  LEAF_TEX.value?.dispose();
-  LEAF_TEX.value = t;
+  const images = await Promise.all([loadBitmap(leafColor), loadBitmap(leafCover)]);
+  const [color, cover] = images.map((img) => {
+    const t = new Texture(img);
+    t.flipY = false;
+    t.generateMipmaps = false;
+    t.minFilter = t.magFilter = NearestFilter;
+    t.needsUpdate = true;
+    return t;
+  });
+  color.colorSpace = SRGBColorSpace;
+  const target = new WebGLRenderTarget(images[0].width, images[0].height, {
+    depthBuffer: false,
+    colorSpace: SRGBColorSpace,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+    magFilter: LinearFilter,
+    anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
+  });
+  const mat = new ShaderMaterial({
+    uniforms: { uColor: { value: color }, uCover: { value: cover } },
+    vertexShader: PAINT_VERTEX,
+    fragmentShader: /* glsl */ `
+uniform sampler2D uColor, uCover;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  gl_FragColor = vec4(texelFetch(uColor, p, 0).rgb, texelFetch(uCover, p, 0).g);
+}`,
+    depthTest: false,
+    depthWrite: false,
+  });
+  paint(renderer, mat, target);
+  mat.dispose();
+  for (const t of [color, cover]) t.dispose();
+  for (const img of images) img.close();
+  leaves?.dispose();
+  leaves = target;
+  LEAF_TEX.value = target.texture;
 }
 
 /** Laub: Karten mit Deckung, vom Wind bewegt, im Gegenlicht durchscheinend. aMat: –, Schwung, Durchscheinen, Takt. */

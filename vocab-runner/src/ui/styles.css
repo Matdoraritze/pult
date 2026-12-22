@@ -3,6 +3,8 @@
 :root {
   --font: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
   --bg: #f5f5f7;
+  --bg-veil: rgba(245, 245, 247, 0.88);
+  --bg-clear: rgba(245, 245, 247, 0);
   --bg-elev: #ffffff;
   --bg-fill: rgba(118, 118, 128, 0.12);
   --bg-fill-strong: rgba(118, 118, 128, 0.2);
@@ -36,6 +38,8 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #000000;
+    --bg-veil: rgba(0, 0, 0, 0.88);
+    --bg-clear: rgba(0, 0, 0, 0);
     --bg-elev: #1c1c1e;
     --bg-fill: rgba(118, 118, 128, 0.24);
     --bg-fill-strong: rgba(118, 118, 128, 0.36);
@@ -93,7 +97,7 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--blue) 60%, transparent);
+  outline: 3px solid rgba(10, 132, 255, 0.6);
   outline-offset: 2px;
 }
 
@@ -179,7 +183,7 @@ button {
   min-height: 44px;
   margin: 0 -20px;
   padding: calc(var(--safe-t) + 6px) 12px 6px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: var(--bg-veil);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
 }
@@ -316,8 +320,33 @@ a.row:active {
   white-space: nowrap;
 }
 
-.row-sub.wrap {
+/* In Listen und Einstellungen brechen lange Texte um */
+.group .row-main > .row-title,
+.group .row-main > .row-sub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.group .row-main > .row-sub.wrap {
+  display: block;
+}
+
+/* Sprachen einer Liste: auf Handys als Kürzel („EN → DE“) */
+.group .row-main > .sum-short {
+  display: none;
+}
+
+@media (max-width: 430px) {
+  .group .row-main > .sum-long {
+    display: none;
+  }
+
+  .group .row-main > .sum-short {
+    display: block;
+  }
 }
 
 .row-value {
@@ -467,7 +496,7 @@ a.row:active {
 }
 
 .field:focus {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 0 0 3px rgba(255, 106, 61, 0.35);
 }
 
 .field::placeholder {
@@ -939,6 +968,16 @@ textarea.field {
 }
 
 /* schmale Karte (kleine Handys, Querformat): Sprachen als Kürzel, Zähler bei den Erfolgen weglassen */
+@media (max-width: 340px) {
+  .list-picker .row-main .sum-long {
+    display: none;
+  }
+
+  .list-picker .row-main .sum-short {
+    display: block;
+  }
+}
+
 @container (max-width: 340px) {
   .list-picker .row-main .sum-long,
   .home-nav .nav-count {
@@ -1658,7 +1697,7 @@ textarea.field {
 }
 
 .trophy-state.ok {
-  background: color-mix(in srgb, var(--green) 14%, transparent);
+  background: rgba(52, 199, 89, 0.14);
   color: var(--green-ink);
 }
 
@@ -1881,9 +1920,16 @@ textarea.field {
   color: #6e6e73;
 }
 
+/* Das gefragte Wort bleibt in einer Zeile, notfalls etwas kleiner (--wide: Breite als Vielfaches der Schriftgröße) */
+.q-word {
+  --unit: 1cqi;
+  container-type: inline-size;
+}
+
 .q-prompt {
+  --size: 28px;
   margin-top: 1px;
-  font-size: 28px;
+  font-size: max(15px, min(var(--size), 98 * var(--unit) / var(--wide)));
   line-height: 1.15;
   font-weight: 750;
   letter-spacing: -0.022em;
@@ -1891,6 +1937,7 @@ textarea.field {
 }
 
 .q-legend {
+  --unit: 1cqi;
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 6px;
@@ -1917,14 +1964,28 @@ textarea.field {
   background: #f2f2f5;
 }
 
+/* Antworten stehen immer ganz da: lange Wörter etwas kleiner, noch längere zweizeilig und an derselben Silbe getrennt wie
+   auf dem Tor. --one/--two: Breite in einer und in zwei Zeilen als Vielfaches der Schriftgröße, --unit: 1 % der Breite
+   (ältere Browser kennen cqi nicht, dort misst Play.tsx) */
 .q-legend span {
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.2;
-  max-width: 100%;
+  --size: 15px;
+  font-size: var(--size);
+  container-type: inline-size;
+  align-self: stretch;
+  flex: 1;
+  display: grid;
+  align-content: center;
+}
+
+.q-legend b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: max(8px, min(var(--size), max(97 * var(--unit) / var(--one), min(12px, 97 * var(--unit) / var(--two)))));
+  font-weight: 650;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
 }
 
 .q-legend small {
@@ -1946,7 +2007,7 @@ textarea.field {
   }
 
   .q-prompt {
-    font-size: 24px;
+    --size: 24px;
   }
 
   .q-legend {
@@ -1983,8 +2044,8 @@ textarea.field {
   }
 
   .q-prompt {
+    --size: 23px;
     margin-top: 3px;
-    font-size: 23px;
   }
 
   /* Antworten untereinander: links die Spur, rechts das Wort */
@@ -1992,21 +2053,21 @@ textarea.field {
     grid-template-columns: 1fr;
     gap: 4px;
     margin-top: 8px;
-    max-height: 110px;
+    max-height: 124px;
   }
 
   .q-legend div {
     display: grid;
     grid-template-columns: 40px 1fr;
     column-gap: 6px;
-    align-items: baseline;
+    align-items: center;
     padding: 4px 7px;
     border-radius: 8px;
     text-align: left;
   }
 
   .q-legend span {
-    font-size: 14px;
+    --size: 14px;
   }
 
   .q-legend small {
@@ -3016,10 +3077,12 @@ textarea.field {
 }
 
 .preview-list li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr);
   gap: 8px;
   padding: 8px 12px;
   font-size: 15px;
+  overflow-wrap: anywhere;
 }
 
 .preview-list li + li {
@@ -3028,6 +3091,10 @@ textarea.field {
 
 .preview-list .bad {
   color: var(--red-ink);
+}
+
+.preview-list .bad span {
+  grid-column: 1 / -1;
 }
 
 .preview-list .arrow {
@@ -3131,7 +3198,7 @@ textarea.field {
 }
 
 .review-row.unsure .field {
-  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  background: rgba(255, 159, 10, 0.14);
 }
 
 .review-row.off .field {
@@ -3178,7 +3245,7 @@ textarea.field {
   z-index: 2;
   margin: 18px -20px calc(-1 * (var(--safe-b) + 40px));
   padding: 22px 20px calc(var(--safe-b) + 16px);
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 22px);
+  background: linear-gradient(to bottom, var(--bg-clear), var(--bg) 22px);
 }
 
 .notice {
@@ -3758,7 +3825,7 @@ button.row:disabled {
   }
 
   .review-row.unsure {
-    background: color-mix(in srgb, var(--amber) 13%, var(--bg-elev));
+    background: linear-gradient(rgba(255, 159, 10, 0.13), rgba(255, 159, 10, 0.13)) var(--bg-elev);
   }
 
   .review-row.unsure .field {

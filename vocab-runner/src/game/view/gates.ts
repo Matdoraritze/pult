@@ -22,6 +22,7 @@ import { KEEP_BEHIND, LANE_X, VIEW_AHEAD } from '../config';
 import type { GateSlot } from '../quiz';
 import { damp, smoothstep } from '../util';
 import { layoutBoardText } from './board-text';
+import { roundedRect } from './canvas';
 import { buildGate, buildPanels } from './models/gate';
 import { BEND_GLSL, BIAS_GLSL, LIGHT_GLSL, register, shared, solidMaterial } from './shading';
 import { CAST_MOVING } from './shadows';
@@ -297,8 +298,7 @@ function paintBase(g: CanvasRenderingContext2D, s: BoardStyle) {
   g.fillRect(0, 0, CW, CH);
   g.strokeStyle = s.line;
   g.lineWidth = 3;
-  g.beginPath();
-  g.roundRect(11, 11, CW - 22, CH - 22, 12);
+  roundedRect(g, 11, 11, CW - 22, CH - 22, 12);
   g.stroke();
   g.fillStyle = s.fg;
 }
@@ -323,6 +323,8 @@ class Board {
   cap = NOMINAL_CAP;
   /** Text, der beim Umklappen erscheint (null = steht schon da). */
   next: string | null = null;
+  /** Sprache der Antwort (für die Worttrennung). */
+  lang?: string;
   /** Zeitpunkt, zu dem der Text erschienen ist. */
   turnedAt = -1;
 
@@ -363,7 +365,7 @@ class Board {
       g.font = `800 ${size}px ${this.font}`;
       return g.measureText(t).width;
     };
-    const fit = layoutBoardText(measure, text, maxW, maxH, { maxSize: maxH * 0.62, minSx: 0.8 });
+    const fit = layoutBoardText(measure, text, maxW, maxH, { maxSize: maxH * 0.62, minSx: 0.8, lang: this.lang });
     g.font = `800 ${fit.size}px ${this.font}`;
     const cx = CW / 2 + markW / 2;
     const lh = fit.size * 1.02;
@@ -524,7 +526,10 @@ export class Gates {
     const inst = this.find(g);
     if (!inst || !g.question) return;
     inst.askedAt = this.time;
-    g.question.answers.forEach((a, i) => (inst.boards[i].next = a));
+    for (const [i, b] of inst.boards.entries()) {
+      b.lang = g.question.lang;
+      b.next = g.question.answers[i];
+    }
   }
 
   /** Durchgelaufen: gewähltes Tor grün oder rot, das richtige zusätzlich grün. @param quick Tor rasch ausblenden */

@@ -1,6 +1,6 @@
 // Bildbogen für Schilder, Plakate, Geländer und Uhren – einmal gezeichnet, von allen Abschnitten benutzt.
 import type { CanvasTexture } from 'three';
-import { canvasTexture } from '../canvas';
+import { canvasTexture, roundedRect } from '../canvas';
 
 const W = 1024;
 const H = 1536;
@@ -346,8 +346,7 @@ const muralBooks: Draw = (g, w, h) => {
     const x = (w - bw) / 2 + [0, 9, -7, 5, -3][i];
     y -= bh;
     g.fillStyle = c;
-    g.beginPath();
-    g.roundRect(x, y, bw, bh - 2, 5);
+    roundedRect(g, x, y, bw, bh - 2, 5);
     g.fill();
     g.fillStyle = '#f6efdc';
     g.fillRect(x + bw - 9, y + 4, 9, bh - 10);

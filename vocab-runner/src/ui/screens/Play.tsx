@@ -1,11 +1,13 @@
 // Spielbildschirm: HUD, Fragekarte über dem Spiel, Lernmoment, Pause und Rundenende.
 // Die eigentlichen Antworttore stehen in der 3D-Welt (engine/gates) – hier ist nur die Anzeige oben.
 import type { JSX, SVGAttributes } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CHARACTERS } from '../../game/characters';
 import { LIVES, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from '../../game/config';
 import type { Engine, HudState, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
+import { cardText, type Measure } from '../../game/view/board-text';
+import { softHyphens } from '../../game/view/silben';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
 import { activeList, finishRun, getState, grantAchievements, updateSettings, useStore } from '../../vocab/store';
 import type { RunSummary } from '../../vocab/types';
@@ -20,7 +22,9 @@ interface QView {
   id: number;
   caption: string;
   prompt: string;
+  promptLang?: string;
   labels: string[];
+  lang?: string;
   full: string[];
   correctIndex: number;
   legend: boolean;
@@ -163,7 +167,9 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       id: g.id,
       caption: qs.caption,
       prompt: qs.prompt,
+      promptLang: qs.promptLang,
       labels: qs.answers,
+      lang: qs.lang,
       full: meta?.full ?? qs.answers,
       correctIndex: qs.correctIndex,
       legend: true,
@@ -561,9 +567,35 @@ function Combo({ hud, lost }: { hud: HudState; lost: Toast<number> | null }) {
   );
 }
 
+let ruler: CanvasRenderingContext2D | null | undefined;
+/** Textbreite in der Schrift der Fragekarte. */
+const cardWidth: Measure = (text, size) => {
+  if (ruler === undefined) {
+    ruler = document.createElement('canvas').getContext('2d');
+    if (ruler) ruler.font = `650 100px ${getComputedStyle(document.body).fontFamily}`;
+  }
+  return ((ruler?.measureText(text).width ?? text.length * 60) * size) / 100;
+};
+
 function QuestionCard({ q }: { q: QView }) {
   const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}`;
   const question = !q.caption.trim().endsWith('?');
+  const answers = useMemo(() => q.labels.map((a) => cardText(cardWidth, a, q.lang)), [q.labels]);
+  const prompt = useMemo(() => {
+    const text = softHyphens(q.prompt, q.promptLang);
+    // breitestes Stück, das nicht umbrechen kann (in Vielfachen der Schriftgröße), samt Fragezeichen
+    const pieces = `${text}${question ? '?' : ''}`.replace(/\u00ad/g, '-').replace(/([-/])(?=\S)/g, '$1 ').split(/\s+/);
+    return { text, wide: Math.max(1, ...pieces.map((p) => cardWidth(p, 1))) };
+  }, [q.labels]);
+  const word = useRef<HTMLDivElement>(null);
+  const legend = useRef<HTMLDivElement>(null);
+  // Browser ohne cqi (vor Safari 16): Breiten selbst messen
+  useLayoutEffect(() => {
+    if (CSS.supports('width', '1cqi')) return;
+    const unit = (el: Element | null | undefined) => `${(el?.clientWidth ?? 300) / 100}px`;
+    word.current?.style.setProperty('--unit', unit(word.current));
+    legend.current?.style.setProperty('--unit', unit(legend.current.querySelector('span')));
+  }, [q.labels]);
   if (q.result) {
     const good = q.result === 'good';
     const correct = q.full[q.correctIndex];
@@ -574,9 +606,9 @@ function QuestionCard({ q }: { q: QView }) {
           {good ? 'Richtig' : 'Nicht ganz'}
         </div>
         <div class="q-answer">
-          <span>{q.prompt}</span>
+          <span>{softHyphens(q.prompt, q.promptLang)}</span>
           <span class="eq">=</span>
-          <span>{correct}</span>
+          <span>{softHyphens(correct, q.lang)}</span>
         </div>
         {!good && q.chosen >= 0 && (
           <div class="q-chosen">
@@ -589,15 +621,19 @@ function QuestionCard({ q }: { q: QView }) {
   return (
     <div class={cls} role="status" aria-live="polite">
       <div class="q-caption">{q.caption}</div>
-      <div class="q-prompt">
-        {q.prompt}
-        {question && <span class="q-mark">?</span>}
+      <div class="q-word" ref={word}>
+        <div class="q-prompt" style={`--wide:${prompt.wide.toFixed(2)}`}>
+          {prompt.text}
+          {question && <span class="q-mark">?</span>}
+        </div>
       </div>
-      <div class={`q-legend${q.legend ? '' : ' faded'}`} aria-label="Antworten">
-        {q.labels.map((a, i) => (
+      <div ref={legend} class={`q-legend${q.legend ? '' : ' faded'}`} aria-label="Antworten">
+        {answers.map((a, i) => (
           <div key={i}>
             <small>{LANE_NAMES[i]}</small>
-            <span>{a}</span>
+            <span style={`--one:${a.one.toFixed(2)};--two:${a.two.toFixed(2)}`}>
+              <b>{a.text}</b>
+            </span>
           </div>
         ))}
       </div>

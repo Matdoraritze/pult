@@ -83,6 +83,25 @@ export default async function ({ browser, BASE }) {
     return tested.join(', ');
   });
 
+  await check('Menüs: kein Text abgeschnitten, keine Seite zu breit', async () => {
+    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge'];
+    for (const [w, h] of [[320, 568], [375, 667], [844, 390]]) {
+      for (const route of pages) {
+        await page.goto(BASE + route);
+        await resizeTo(w, h);
+        const r = await page.evaluate(() => {
+          const text = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+          const cut = (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 3;
+          const list = [...document.querySelectorAll('#app *')].filter((el) => el.offsetParent && text(el) && getComputedStyle(el).display !== 'inline' && getComputedStyle(el).overflow !== 'visible' && cut(el));
+          return { cut: list.map((el) => el.textContent.trim().slice(0, 50)), wide: document.documentElement.scrollWidth - innerWidth };
+        });
+        assert(!r.cut.length, `${w}×${h} ${route}: ${r.cut.join(', ')}`);
+        assert(r.wide <= 0, `${w}×${h} ${route}: ${r.wide} px zu breit`);
+      }
+    }
+    return `${pages.length} Seiten in drei Größen`;
+  });
+
   await check('Handy im Querformat: Antworttafeln frei und früh lesbar', async () => {
     await resizeTo(844, 390);
     await page.goto(`${BASE}#/`);
@@ -189,17 +208,18 @@ export default async function ({ browser, BASE }) {
       return { out, shown };
     });
 
+  // Erfolge erscheinen nacheinander – erst nach einer Pause ohne Meldung ist wirklich Ruhe
+  const quiet = () =>
+    until(async () => {
+      for (let i = 0; i < 8; i++) {
+        if (await page.locator('.combo-banner, .toast-life, .ach-toast, .power-chip.fresh').count()) return false;
+        await sleep(100);
+      }
+      return true;
+    }, 15000, 'Meldungen bleiben stehen');
+
   await check('Meldungen im Spiel verdecken weder einander noch die Figur', async () => {
     const nothing = { coins: 0, distance: 0, score: 0, bestStreak: 0, powerups: 0, powerKinds: [], shieldSaves: 0, combos: 0 };
-    // Erfolge erscheinen nacheinander – erst nach einer Pause ohne Meldung ist wirklich Ruhe
-    const quiet = () =>
-      until(async () => {
-        for (let i = 0; i < 8; i++) {
-          if (await page.locator('.combo-banner, .toast-life, .ach-toast, .power-chip.fresh').count()) return false;
-          await sleep(100);
-        }
-        return true;
-      }, 15000, 'Meldungen bleiben stehen');
     // alles auf einmal: vier Power-ups, lange Serie, Combo, letztes Leben – und wahlweise ein Erfolg
     const showAll = (progress) =>
       page.evaluate((progress) => {
@@ -240,7 +260,55 @@ export default async function ({ browser, BASE }) {
         assert(!out.length, `${w}×${h} ${name}: ${out.join(', ')}`);
       }
     }
+  });
+
+  await check('Fragekarte: lange Wörter und Antworten stehen vollständig da', async () => {
+    let id = 9000;
+    let smallest = Infinity;
+    await quiet(); // Meldungen aus der vorigen Prüfung
+    for (const [w, h] of [[320, 568], [360, 640], [390, 844], [667, 375], [844, 390], [1280, 720]]) {
+      await resizeTo(w, h);
+      await page.evaluate(() => window.__engine.resize());
+      for (const [prompt, promptLang, answers] of [
+        ['responsibility', 'en', ['Herausforderung', 'Fehler', 'Freundschaft']],
+        ['Geschwindigkeitsbegrenzung', 'de', ['speed limit', 'to say goodbye', 'to draw attention to something']],
+        ['to pay attention', 'en', ['Geschwindigkeitsbegrenzung', 'sich verabschieden', 'auf etwas aufmerksam machen']],
+      ]) {
+        await page.evaluate(
+          ([id, prompt, promptLang, answers]) => window.__engine.cb.onQuestion({ id, question: { caption: 'Was bedeutet das englische Wort', prompt, promptLang, answers, correctIndex: 0, lang: promptLang === 'en' ? 'de' : 'en' } }),
+          [++id, prompt, promptLang, answers],
+        );
+        await sleep(700);
+        const r = await page.evaluate(() => {
+          const cut = (el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+          const plain = (el) => el.textContent.replaceAll('\u00ad', '');
+          const words = [...document.querySelectorAll('.q-legend b')];
+          const asked = document.querySelector('.q-prompt');
+          const last = document.createRange();
+          last.setStart(asked.firstChild, asked.firstChild.length - 1);
+          last.setEnd(asked.firstChild, asked.firstChild.length);
+          return {
+            texts: words.map(plain),
+            cut: words.filter(cut).map(plain),
+            card: cut(document.querySelector('.q-legend')),
+            px: Math.min(...words.map((b) => parseFloat(getComputedStyle(b).fontSize))),
+            // Das Fragezeichen steht in derselben Zeile wie das Ende des Wortes, und kein Wort ist breiter als die Karte
+            mark: Math.abs(last.getBoundingClientRect().bottom - asked.querySelector('.q-mark').getBoundingClientRect().bottom) < 6,
+            wide: cut(asked.parentElement),
+            lines: Math.round(asked.clientHeight / parseFloat(getComputedStyle(asked).lineHeight)),
+          };
+        });
+        const where = `${w}×${h} „${prompt}“`;
+        assert(r.texts.join() === answers.join(), `${where}: ${r.texts.join(', ')}`);
+        assert(!r.cut.length && !r.card, `${where} abgeschnitten: ${r.cut.join(', ') || 'Karte'}`);
+        assert(r.mark && !r.wide && r.lines <= (prompt.length > 14 ? 2 : 1), `${where}: gefragtes Wort in ${r.lines} Zeilen${r.mark ? '' : ', Fragezeichen allein'}`);
+        const { out } = await overlaps();
+        assert(!out.length, `${where}: ${out.join(', ')}`);
+        smallest = Math.min(smallest, r.px);
+      }
+    }
     assert(!problems.length, problems.slice(0, 5).join(' | '));
+    return `kleinste Schrift ${smallest.toFixed(1)} px`;
   });
 
   await sizes.close();

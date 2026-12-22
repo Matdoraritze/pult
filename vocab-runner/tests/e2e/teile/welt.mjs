@@ -74,7 +74,8 @@ export default async function ({ browser, BASE }) {
       const t8 = med(p.gates, 't8');
       const t11 = med(p.gates, 't11');
       notes.push(`${p.speed.toFixed(0)} m/s: ab ${t8.toFixed(2)} s lesbar (längstes Wort ${worst(p.gates, 't8').toFixed(2)} s), ab ${t11.toFixed(2)} s groß`);
-      assert(t8 >= (i ? 2.6 : 3) && t11 >= (i ? 1.8 : 2.2), `zu spät lesbar – ${notes.at(-1)}`);
+      // je Tempo nur wenige Tore auf zufälliger Strecke: etwas Spielraum unter den Medianen der großen Messung (QA.md)
+      assert(t8 >= (i ? 2.4 : 3) && t11 >= (i ? 1.65 : 2.2), `zu spät lesbar – ${notes.at(-1)}`);
     }
     assert(r.end.geo <= r.start.geo + 6 && r.end.tex <= r.start.tex + 2, `Grafikspeicher wächst: ${JSON.stringify([r.start, r.end])}`);
     // einfachste Grafikstufe (Handy ohne schnelle Grafik); gemessen auf vier Strecken über je 2,5 km: höchstens 244 000

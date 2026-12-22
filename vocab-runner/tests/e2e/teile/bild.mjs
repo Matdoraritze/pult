@@ -1,5 +1,7 @@
-// Bild: Grafikstufen umschalten, alle Figuren, Welt ohne Hintergrund-Worker.
-import { PHONE, assert, check, focus, info, shot, sleep, until, watch } from '../lib.mjs';
+// Bild: Grafikstufen umschalten, alle Figuren, ältere Browser.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DIST, PHONE, assert, check, focus, info, shot, sleep, until, watch } from '../lib.mjs';
 
 const FIGURES = ['juna', 'ben', 'lia', 'kenji', 'zoe', 'flinn', 'robo', 'nova'];
 
@@ -196,7 +198,12 @@ export default async function ({ browser, BASE }) {
   });
   await phone.close();
 
-  await check('Ohne Hintergrund-Worker (alte Browser): Welt wird trotzdem gebaut, Spiel läuft', async () => {
+  await check('Ältere Browser (ohne Hintergrund-Worker und neuere Funktionen): Spiel startet, Tore und Fragen erscheinen', async () => {
+    // An dieser Schreibweise scheitern iPhones vor iOS 16.4 schon beim Laden der Datei
+    const scripts = readdirSync(join(DIST, 'assets')).filter((f) => f.endsWith('.js'));
+    const broken = scripts.filter((f) => /\(\?<[=!]/.test(readFileSync(join(DIST, 'assets', f), 'utf8')));
+    assert(scripts.length > 3 && !broken.length, `zu neue Schreibweise: ${broken.join(', ') || 'keine Dateien'}`);
+
     const old = await browser.newContext({ ...PHONE, deviceScaleFactor: 1, serviceWorkers: 'block' });
     await old.addInitScript(() => {
       const W = window.Worker;
@@ -206,6 +213,18 @@ export default async function ({ browser, BASE }) {
           return new W(url, o);
         }
       };
+      // Stand etwa iOS 15.4
+      const missing = [
+        [CanvasRenderingContext2D.prototype, ['roundRect', 'reset', 'createConicGradient', 'letterSpacing', 'filter']],
+        [Array.prototype, ['toSorted', 'toReversed', 'toSpliced', 'with']],
+        [Object, ['groupBy']],
+        [Map, ['groupBy']],
+        [Promise, ['withResolvers', 'try']],
+        [Array, ['fromAsync']],
+        [AbortSignal, ['any', 'timeout']],
+        [window, ['OffscreenCanvas', 'OffscreenCanvasRenderingContext2D', 'requestIdleCallback', 'CompressionStream', 'DecompressionStream', 'scheduler', 'EyeDropper']],
+      ];
+      for (const [owner, names] of missing) for (const name of names) delete owner[name];
     });
     const p = await old.newPage();
     focus(p);
@@ -213,6 +232,7 @@ export default async function ({ browser, BASE }) {
     watch(p, bad);
     await p.goto(BASE);
     await p.waitForSelector('.play-btn:not([disabled])', { timeout: 90000 });
+    assert(await p.evaluate(() => !('roundRect' in CanvasRenderingContext2D.prototype) && !('OffscreenCanvas' in window)), 'Funktionen sind noch da');
     await p.click('.play-btn');
     await until(async () => (await info(p)).mode === 'run', 20000, 'Spiel läuft nicht');
     await until(async () => (await info(p)).P > 10, 20000, 'läuft nicht los');
@@ -221,9 +241,19 @@ export default async function ({ browser, BASE }) {
       return window.__look().plain;
     });
     assert(plain < 0.5, `Bild zu ${Math.round(plain * 100)} % einfarbig`);
+    // bis zur ersten Frage vorspulen
+    await p.evaluate(() => {
+      const e = window.__engine;
+      e.autopilot = 'correct';
+      window.__draw(false);
+      for (let k = 0; k < 1500 && !e.sim.plan.gates.some((g) => g.state === 'asked'); k++) e.frame(1 / 60);
+      window.__draw(true);
+      e.frame(1 / 60);
+    });
+    await p.waitForSelector('.qcard .q-legend b', { timeout: 5000 });
     assert(!bad.length, bad.slice(0, 5).join(' | '));
     const n = await p.evaluate(() => window.__engine.world.factory.count);
     await old.close();
-    return `${n} Abschnitte gebaut`;
+    return `${n} Abschnitte gebaut, ${scripts.length} Dateien geprüft`;
   });
 }

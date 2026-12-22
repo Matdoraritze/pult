@@ -6,7 +6,7 @@ import type { LangCode } from '../../vocab/types';
 import { IconChevron, IconPlus } from '../icons';
 import { LangTag, Screen, Sheet } from '../kit';
 import { back, go } from '../router';
-import { listSummary } from './Home';
+import { listSummary, listSummaryShort } from './Home';
 
 export function Lists() {
   const lists = useStore((s) => s.lists);
@@ -32,7 +32,8 @@ export function Lists() {
               <LangTag code={lang(l.sourceLang).short} class="lang-tag-sm" />
               <span class="row-main">
                 <span class="row-title">{l.name}</span>
-                <span class="row-sub">{listSummary(l)}</span>
+                <span class="row-sub sum-long">{listSummary(l)}</span>
+                <span class="row-sub sum-short">{listSummaryShort(l)}</span>
               </span>
               {l.id === activeId && <span class="badge">Aktiv</span>}
               <IconChevron />

@@ -1,7 +1,8 @@
 // Foto-Import: Foto wählen → Ecken prüfen → Texterkennung auf dem Gerät → Paare prüfen und korrigieren → übernehmen.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { softHyphens } from '../../game/view/silben';
 import { LOCAL_OCR_MB, fullQuad, localOcrCached, localOcrSupported, openPhoto, orderQuad, preloadLocalOcr, scanVocab, type Photo, type Quad, type ScanProgress, type ScanResult } from '../../ocr/scan';
-import { lang } from '../../vocab/languages';
+import { htmlLang, lang } from '../../vocab/languages';
 import { parseVocabText } from '../../vocab/parse';
 import { addEntries, findList, useStore } from '../../vocab/store';
 import type { VocabList } from '../../vocab/types';
@@ -427,9 +428,9 @@ function ReviewStep(props: {
               <li key={i} class={p.ok ? '' : 'bad'}>
                 {p.ok ? (
                   <>
-                    <b>{p.term}</b>
+                    <b lang={htmlLang(list.sourceLang)}>{softHyphens(p.term, list.sourceLang)}</b>
                     <span class="arrow">→</span>
-                    <span>{p.translation}</span>
+                    <span lang={htmlLang(list.targetLang)}>{softHyphens(p.translation, list.targetLang)}</span>
                   </>
                 ) : (
                   <span>„{p.term}“ – ohne Übersetzung</span>

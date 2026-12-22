@@ -20,7 +20,7 @@ export function listSummary(l: VocabList) {
 }
 
 /** Kurzform für schmale Karten: „48 Vokabeln · EN → DE“. */
-const listSummaryShort = (l: VocabList) => `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).short} → ${lang(l.targetLang).short}`;
+export const listSummaryShort = (l: VocabList) => `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).short}\u00a0→\u00a0${lang(l.targetLang).short}`;
 
 export function Home(props: { engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -183,7 +183,8 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
               <LangTag code={lang(l.sourceLang).short} />
               <span class="row-main">
                 <span class="row-title">{l.name}</span>
-                <span class="row-sub">{listSummary(l)}</span>
+                <span class="row-sub sum-long">{listSummary(l)}</span>
+                <span class="row-sub sum-short">{listSummaryShort(l)}</span>
               </span>
               {l.id === list?.id && <IconCheck class="row-check" />}
             </button>

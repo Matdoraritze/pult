@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 16 Dateien) | 258 von 258 bestanden |
-| Build (`npm run build`) | bestanden: JS @JS@, CSS 49 kB (11 kB gzip) |
-| Browser-Test (`npm run test:e2e`) | @E2E@ |
+| Unit-Tests (`npm test`, 19 Dateien) | 317 von 317 bestanden |
+| Build (`npm run build`) | bestanden: JS 1,21 MB (384 kB gzip), CSS 50 kB (12 kB gzip) |
+| Browser-Test (`npm run test:e2e`) | 51 von 51 bestanden (frühere Stände von Version 3 dreimal vollständig, jedes Mal auf anderen Zufallsstrecken) |
 
 ## Grafik
 
@@ -25,13 +25,16 @@
   Teil geprüft).
 - [x] Alle 58 Weltabschnitte, Hindernisse, Tore, Münzen und Power-ups haben gültige Netze. Flächen zeigen nach außen, und
   jedes Modell bleibt unter seiner Obergrenze an Dreiecken (Unit-Tests).
+- [x] Kein Bauteil steht offen: Auf einer Strecke durch alle Orte wird aus den Augen des Läufers jeder Bildpunkt geprüft.
+  Überall ist die Vorderseite einer Fläche zu sehen (Unit-Test, höchstens 12 von 82 290 Bildpunkten weichen an Umrissen ab).
+- [x] Einfache Fassung (aus der Ferne) und genaue Fassung (aus der Nähe) zeigen dasselbe in denselben Farben. Der Wechsel
+  fällt beim Laufen nicht auf (Unit-Tests für alle Abschnitte, Hindernisse und Bahnen).
 - [x] Hindernisse sehen so aus, wie sie sich verhalten: Breite, Höhe und Durchgang entsprechen der Trefferbox
   (Unit-Tests).
 - [x] Acht Figuren erscheinen in der Auswahl und bewegen sich (e2e).
 - [x] Grafikstufen: Umschalten wirkt sofort, das Bild bleibt vollständig, die Wahl bleibt gespeichert. Auch schnelles Hin
   und Her, Umschalten während des Ladens und nicht erreichbare Bilder enden in einem richtigen Bild (e2e).
 - [x] „Auto“ erkennt gängige Grafikkarten von Handys und Computern und schaltet nur schrittweise zurück (Unit-Tests).
-- [x] Browser ohne Hintergrund-Worker bauen die Welt im Vordergrund, das Spiel läuft (e2e).
 - [x] Alle Orte in allen vier Lichtstimmungen auf Bildschirmfotos angesehen (Handy hoch und quer, Computer).
 - [ ] Offen: Farben und Helligkeit auf echten Displays, besonders draußen in der Sonne.
 
@@ -41,12 +44,13 @@ In Version 1 bestand das Bild an der Tunnelausfahrt für einige Bilder nur aus e
 Version 2 behoben: Durch die Öffnung sieht man die echte Welt dahinter. In Version 3 wechselt im Berg zusätzlich die
 Tageszeit.
 
-- [x] Jedes Bild wird ausgelesen: kein einfarbiges Bild, kein Helligkeitssprung, hinein wie hinaus (e2e).
+- [x] Jedes Bild wird ausgelesen: kein einfarbiges Bild, kein Helligkeitssprung, hinein wie hinaus (e2e, schlechtester
+  Wert aus mehreren Durchgängen auf verschiedenen Strecken).
 
-  | Grafikstufe | Ausfahrten | Bilder | höchster Anteil einer Farbe | größter Helligkeitsschritt |
+  | Grafikstufe | Ausfahrten je Durchgang | Bilder je Durchgang | höchster Anteil einer Farbe | größter Helligkeitsschritt |
   | --- | --- | --- | --- | --- |
-  | Niedrig | 3 | @TNB@ | @TNF@ | @TNH@ |
-  | Hoch | 3 | @THB@ | @THF@ | @THH@ |
+  | Niedrig | 3 | rund 1 300 | 24 % | 2,2 % |
+  | Hoch | 3 | rund 1 300 | 20 % | 2,4 % |
 
 - [x] Entzieht das Gerät die 3D-Grafik (knapper Speicher, App im Hintergrund), pausiert der Lauf mit einer Meldung. Das
   Bild kommt von selbst zurück, Punkte und Münzen bleiben (e2e).
@@ -63,13 +67,22 @@ Geprüft an allen acht Figuren bei 30, 60 und 120 Bildern pro Sekunde, Bild für
 
 ### Leistung
 
-Gemessen mit dem fertigen Build, Handygröße 390 × 844:
+Gemessen mit dem fertigen Build in Handygröße 390 × 844. Der Prozessor ist auf ein Viertel gedrosselt (etwa ein
+schwächeres Handy), das Netz auf 10 Mbit/s. Für 60 Bilder pro Sekunde darf ein Bild 16,7 ms dauern.
 
-@LEISTUNG@
+| Grafikstufe | Rechenzeit je Bild (Mittel) | 99 % der Bilder unter | Zeichenaufrufe (Mittel) | Dreiecke (Mittel) | erstes Bild nach |
+| --- | --- | --- | --- | --- | --- |
+| Niedrig | 4,4 ms | 15 ms | 76 | 170 000 | 3,8 s |
+| Mittel | 5,7 ms | 18 ms | 94 | 208 000 | 5,3 s |
+| Hoch | 5,4 ms | 15 ms | 95 | 219 000 | 5,3 s |
 
-- [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über @KM@ km gemessen).
+Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
+
+- [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 4,2 km gemessen).
 - [x] Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Lichtschein und Lichtstrahlen, zuletzt gilt die
   nächstkleinere Stufe. Beim Start wird die Auflösung nach einer kurzen Messung gewählt (Unit-Tests).
+- [x] Im Stromsparmodus lassen iPhones und manche Browser nur 30 Bilder pro Sekunde zu. Das Spiel erkennt das und behält
+  seine Grafik (Unit-Tests mit nachgestellten Geräten, zusätzlich im laufenden Spiel mit gedrosselter Bildrate geprüft).
 - [ ] Offen: Läuft das Spiel auf echten Smartphones flüssig mit 60 Bildern pro Sekunde (aktuelles iPhone, Android,
   älteres Gerät)? Ohne Grafikkarte lässt sich das hier nicht messen.
 
@@ -82,6 +95,7 @@ Gemessen mit dem fertigen Build, Handygröße 390 × 844:
 - [x] Jeder Klang ist sauber: nicht übersteuert, kein Knacken, nahtlose Schleifen. Häufige Klänge sind leiser als besondere
   (Unit-Tests).
 - [x] Ganze Läufe als Aufnahme gemessen: −24 bis −20 LUFS, Spitzen höchstens 0,82 von 1.
+- [x] Auf iPhone und iPad erklären die Einstellungen, dass ein stummgeschaltetes Gerät auch das Spiel stumm schaltet.
 - [ ] Offen: Klang über echte Handy-Lautsprecher, Stummschalter am iPhone, Vibration.
 
 ## Spiel
@@ -123,7 +137,7 @@ Gemessen mit dem fertigen Build, Handygröße 390 × 844:
 - [x] Bonus bei 3, 5 und 10 richtigen Antworten in Folge, danach alle 5 (Unit-Test, erste Stufe auch e2e).
 - [x] Eine falsche Antwort setzt die Serie zurück, ein Sturz nicht (Unit-Tests, Rücksetzen auch e2e).
 - [x] Zeitlupe bei 10, 20 und 30 in Folge, danach nur noch alle 50. Jede Stufe ist größer als die vorige (Unit-Tests).
-- [x] In der Zeitlupe lässt sich normal steuern, @SPUR@. Danach läuft das Spiel im
+- [x] In der Zeitlupe lässt sich normal steuern: Ein Spurwechsel dauert 0,18 s statt 0,13 s. Danach läuft das Spiel im
   normalen Tempo weiter, und die nächste Frage zählt richtig (e2e und Unit-Tests).
 
 ### Figuren und Erfolge
@@ -154,10 +168,15 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 
 - [x] Die reichere Welt kostet keine Lesezeit. Auf dem Handy im Hochformat sind die Tore eher etwas früher lesbar als in
   Version 2, im Querformat praktisch gleich früh.
-- [x] Der Browser-Test misst das dauerhaft mit festen Wörtern: @LES@.
+- [x] Der Browser-Test misst das dauerhaft mit festen Wörtern, je nach Strecke: bei 16 m/s 3,2 bis 3,5 s vorher lesbar,
+  bei 19 m/s 2,7 bis 3,2 s, im Querformat 2,9 bis 3,0 s.
 - [x] Antworttafeln liegen vor Laternen und Masten (Bildschirmfotos geprüft). Die Fragekarte verdeckt sie weder im
   Hoch- noch im Querformat (e2e: höchstens 10 % einer Tafel erlaubt).
-- [x] Die Schrift passt immer auf die Tafel. Lange Wörter werden an sinnvollen Stellen getrennt (Unit-Tests).
+- [x] Die Schrift passt immer auf die Tafel. Lange Wörter werden an der Fuge oder zwischen zwei Silben getrennt
+  („Rückfahr-karte“, „Schmet-terling“). Im Deutschen stimmen die Trennungen bei 95 % von 14 775 geprüften Wörtern mit den
+  Trennmustern von TeX überein, in Version 2 waren es 74 % (Unit-Tests mit Schulwortschatz).
+- [x] Die Fragekarte zeigt auch lange Wörter und Antworten vollständig, vom kleinsten Handy (320 × 568) bis zum Computer
+  (e2e in sechs Größen).
 
 ## Oberfläche
 
@@ -165,6 +184,7 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
   freien Teil des Bildes, auch beim Springen. Alle Knöpfe sind erreichbar (e2e).
 - [x] Meldungen im Spiel verdecken weder einander noch die Figur, auch wenn alles gleichzeitig erscheint: vier
   Power-ups, Combo, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
+- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, acht Seiten in drei Größen).
 - [x] Helle und dunkle Darstellung (e2e).
 
 ## Vokabeln
@@ -182,7 +202,9 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Änderungen werden sofort gespeichert, nicht erst nach einer Wartezeit.
 - [x] Spielstände aus Version 1 und 2 bleiben vollständig erhalten. Beschädigte Werte führen nie zu einem kaputten Profil
   (Unit-Tests).
-- [x] @UMSTIEG@
+- [x] Umstieg von 2.0.1 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
+  Einstellungen sind Feld für Feld gleich. Die neue Version erscheint schon beim ersten Öffnen (mit beiden fertigen
+  Versionen im Browser geprüft).
 - [x] Sicherung exportieren und importieren, auch auf einem neuen Gerät (Unit-Test, Import auch e2e).
 
 ## Texterkennung
@@ -223,7 +245,13 @@ Die Erkennung ist echt. Es gibt keine simulierten Ergebnisse. Der Teil ist seit 
 - [x] Eine neue Version erscheint beim nächsten Öffnen, und die App tauscht ihre gespeicherten Dateien sofort aus (e2e).
 - [x] Über `http://` geöffnet: Beim ersten Besuch wechselt die App auf `https://`, wenn es dort erreichbar ist.
   Vorhandene Spielstände bleiben, wo sie sind (e2e).
-- [x] @WEBSITE@
+- [x] Die ganze Website (Pult und Vocab Runner) lokal unter ihrem echten Namen nachgestellt: Beide Apps öffnen sich,
+  alle Dateien sind da, Spielstände bleiben, und keine App stört die Daten der anderen.
+- [x] Ältere Browser: im echten Chromium 93 von 2021 gespielt, in niedriger und hoher Grafikstufe. Start, Figuren, Lauf,
+  Fragen, Tore und Menüs funktionieren ohne Fehler. Dort fehlen ähnlich viele neuere Funktionen wie auf einem iPhone mit
+  iOS 15.
+- [x] Damit das so bleibt, läuft das Spiel im Browser-Test ohne Hintergrund-Worker und ohne neuere Funktionen (e2e). Ein
+  Unit-Test sucht im Quelltext nach allem, was iOS 15 nicht kennt.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
@@ -237,13 +265,43 @@ Die Erkennung ist echt. Es gibt keine simulierten Ergebnisse. Der Teil ist seit 
   die Schultern ruckartig, und Haare oder Tücher klappten auf die andere Seite um.
 - Beim Drehen des Handys zuckte der Bildausschnitt für ein Bild.
 
+**Spielwelt**
+
+- Beim Wechsel von der einfachen auf die genaue Fassung sprangen Bäume, Laternen, Fassadenteile und Hindernisse sichtbar
+  um. Beide Fassungen entstehen jetzt aus denselben Bauteilen an denselben Stellen.
+- Stirnseiten von Gesimsen, Fensterbänken und Balkonplatten zeigten nach innen. Dazu kamen offene Stellen an
+  Bahnhofsportal, Bahnsteigkante, Brückenkopf, Dachrändern, Arkaden, Tunnelleuchten und Rohren: Dort sah man durch das
+  Bauteil hindurch.
+- Die untere Hälfte der seitlichen Bahnfenster und ein Strich auf dem Bahndach blieben schwarz.
+- Nach jedem Öffnen der Seite begann dieselbe Strecke. Jetzt ist sie jedes Mal neu.
+
 **Grafikstufen**
 
 - Bei langsamem Netz und schnellem Umschalten blieben in „Niedrig“ die großen Bilder geladen.
 - Nach dem Wechsel von „Niedrig“ auf „Hoch“ behielt die Figur ihre groben Texturen bis zum nächsten Start.
 - „Auto“ nannte in den Einstellungen noch die vorherige Stufe.
 
+**Ältere Handys**
+
+- Auf iPhones vor iOS 16.4 konnte die App nicht starten: Eine Suchregel im Vokabel-Einleser war in einer Schreibweise
+  verfasst, die Safari dort nicht kennt. Safari lehnt dann die ganze Programmdatei ab, und die Seite bleibt bei „Vocab
+  Runner wird geladen …“ stehen. Der Fehler bestand seit Version 1.
+- In Browsern vor Safari 16 und Chrome 99 startete die 3D-Welt nicht, weil die Tafeln mit einem neueren Zeichenbefehl
+  gemalt wurden (im Chromium 93 nachgestellt). Der Fehler bestand seit Version 2.
+- Vor iOS 16.2 fehlten einige getönte Flächen, zum Beispiel der Hintergrund der oberen Leiste.
+
+**iPhone und iPad** (beim Durchsehen des Codes gefunden, hier nur nachgestellt)
+
+- Im Stromsparmodus hielt die Automatik das Gerät für zu langsam. Sie senkte Schärfe und Lichteffekte und merkte sich für
+  die nächsten Starts eine niedrigere Stufe, obwohl das nichts beschleunigt.
+- Safari verwirft in Bildern die Farbe unter durchsichtigen Stellen. Dadurch hätten Baumkronen feine dunkle Ränder
+  bekommen. Farbe und Umriss der Blätter liegen jetzt in zwei getrennten Bildern.
+
 **Oberfläche und Speicher**
 
+- Auf schmalen Handys waren Angaben in Listen und Einstellungen abgeschnitten („48 Vokabeln · Englisch → Deu…“).
+- In der Fragekarte konnte das Fragezeichen allein in eine neue Zeile rutschen.
+- Lange Wörter wurden auf den Toren oft falsch getrennt („Rückfah-rkarte“) und in der Fragekarte abgeschnitten
+  („Herausford…“).
 - Auf 360 Pixel breiten Handys schoben zwei ×2-Marken den Pause-Knopf teilweise aus dem Bild.
 - Einstellungen wurden erst nach 0,35 s gespeichert und gingen verloren, wenn man die Seite sofort schloss.
