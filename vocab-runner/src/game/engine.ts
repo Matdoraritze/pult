@@ -558,7 +558,7 @@ export class Engine {
     this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, r, this.stage.mood.lamps);
     this.powerItems.update(sdt, P, s.spawner.powerups, r);
     for (let i = 0; i < 4; i++) this.character.point(i, this.heads[i]);
-    this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0 });
+    this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0, moment: s.moment ? s.momentK : 0 });
     this.trailFx(sdt);
     const look = this.stage.look;
     look.edge.w = 0;

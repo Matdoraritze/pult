@@ -145,6 +145,16 @@ vec4 finish(vec3 c) {
 #else
 vec4 finish(vec3 c) { return vec4(min(c, vec3(60.0)), 1.0); }
 #endif
+/** Leuchteffekte sollen im Tunnel nicht greller sein als im Freien: Die höhere Belichtung dort zöge sie sonst ins Weiße. */
+float steady() { return min(1.0, 1.35 / uExposure); }
+/** Dasselbe für aufaddiertes Licht – bei der Direktausgabe kommt es erst nach der Belichtung dazu. */
+float steadyAdd() {
+#ifdef DIRECT
+  return 1.0;
+#else
+  return steady();
+#endif
+}
 `;
 
 /** Dunst entlang des Sehstrahls, je Eckpunkt berechnet (ändert sich langsam genug). Nur der Teil im Freien zählt. */

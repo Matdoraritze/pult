@@ -60,7 +60,7 @@ void main() {
   col *= 1.0 + uHeat * 1.6;
   float td = tunnelDepth(vW);
   col *= mix(0.78, 1.0, daylight(td));
-  gl_FragColor = finish(col);
+  gl_FragColor = finish(col * steady());
 }`,
     }),
   );
@@ -101,7 +101,7 @@ void main() {
 #ifdef DIRECT
   o *= 0.6;
 #endif
-  gl_FragColor = vec4(uRay * o, 1.0);
+  gl_FragColor = vec4(uRay * (o * steadyAdd()), 1.0);
 }`,
     }),
   );

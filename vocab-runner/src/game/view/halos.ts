@@ -62,7 +62,7 @@ void main() {
 #ifdef DIRECT
   gl_FragColor = vec4(vC.rgb * a * 0.5, 1.0);
 #else
-  gl_FragColor = vec4(vC.rgb * a, 1.0);
+  gl_FragColor = vec4(vC.rgb * (a * steadyAdd()), 1.0);
 #endif
 }`,
         }),

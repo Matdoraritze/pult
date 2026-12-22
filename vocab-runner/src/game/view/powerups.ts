@@ -88,7 +88,7 @@ void main() {
   float win = smoothstep(0.10, 0.05, abs(wq.x - 0.42)) * smoothstep(0.11, 0.06, abs(wq.y - 0.72)) * 0.9;
   float spec = pow(max(dot(n, h), 0.0), 1600.0) * 4.0 * L.sun + win;
   float rim = smoothstep(0.55, 0.95, 1.0 - ndv);
-  vec3 col = env * (0.02 + 0.6 * f) + vC * (f * (0.95 + 0.7 * b) + 0.55 * rim + 0.012) + vec3(1.0, 0.97, 0.9) * spec;
+  vec3 col = env * (0.02 + 0.6 * f) + (vC * (f * (0.95 + 0.7 * b) + 0.55 * rim + 0.012) + vec3(1.0, 0.97, 0.9) * spec) * steady();
   float a = clamp(0.02 + 0.5 * f + 0.25 * rim, 0.0, 0.8);
   vec4 o = finish(mix(col / max(a, 0.001), vFog.rgb, vFog.a));
   gl_FragColor = vec4(o.rgb * a, a);
@@ -132,7 +132,7 @@ void main() {
 #ifdef DIRECT
   a *= 0.7;
 #endif
-  gl_FragColor = vec4(vC * a * 1.25, 1.0);
+  gl_FragColor = vec4(vC * (a * 1.25 * steadyAdd()), 1.0);
 }`,
     }),
   );

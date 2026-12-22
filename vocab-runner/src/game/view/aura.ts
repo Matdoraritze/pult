@@ -37,6 +37,8 @@ export interface AuraInput {
   heads: readonly Vector3[];
   /** Goldene Serie (ab 30 in Folge), 0–1 */
   gold: number;
+  /** Zeitlupen-Moment läuft, 0–1 */
+  moment: number;
 }
 
 /** Energiehülle mit Wabenmuster: baut sich von unten auf, Treffer laufen als Welle darüber. */
@@ -112,7 +114,7 @@ void main() {
   k *= 1.0 - smoothstep(h.y * 0.7, h.y * 0.7 + 0.3, uBreak);
   col += base * uBreak * 1.5 * step(0.001, uBreak);
   if (k + front <= 0.003) discard;
-  vec4 o = finish(col);
+  vec4 o = finish(col * steady());
   gl_FragColor = vec4(o.rgb * max(k, front * step(uBreak, 0.0)), a * k);
 }`,
     }),
@@ -162,7 +164,7 @@ void main() {
 #ifdef DIRECT
   a *= 0.6;
 #endif
-  gl_FragColor = vec4(mix(vec3(1.7, 0.25, 0.16), vec3(0.45, 0.65, 1.9), vI.x) * a, 1.0);
+  gl_FragColor = vec4(mix(vec3(1.7, 0.25, 0.16), vec3(0.45, 0.65, 1.9), vI.x) * (a * steadyAdd()), 1.0);
 }`,
     }),
   );
@@ -246,7 +248,7 @@ void main() {
 #ifdef DIRECT
   o *= 0.6;
 #endif
-  gl_FragColor = vec4(mix(vec3(0.75, 0.35, 1.7), vec3(1.7, 1.6, 2.1), clamp(a * 0.6 + tip * 0.4, 0.0, 1.0)) * o, 1.0);
+  gl_FragColor = vec4(mix(vec3(0.75, 0.35, 1.7), vec3(1.7, 1.6, 2.1), clamp(a * 0.6 + tip * 0.4, 0.0, 1.0)) * (o * steadyAdd()), 1.0);
 }`,
     }),
   );
@@ -339,7 +341,9 @@ export class PowerAura {
     const dt = p.dt;
     this.time += dt;
     const t = this.time;
-    const warn = (left: number) => (left > 0 && left < 3 ? 0.55 + 0.45 * Math.cos(left * 12) : 1);
+    // im Zeitlupen-Moment treten Hülle und Feldlinien zurück: Dann gehört das Bild der Figur und der Zahl
+    const calm = 1 - 0.85 * p.moment;
+    const warn = (left: number) => (left > 0 && left < 3 ? 0.55 + 0.45 * Math.cos(left * 12) : 1) * calm;
 
     // Hülle: umschließt die Figur auch beim Rutschen
     const sh = p.power.shield;
@@ -402,8 +406,8 @@ export class PowerAura {
     this.goldOn = damp(this.goldOn, p.gold, 3, dt);
     const k = Math.max(this.boostOn, this.goldOn * 0.55);
     this.trails.update(dt, p.heads, k, tmpC.lerpColors(GOLDEN, BOOST, smoothstep(0.05, 0.6, this.boostOn)), 0.055 + 0.03 * this.boostOn);
-    this.wu.uOn.value = this.boostOn;
-    this.wind.visible = this.boostOn > 0.02;
+    this.wu.uOn.value = this.boostOn * calm;
+    this.wind.visible = this.wu.uOn.value > 0.02;
     if (this.wind.visible) {
       const low = p.sliding ? 0.6 : 1;
       this.wind.position.set(p.x, p.y + 0.98 * low, p.z - 0.1);

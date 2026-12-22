@@ -70,7 +70,7 @@ void main() {
 #ifdef DIRECT
   c *= 0.6;
 #endif
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(c * steadyAdd(), 1.0);
 }`,
         }),
       ),

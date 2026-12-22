@@ -179,7 +179,7 @@ void main() {
     a *= 0.55;
 #endif
     // Feuerwerk deckt etwas: Auch vor hellen Wolken bleiben die Farben satt
-    o = vec4(vC * a, vK > 0.2 && vK < 0.5 ? min(1.0, a * 0.9) : 0.0);
+    o = vec4(vC * (a * steadyAdd()), vK > 0.2 && vK < 0.5 ? min(1.0, a * 0.9) : 0.0);
   }
   gl_FragColor = o;
 }`,
