@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter';
 import { render } from 'preact';
 import './ui/styles.css';
+import { preferHttps } from './https';
 import { App } from './ui/App';
 import { initStore } from './vocab/store';
 
@@ -22,7 +23,7 @@ function fatal(err: unknown) {
 void document.fonts?.load('700 64px "Inter Variable"').catch(() => {});
 
 root.textContent = '';
-initStore().catch(fatal);
+initStore().then(preferHttps).catch(fatal);
 try {
   render(<App />, root);
 } catch (err) {

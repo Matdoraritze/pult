@@ -17,6 +17,7 @@ import {
   grantAchievements,
   importBackup,
   initStore,
+  isUntouched,
   recordAnswer,
   resetStats,
   restoreEntries,
@@ -99,6 +100,14 @@ describe('Speicher', () => {
     expect(getState().lists.map((x) => x.id)).toEqual([l.id]);
   });
 
+  it('gelöschte Beispielliste kommt nach dem Neuladen nicht zurück, auch wenn noch nie gespielt wurde', async () => {
+    deleteList(getState().lists[0].id);
+    await flush();
+    await initStore(kv);
+    expect(getState().lists).toHaveLength(0);
+    expect(getState().profile.activeListId).toBeNull();
+  });
+
   it('Rekord, Münzen und Spielzähler', () => {
     expect(finishRun(run(120, 7)).newHighscore).toBe(true);
     expect(finishRun(run(80, 3)).newHighscore).toBe(false);
@@ -153,6 +162,38 @@ const V1 = {
   onboarded: true,
   lastRun: { score: 3100, coins: 40, distance: 1210, correct: 6, wrong: 1, bestStreak: 4, durationSec: 80, newHighscore: false, answers: [], listId: null, endedAt: 1 },
 };
+
+describe('Unberührter Speicher (Voraussetzung für den Wechsel auf https://)', () => {
+  it('nur beim allerersten Besuch, auch nach dem Neuladen', async () => {
+    expect(isUntouched()).toBe(true);
+    await flush();
+    await initStore(kv);
+    expect(isUntouched()).toBe(true);
+  });
+
+  const changes: [string, () => unknown][] = [
+    ['gespielte Runde', () => finishRun(run(100))],
+    ['einzelne Antwort in einer abgebrochenen Runde', () => {
+      const l = getState().lists[0];
+      const e = l.entries[0];
+      recordAnswer({ listId: l.id, entryId: e.id, prompt: e.term, correctAnswer: e.translation, chosen: e.translation, correct: true, asked: 'term', at: 1 });
+    }],
+    ['eigene Liste', () => createList('Meine Liste')],
+    ['neue Vokabel', async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      addEntries(getState().lists[0].id, [{ term: 'harbour', translation: 'Hafen' }]);
+    }],
+    ['gelöschte Beispielliste', () => deleteList(getState().lists[0].id)],
+    ['geänderte Einstellung', () => updateSettings({ questionInterval: 12 })],
+  ];
+  it.each(changes)('nicht mehr nach: %s', async (_, change) => {
+    await change();
+    expect(isUntouched()).toBe(false);
+    await flush();
+    await initStore(kv);
+    expect(isUntouched()).toBe(false);
+  });
+});
 
 describe('Spielstände aus Version 1', () => {
   it('bleiben vollständig erhalten und bekommen die neuen Felder', async () => {

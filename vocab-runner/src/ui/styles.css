@@ -709,15 +709,15 @@ textarea.field {
 
 .toast {
   position: fixed;
-  left: 50%;
+  left: 16px;
+  right: 16px;
   bottom: calc(var(--safe-b) + 24px);
   z-index: 60;
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 12px;
-  width: max-content;
-  max-width: calc(100vw - 32px);
+  width: fit-content;
+  margin: 0 auto;
   padding: 12px 16px;
   border-radius: 16px;
   background: rgba(29, 29, 31, 0.94);
@@ -817,6 +817,27 @@ textarea.field {
 .home-card {
   max-width: 520px;
   margin: 0 auto;
+  container-type: inline-size;
+}
+
+.list-picker .row-main .sum-short {
+  display: none;
+}
+
+/* schmale Karte (kleine Handys, Querformat): Sprachen als Kürzel, Zähler bei den Erfolgen weglassen */
+@container (max-width: 340px) {
+  .list-picker .row-main .sum-long,
+  .home-nav .nav-count {
+    display: none;
+  }
+
+  .list-picker .row-main .sum-short {
+    display: block;
+  }
+
+  .home-card .home-nav button {
+    font-size: 12px;
+  }
 }
 
 .wordmark {
@@ -956,6 +977,107 @@ textarea.field {
   font-variant-numeric: tabular-nums;
 }
 
+/* Kleine Handys: enger gesetzt, damit die Figur darüber Platz hat */
+@media (max-height: 660px) and (max-aspect-ratio: 5/4) {
+  .home-bottom {
+    padding-top: 36px;
+    padding-bottom: calc(var(--safe-b) + 14px);
+  }
+
+  .wordmark {
+    font-size: 32px;
+  }
+
+  .tagline {
+    margin: 2px 0 12px;
+    font-size: 15px;
+  }
+
+  .home .list-picker {
+    margin-bottom: 8px;
+    padding: 8px 12px;
+  }
+
+  .home-nav {
+    margin-top: 8px;
+  }
+
+  .home-nav button {
+    padding: 8px 2px 7px;
+  }
+}
+
+/* Querformat (Handy quer, Tablet quer, Computer): Menü links, Figur rechts daneben. Grenze wie WIDE in stage.ts. */
+@media (min-aspect-ratio: 5/4) {
+  .home {
+    display: block;
+  }
+
+  .home-bottom {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
+    width: clamp(340px, 46vw, 600px);
+    padding: calc(var(--safe-t) + 14px) clamp(36px, 6vw, 96px) calc(var(--safe-b) + 14px) calc(var(--safe-l) + clamp(18px, 4vw, 64px));
+    overflow-y: auto;
+    background: linear-gradient(to right, #f5f5f7 0, rgba(245, 245, 247, 0.94) 72%, rgba(245, 245, 247, 0) 100%);
+  }
+
+  /* mittig, aber bei wenig Höhe von oben an scrollbar */
+  .home-card {
+    width: 100%;
+    margin: auto 0;
+  }
+
+  .home-top {
+    position: absolute;
+    top: 0;
+    right: 0;
+    gap: 10px;
+  }
+}
+
+@media (min-aspect-ratio: 5/4) and (prefers-color-scheme: dark) {
+  .home-bottom {
+    background: linear-gradient(to right, #000 0, rgba(0, 0, 0, 0.9) 72%, rgba(0, 0, 0, 0) 100%);
+  }
+}
+
+@media (min-aspect-ratio: 5/4) and (max-height: 480px) {
+  .wordmark {
+    font-size: 32px;
+  }
+
+  .tagline {
+    margin: 2px 0 12px;
+    font-size: 15px;
+  }
+
+  .home .list-picker {
+    margin-bottom: 8px;
+    padding: 8px 12px;
+  }
+
+  .home-nav {
+    margin-top: 8px;
+  }
+
+  .home-nav button {
+    padding: 8px 2px 7px;
+  }
+}
+
+@media (min-aspect-ratio: 5/4) and (min-height: 700px) {
+  .wordmark {
+    font-size: 52px;
+  }
+
+  .tagline {
+    margin: 8px 0 28px;
+    font-size: 20px;
+  }
+}
+
 /* ------------------------------------------------------------------ Figuren */
 
 .chars {
@@ -1015,11 +1137,85 @@ textarea.field {
   }
 }
 
+/* genug Platz: alle Figuren auf einmal statt einer Leiste zum Wischen */
+@media (min-width: 600px) and (min-height: 620px) {
+  .chars-panel .chars-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+  }
+
+  .chars-panel .char-card {
+    width: auto;
+  }
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .chars {
+    display: block;
+  }
+
+  .chars-panel {
+    position: absolute;
+    top: calc(var(--safe-t) + 60px);
+    bottom: calc(var(--safe-b) + 12px);
+    left: calc(var(--safe-l) + 16px);
+    width: clamp(330px, 44vw, 460px);
+    height: fit-content;
+    max-height: calc(100% - var(--safe-t) - var(--safe-b) - 72px);
+    margin: auto 0;
+    padding-bottom: 14px;
+    border-radius: 26px;
+    overflow-y: auto;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.18);
+  }
+}
+
+@media (min-aspect-ratio: 5/4) and (max-height: 480px) {
+  .chars-panel {
+    padding-top: 12px;
+  }
+
+  .chars-info h2 {
+    font-size: 22px;
+  }
+
+  .chars-info p {
+    font-size: 13px;
+  }
+
+  .chars-panel .chars-strip {
+    margin-block: 8px;
+  }
+
+  .chars-panel .char-card {
+    width: 78px;
+    padding: 7px 4px 6px;
+    gap: 2px;
+  }
+
+  .chars-panel .char-card .avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .chars-panel .btn-lg {
+    min-height: 46px;
+  }
+
+  /* der allgemeine Hinweis entfällt hier, die Bestätigung nach dem Freischalten nicht */
+  .chars-note:not(.done) {
+    display: none;
+  }
+}
+
 .chars-info {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
   padding: 0 4px;
 }
 
@@ -1031,7 +1227,8 @@ textarea.field {
 }
 
 .chars-info p {
-  margin: 2px 0 0;
+  grid-column: 1 / -1;
+  margin: 0;
   font-size: 15px;
   color: var(--text-2);
 }
@@ -1064,6 +1261,7 @@ textarea.field {
   padding: 2px 16px 4px;
   overflow-x: auto;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 16px;
   scrollbar-width: none;
 }
 
@@ -1154,6 +1352,11 @@ textarea.field {
   text-align: center;
   font-size: 12px;
   color: var(--text-2);
+}
+
+.chars-note.done {
+  color: var(--green-ink);
+  font-weight: 600;
 }
 
 /* ------------------------------------------------------------------ Erfolge */
@@ -1418,13 +1621,38 @@ textarea.field {
   height: 16px;
 }
 
-/* Fragekarte */
-.qcard {
+/* Fragekarte, Combo-Meldung und Hinweise stehen untereinander am oberen Rand (über dem Horizont) */
+.hud-mid {
   position: absolute;
   top: calc(var(--safe-t) + 56px);
-  left: 50%;
-  width: min(calc(100% - 24px), 520px);
-  transform: translateX(-50%);
+  left: calc(var(--safe-l) + 12px);
+  right: calc(var(--safe-r) + 12px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Querformat (Tablet, Computer): ganz oben zwischen Punkten und Münzen – direkt darunter erscheinen die Antworttafeln */
+@media (min-aspect-ratio: 5/4) and (min-height: 561px) {
+  .hud-mid {
+    top: calc(var(--safe-t) + 10px);
+    left: 220px;
+    right: 220px;
+  }
+}
+
+/* Handy im Querformat: links neben der Strecke, die Tafeln füllen hier die obere Bildmitte */
+@media (min-aspect-ratio: 5/4) and (max-height: 560px) {
+  .hud-mid {
+    right: auto;
+    width: min(26.5vw, 250px);
+  }
+}
+
+/* Fragekarte */
+.qcard {
+  width: min(100%, 520px);
   padding: 12px 14px 12px;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.95);
@@ -1438,7 +1666,7 @@ textarea.field {
 @keyframes q-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-14px) scale(0.98);
+    transform: translateY(-14px) scale(0.98);
   }
 }
 
@@ -1449,7 +1677,7 @@ textarea.field {
 @keyframes q-out {
   to {
     opacity: 0;
-    transform: translateX(-50%) translateY(-10px) scale(0.98);
+    transform: translateY(-10px) scale(0.98);
   }
 }
 
@@ -1513,6 +1741,90 @@ textarea.field {
   color: #8e8e93;
 }
 
+/* kleine Handys: etwas niedriger, damit die Karte nicht an die Tafeln stößt */
+@media (max-height: 700px) and (max-aspect-ratio: 5/4) {
+  .hud-mid {
+    top: calc(var(--safe-t) + 50px);
+  }
+
+  .qcard {
+    padding: 8px 10px 10px;
+  }
+
+  .q-prompt {
+    font-size: 24px;
+  }
+
+  .q-legend {
+    margin-top: 7px;
+  }
+
+  .q-legend div {
+    padding: 4px;
+    gap: 1px;
+  }
+}
+
+/* sehr kurze Bildschirme (kleines Handy mit Browserleisten): Beschriftung nur noch für Bildschirmleser */
+@media (max-height: 600px) and (max-aspect-ratio: 5/4) {
+  .q-caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (min-aspect-ratio: 5/4) and (max-height: 560px) {
+  .qcard {
+    padding: 10px 12px 12px;
+    border-radius: 18px;
+  }
+
+  .q-caption {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .q-prompt {
+    margin-top: 3px;
+    font-size: 23px;
+  }
+
+  /* Antworten untereinander: links die Spur, rechts das Wort */
+  .q-legend {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    margin-top: 8px;
+    max-height: 110px;
+  }
+
+  .q-legend div {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    column-gap: 6px;
+    align-items: baseline;
+    padding: 4px 7px;
+    border-radius: 8px;
+    text-align: left;
+  }
+
+  .q-legend span {
+    font-size: 14px;
+  }
+
+  .q-legend small {
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+
+  .q-answer {
+    font-size: 19px;
+  }
+}
+
 .qcard.good {
   background: rgba(236, 250, 240, 0.97);
 }
@@ -1539,16 +1851,25 @@ textarea.field {
 }
 
 .q-answer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 7px;
   margin-top: 2px;
   font-size: 24px;
+  line-height: 1.2;
   font-weight: 750;
   letter-spacing: -0.02em;
+}
+
+.q-answer span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .q-answer .eq {
   color: #8e8e93;
   font-weight: 500;
-  margin: 0 6px;
 }
 
 .q-chosen {
@@ -1615,10 +1936,12 @@ textarea.field {
 
 .hint {
   position: fixed;
-  left: 50%;
-  bottom: calc(var(--safe-b) + 28px);
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--safe-b) + 14px);
   z-index: 6;
-  transform: translateX(-50%);
+  max-width: 330px;
+  margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -1650,6 +1973,24 @@ textarea.field {
   animation: q-out-plain 0.4s var(--ease) both;
 }
 
+/* Querformat: in die Ecke, in der Mitte läuft die Figur */
+@media (min-aspect-ratio: 5/4) {
+  .hint {
+    left: auto;
+    right: calc(var(--safe-r) + 12px);
+    bottom: calc(var(--safe-b) + 12px);
+    width: 252px;
+    margin: 0;
+    padding: 10px 12px;
+    gap: 7px 14px;
+    font-size: 12px;
+  }
+
+  .has-hint .ach-toast {
+    bottom: calc(var(--safe-b) + 122px);
+  }
+}
+
 @keyframes q-out-plain {
   to {
     opacity: 0;
@@ -1657,20 +1998,13 @@ textarea.field {
 }
 
 .toast-life {
-  position: fixed;
-  left: 50%;
-  top: 40%;
-  z-index: 6;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  transform: translateX(-50%);
+  max-width: 100%;
   padding: 10px 18px;
   border-radius: 999px;
   background: rgba(20, 22, 28, 0.66);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
-  pointer-events: none;
   animation: rise-in 0.3s var(--ease) both;
 }
 
@@ -1697,12 +2031,21 @@ textarea.field {
 .power-chip {
   display: flex;
   align-items: center;
+  max-width: 100%;
   height: 44px;
   padding: 3px;
   border-radius: 999px;
   background: rgba(20, 22, 28, 0.58);
   color: #fff;
   animation: chip-in 0.45s var(--ease) both;
+}
+
+/* Handy im Querformat: nebeneinander statt übereinander, darüber steht links die Fragekarte */
+@media (min-aspect-ratio: 5/4) and (max-height: 560px) {
+  .hud-powers {
+    flex-flow: row wrap-reverse;
+    max-width: 40vw;
+  }
 }
 
 @keyframes chip-in {
@@ -1750,8 +2093,13 @@ textarea.field {
 
 .power-chip.fresh .power-text {
   max-width: 240px;
-  padding: 0 14px 0 9px;
+  padding: 0 11px 0 8px;
   opacity: 1;
+}
+
+/* nur die unterste Zeile teilt sich den Platz mit der Combo-Anzeige */
+.power-chip:not(:first-child) {
+  max-width: none;
 }
 
 .power-text b {
@@ -1763,6 +2111,12 @@ textarea.field {
   font-size: 12px;
   font-weight: 500;
   opacity: 0.75;
+}
+
+.power-text b,
+.power-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .power-chip.ending .power-ring {
@@ -1777,6 +2131,7 @@ textarea.field {
 
 .hud-combo {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   padding: 7px 13px 7px 9px;
@@ -1880,6 +2235,37 @@ textarea.field {
   opacity: 0.7;
 }
 
+/* schmale Handys: kürzer, damit daneben noch ein Power-up mit Text passt */
+@media (max-width: 389px) {
+  .combo-next {
+    display: none;
+  }
+
+  .combo-bar {
+    width: 56px;
+  }
+}
+
+@media (max-width: 340px) {
+  .hud-pill {
+    gap: 5px;
+    padding: 0 9px;
+    font-size: 15px;
+  }
+
+  .hud-right {
+    gap: 6px;
+  }
+
+  .combo-label {
+    font-size: 0;
+  }
+
+  .combo-bar {
+    width: 30px;
+  }
+}
+
 .hud-combo.lost {
   animation: combo-lost 1.3s var(--ease) both;
 }
@@ -1912,10 +2298,6 @@ textarea.field {
 }
 
 .combo-banner {
-  position: fixed;
-  left: 50%;
-  top: max(33%, calc(var(--safe-t) + 176px));
-  z-index: 6;
   display: grid;
   justify-items: center;
   gap: 2px;
@@ -1923,32 +2305,29 @@ textarea.field {
   border-radius: 20px;
   background: rgba(20, 22, 28, 0.74);
   color: #fff;
-  pointer-events: none;
   white-space: nowrap;
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  transform: translateX(-50%);
-  animation: banner-in 2s var(--ease) both;
+  animation: banner-in 1.8s var(--ease) both;
 }
 
 @keyframes banner-in {
   0% {
     opacity: 0;
-    transform: translate(-50%, 12px) scale(0.9);
+    transform: translateY(12px) scale(0.9);
   }
   12% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1.05);
+    transform: scale(1.05);
   }
   22% {
-    transform: translate(-50%, 0) scale(1);
+    transform: none;
   }
   82% {
     opacity: 1;
+    transform: none;
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -14px);
+    transform: translateY(-10px);
   }
 }
 
@@ -1982,15 +2361,19 @@ textarea.field {
 }
 
 .ach-toast {
+  --left: calc(var(--safe-l) + 12px);
+  --right: calc(var(--safe-r) + 12px);
   position: fixed;
-  left: 50%;
+  left: var(--left);
+  right: var(--right);
   bottom: calc(var(--safe-b) + 78px);
   z-index: 7;
   display: flex;
   align-items: center;
   gap: 10px;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100% - var(--left) - var(--right));
+  margin: 0 auto;
   padding: 7px 16px 7px 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.97);
@@ -1998,31 +2381,74 @@ textarea.field {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
   pointer-events: none;
   white-space: nowrap;
-  transform: translateX(-50%);
   animation: ach-in 2.8s var(--ease) both;
 }
 
-/* Steuerungshinweis der ersten Runden liegt unten: Erfolgsmeldung dann darüber */
-.play.has-hint .ach-toast {
-  bottom: calc(var(--safe-b) + 196px);
+/* Hochformat: Die Meldung steht ganz unten, so lange anstelle der Combo-Anzeige und rechts neben den Symbolen aktiver
+   Power-ups – darüber läuft die Figur. Aus demselben Grund steht Text nur beim neuesten Power-up (unterste Zeile). */
+@media (max-aspect-ratio: 5/4) {
+  .ach-toast {
+    bottom: calc(var(--safe-b) + 14px);
+  }
+
+  .has-powers .ach-toast {
+    --left: calc(var(--safe-l) + 64px);
+  }
+
+  .has-toast .hud-combo {
+    visibility: hidden;
+  }
+
+  .has-toast .power-chip .power-text,
+  .power-chip.fresh:not(:first-child) .power-text {
+    max-width: 0;
+    padding: 0;
+    opacity: 0;
+  }
+}
+
+/* Querformat: In der Mitte läuft die Figur, oben liegt die Strecke – Meldungen stapeln sich deshalb rechts unten */
+@media (min-aspect-ratio: 5/4) {
+  .ach-toast {
+    left: auto;
+    margin: 0;
+  }
+
+  .combo-banner {
+    position: fixed;
+    right: calc(var(--safe-r) + 12px);
+    bottom: calc(var(--safe-b) + 78px);
+    transition: bottom 0.3s var(--ease);
+  }
+
+  .has-toast .combo-banner {
+    bottom: calc(var(--safe-b) + 140px);
+  }
+}
+
+/* Steuerungshinweis der ersten Runden liegt unten in der Mitte: Erfolgsmeldung im Hochformat dann darüber */
+@media (max-aspect-ratio: 5/4) {
+  .has-hint .ach-toast {
+    bottom: calc(var(--safe-b) + 124px);
+  }
 }
 
 @keyframes ach-in {
   0% {
     opacity: 0;
-    transform: translate(-50%, 16px) scale(0.92);
+    transform: translateY(16px) scale(0.92);
   }
   10% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: none;
   }
   88% {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(8px);
   }
 }
 
@@ -2835,6 +3261,11 @@ button.row:disabled {
 }
 
 /* Spiel */
+.pause-notice {
+  margin: 0 0 16px;
+  background: var(--bg-fill);
+}
+
 .play {
   position: fixed;
   inset: 0;
@@ -2851,6 +3282,13 @@ button.row:disabled {
   min-width: 64px;
   justify-content: center;
   font-size: 19px;
+}
+
+@media (max-width: 340px) {
+  .hud-points {
+    min-width: 54px;
+    font-size: 16px;
+  }
 }
 
 .hud-pause {

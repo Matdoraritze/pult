@@ -328,8 +328,6 @@ interface Instance {
 
 export class Gates {
   readonly group = new Group();
-  /** CSS-Pixel pro Meter in 1 m Abstand (Bildhöhe / (2·tan(fov/2))) – setzt die Engine in jedem Bild. */
-  ppm = 700;
   private pool: Instance[] = [];
   private time = 0;
   private real = 0;
@@ -485,11 +483,11 @@ export class Gates {
   }
 
   /**
-   * Vergrößerung bei Kameraabstand depth: ab ~46 m voll, bis 10 m vor der Kamera wieder Originalgröße. Die Tafeln
+   * Vergrößerung bei Kameraabstand depth: ab 34 m voll, bis 9 m vor der Kamera wieder Originalgröße. Die Tafeln
    * werden beim Näherkommen trotzdem stetig größer im Bild (nur langsamer als ohne), wirken also nicht „angeheftet“.
    */
   private wantScale(inst: Instance, depth: number) {
-    return 1 + (inst.room - 1) * smoothstep(10, 46, depth);
+    return 1 + (inst.room - 1) * smoothstep(9, 34, depth);
   }
 
   /** Höhe der kleinsten Schrift auf dem Bildschirm (CSS-Pixel) – fürs Ausblenden der Hilfszeile oben und für Tests. */

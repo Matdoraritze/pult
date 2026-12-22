@@ -20,7 +20,7 @@ import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
 import { GameSim, type AnswerLog, type SimEvent } from './sim';
-import { clamp, hashString, lerp } from './util';
+import { clamp, elapsed, hashString, lerp, smoothstep } from './util';
 import { Ambient } from './view/ambient';
 import { CameraRig } from './view/camera';
 import { Character } from './view/character';
@@ -49,7 +49,7 @@ export interface HudState {
   streak: number;
   lives: number;
   distance: number;
-  /** Aktive Power-ups (Reihenfolge fest: Magnet, Schild, x2, Booster). */
+  /** Aktive Power-ups, das zuletzt eingesammelte zuerst. */
   powers: ActivePower[];
   /** Combo-Fortschritt: von prev bis next richtige Antworten in Folge. */
   comboPrev: number;
@@ -153,8 +153,14 @@ export class Engine {
   private fogTunnel = new Color(SKY.tunnelFog);
   private startClock = 0;
   private powerKinds: PowerKind[] = [];
+  /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
+  private powerOrder: readonly PowerKind[] = POWER_KINDS;
   private fxT = 0;
   private isTunnel = (s: number) => this.world.isTunnel(s);
+  /** Das Gerät hat den Grafikspeicher entzogen (knapper Speicher, App im Hintergrund): Das Bild ist so lange leer. */
+  private lost = false;
+  /** Grafik verloren (false) bzw. wieder da (true). */
+  onGraphics?: (ok: boolean) => void;
 
   constructor(private container: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
@@ -163,7 +169,7 @@ export class Engine {
     this.renderer.setPixelRatio(this.perf.ratio);
     this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.0;
-    this.renderer.setClearColor(new Color(SKY.horizon));
+    this.renderer.setClearColor(SKY.horizon);
     const canvas = this.renderer.domElement;
     canvas.className = 'game-canvas';
     canvas.setAttribute('aria-label', 'Spielfeld');
@@ -208,8 +214,25 @@ export class Engine {
     this.resize();
     document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener('blur', this.onBlur);
-    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    canvas.addEventListener('webglcontextlost', this.onLost);
+    canvas.addEventListener('webglcontextrestored', this.onRestored);
   }
+
+  /** Ohne Bild darf niemand weiterlaufen: Der Lauf pausiert, bis der Browser die Grafik zurückgibt. */
+  private onLost = (e: Event) => {
+    e.preventDefault(); // nur dann gibt der Browser sie zurück
+    this.lost = true;
+    this.pause();
+    this.onGraphics?.(false);
+  };
+
+  private onRestored = () => {
+    // three.js hat sich da schon neu eingerichtet (dabei die Hintergrundfarbe vergessen); alles wieder hochladen
+    this.lost = false;
+    this.renderer.setClearColor(SKY.horizon);
+    this.upload();
+    this.onGraphics?.(true);
+  };
 
   /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
   async init() {
@@ -283,6 +306,7 @@ export class Engine {
     this.hidden.clear();
     this.readableSent.clear();
     this.powerKinds = [];
+    this.powerOrder = POWER_KINDS;
     this.firstActionSent = false;
     this.mode = 'run';
     this.rig.attractTarget = 0;
@@ -312,7 +336,7 @@ export class Engine {
   }
 
   resume() {
-    if (this.mode !== 'paused') return;
+    if (this.mode !== 'paused' || this.lost) return;
     this.mode = 'run';
     this.controls.enabled = true;
     this.sfx.resume();
@@ -369,7 +393,7 @@ export class Engine {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
-    this.rig.setAspect(w / h);
+    this.rig.setView(w / h, h);
     this.fx.setScale(h * this.renderer.getPixelRatio(), this.rig.fovBase);
     // Größenänderung leert die Zeichenfläche – sofort neu zeichnen, sonst blitzt ein leeres Bild auf
     if (this.active) this.renderer.render(this.scene, this.rig.cam);
@@ -378,8 +402,9 @@ export class Engine {
   private loop = (now: number) => {
     if (!this.active) return;
     this.raf = requestAnimationFrame(this.loop);
-    const raw = this.last ? (now - this.last) / 1000 : 1 / 60;
+    const raw = elapsed(now, this.last);
     this.last = now;
+    if (this.lost) return;
     const dt = Math.min(raw, 1 / 20);
     // Auflösung vor dem Zeichnen anpassen (danach würde das fertige Bild gelöscht)
     this.adapt(raw);
@@ -446,12 +471,12 @@ export class Engine {
     this.powerItems.update(sdt, P, s.spawner.powerups);
     this.powerAura.update({ dt: sdt, x: r.x, y: r.y, z: -P, sliding: r.sliding, power: s.power });
     this.powerTrails(sdt);
-    this.gates.ppm = this.container.clientHeight / (2 * Math.tan((this.rig.cam.fov * Math.PI) / 360));
     this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt);
     this.fx.update(sdt);
 
     const absS = this.offset + P;
     const speedFrac = clamp((s.speed - TEMPO.normal.v0) / (TEMPO.normal.vmax - TEMPO.normal.v0), 0, 1);
+    if (this.mode !== 'paused') this.rig.focusTarget = this.readFocus();
     this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed');
     const cam = this.rig.cam;
     this.world.update(absS, cam.position.x, cam.position.z);
@@ -488,6 +513,19 @@ export class Engine {
     this.renderer.render(this.scene, cam);
   }
 
+  /**
+   * Blick auf die Tore (0–1): In den Sekunden vor einem Tor – dort ist die Strecke hindernisfrei – rückt die Kamera
+   * leicht heran, damit die Antworten größer werden. Kurz vor dem Durchlaufen sind wieder alle Spuren im Bild.
+   */
+  private readFocus() {
+    const s = this.sim;
+    if (this.mode !== 'run' || s.state !== 'running') return 0;
+    const g = s.plan.gates.find((x) => x.state === 'asked');
+    if (!g) return 0;
+    const t = (g.s - s.P) / Math.max(s.speed, 1);
+    return (1 - smoothstep(3.2, 4.4, t)) * smoothstep(0.35, 1.1, t);
+  }
+
   private legend() {
     if (this.mode !== 'run') return;
     const g = this.sim.plan.gates.find((x) => x.state === 'asked');
@@ -503,7 +541,7 @@ export class Engine {
   private emitHud() {
     const s = this.sim;
     const powers: ActivePower[] = [];
-    for (const k of POWER_KINDS) if (s.power[k] > 0) powers.push({ kind: k, left: s.power[k], total: POWER[k].duration });
+    for (const k of this.powerOrder) if (s.power[k] > 0) powers.push({ kind: k, left: s.power[k], total: POWER[k].duration });
     this.cb.onHud?.({
       score: Math.round(s.score),
       coins: s.coins,
@@ -548,6 +586,7 @@ export class Engine {
           this.rig.fovKick(0.6);
           if (this.haptics) haptic([14, 30, 14]);
           if (!this.powerKinds.includes(p.kind)) this.powerKinds.push(p.kind);
+          this.powerOrder = [p.kind, ...this.powerOrder.filter((k) => k !== p.kind)];
           this.cb.onPower?.(p.kind, POWER[p.kind].duration);
           this.emitHud();
           break;

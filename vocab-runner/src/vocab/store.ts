@@ -165,6 +165,13 @@ export async function initStore(backend?: KV): Promise<void> {
   }
 }
 
+/** Noch nichts gespeichert, das beim Wechsel der Adresse verloren ginge: keine Runde, Liste und Einstellungen wie ab Werk. */
+export function isUntouched(): boolean {
+  const { profile: p, lists } = state;
+  const onlySample = lists.length === 1 && !!lists[0].sample && pristine(lists[0]);
+  return !p.onboarded && !p.gamesPlayed && !p.correct && !p.wrong && onlySample && JSON.stringify(p.settings) === JSON.stringify(DEFAULT_SETTINGS);
+}
+
 /** Browser bitten, die Daten nicht bei Speicherknappheit zu löschen (wirkt v. a. auf Android/Chrome). */
 export function requestPersistence(): void {
   try {
@@ -203,7 +210,8 @@ export function updateList(id: string, patch: Partial<Pick<VocabList, 'name' | '
 
 export function deleteList(id: string) {
   const lists = state.lists.filter((l) => l.id !== id);
-  const profile = state.profile.activeListId === id ? { ...state.profile, activeListId: lists[0]?.id ?? null } : state.profile;
+  // onboarded: Eine gelöschte Beispielliste kommt beim nächsten Start nicht wieder
+  const profile = { ...state.profile, onboarded: true, activeListId: state.profile.activeListId === id ? (lists[0]?.id ?? null) : state.profile.activeListId };
   commit({ lists, profile }, ['index', `list:${id}`, 'profile']);
 }
 
@@ -276,11 +284,6 @@ export function setActiveList(id: string) {
 
 export function updateSettings(patch: Partial<Settings>) {
   commit({ profile: { ...state.profile, settings: { ...state.profile.settings, ...patch } } }, ['profile']);
-}
-
-export function markOnboarded() {
-  if (state.profile.onboarded) return;
-  commit({ profile: { ...state.profile, onboarded: true } }, ['profile']);
 }
 
 /** Eine Antwort im Spiel: Lernstand der Vokabel + Gesamtzählung sofort sichern. */

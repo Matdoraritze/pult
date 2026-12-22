@@ -27,6 +27,8 @@ export function App() {
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
+  /** Das Gerät hat die 3D-Grafik angehalten (kommt meist nach kurzer Zeit zurück). */
+  const [graphicsLost, setGraphicsLost] = useState(false);
 
   useEffect(() => {
     let e: Engine;
@@ -38,6 +40,7 @@ export function App() {
       return;
     }
     window.__engine = e;
+    e.onGraphics = (ok) => setGraphicsLost(!ok);
     setEngine(e);
     e.init().then(
       () => setEngineState('ready'),
@@ -61,8 +64,8 @@ export function App() {
   return (
     <>
       <div class="stage" ref={stage} hidden={!onStage} />
-      {ready && route.name === 'home' && <Home engineState={engineState} />}
-      {ready && route.name === 'play' && <Play engine={engine} engineState={engineState} />}
+      {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} graphicsLost={graphicsLost} />}
+      {ready && route.name === 'play' && <Play engine={engine} engineState={engineState} graphicsLost={graphicsLost} />}
       {ready && route.name === 'lists' && <Lists />}
       {ready && route.name === 'list' && <ListDetail id={route.id} key={route.id} />}
       {ready && route.name === 'import' && <Import id={route.id} key={route.id} />}

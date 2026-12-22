@@ -23,6 +23,13 @@ export const smoothstep = (a: number, b: number, v: number) => {
 /** Bildratenunabhängiges Angleichen: nach 1/rate Sekunden ist ~63 % des Wegs geschafft. */
 export const damp = (cur: number, target: number, rate: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 
+/**
+ * Sekunden seit dem letzten Bild – nie negativ. Der Zeitstempel von requestAnimationFrame kann vor dem zuletzt
+ * gemerkten performance.now() liegen (nach einer Blockade um Sekunden). Mit negativer Zeit liefe jede Glättung (damp)
+ * rückwärts davon: Die Kamera verlässt die Welt, übrig bleibt ein leeres Bild.
+ */
+export const elapsed = (now: number, last: number) => (last ? Math.max(0, now - last) / 1000 : 1 / 60);
+
 export const pick = <T>(rng: Rng, arr: readonly T[]): T => arr[Math.floor(rng() * arr.length) % arr.length];
 export const range = (rng: Rng, lo: number, hi: number) => lo + (hi - lo) * rng();
 export const chance = (rng: Rng, p: number) => rng() < p;

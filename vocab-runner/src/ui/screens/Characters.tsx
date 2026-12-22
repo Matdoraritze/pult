@@ -1,22 +1,28 @@
 // Figurenauswahl: Die Figur steht groß auf der 3D-Bühne (live), unten die Auswahl mit Preis und Freischalten.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS, characterById } from '../../game/characters';
 import type { Engine } from '../../game/engine';
 import { buyCharacter, getState, selectCharacter, useStore } from '../../vocab/store';
 import { IconBack, IconCheck, IconLock } from '../icons';
-import { num, toast } from '../kit';
+import { num } from '../kit';
 import { Avatar } from '../parts/Avatar';
 import { back } from '../router';
+import { useStageSlot } from '../stage';
 
 export function Characters({ engine }: { engine: Engine | null }) {
   const profile = useStore((s) => s.profile);
   const [shown, setShown] = useState(profile.character);
+  /** gerade freigeschaltete Figur (für die Bestätigung unter dem Knopf) */
+  const [fresh, setFresh] = useState<string | null>(null);
   const def = characterById(shown);
   const owned = profile.characters.includes(def.id);
   const active = profile.character === def.id;
   const missing = def.price - profile.coins;
+  const bar = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useStageSlot(engine, panel, bar);
 
-  // Bühne: näher an die Figur, die angesehene Figur zeigen; beim Verlassen wieder die gewählte
+  // Bühne: Kamera schwenkt um die Figur, die angesehene Figur zeigen; beim Verlassen wieder die gewählte
   useEffect(() => {
     if (!engine) return;
     engine.rig.showcaseTarget = 1;
@@ -45,14 +51,15 @@ export function Characters({ engine }: { engine: Engine | null }) {
         engine.sfx.enabled = getState().profile.settings.sound;
         engine.sfx.unlock();
         engine.sfx.achievement();
+        engine.preview('jump');
       }
-      toast(`${def.name} ist freigeschaltet`);
+      setFresh(def.id);
     }
   };
 
   return (
     <div class="chars" aria-label="Figuren">
-      <header class="chars-top">
+      <header class="chars-top" ref={bar}>
         <button class="round-btn" onClick={() => back({ name: 'home' })} aria-label="Zurück zum Start">
           <IconBack />
         </button>
@@ -63,12 +70,9 @@ export function Characters({ engine }: { engine: Engine | null }) {
         </span>
       </header>
 
-      <section class="chars-panel">
+      <section class="chars-panel" ref={panel}>
         <div class="chars-info">
-          <div>
-            <h2>{def.name}</h2>
-            <p>{def.tagline}</p>
-          </div>
+          <h2>{def.name}</h2>
           <div class="chars-preview" role="group" aria-label="Bewegung vorführen">
             <button class="chip-btn" onClick={() => engine?.preview('jump')}>
               Springen
@@ -77,6 +81,7 @@ export function Characters({ engine }: { engine: Engine | null }) {
               Rutschen
             </button>
           </div>
+          <p>{def.tagline}</p>
         </div>
 
         <div class="chars-strip" role="listbox" aria-label="Figur ansehen">
@@ -137,7 +142,9 @@ export function Characters({ engine }: { engine: Engine | null }) {
             Freischalten · <i class="coin" /> {num(def.price)}
           </button>
         )}
-        <p class="chars-note">Münzen sammelst du beim Laufen, mit Combos und für Erfolge.</p>
+        <p class={`chars-note${fresh === shown ? ' done' : ''}`} role="status">
+          {fresh === shown ? `${def.name} ist freigeschaltet und läuft ab jetzt für dich.` : 'Münzen sammelst du beim Laufen, mit Combos und für Erfolge.'}
+        </p>
       </section>
     </div>
   );

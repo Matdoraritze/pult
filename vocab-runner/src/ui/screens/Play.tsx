@@ -9,7 +9,7 @@ import type { GateSlot } from '../../game/quiz';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
 import { activeList, finishRun, getState, grantAchievements, useStore } from '../../vocab/store';
 import type { RunSummary } from '../../vocab/types';
-import { IconArrow, IconBoost, IconCheck, IconDouble, IconFlame, IconMagnet, IconPause, IconShieldFill, IconX } from '../icons';
+import { IconArrow, IconBoost, IconCheck, IconDouble, IconFlame, IconInfo, IconMagnet, IconPause, IconShieldFill, IconX } from '../icons';
 import { Sheet, num } from '../kit';
 import { Badge } from '../parts/Badge';
 import { canPlay, createQuizProvider, type QuestionMeta, type QuizSession } from '../quiz-provider';
@@ -32,11 +32,12 @@ interface QView {
 const LANE_NAMES = ['Links', 'Mitte', 'Rechts'];
 const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3 };
 
-export const POWER_META: Record<PowerKind, { name: string; desc: string; color: string; Icon: (p: SVGAttributes<SVGSVGElement>) => JSX.Element }> = {
-  magnet: { name: 'Magnet', desc: 'zieht Münzen an', color: '#ff453a', Icon: IconMagnet },
-  shield: { name: 'Schild', desc: 'fängt einen Aufprall ab', color: '#0a84ff', Icon: IconShieldFill },
-  double: { name: 'Münzen ×2', desc: 'jede Münze zählt doppelt', color: '#ffb800', Icon: IconDouble },
-  boost: { name: 'Punkte ×2', desc: 'doppelte Punkte', color: '#bf5af2', Icon: IconBoost },
+/** Beschreibungen bewusst kurz: Sie müssen auf dem Handy neben die Combo-Anzeige passen. */
+const POWER_META: Record<PowerKind, { name: string; desc: string; color: string; Icon: (p: SVGAttributes<SVGSVGElement>) => JSX.Element }> = {
+  magnet: { name: 'Magnet', desc: 'holt Münzen', color: '#ff453a', Icon: IconMagnet },
+  shield: { name: 'Schild', desc: 'schützt einmal', color: '#0a84ff', Icon: IconShieldFill },
+  double: { name: 'Münzen ×2', desc: 'zählen doppelt', color: '#ffb800', Icon: IconDouble },
+  boost: { name: 'Punkte ×2', desc: 'zählen doppelt', color: '#bf5af2', Icon: IconBoost },
 };
 
 /** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10 in Folge. */
@@ -47,8 +48,8 @@ interface Toast<T> {
   data: T;
 }
 
-export function Play(props: { engine: Engine | null; engineState: EngineState }) {
-  const { engine, engineState } = props;
+export function Play(props: { engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
+  const { engine, engineState, graphicsLost } = props;
   const gamesPlayed = useStore((s) => s.profile.gamesPlayed);
   const [hud, setHud] = useState<HudState>(EMPTY_HUD);
   const [q, setQ] = useState<QView | null>(null);
@@ -91,7 +92,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
 
   const nextId = () => ++floatId.current;
 
-  /** Erfolgsmeldungen nacheinander zeigen (unten in der Mitte, verdeckt weder Frage noch Strecke vor der Figur). */
+  /** Erfolgsmeldungen nacheinander zeigen (am unteren Rand, verdeckt weder Frage noch Strecke vor der Figur). */
   const pumpAch = () => {
     if (achBusy.current || !mounted.current) return;
     const next = achQueue.current.shift();
@@ -255,7 +256,8 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
       onCombo: (bonus) => {
         const id = nextId();
         setBanner({ id, data: bonus });
-        later(() => setBanner((b) => (b?.id === id ? null : b)), 2000);
+        // endet mit der Ergebniskarte darüber, sonst würde das Schild beim Verschwinden der Karte hochspringen
+        later(() => setBanner((b) => (b?.id === id ? null : b)), 1800);
         checkAchievements();
       },
       onComboLost: (streak) => {
@@ -323,7 +325,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
   return (
-    <div class={`play${hint ? ' has-hint' : ''}`} aria-label="Spiel">
+    <div class={`play${hint ? ' has-hint' : ''}${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}`} aria-label="Spiel">
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">
@@ -347,7 +349,26 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
           </div>
         </div>
 
-        {q && <QuestionCard q={q} />}
+        {/* Karten untereinander am oberen Rand: Dort liegt nur Himmel, die Strecke bleibt frei */}
+        <div class="hud-mid">
+          {q && <QuestionCard q={q} />}
+          {banner && (
+            <div class={`combo-banner level-${banner.data.level}`} key={banner.id} role="status">
+              <span class="cb-title">
+                <IconFlame />
+                Combo {banner.data.streak}
+              </span>
+              <span class="cb-sub">
+                +{num(banner.data.points)} Punkte · +{banner.data.coins} Münzen
+              </span>
+            </div>
+          )}
+          {life && (
+            <div class="toast-life" key={life.id} role="status">
+              {life.text}
+            </div>
+          )}
+        </div>
 
         <div class="hud-bottom">
           <div class="hud-powers" aria-label="Aktive Power-ups">
@@ -384,22 +405,6 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
           {f.text}
         </div>
       ))}
-      {life && (
-        <div class="toast-life" key={life.id}>
-          {life.text}
-        </div>
-      )}
-      {banner && (
-        <div class={`combo-banner level-${banner.data.level}`} key={banner.id} role="status">
-          <span class="cb-title">
-            <IconFlame />
-            Combo {banner.data.streak}
-          </span>
-          <span class="cb-sub">
-            +{num(banner.data.points)} Punkte · +{banner.data.coins} Münzen
-          </span>
-        </div>
-      )}
       {ach && (
         <div class="ach-toast" key={ach.id} role="status">
           <Badge a={ach.data} size={38} />
@@ -435,15 +440,23 @@ export function Play(props: { engine: Engine | null; engineState: EngineState })
         </div>
       )}
 
-      <Sheet open={paused && !summary} onClose={resume} title="Pause">
+      <Sheet open={paused && !summary} onClose={resume} title="Pause" dismissible={!graphicsLost}>
         <p class="sheet-text">
           {num(hud.score)} Punkte · {num(hud.coins)} Münzen
         </p>
+        {graphicsLost && (
+          <p class="notice pause-notice" role="status">
+            <IconInfo />
+            <span>
+              <b>3D-Grafik unterbrochen.</b> Dein Gerät hat sie angehalten. Meist ist sie nach wenigen Sekunden wieder da. „Runde beenden“ sichert Punkte und Münzen.
+            </span>
+          </p>
+        )}
         <div class="stack">
-          <button class="btn btn-primary btn-block btn-lg" data-autofocus onClick={resume}>
+          <button class="btn btn-primary btn-block btn-lg" data-autofocus disabled={graphicsLost} onClick={resume}>
             Weiter
           </button>
-          <button class="btn btn-secondary btn-block" onClick={restart}>
+          <button class="btn btn-secondary btn-block" disabled={graphicsLost} onClick={restart}>
             Neu starten
           </button>
           <button class="btn btn-plain btn-block" onClick={quitRun}>
