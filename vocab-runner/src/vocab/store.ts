@@ -25,7 +25,7 @@ let kv: KV | null = null;
 let state: State = { ready: false, lists: [], profile: defaultProfile(), storage: 'pending' };
 const listeners = new Set<() => void>();
 const dirty = new Set<string>();
-let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushing = false;
 
 export const getState = () => state;
 
@@ -41,15 +41,16 @@ function commit(next: Partial<State>, keys: string[]) {
   for (const l of listeners) l();
 }
 
+/** Gleich nach der laufenden Aktion schreiben: Wer etwas ändert und die Seite sofort schließt, verliert nichts. */
 function scheduleFlush() {
-  if (flushTimer) return;
-  flushTimer = setTimeout(() => void flush(), 350);
+  if (flushing) return;
+  flushing = true;
+  queueMicrotask(() => void flush());
 }
 
 /** Ausstehende Änderungen sofort schreiben (z. B. beim Verlassen der Seite). */
 export async function flush(): Promise<void> {
-  if (flushTimer) clearTimeout(flushTimer);
-  flushTimer = null;
+  flushing = false;
   if (!kv || !dirty.size) return;
   const keys = [...dirty];
   dirty.clear();

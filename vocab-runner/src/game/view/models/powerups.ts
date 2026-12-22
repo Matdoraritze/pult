@@ -90,18 +90,34 @@ function bolt(k: Kit) {
       const m = Math.max(0.35, (mx * mx + my * my) / 2);
       return [p[0] + (mx / m) * d, p[1] + (my / m) * d];
     });
-  const plate = (s: [number, number][], z0: number, z1: number) => {
-    g.extrude(s, z0, z1, { closed: true });
-    // nicht konvex: Deckflächen von Hand zerlegt
-    for (const [a, b, c] of [[0, 1, 2], [0, 2, 3], [0, 3, 5], [3, 4, 5]]) {
-      g.tri3([...s[a], z1], [...s[b], z1], [...s[c], z1]).tri3([...s[a], z0], [...s[c], z0], [...s[b], z0]);
-    }
+  // nicht konvex: Deckflächen von Hand zerlegt
+  const face = (s: [number, number][], z: number) => {
+    for (const [a, b, c] of [[0, 1, 2], [0, 2, 3], [0, 3, 5], [3, 4, 5]])
+      z > 0 ? g.tri3([...s[a], z], [...s[b], z], [...s[c], z]) : g.tri3([...s[a], z], [...s[c], z], [...s[b], z]);
   };
-  // goldgelber Blitz mit violettem Emaillerand
-  g.use('glatt', { tint: 0x7a35c0, gloss: 0.7, emit: 0.14 });
-  plate(grow(0.03), -0.05, 0.03);
-  g.use('glatt', { tint: 0xf5b92a, gloss: 0.7, emit: 0.18 });
-  plate(shape, -0.066, 0.06);
+  const band = (a: [number, number][], za: number, b: [number, number][], zb: number) =>
+    a.forEach((_, i) => {
+      const n = (i + 1) % a.length;
+      if (zb > za) g.quad([...a[i], za], [...a[n], za], [...b[n], zb], [...b[i], zb]);
+      else g.quad([...a[n], za], [...a[i], za], [...b[i], zb], [...b[n], zb]);
+    });
+  // Grundplatte aus violettem Emaille mit Messingrand
+  const base = grow(0.05);
+  g.use('glatt', { tint: 0x7a35c0, gloss: 0.75, emit: 0.14 });
+  face(base, 0.018);
+  face(base, -0.018);
+  g.use('glatt', BRASS);
+  const rim: P3[] = [...base, base[0], base[1]].map(([x, y]) => [x, y, 0]);
+  g.tube(rim.slice(0, 7), 0.024, 8);
+  // darauf ein geschliffener Blitz: steile Flanken, breite Fasen, blanke Vorderseite – auf beiden Seiten
+  const cut = grow(-0.034);
+  for (const s of [1, -1]) {
+    g.use('glatt', { metal: 1, tint: 0xffce5a, gloss: 0.62, emit: 0.1 });
+    band(shape, 0.016 * s, shape, 0.05 * s);
+    band(shape, 0.05 * s, cut, 0.094 * s);
+    g.use('glatt', { tint: 0xffc22e, gloss: 0.8, emit: 0.2 });
+    face(cut, 0.094 * s);
+  }
 }
 
 export function buildPower(kind: PowerKind): PowerParts {

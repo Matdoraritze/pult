@@ -1765,6 +1765,23 @@ textarea.field {
   gap: 8px;
 }
 
+/* Handys: Die Marke sitzt auf der Ecke, statt die Anzeige zu verbreitern – sonst schöben zwei davon die Pause hinaus */
+@media (max-width: 460px) {
+  .hud-pill {
+    position: relative;
+  }
+
+  .times {
+    position: absolute;
+    top: -8px;
+    right: -5px;
+    height: 16px;
+    margin: 0;
+    padding: 0 5px;
+    font-size: 11.5px;
+  }
+}
+
 .hud-lives {
   display: flex;
   gap: 4px;
@@ -2422,6 +2439,12 @@ textarea.field {
 
 /* schmale Handys: kürzer, damit daneben noch ein Power-up mit Text passt */
 @media (max-width: 389px) {
+  .hud-pill {
+    gap: 5px;
+    padding: 0 10px;
+    font-size: 16px;
+  }
+
   .combo-next {
     display: none;
   }

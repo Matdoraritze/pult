@@ -1,9 +1,9 @@
 // Bewegungen der Figuren: Lauf, Sprung, Landung, Rutschen, Spurwechsel, Sturz und Gesten.
 //
-// Jeder Zustand liefert eine Haltung als Liste von Gelenkwinkeln („Kanälen“). Wechselt der Zustand, wird die Abweichung
-// zur neuen Haltung samt Geschwindigkeit übernommen und weich abgebaut (Trägheitsübergang). So springt nichts, und jede
-// Bewegung fließt in die nächste. Zuletzt setzt eine Beinrechnung die Füße auf den Boden, und Rucksack, Kapuze, Zopf
-// oder Schweif schwingen nach.
+// Jeder Zustand liefert eine Haltung als Liste von Gelenkwinkeln („Kanälen“), darüber legen sich Neigung, Landung, Griffe
+// und Gesten. Wechselt der Zustand, wird die Abweichung zur neuen Haltung samt Geschwindigkeit übernommen und weich
+// abgebaut (Trägheitsübergang). So springt nichts, und jede Bewegung fließt in die nächste. Zuletzt setzt eine
+// Beinrechnung die Füße auf den Boden, und Rucksack, Kapuze, Zopf oder Schweif schwingen nach.
 import { Quaternion, Vector3 } from 'three';
 import { MOVE } from '../../config';
 import { JUMP_VELOCITY } from '../../runner';
@@ -117,8 +117,9 @@ const JT = [0, 0.14, 0.4, 0.7, 1];
 const JUMP = {
   y: [0, 0.02, 0.0, -0.01, -0.03],
   pitch: [8, 2, 13, 17, 12],
-  leadHip: [52, 86, 88, 58, 34],
-  leadKnee: [72, 84, 56, 26, 15],
+  // zur Landung leicht gebeugt: Ein gestrecktes Bein könnte den Aufprall nicht abfedern
+  leadHip: [52, 86, 88, 63, 44],
+  leadKnee: [72, 84, 58, 37, 34],
   leadAnkle: [0, 8, 6, 8, 4],
   trailHip: [-22, -30, 4, 26, 2],
   trailKnee: [12, 38, 104, 78, 44],
@@ -150,6 +151,12 @@ const CRASH = {
 
 // ------------------------------------------------------------------ Hilfen
 
+/** Ausklingen von 1 auf 0 ohne Ruck am Anfang; half = Zeit bis etwa zur Hälfte */
+function ebb(t: number, half: number) {
+  const y = (1.678 * t) / half;
+  return y > 14 ? 0 : (1 + y) * Math.exp(-y);
+}
+
 const AX = new Vector3(1, 0, 0);
 const AY = new Vector3(0, 1, 0);
 const AZ = new Vector3(0, 0, 1);
@@ -168,6 +175,18 @@ function yzx(out: Quaternion, x: number, y: number, z: number) {
   return out.multiply(qa.setFromAxisAngle(AX, x * RAD));
 }
 
+/** Richtung v auf einen Kegel um axis begrenzen (max = Sinus des größten Winkels). */
+const vd = new Vector3();
+const vf = new Vector3();
+function cone(v: Vector3, axis: Vector3, max: number) {
+  v.normalize();
+  const cos = v.dot(axis);
+  if (cos > 0 && 1 - cos * cos <= max * max) return;
+  vd.copy(v).addScaledVector(axis, -cos);
+  if (vd.lengthSq() < 1e-8) vd.set(axis.y, -axis.x, 0.001).addScaledVector(axis, -0.001 * axis.z);
+  v.copy(axis).multiplyScalar(Math.sqrt(1 - max * max)).addScaledVector(vd.normalize(), max).normalize();
+}
+
 interface Dangler {
   bone: number;
   parent: number;
@@ -180,8 +199,18 @@ interface Dangler {
   max: number;
   tip: Vector3;
   vel: Vector3;
+  /** Aufhängung im letzten Bild */
+  from: Vector3;
+  /** Richtung gegenüber dem Körper */
+  dir: Vector3;
   ready: boolean;
 }
+/**
+ * Pendel: So weit (rad) bleiben sie je Meter Spurwechsel oder Sprung zurück – mit der vollen Wucht würden sie peitschen –,
+ * und so schnell (rad/s) schwingen sie höchstens gegenüber dem Körper.
+ */
+const SWAY = 0.55;
+const WHIP = 17;
 
 export class Motion {
   private readonly target = new Float32Array(CHANNELS);
@@ -205,6 +234,10 @@ export class Motion {
   private landK = 0;
   private bank = 0;
   private bankV = 0;
+  private turn = 0;
+  private turnV = 0;
+  /** So weit hebt der Boden die Füße gerade an (links, rechts) */
+  private readonly press = [0, 0];
   private bump = { t: 9, dir: 0 };
   private reach = { l: 0, r: 0, wait: 0 };
   private hop = 0;
@@ -226,7 +259,14 @@ export class Motion {
   /** Freudensprung: so hoch ist die Figur gerade über ihrer Bahn, und landet sie in diesem Bild? */
   lift = 0;
   touch = false;
-  private leapK = 0;
+  /** Anteil der laufenden Geste an der Haltung, und der Rest einer abgebrochenen: Er klingt aus, statt zu springen */
+  private readonly base = new Float32Array(CHANNELS);
+  private readonly extra = new Float32Array(CHANNELS);
+  private readonly rest = new Float32Array(CHANNELS);
+  private restT = 9;
+  private restLift = 0;
+  private hz = 0;
+  private lastLift = 0;
 
   constructor(public rig: Rig) {
     for (let i = 0; i < rig.bones.length; i++) {
@@ -246,7 +286,7 @@ export class Motion {
       const b = BONE_INDEX[bone];
       const rest = tip.clone().sub(J[b]);
       const len = rest.length();
-      this.dangle.push({ bone: b, parent: BONE_INDEX[parent], rest: rest.normalize(), len, stiff, damp: dmp, gain, max, tip: new Vector3(), vel: new Vector3(), ready: false });
+      this.dangle.push({ bone: b, parent: BONE_INDEX[parent], rest: rest.normalize(), len, stiff, damp: dmp, gain, max, tip: new Vector3(), vel: new Vector3(), from: new Vector3(), dir: new Vector3(), ready: false });
     };
     add('pack', 'chest', J[BONE_INDEX.pack].clone().add(new Vector3(0, -0.26, 0.05)), 420, 15, 0.12, 0.22);
     for (let i = 0; i < 3; i++) {
@@ -278,15 +318,31 @@ export class Motion {
     const g = this.gesture;
     // ein Freudensprung wird zu Ende gesprungen
     if (g && (g.name === 'leap' || g.name === 'spin') && g.t < LEAP.down) return;
+    this.cut();
     this.gesture = { name, t: 0, len: GESTURE_TIME[name] };
+  }
+  /** Laufende Geste abbrechen: Was sie an der Haltung verändert hat, klingt weich aus. */
+  private cut() {
+    if (!this.gesture) return;
+    const k = ebb(this.restT, 0.055);
+    const ky = ebb(this.restT, 0.13);
+    for (let i = 0; i < CHANNELS; i++) this.rest[i] = this.rest[i] * (i === YAW ? ky : k) + this.extra[i];
+    // eine angefangene Drehung nimmt den kürzeren Weg zurück
+    this.rest[YAW] -= 360 * Math.round(this.rest[YAW] / 360);
+    this.restLift = this.lift;
+    this.restT = 0;
+    this.gesture = null;
+    this.extra.fill(0);
   }
   /** neuer Lauf: alles auf Anfang, ohne Übergang */
   reset() {
     this.fresh = true;
     this.state = 'run';
     this.gesture = null;
+    this.restT = 9;
     this.landT = this.bump.t = 9;
-    this.bank = this.bankV = this.accel = 0;
+    this.bank = this.bankV = this.turn = this.turnV = this.accel = 0;
+    this.press[0] = this.press[1] = 0;
     this.lastSpeed = -1;
     for (const d of this.dangle) d.ready = false;
   }
@@ -508,12 +564,13 @@ export class Motion {
         // das Bein, das gerade nach vorn schwingt, führt
         if (from === 'air') this.lead = this.lead === R ? L : R;
         else this.lead = f > 0.28 && f < 0.86 ? R : L;
-        this.enter('air', 0.045);
+        // aus dem Rutschen entfaltet sich der Körper erst im Steigen
+        this.enter('air', from === 'slide' ? 0.07 : 0.045);
       } else if (want === 'slide') {
         if (from !== 'air') this.lead = f > 0.28 && f < 0.86 ? R : L;
         this.enter('slide', from === 'air' ? 0.04 : 0.052);
       } else if (want === 'crash') {
-        this.gesture = null;
+        this.cut();
         this.enter('crash', 0.035);
       } else {
         if (from === 'air') {
@@ -530,7 +587,7 @@ export class Motion {
     if (p.airborne) this.lastVy = p.vy;
 
     if (this.state === 'run') {
-      const hz = (p.relaxed ? 1.5 : 1.42 + p.speed * 0.078 + 0.25 * p.boost) * Math.max(0.2, p.moving);
+      const hz = (this.hz = (p.relaxed ? 1.5 : 1.42 + p.speed * 0.078 + 0.25 * p.boost) * Math.max(0.2, p.moving));
       const before = this.phase;
       this.phase += hz * dt;
       if (Math.floor(this.phase) !== Math.floor(before)) this.step = 2;
@@ -538,16 +595,25 @@ export class Motion {
       if (this.phase > 1000) this.phase -= 1000;
     }
 
-    // Zielhaltung, dann Übergang
+    // Zielhaltung mit allem, was sich darüber legt – erst dann der Übergang. So fließt auch weiter, was an einem Zustand
+    // hängt: Wer gleich nach der Landung rutscht, kommt aus der Hocke und nicht aus dem Stand.
     const g = this.target;
     this[this.state](g, p);
+    this.layers(g, p, dt);
     const o = this.pose;
     if (this.fresh) {
       for (let i = 0; i < CHANNELS; i++) {
-        this.off[i] = this.carry ? this.last[i] - g[i] : 0;
+        let d = this.last[i] - g[i];
+        let v = this.last[i] - this.prev[i];
+        // volle Drehungen zählen nicht
+        if (i === YAW) {
+          d -= 360 * Math.round(d / 360);
+          v -= 360 * Math.round(v / 360);
+        }
+        this.off[i] = this.carry ? d : 0;
         // Geschwindigkeit übernehmen, aber begrenzt
         const lim = i <= Z ? 4 : 1400;
-        this.vel[i] = this.carry && dt > 0 ? clamp((this.last[i] - this.prev[i]) / Math.max(dt, 1 / 240), -lim, lim) : 0;
+        this.vel[i] = this.carry && dt > 0 ? clamp(v / Math.max(dt, 1 / 240), -lim, lim) : 0;
       }
       this.fresh = this.carry = false;
     } else if (dt > 0) {
@@ -563,9 +629,8 @@ export class Motion {
       this.prev[i] = this.last[i];
       o[i] = this.last[i] = g[i] + this.off[i];
     }
-    this.layers(o, p, dt);
     this.eyes(p, dt);
-    this.solve(o, p);
+    this.solve(o, p, dt);
     this.swing(p, dt);
   }
 
@@ -573,13 +638,17 @@ export class Motion {
   private layers(o: Float32Array, p: MotionInput, dt: number) {
     // Spurwechsel: Feder mit leichtem Nachschwingen
     const want = clamp(-p.vx * 1.45, -21, 21) * (this.state === 'crash' ? 0 : 1);
-    for (let h = dt; h > 0; h -= 1 / 120) {
+    const aim = clamp(-p.vx * 1.45, -21, 21);
+    for (let h = dt; h > 1e-6; h -= 1 / 120) {
       const s = Math.min(h, 1 / 120);
       this.bankV += ((want - this.bank) * 560 - this.bankV * 31) * s;
       this.bank += this.bankV * s;
+      this.turnV += ((aim - this.turn) * 1600 - this.turnV * 80) * s;
+      this.turn += this.turnV * s;
     }
     const b = this.bank;
-    const now = clamp(-p.vx * 1.45, -21, 21);
+    // Blick und Schultern drehen sich voraus: schnell, aber mit An- und Auslauf
+    const now = this.turn;
     const low = this.state === 'slide' ? 0.45 : 1;
     o[ROLL] += b * 0.95 * low;
     o[YAW] += now * 0.75 * low;
@@ -603,10 +672,10 @@ export class Motion {
     // Landung: in die Knie, Oberkörper gibt nach, Arme fallen und fangen ab
     this.landT += dt;
     if (this.landT < 0.7 && this.state === 'run') {
-      const x = this.landT / 0.07;
+      const x = this.landT / 0.084;
       const k = this.landK * x * Math.exp(1 - x);
       const back = this.landK * smoothstep(0.1, 0.24, this.landT) * (1 - smoothstep(0.24, 0.5, this.landT));
-      o[Y] -= 0.175 * k - 0.02 * back;
+      o[Y] -= 0.16 * k - 0.02 * back;
       o[PITCH] += 13 * k - 3 * back;
       o[S_PITCH] += 7 * k;
       o[C_PITCH] += 6 * k - 3 * back;
@@ -659,7 +728,19 @@ export class Motion {
       o[s + CLAV] += 6 * k;
     }
 
+    this.base.set(o);
     this.gestures(o, p, dt);
+    // Rest der vorigen Geste
+    this.restT += dt;
+    const k = ebb(this.restT, 0.055);
+    const ky = ebb(this.restT, 0.13);
+    for (let i = 0; i < CHANNELS; i++) {
+      this.extra[i] = this.gesture ? o[i] - this.base[i] : 0;
+      if (ky > 0.001) o[i] += this.rest[i] * (i === YAW ? ky : k);
+    }
+    if (ky > 0.001) this.lift += this.restLift * k;
+    // in der Luft setzt kein Fuß auf
+    if (this.lift > 0.05) this.step = 0;
   }
 
   private gestures(o: Float32Array, p: MotionInput, dt: number) {
@@ -683,7 +764,7 @@ export class Motion {
     }
     const t = g.t;
     const u = t / g.len;
-    const w = smoothstep(0, 0.1, t) * (1 - smoothstep(g.len - 0.2, g.len, t));
+    const w = smoothstep(0, 0.14, t) * (1 - smoothstep(g.len - 0.2, g.len, t));
     const arm = (s: number, sh: number, out: number, twist: number, elbow: number, k = w) => {
       o[s + SH] = lerp(o[s + SH], sh, k);
       o[s + OUT] = lerp(o[s + OUT], out, k);
@@ -714,26 +795,26 @@ export class Motion {
       }
       case 'leap':
       case 'spin': {
-        // wer dabei springt, rutscht oder stürzt, bricht den Freudensprung weich ab
-        this.leapK = before === 0 ? 1 : damp(this.leapK, this.state === 'run' ? 1 : 0, 20, dt);
-        const q = this.leapK;
-        if (q < 0.03) {
-          this.gesture = null;
+        // wer dabei springt oder rutscht, bricht den Freudensprung weich ab
+        if (this.state !== 'run') {
+          this.lift = this.lastLift;
+          this.cut();
+          this.lift = 0;
           return;
         }
         const f = clamp((t - LEAP.up) / (LEAP.down - LEAP.up), 0, 1);
-        const air = smoothstep(0, 0.1, f) * (1 - smoothstep(0.9, 1, f)) * q;
-        const crouch = smoothstep(0, 0.08, t) * (1 - smoothstep(0.1, 0.18, t)) * q;
+        const air = smoothstep(0, 0.16, f) * (1 - smoothstep(0.86, 1, f));
+        const crouch = smoothstep(0, 0.08, t) * (1 - smoothstep(0.1, 0.18, t));
         const spin = g.name === 'spin';
-        this.lift = 4 * f * (1 - f) * LEAP.high * (spin ? 1.2 : 1) * q;
+        this.lastLift = this.lift = 4 * f * (1 - f) * LEAP.high * (spin ? 1.2 : 1);
         o[Y] += this.lift - 0.13 * crouch;
         o[PITCH] = lerp(o[PITCH], -7, air) + 12 * crouch;
         // Drehung um die eigene Achse, dabei Arme und Beine angezogen, zum Schluss alles auf
         const turn = spin ? smoothstep(0.06, 0.74, f) : 0;
         const tuck = spin ? Math.sin(Math.PI * clamp(f / 0.7, 0, 1)) : 0;
-        o[YAW] += 360 * turn * (q > 0.5 ? 1 : q * 2) + (spin ? -14 * crouch : 0);
+        o[YAW] += 360 * turn + (spin ? -14 * crouch : 0);
         const open = air * (1 - 0.85 * tuck);
-        const up = smoothstep(0.06, 0.24, t) * (1 - smoothstep(LEAP.down, g.len, t)) * q;
+        const up = smoothstep(0.06, 0.24, t) * (1 - smoothstep(LEAP.down, g.len, t));
         for (const s of [L, R]) {
           o[s + PLANT] *= 1 - air;
           o[s + HIP] = lerp(o[s + HIP], (s === R ? 26 : -8) + 34 * tuck, air);
@@ -749,11 +830,12 @@ export class Motion {
         o[C_YAW] *= 1 - air;
         o[C_PITCH] = lerp(o[C_PITCH], -13, open) + 6 * crouch;
         o[H_PITCH] = lerp(o[H_PITCH], -12, open);
-        if (before < LEAP.down && t >= LEAP.down && this.state === 'run') {
+        // Solange die Beine in der Luft ihre eigene Haltung haben: Schritt so legen, dass er genau zur Landung passt
+        if (f > 0.4 && f < 0.6) this.phase = 100.99 - this.hz * (LEAP.down - t);
+        if (before < LEAP.down && t >= LEAP.down) {
           this.touch = true;
           this.landT = 0;
           this.landK = 0.85;
-          this.phase = 0.99;
         }
         break;
       }
@@ -835,7 +917,7 @@ export class Motion {
 
   // ---------------------------------------------------------------- Knochen setzen
 
-  private solve(o: Float32Array, p: MotionInput) {
+  private solve(o: Float32Array, p: MotionInput, dt: number) {
     const rig = this.rig;
     const J = rig.joint;
     const B = rig.bones;
@@ -911,7 +993,10 @@ export class Motion {
       vb.set(0, J[toe].y - h, zt).applyQuaternion(qf);
       const tip = ankle.y + vb.y + vc.set(0, -J[toe].y, -0.045).applyQuaternion(qb.copy(qf).multiply(local(toe))).y;
       const lift = ground - Math.min(heel, ball, tip);
-      const move = lift > 0 ? lift : Math.max(lift, -0.16) * clamp(o[s + PLANT], 0, 1);
+      let move = lift > 0 ? lift : Math.max(lift, -0.16) * clamp(o[s + PLANT], 0, 1);
+      // Der Boden drückt sofort, aber beim Absprung streckt sich das Bein, statt in einem Bild lang zu werden
+      const k = s === R ? 1 : 0;
+      move = this.press[k] = Math.max(move, this.press[k] - 2.4 * dt);
       if (Math.abs(move) > 0.0005) {
         ankle.y += move;
         vb.copy(ankle).sub(hip);
@@ -943,36 +1028,50 @@ export class Motion {
       const q = this.wq[d.parent];
       const at = this.wp[d.bone].copy(J[d.bone]).sub(J[d.parent]).applyQuaternion(q).add(this.wp[d.parent]);
       const rest = va.copy(d.rest).applyQuaternion(q);
-      // Ziel im Raum (Höhe und Seite der Figur zählen mit, damit Sprünge und Spurwechsel ziehen)
-      const tx = at.x + rest.x * d.len + p.x;
-      const ty = at.y + rest.y * d.len + p.y;
-      const tz = at.z + rest.z * d.len;
-      if (!d.ready || Math.abs(d.tip.x - tx) > 1.5) {
-        d.tip.set(tx, ty, tz);
+      // Aufhängung im Raum: Höhe und Seite der Figur zählen mit, damit Sprünge und Spurwechsel ziehen
+      const ax = at.x + p.x * SWAY * d.len;
+      const ay = at.y + p.y * SWAY * d.len;
+      if (!d.ready) {
+        d.from.set(ax, ay, at.z);
+        d.tip.copy(d.from).addScaledVector(rest, d.len);
         d.vel.set(0, 0, 0);
+        d.dir.copy(d.rest);
         d.ready = true;
       }
-      for (let h = Math.min(dt, 0.05); h > 1e-6; h -= 1 / 120) {
-        const s = Math.min(h, 1 / 120);
-        const ax = (tx - d.tip.x) * d.stiff - d.vel.x * d.damp;
-        const ay = (ty - d.tip.y) * d.stiff - d.vel.y * d.damp - 9.8 * d.gain;
-        const az = (tz - d.tip.z) * d.stiff - d.vel.z * d.damp + wind * d.gain * 0.9 * (1 + 0.35 * Math.sin(this.time * 17 + d.bone));
-        d.vel.x += ax * s;
-        d.vel.y += ay * s;
-        d.vel.z += az * s;
+      const start = vf.copy(d.tip);
+      const n = Math.ceil(dt * 120 - 1e-6);
+      const s = dt / n;
+      for (let i = 1; i <= n; i++) {
+        const k = i / n;
+        const hx = d.from.x + (ax - d.from.x) * k;
+        const hy = d.from.y + (ay - d.from.y) * k;
+        const hz = d.from.z + (at.z - d.from.z) * k;
+        const old = vc.copy(d.tip);
+        d.vel.x += ((hx + rest.x * d.len - d.tip.x) * d.stiff - d.vel.x * d.damp) * s;
+        d.vel.y += ((hy + rest.y * d.len - d.tip.y) * d.stiff - d.vel.y * d.damp - 9.8 * d.gain) * s;
+        d.vel.z += ((hz + rest.z * d.len - d.tip.z) * d.stiff - d.vel.z * d.damp + wind * d.gain * 0.9 * (1 + 0.35 * Math.sin(this.time * 17 + d.bone))) * s;
         d.tip.addScaledVector(d.vel, s);
+        // Die Spitze bleibt an ihrer Schnur und innerhalb der größten Auslenkung. Ohne das wäre sie nach einem
+        // Spurwechsel weit weg und klappte beim Zurückschwingen in einem Bild von einer Seite auf die andere.
+        cone(vb.set(d.tip.x - hx, d.tip.y - hy, d.tip.z - hz), rest, d.max);
+        d.tip.set(hx + vb.x * d.len, hy + vb.y * d.len, hz + vb.z * d.len);
+        d.vel.copy(d.tip).sub(old).divideScalar(s);
       }
-      vb.set(d.tip.x - p.x - at.x, d.tip.y - p.y - at.y, d.tip.z - at.z).normalize();
-      // Auslenkung begrenzen
-      const cos = clamp(vb.dot(rest), -1, 1);
-      const sin = Math.sqrt(1 - cos * cos);
-      if (cos < 0 || sin > d.max) {
-        vc.copy(vb).addScaledVector(rest, -cos).normalize();
-        vb.copy(rest).multiplyScalar(Math.sqrt(1 - d.max * d.max)).addScaledVector(vc, d.max).normalize();
+      d.from.set(ax, ay, at.z);
+      // gegenüber dem Körper nie schneller als erlaubt
+      qc.copy(q).invert();
+      cone(vb.copy(d.tip).sub(d.from), rest, d.max);
+      vb.applyQuaternion(qc);
+      const angle = Math.acos(clamp(vb.dot(d.dir), -1, 1));
+      const most = WHIP * dt;
+      if (angle > most) {
+        vb.multiplyScalar(Math.sin(most) / Math.sin(angle)).addScaledVector(d.dir, Math.sin(angle - most) / Math.sin(angle)).normalize();
+        d.tip.copy(vb).applyQuaternion(q).multiplyScalar(d.len).add(d.from);
+        if (dt > 0) d.vel.copy(d.tip).sub(start).divideScalar(dt);
       }
-      qb.setFromUnitVectors(rest, vb);
-      const w = this.wq[d.bone].copy(qb).multiply(q);
-      this.rig.bones[d.bone].quaternion.copy(q).invert().multiply(w);
+      d.dir.copy(vb);
+      const own = this.rig.bones[d.bone].quaternion.setFromUnitVectors(d.rest, vb);
+      this.wq[d.bone].copy(q).multiply(own);
     }
   }
 }

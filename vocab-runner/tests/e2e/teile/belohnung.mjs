@@ -21,7 +21,7 @@ export default async function ({ browser, BASE }) {
       window.__free = setInterval(() => (e.sim.spawner.obstacles.length = 0), 20);
     });
     await page.locator('.hint').waitFor({ timeout: 5000 }); // Steuerungshilfe des ersten Laufs
-    const names = { double: 'Münzen ×2', boost: 'Punkte ×2', shield: 'Schild', magnet: 'Magnet' };
+    const names = { double: 'Münzen ×2', boost: 'Turbo', shield: 'Schild', magnet: 'Magnet' };
     const before = (await info(page)).powerupsCollected;
     for (const [kind, name] of Object.entries(names)) {
       await drop(page, kind);
@@ -73,6 +73,72 @@ export default async function ({ browser, BASE }) {
     assert(e.streak === 0, `Serie nach falscher Antwort: ${e.streak}`);
     assert(e.bestStreak >= 3, 'beste Serie verloren');
     return text;
+  });
+
+  await check('Zeitlupe bei zehn richtigen: kurz, steuerbar, danach geht alles normal weiter', async () => {
+    const r = await page.evaluate(async () => {
+      const e = window.__engine;
+      const { sim } = e;
+      e.setActive(false); // Bild für Bild selbst takten
+      window.__draw(false);
+      const free = () => {
+        sim.spawner.obstacles.length = 0;
+        sim.spawner.powerups.length = 0;
+      };
+      const until = (fn, max) => {
+        for (let i = 0; i < max * 60; i++) {
+          if (fn()) return i / 60;
+          free();
+          e.frame(1 / 60);
+        }
+        return -1;
+      };
+      const out = {};
+      e.autopilot = null;
+      if (until(() => sim.state === 'running' && sim.timeScale === 1 && !sim.moment, 10) < 0) throw new Error('kein normales Tempo');
+      // Spurwechsel zum Vergleich: Zeit, bis die Figur drüben ist
+      const cross = () => {
+        const dir = sim.runner.lane > 0 ? 'left' : 'right';
+        const from = sim.runner.x;
+        sim.input(dir);
+        const t = until(() => Math.abs(sim.runner.x - from) > 2.2, 3);
+        return t;
+      };
+      out.normal = cross();
+      sim.streak = 9;
+      e.autopilot = 'correct';
+      const n = sim.correct;
+      if (until(() => sim.correct > n, 40) < 0) throw new Error('kein Tor');
+      out.streak = sim.streak;
+      out.stage = sim.moment?.stage;
+      e.autopilot = null;
+      await new Promise((ok) => setTimeout(ok, 60)); // Oberfläche zieht nach
+      out.line = document.querySelector('.moment-line')?.textContent ?? '';
+      if (until(() => sim.timeScale < 0.35, 3) < 0) throw new Error('keine Zeitlupe');
+      const p0 = sim.P;
+      out.slowCross = cross();
+      out.moving = sim.P > p0;
+      sim.input('jump');
+      e.frame(1 / 60);
+      out.jumps = sim.runner.airborne;
+      out.rest = until(() => sim.timeScale === 1 && !sim.moment, 6);
+      out.speedBack = sim.speed;
+      // nächste Frage ganz normal
+      e.autopilot = 'correct';
+      const m = sim.correct;
+      out.next = until(() => sim.correct > m, 40);
+      out.after = { streak: sim.streak, moment: !!sim.moment, lives: sim.lives, state: sim.state };
+      window.__draw(true);
+      e.setActive(true);
+      return out;
+    });
+    assert(r.streak === 10 && r.stage === 1, `Serie ${r.streak}, Stufe ${r.stage}`);
+    assert(/Zehn in Folge/.test(r.line), `Anzeige: „${r.line}“`);
+    assert(r.slowCross > 0 && r.slowCross < r.normal * 2, `Spurwechsel dauert in der Zeitlupe ${r.slowCross.toFixed(2)} s statt ${r.normal.toFixed(2)} s`);
+    assert(r.moving && r.jumps, 'Sprung wirkt in der Zeitlupe nicht');
+    assert(r.rest >= 0 && r.rest < 2.5, `Zeitlupe endet nicht (${r.rest})`);
+    assert(r.next > 0 && r.after.streak === 11 && !r.after.moment, `danach: ${JSON.stringify(r.after)}`);
+    return `Spurwechsel ${r.slowCross.toFixed(2)} s (normal ${r.normal.toFixed(2)} s), nächste Antwort zählt als elfte`;
   });
 
   await check('Kollision kostet ein Leben', async () => {

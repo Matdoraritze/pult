@@ -7,10 +7,14 @@
 // Liefert dist/ unter einem Unterpfad aus – wie GitHub Pages (/<repo>/vocab-runner/) – und spielt die App durch. Jeder
 // Teil hat einen eigenen Browser mit leerem Speicher und läuft unabhängig von den anderen:
 //   steuerung  Startseite, Spurwechsel/Springen/Rutschen per Tastatur und Wischen, Fragen, Tore, Pause
-//   belohnung  Power-ups, Schild, Combos, Kollision, Auswertung, Erfolge, Bestenliste
+//   belohnung  Power-ups, Schild, Combos, Zeitlupe bei zehn richtigen, Kollision, Auswertung, Erfolge, Bestenliste
 //   vokabeln   anlegen/ändern/löschen, Foto-Import mit echter Texterkennung, Einstellungen, Figuren freischalten und
 //              wechseln, Start ohne Netz, neue Version, Wechsel auf https://
-//   welt       Tunnel ohne einfarbige Bilder, Lesbarkeit der Tore, gleichbleibender Speicher, Verlust der 3D-Grafik
+//   welt       Tunnel ohne einfarbige Bilder und Helligkeitssprünge, Lesbarkeit der Tore, gleichbleibender Speicher,
+//              Verlust der 3D-Grafik
+//   tunnel     dieselben Übergänge in der höchsten Grafikstufe
+//   klang      Ton erst nach Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an/aus
+//   bild       Grafikstufen umschalten, alle Figuren, Welt ohne Hintergrund-Worker
 //   groessen   vom kleinen Handy bis zum Computer, hoch und quer: Figur frei, nichts verdeckt
 //   desktop    Tastatur und dunkle Darstellung
 // Bildschirmfotos landen in test-results/e2e/.
@@ -24,7 +28,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'vokabeln', 'welt', 'steuerung', 'groessen', 'desktop'];
+const PARTS = ['belohnung', 'vokabeln', 'welt', 'tunnel', 'steuerung', 'klang', 'bild', 'groessen', 'desktop'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 
@@ -34,7 +38,7 @@ async function runPart(name) {
   const server = await serve();
   const browser = await chromium.launch({
     headless: !process.argv.includes('--headed'),
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (options) => {

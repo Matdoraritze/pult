@@ -27,13 +27,22 @@ async function openIdb(): Promise<KV> {
     r.onerror = () => reject(r.error);
     r.onblocked = () => reject(new Error('IndexedDB blockiert'));
   });
-  const tx = (mode: IDBTransactionMode) => db.transaction(STORE, mode).objectStore(STORE);
+  const read = () => db.transaction(STORE, 'readonly').objectStore(STORE);
+  /** Schreiben und gleich abschließen: So bleibt es auch erhalten, wenn die Seite im selben Moment geschlossen wird. */
+  const write = (act: (s: IDBObjectStore) => void) =>
+    new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(tx.error);
+      act(tx.objectStore(STORE));
+      tx.commit?.();
+    });
   return {
     kind: 'indexeddb',
-    get: <T>(key: string) => req(tx('readonly').get(key)) as Promise<T | undefined>,
-    set: async (key, value) => void (await req(tx('readwrite').put(value, key))),
-    del: async (key) => void (await req(tx('readwrite').delete(key))),
-    keys: async () => (await req(tx('readonly').getAllKeys())).map(String),
+    get: <T>(key: string) => req(read().get(key)) as Promise<T | undefined>,
+    set: (key, value) => write((s) => s.put(value, key)),
+    del: (key) => write((s) => s.delete(key)),
+    keys: async () => (await req(read().getAllKeys())).map(String),
   };
 }
 

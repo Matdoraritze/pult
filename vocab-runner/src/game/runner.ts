@@ -117,7 +117,8 @@ export class Runner {
       this.airTime += dt;
       this.vy -= G * (this.fastFall ? 2.4 : 1) * dt;
       this.y += this.vy * dt;
-      if (this.y <= 0) {
+      // nur im Fallen: Ein Bild ohne vergangene Zeit darf einen eben begonnenen Sprung nicht gleich wieder beenden
+      if (this.y <= 0 && this.vy <= 0) {
         this.y = 0;
         this.vy = 0;
         this.airborne = false;

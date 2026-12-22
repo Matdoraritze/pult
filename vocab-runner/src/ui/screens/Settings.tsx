@@ -165,7 +165,7 @@ export function Settings({ engine }: { engine: Engine | null }) {
         <a class="row" href="ocr/LIZENZEN.txt" target="_blank" rel="noopener">
           <span class="row-main">
             <span class="row-title">Lizenzen</span>
-            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, Preact, Inter</span>
+            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, meshoptimizer, Preact, Inter</span>
           </span>
         </a>
       </div>

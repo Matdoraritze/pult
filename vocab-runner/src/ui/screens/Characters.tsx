@@ -108,7 +108,10 @@ export function Characters({ engine }: { engine: Engine | null }) {
                 role="option"
                 aria-selected={c.id === shown ? 'true' : 'false'}
                 class={`char-card${c.id === shown ? ' shown' : ''}${has ? '' : ' locked'}`}
-                onClick={() => setShown(c.id)}
+                onClick={() => {
+                  engine?.sfx.tap();
+                  setShown(c.id);
+                }}
               >
                 <span class={`char-avatar${c.id === shown && waiting === 'loading' ? ' loading' : ''}`}>
                   <Avatar of={c} size={60} />

@@ -1,5 +1,5 @@
 // Bildschirmgrößen vom kleinen Handy bis zum Computer, hoch und quer.
-import { PHONE, assert, check, focus, info, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, info, shot, shotSettled, sleep, steadyWords, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const sizes = await browser.newContext({ ...PHONE, deviceScaleFactor: 1 });
@@ -88,6 +88,7 @@ export default async function ({ browser, BASE }) {
     await page.goto(`${BASE}#/`);
     await page.click('.play-btn:not([disabled])');
     await until(async () => (await info(page)).mode === 'run', 10000, 'Spiel läuft nicht');
+    await steadyWords(page);
     const r = await page.evaluate(async () => {
       const e = window.__engine;
       e.setActive(false);
@@ -101,6 +102,7 @@ export default async function ({ browser, BASE }) {
       let frames = 0;
       for (let i = 0; i < 60 * 80; i++) {
         e.sim.spawner.obstacles.length = 0;
+        e.sim.spawner.powerups.length = 0; // ohne Turbo: gemessen wird das normale Tempo
         e.frame(1 / 60);
         const g = e.sim.plan.gates.find((x) => x.state === 'asked');
         if (!g) continue;
@@ -131,10 +133,11 @@ export default async function ({ browser, BASE }) {
       return { worst, frames, gates: [...seen.values()].filter((o) => o.done) };
     });
     const med = (k) => r.gates.map((g) => g[k]).sort((a, b) => a - b)[Math.floor(r.gates.length / 2)];
+    const worst = Math.min(...r.gates.map((g) => g.t8));
     assert(r.gates.length >= 5 && r.frames > 100, `nur ${r.gates.length} Tore, ${r.frames} Messungen`);
     assert(r.worst < 0.1, `Fragekarte verdeckt ${Math.round(r.worst * 100)} % einer Tafel`);
     assert(med('t8') >= 2.6 && med('t11') >= 1.7, `zu spät lesbar: ab ${med('t8').toFixed(1)} s, groß ab ${med('t11').toFixed(1)} s`);
-    return `ab ${med('t8').toFixed(1)} s lesbar, ab ${med('t11').toFixed(1)} s groß, höchstens ${Math.round(r.worst * 100)} % einer Tafel verdeckt`;
+    return `ab ${med('t8').toFixed(2)} s lesbar (längstes Wort ${worst.toFixed(2)} s), ab ${med('t11').toFixed(2)} s groß, höchstens ${Math.round(r.worst * 100)} % einer Tafel verdeckt`;
   });
 
   /** Überschneidungen aller sichtbaren Anzeigen miteinander und mit der Figur (alle Spuren, langsam und schnell). */
