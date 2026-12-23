@@ -53,6 +53,9 @@ const LADDER = [0, 2, 4, 7, 9, 12, 14];
 /** Dieselbe Tonleiter ab A: So hoch klettert die richtige Antwort mit der Serie (Halbtöne über A4) */
 const CLIMB = [0, 2, 5, 7, 9, 12, 14, 17, 19];
 
+/** Kleiner Griff beim Aufheben (Dreiklang der Tonart, je Power-up anders gelegt) */
+const PICKUP: Record<PowerKind, readonly [string, string, string]> = { magnet: ['A4', 'D5', 'A5'], shield: ['D5', 'F#5', 'D6'], double: ['F#5', 'A5', 'F#6'], boost: ['D5', 'A5', 'A6'] };
+
 export class Sfx {
   readonly store = new SoundStore();
   desk: Desk | null = null;
@@ -346,6 +349,8 @@ export class Sfx {
     const pan = Math.random() * 0.3 - 0.15;
     if (magnet) d.play('coinPull', { rate: rate * 1.19, gain, pan, room: 0.12 });
     else d.play(`coin${this.next(3)}`, { rate, gain, pan, room: 0.12 });
+    // jede fünfte Münze einer Reihe glitzert
+    if (this.coinRow % 5 === 4) d.note('bell', 69 + LADDER[i] + 5, { gain: 0.16, at: d.now + 0.05, pan: -pan, room: 0.5 });
     if (this.doubled) d.play(`coin${this.next(3)}`, { rate: rate * 1.498, gain: gain * 0.5, pan: -pan, at: d.now + 0.06, room: 0.2 });
   }
 
@@ -575,6 +580,8 @@ export class Sfx {
     d.duck(0.5, 0.6);
     this.cueEnd = Math.max(this.cueEnd, d.now + 0.5);
     d.play(kind, { room: 0.25, gain: kind === 'boost' ? 1.05 : 1 });
+    // Aufheben: für jedes Power-up ein eigener kleiner Griff
+    PICKUP[kind].forEach((n, i) => d.note(i === 2 ? 'bell' : 'marimba', n, { at: d.now + i * 0.05, gain: 0.3 + i * 0.04, pan: (i - 1) * 0.25, room: 0.3 }));
   }
 
   powerEnd(kind?: PowerKind) {

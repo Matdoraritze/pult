@@ -117,9 +117,10 @@ const JOG = {
 const TAU = Math.PI * 2;
 const wave = (u: number) => Math.cos(TAU * u);
 
-// Sprung: Anteil der Flugzeit
+// Sprung: Anteil der Flugzeit. Drei Arten wechseln sich ab, damit nicht jeder Sprung gleich aussieht: über die Hürde,
+// mit angezogenen Knien und als weiter Schritt.
 const JT = [0, 0.14, 0.4, 0.7, 1];
-const JUMP = {
+const HURDLE = {
   y: [0, 0.02, 0.0, -0.01, -0.03],
   pitch: [8, 2, 13, 17, 12],
   // zur Landung leicht gebeugt: Ein gestrecktes Bein könnte den Aufprall nicht abfedern
@@ -137,6 +138,42 @@ const JUMP = {
   armBackOut: [14, 30, 58, 56, 24],
   armBackElbow: [84, 52, 34, 40, 80],
 };
+const TUCK: typeof HURDLE = {
+  y: [0, 0.02, 0.05, 0.02, -0.03],
+  pitch: [8, 0, 17, 13, 12],
+  leadHip: [52, 82, 112, 74, 44],
+  leadKnee: [72, 92, 122, 66, 34],
+  leadAnkle: [0, 0, -10, 6, 4],
+  trailHip: [-22, 6, 102, 62, 4],
+  trailKnee: [12, 78, 126, 82, 44],
+  trailAbd: [0, 6, 12, 8, 2],
+  trailAnkle: [-36, -26, -12, 2, 0],
+  armUpSh: [36, 122, 74, 38, 26],
+  armUpOut: [12, 20, 66, 60, 26],
+  armUpElbow: [92, 40, 26, 40, 78],
+  armBackSh: [-44, 24, 62, 20, -40],
+  armBackOut: [14, 38, 68, 60, 24],
+  armBackElbow: [84, 58, 26, 42, 80],
+};
+const STRIDE: typeof HURDLE = {
+  y: [0, 0.02, 0.01, -0.01, -0.03],
+  pitch: [8, 4, 6, 11, 12],
+  leadHip: [52, 88, 84, 62, 44],
+  leadKnee: [72, 50, 18, 22, 34],
+  leadAnkle: [0, 4, -8, 6, 4],
+  trailHip: [-22, -42, -50, -14, 2],
+  trailKnee: [12, 28, 44, 66, 44],
+  trailAbd: [0, 2, 4, 5, 2],
+  trailAnkle: [-36, -42, -40, -16, 0],
+  armUpSh: [36, 120, 104, 56, 26],
+  armUpOut: [12, 18, 30, 44, 26],
+  armUpElbow: [92, 34, 18, 36, 78],
+  armBackSh: [-44, -68, -62, -36, -40],
+  armBackOut: [14, 24, 36, 42, 24],
+  armBackElbow: [84, 32, 20, 38, 80],
+};
+/** Reihenfolge der Sprungarten (nie zweimal dieselbe) */
+const JUMPS = [HURDLE, STRIDE, TUCK, HURDLE, TUCK, STRIDE];
 // Sturz: Aufprall, nach hinten auf den Hosenboden, benommen sitzen, wieder hoch
 const CT = [0, 0.09, 0.26, 0.46, 0.8, 1.02, 1.25];
 const CRASH = {
@@ -232,6 +269,7 @@ export class Motion {
   phase = 0.2;
   private stateT = 0;
   private lead: typeof L | typeof R = R;
+  private jumpNo = -1;
   private lastSpeed = 0;
   private accel = 0;
   private lastVy = 0;
@@ -490,41 +528,42 @@ export class Motion {
     const b = a === R ? L : R;
     const m = a === R ? 1 : -1; // Drehsinn: Führungsbein vorn
     const J = (c: readonly number[]) => keys(JT, c, u);
+    const A = JUMPS[Math.max(0, this.jumpNo) % JUMPS.length];
     const f = p.fastFall ? smoothstep(-6, -16, p.vy) : 0;
-    o[Y] = J(JUMP.y);
+    o[Y] = J(A.y);
     o[X] = o[Z] = 0;
-    o[PITCH] = J(JUMP.pitch) + 8 * f;
+    o[PITCH] = J(A.pitch) + 8 * f;
     o[YAW] = m * 9 * (1 - u * 0.6);
     o[ROLL] = m * 3;
-    o[S_PITCH] = J(JUMP.pitch) * 0.4 + 6 * f;
+    o[S_PITCH] = J(A.pitch) * 0.4 + 6 * f;
     o[S_YAW] = -m * 8;
     o[S_ROLL] = -m * 3;
-    o[C_PITCH] = J(JUMP.pitch) * 0.3;
+    o[C_PITCH] = J(A.pitch) * 0.3;
     o[C_YAW] = -m * 10;
     o[C_ROLL] = 0;
     o[N_PITCH] = -6;
-    o[H_PITCH] = -J(JUMP.pitch) * 0.9 + 14 * smoothstep(0.35, 0.8, u);
+    o[H_PITCH] = -J(A.pitch) * 0.9 + 14 * smoothstep(0.35, 0.8, u);
     o[H_YAW] = m * 8;
     o[H_ROLL] = 0;
-    o[a + HIP] = J(JUMP.leadHip) * (1 - f) + 74 * f;
+    o[a + HIP] = J(A.leadHip) * (1 - f) + 74 * f;
     o[a + ABD] = 4;
     o[a + TURN] = 4;
-    o[a + KNEE] = J(JUMP.leadKnee) * (1 - f) + 62 * f;
-    o[a + ANKLE] = J(JUMP.leadAnkle);
+    o[a + KNEE] = J(A.leadKnee) * (1 - f) + 62 * f;
+    o[a + ANKLE] = J(A.leadAnkle);
     o[a + TOE] = 0;
-    o[b + HIP] = J(JUMP.trailHip) * (1 - f) + 56 * f;
-    o[b + ABD] = J(JUMP.trailAbd);
+    o[b + HIP] = J(A.trailHip) * (1 - f) + 56 * f;
+    o[b + ABD] = J(A.trailAbd);
     o[b + TURN] = 8;
-    o[b + KNEE] = J(JUMP.trailKnee) * (1 - f) + 96 * f;
-    o[b + ANKLE] = J(JUMP.trailAnkle);
+    o[b + KNEE] = J(A.trailKnee) * (1 - f) + 96 * f;
+    o[b + ANKLE] = J(A.trailAnkle);
     o[b + TOE] = 0;
     // Der Arm gegenüber dem Führungsbein geht hoch
-    o[b + SH] = J(JUMP.armUpSh);
-    o[b + OUT] = J(JUMP.armUpOut) + 14 * f;
-    o[b + ELBOW] = J(JUMP.armUpElbow);
-    o[a + SH] = J(JUMP.armBackSh);
-    o[a + OUT] = J(JUMP.armBackOut) + 10 * f;
-    o[a + ELBOW] = J(JUMP.armBackElbow);
+    o[b + SH] = J(A.armUpSh);
+    o[b + OUT] = J(A.armUpOut) + 14 * f;
+    o[b + ELBOW] = J(A.armUpElbow);
+    o[a + SH] = J(A.armBackSh);
+    o[a + OUT] = J(A.armBackOut) + 10 * f;
+    o[a + ELBOW] = J(A.armBackElbow);
     for (const s of [L, R]) {
       o[s + TWIST] = 10;
       o[s + WRIST] = -8;
@@ -649,6 +688,7 @@ export class Motion {
       const from = this.state;
       const f = this.phase - Math.floor(this.phase);
       if (want === 'air') {
+        this.jumpNo++;
         // das Bein, das gerade nach vorn schwingt, führt
         if (from === 'air') this.lead = this.lead === R ? L : R;
         else this.lead = f > 0.28 && f < 0.86 ? R : L;

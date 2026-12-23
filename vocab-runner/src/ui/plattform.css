@@ -2505,3 +2505,10 @@ textarea.page-text {
     letter-spacing: -0.02em;
   }
 }
+
+/* Bühne vor dem ersten Bild: im dunklen Modus kein heller Blitz */
+@media (prefers-color-scheme: dark) {
+  .stage {
+    background: #1a1613;
+  }
+}

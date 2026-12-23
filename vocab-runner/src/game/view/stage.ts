@@ -34,6 +34,8 @@ export interface StageFrame {
 
 export class Stage {
   readonly look: Look = defaultLook();
+  /** 0–1: Farben kurz zurücknehmen (falsche Antwort) */
+  drain = 0;
   readonly sky: Sky;
   readonly hdr: boolean;
   /** Grafikstufe, die gerade gezeichnet wird … */
@@ -334,7 +336,7 @@ export class Stage {
     cam.getWorldDirection(_v);
     this.scene.updateMatrixWorld();
     this.shadow?.render(this.renderer, this.casters, this.movers, cam.position.z, _v.z > 0.15 ? 1 : -1);
-    this.pipe.render(this.scene, cam, this.look, !this.frugal);
+    this.pipe.render(this.scene, cam, this.look, !this.frugal, this.drain);
   }
 
   /** wie oft die Schattenkarte der festen Welt neu entstand, davon ohne Verteilung auf mehrere Bilder */

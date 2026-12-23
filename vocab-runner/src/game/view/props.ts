@@ -128,7 +128,7 @@ export interface Popping {
   magnet: boolean;
 }
 
-const POP_TIME = 0.3;
+const POP_TIME = 0.42;
 export const MAGNET_TIME = 0.26;
 
 /** Lichter an einem Hindernis: Stellen, Größe, Farbe; blink = Warnblinken statt Dauerlicht */
@@ -311,8 +311,12 @@ export class Props {
         this.halos.add(tmpP.x, tmpP.y, tmpP.z, 0.5, 0.7 * g, 0.45 * g, 0.1 * g);
       } else {
         const k = p.t / POP_TIME;
-        const sc = (1 + k * 0.5) * (1 - k * k);
-        tmpM.compose(tmpP.set(p.x, p.y + k * 1.3, p.z - k * 2), tmpQ, tmpS.set(sc, sc, sc));
+        // springt hoch, läuft ein Stück mit und verschwindet im Glanz
+        const sc = (1 + 0.35 * Math.sin(k * Math.PI)) * (1 - k ** 4);
+        tmpQ.setFromAxisAngle(UP, this.spin * 4 + k * 9);
+        tmpM.compose(tmpP.set(p.x, p.y + 2.1 * k * (1.6 - k * 0.6) * 0.75, p.z + (-playerS - 0.6 - p.z) * Math.min(1, k * 1.4) - k * 1.4), tmpQ, tmpS.set(sc, sc, sc));
+        const g = Math.sin(k * Math.PI);
+        this.halos.add(tmpP.x, tmpP.y, tmpP.z, 0.55, 0.6 * g, 0.38 * g, 0.08 * g);
       }
       this.coinNear.add(tmpM);
     }

@@ -29,6 +29,9 @@ const STAR = 3;
 const WAVE = 4;
 const GROUND = 5;
 const SHARD = 6;
+/** Papier (Konfetti) und feste Scherben: beleuchtet und deckend, alles andere leuchtet */
+const PAPER = 7;
+const PANE = 8;
 
 const GOLD: RGB = [2.4, 1.5, 0.42];
 const WHITE: RGB = [2.2, 2.1, 1.9];
@@ -84,13 +87,14 @@ attribute vec4 a0, a1, a2, a3;
 uniform float uNow;
 varying vec2 vQ;
 varying vec3 vC, vP;
-varying float vT;
+varying float vT, vF;
 flat varying float vK, vR;
 void main() {
   // a0 Ort+Beginn, a1 Tempo+Dauer, a2 Farbe+Größe, a3 Schwerkraft, Luftwiderstand, Art, Zufall
   float t = uNow - a0.w;
   float q = t / a1.w;
   vQ = position.xy;
+  vF = 1.0;
   vC = a2.rgb;
   vT = q;
   vK = a3.z;
@@ -116,7 +120,9 @@ void main() {
   vP = bendWorld(w);
   vec4 v = viewMatrix * vec4(vP, 1.0);
   // was der Kamera zu nahe kommt, vergeht – sonst wird ein Funke zum Fleck
-  vC *= smoothstep(1.0, 5.0, -v.z);
+  float near = smoothstep(1.0, 5.0, -v.z);
+  if (vK > 6.5) s *= near;
+  else vC *= near;
   if (vK < 0.5) {
     // Funken ziehen sich in Flugrichtung in die Länge
     s *= 1.0 - q * q;
@@ -129,7 +135,9 @@ void main() {
     // Splitter taumeln
     float a = vR * 6.28 + t * (5.0 + 6.0 * vR);
     vec2 c = vec2(cos(a), sin(a));
-    vec2 o = vec2(position.x, position.y * cos(a * 1.3 + vR * 9.0)) * s * (1.0 - q * 0.5);
+    float flip = cos(a * 1.3 + vR * 9.0);
+    vF = flip;
+    vec2 o = vec2(position.x, position.y * (vK > 6.5 ? 0.12 + 0.88 * abs(flip) : flip)) * s * (vK > 6.5 ? 1.0 : 1.0 - q * 0.5);
     v.xy += vec2(o.x * c.x - o.y * c.y, o.x * c.y + o.y * c.x);
   } else {
     if (vK > 1.5 && vK < 2.5) s *= 0.55 + 0.9 * sqrt(q);
@@ -144,14 +152,24 @@ void main() {
 ${LIGHT_GLSL}
 varying vec2 vQ;
 varying vec3 vC, vP;
-varying float vT;
+varying float vT, vF;
 flat varying float vK, vR;
 void main() {
   float d2 = dot(vQ, vQ);
   float fade = 1.0 - vT;
   float a;
   vec4 o;
-  if (vK > 1.5 && vK < 2.5) {
+  if (vK > 6.5) {
+    // Papier und Glasscherben: feste, beleuchtete Flächen – bleiben auch vor hellem Himmel sichtbar
+    if (vK < 7.5) { if (abs(vQ.x) > 0.62) discard; }
+    else if (vQ.y < -0.8 || vQ.y > 0.95 - abs(vQ.x + 0.3 * sin(vR * 50.0)) * 1.9) discard;
+    a = smoothstep(1.0, 0.72, vT);
+    float td = tunnelDepth(vP);
+    vec3 light = (uAmbSky * 0.9 + uAmbSun * 0.6 + uSunCol * (0.1 + 0.34 * abs(vF))) * daylight(td) + uTube * 0.6 * smoothstep(-1.0, 3.0, td);
+    // Rückseite dunkler, beim Kippen blitzt die Fläche auf
+    vec3 c = finish(vC * light * (vF > 0.0 ? 1.0 : 0.72) + uSunCol * daylight(td) * 0.35 * smoothstep(0.93, 1.0, abs(vF))).rgb;
+    o = vec4(c * a, a);
+  } else if (vK > 1.5 && vK < 2.5) {
     // Staub: weiche Wölkchen im Licht der Umgebung
     if (d2 > 1.0) discard;
     float n = sin(vQ.x * 4.1 + vR * 40.0) * sin(vQ.y * 3.7 + vR * 23.0) + 0.5 * sin(vQ.x * 9.0 - vR * 11.0) * sin(vQ.y * 8.0 + vR * 31.0);
@@ -247,7 +265,7 @@ const rgb = (c: Color, k = 1): RGB => [c.r * k, c.g * k, c.b * k];
 
 export class Fx {
   readonly group = new Group();
-  private p = new Particles(960);
+  private p = new Particles(1200);
 
   constructor() {
     this.group.add(this.p.mesh);
@@ -267,14 +285,20 @@ export class Fx {
     this.p.emit(1, x, y, z, { kind: ground ? GROUND : WAVE, color, size, life, jitter: 0 }, true);
   }
 
+  /** Farben des Konfettis: Spielfarben statt Regenbogen, etwas matter als Funken */
+  private paper(n: number, x: number, y: number, z: number, v: RGB, spread: number) {
+    for (const c of [[0.95, 0.3, 0.1], [0.12, 0.62, 0.27], [0.98, 0.7, 0.1], [0.1, 0.42, 0.9], [0.92, 0.9, 0.84]] as RGB[]) this.p.emit(n, x, y, z, { kind: PAPER, color: c, size: 0.085, life: 1.5, v, spread, gravity: 8, drag: 0.45, jitter: 0.25 });
+  }
+
   /** @param soft vom Magneten gezogen: nur ein paar Funken, sonst geht die Figur im Glanz unter */
   coin(x: number, y: number, z: number, soft = false) {
     if (soft) {
       this.p.emit(2, x, y, z, { kind: SPARK, color: [1.5, 0.95, 0.28], size: 0.04, life: 0.36, v: [0, 1.4, -2], spread: 2.4, gravity: 5 });
       return;
     }
-    this.p.emit(5, x, y, z, { kind: SPARK, color: GOLD, size: 0.05, life: 0.42, v: [0, 1.6, -3], spread: 2.6, gravity: 5 });
-    this.p.emit(1, x, y, z, { kind: STAR, color: [3, 2.3, 1.1], size: 0.42, life: 0.3, v: [0, 1.2, -4], jitter: 0.05 }, true);
+    this.p.emit(8, x, y, z, { kind: SPARK, color: GOLD, size: 0.055, life: 0.46, v: [0, 2.2, -7], spread: 3, gravity: 6 });
+    this.p.emit(1, x, y + 0.15, z, { kind: STAR, color: [3, 2.3, 1.1], size: 0.62, life: 0.34, v: [0, 1.6, -8], jitter: 0.05 }, true);
+    this.p.emit(1, x, y, z, { kind: WAVE, color: [1.5, 1.0, 0.32], size: 0.75, life: 0.3, v: [0, 0.8, -8], jitter: 0 }, true);
   }
 
   /** Abdruck beim Absprung. */
@@ -311,8 +335,11 @@ export class Fx {
     this.p.emit(10, x, y, z, { kind: DUST, color: [0.8, 0.77, 0.7], size: 0.62, life: 0.65, v: [0, 1.1, 0], spread: 2.2, drag: 2, jitter: 0.4 });
   }
 
-  /** @param quiet große Serie: nur die Wellen, der Rest gehört der Feier */
-  gate(x: number, z: number, good: boolean, quiet = false) {
+  /**
+   * @param quiet große Serie: nur die Wellen, der Rest gehört der Feier
+   * @param speed Lauftempo: Konfetti und Scherben ziehen mit, sonst wären sie sofort hinter der Kamera
+   */
+  gate(x: number, z: number, good: boolean, quiet = false, speed = 14) {
     const c: RGB = good ? [0.3, 2.3, 0.8] : [2.4, 0.4, 0.25];
     if (quiet) {
       this.wave(x, 0.06, z - 1.5, [0.3, 1.2, 0.55], 2.4, 0.5, true);
@@ -323,7 +350,14 @@ export class Fx {
       this.p.emit(10, x, 1.7, z, { kind: STAR, color: [1.6, 2.6, 1.7], size: 0.34, life: 0.75, v: [0, 1.6, -5], spread: 2.2, gravity: 1.5, jitter: 0.7 });
       this.wave(x, 1.5, z - 1.5, [0.35, 1.5, 0.65], 2.1, 0.45);
       this.wave(x, 0.06, z - 1.5, [0.3, 1.2, 0.55], 2.4, 0.5, true);
-    } else this.wave(x, 1.6, z, [1.6, 0.3, 0.2], 1.8, 0.45);
+      // Konfetti aus beiden Torpfosten, im Bogen über die Strecke
+      for (const side of [-1, 1]) this.paper(6, side * 3.6, 0.8, z - 4, [-side * 3.6, 7.6, -speed * 0.95], 2.6);
+    } else {
+      this.wave(x, 1.6, z, [1.6, 0.3, 0.2], 1.8, 0.45);
+      // die Tafel zerspringt: dunkle und rote Scherben fallen nach vorn herunter
+      this.p.emit(16, x, 3.9, z - 0.4, { kind: PANE, color: [0.78, 0.07, 0.05], size: 0.15, life: 0.95, v: [0, 1.2, -speed * 1.15], spread: 3.4, gravity: 13, drag: 0.35, jitter: 0.9 });
+      this.p.emit(10, x, 3.9, z - 0.4, { kind: PANE, color: [0.1, 0.1, 0.12], size: 0.17, life: 1.0, v: [0, 0.8, -speed * 1.1], spread: 3, gravity: 13, drag: 0.35, jitter: 0.9 });
+    }
   }
 
   /** Power-up eingesammelt: Splitter der Glaskugel, Funken und zwei Druckwellen in seiner Farbe. */
@@ -432,20 +466,27 @@ export class Fx {
     const k = strong ? 1 : 0.6;
     this.p.emit(1, x, y, z, { kind: GLOW, color, size: 3.4 * k, life: 0.28, jitter: 0 }, true);
     this.p.emit(Math.round(34 * k), x, y, z, { kind: SPARK, color, size: 0.1, life: 0.8, v: [0, 1.5, 3], spread: 9 * k, gravity: 8, jitter: 0.4 });
-    this.p.emit(Math.round(16 * k), x, y, z, { kind: SHARD, color: [0.9, 0.82, 0.66], size: 0.22, life: 1.1, v: [0, 2.5, 4], spread: 6 * k, gravity: 11, jitter: 0.6 });
+    this.p.emit(Math.round(16 * k), x, y, z, { kind: PANE, color: [0.5, 0.44, 0.33], size: 0.2, life: 1.1, v: [0, 2.5, 4], spread: 6 * k, gravity: 11, jitter: 0.6 });
     this.wave(x, y, z + 0.2, [color[0] * 0.6, color[1] * 0.6, color[2] * 0.6], 3.2 * k + 1, 0.45);
   }
 
   /** Truhe springt auf: Münzen und Edelsteine sprühen heraus. */
   loot(x: number, z: number) {
     this.p.emit(22, x, 0.8, z, { kind: SPARK, color: GOLD, size: 0.09, life: 1.1, v: [0, 5.6, -5], spread: 3, gravity: 9, jitter: 0.25 });
-    for (const c of [[2.4, 0.5, 0.6], [0.5, 1.6, 2.4], [0.6, 2.2, 0.9]] as RGB[]) this.p.emit(4, x, 0.8, z, { kind: SHARD, color: c, size: 0.12, life: 1.2, v: [0, 5, -5], spread: 2.6, gravity: 9, jitter: 0.25 });
+    for (const c of [[0.9, 0.1, 0.16], [0.08, 0.45, 0.95], [0.1, 0.7, 0.25]] as RGB[]) this.p.emit(4, x, 0.8, z, { kind: PANE, color: c, size: 0.12, life: 1.2, v: [0, 5, -5], spread: 2.6, gravity: 9, jitter: 0.25 });
     this.p.emit(9, x, 1.0, z, { kind: STAR, color: [2.8, 2.3, 1.3], size: 0.42, life: 0.9, v: [0, 2.4, -5], spread: 2, gravity: 1, jitter: 0.5 });
     this.wave(x, 0.06, z, [1.7, 1.15, 0.4], 2.8, 0.6, true);
   }
 
-  /** Neue Bestmarke, Erfolg: goldenes Konfetti. */
-  confetti(x: number, y: number, z: number) {
-    for (const c of [GOLD, [2.2, 0.5, 0.35], [0.4, 1.3, 1.9], [1.9, 1.8, 1.6]] as RGB[]) this.p.emit(8, x, y, z, { kind: SHARD, color: c, size: 0.075, life: 1.4, v: [0, 5, -4], spread: 3.4, gravity: 6.5, drag: 1.1, jitter: 0.4 });
+  /** Nach einer richtigen Antwort: ein grüngoldener Schweif, der kurz mit der Figur läuft. @param k 1 → 0 */
+  afterglow(x: number, y: number, z: number, k: number, speed: number) {
+    const green = Math.random() < 0.5;
+    this.p.emit(1, x + (Math.random() - 0.5) * 0.7, y + 0.25 + Math.random() * 1.3, z + 0.2, { kind: STAR, color: green ? [0.7, 2.3 * k + 0.4, 1.0] : [2.5, 1.8, 0.6], size: 0.16 + 0.16 * k, life: 0.55, v: [0, 0.7, -speed * 0.55], spread: 0.7, drag: 1.4, jitter: 0.05 }, true);
+  }
+
+  /** Neue Bestmarke, Erfolg: Konfetti in den Spielfarben und Goldfunken. */
+  confetti(x: number, y: number, z: number, speed = 8) {
+    this.paper(7, x, y, z, [0, 6.4, -speed], 3.6);
+    this.p.emit(14, x, y, z, { kind: SPARK, color: GOLD, size: 0.06, life: 1.0, v: [0, 5, -speed], spread: 3.4, gravity: 7, drag: 0.8, jitter: 0.4 });
   }
 }

@@ -699,6 +699,10 @@ export class Engine {
       ghost: s.invulnerable > 0 && s.state === 'running',
       fill: this.rig.attract,
     });
+    // Antwort: Freude leuchtet nach, ein Fehler nimmt der Welt kurz die Farbe
+    this.cheer = Math.max(0, this.cheer - sdt / 0.95);
+    this.gloom = Math.max(0, this.gloom - sdt / 0.8);
+    this.stage.drain = 0.4 * smoothstep(0, 0.6, this.gloom) * smoothstep(1, 0.86, this.gloom);
     const golden = this.mode === 'run' && s.streak >= 30;
     this.character.shine = damp(this.character.shine, golden ? 1 : 0, 3, sdt);
     // Freudensprung: alles, was an der Figur hängt, geht mit
@@ -916,6 +920,10 @@ export class Engine {
   }
 
   /** Laufende Effekte an der Figur: Glitzern, Leuchtspuren, Staub und Funken beim Rutschen, Schrittstaub. */
+  /** Nachklang der letzten Antwort (1 → 0): richtig, falsch */
+  private cheer = 0;
+  private gloom = 0;
+
   private trailFx(dt: number) {
     const s = this.sim;
     if (dt <= 0 || s.state !== 'running') return;
@@ -926,6 +934,7 @@ export class Engine {
       if (s.power.double > 0 && Math.random() < 0.4) this.fx.sparkle(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P);
       if (s.power.boost > 0 && Math.random() < 0.7) this.fx.streaks(r.x, r.y, -s.P, s.speed);
       if (this.character.shine > 0.5 && Math.random() < 0.5) this.fx.gild(r.x, r.y, -s.P);
+      if (this.cheer > 0) this.fx.afterglow(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P, this.cheer, s.speed);
       if (r.sliding && r.slideLeft > 0.12) this.fx.slide(r.x, -s.P);
     }
     const step = this.character.motion?.step ?? 0;
@@ -1044,13 +1053,17 @@ export class Engine {
           }
           const big = g.correct && !!streakMoment(s.streak);
           this.gates.resolve(g, big);
-          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big);
+          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big, s.speed);
           if (g.correct) {
+            this.cheer = 1;
             this.character.play('fist');
+            this.character.glow(0.25, 1.0, 0.45, 0.8);
             this.rig.fovKick(1);
             if (this.haptics) haptic(18);
           } else {
+            this.gloom = 1;
             this.character.play('wrong');
+            this.rig.shake(0.12);
             if (this.haptics) haptic([30, 50, 30]);
           }
           this.cb.onAnswer?.(g, { streak: s.streak, multiplier: s.multiplier, points: g.correct ? SCORE.correct * s.multiplier * s.boost : 0 });
@@ -1102,7 +1115,7 @@ export class Engine {
           if (e.won && !s.rules.secret) {
             this.character.play('spin');
             this.fx.streak(s.runner.x, -s.P, 1);
-            this.fx.confetti(s.runner.x, 1.6, -s.P - 1);
+            this.fx.confetti(s.runner.x, 1.6, -s.P - 1, s.speed);
           }
           this.cb.onFinish?.(e.won);
           this.emitHud();
@@ -1136,8 +1149,8 @@ export class Engine {
               this.fx.jump(s.runner.x, -s.P);
               break;
             case 'land':
-              this.fx.land(s.runner.x, -s.P);
-              this.rig.shake(0.03);
+              this.fx.land(s.runner.x, -s.P, s.runner.fastFall ? 1.3 : 1);
+              this.rig.land(s.runner.fastFall ? 1 : 0.6);
               break;
             case 'slide':
               this.fx.slide(s.runner.x, -s.P);

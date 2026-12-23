@@ -504,7 +504,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
                 {hudCorrect(hud, plan)}
               </span>
             ) : (
-              <span class={`hud-pill hud-points${on('boost') ? ' boosted' : ''}`} aria-label={`Punkte: ${hud.score}`}>
+              <span class={`hud-pill hud-points${on('boost') ? ' boosted' : ''}${floats.length ? ' gain' : ''}`} aria-label={`Punkte: ${hud.score}`}>
                 {num(hud.score)}
                 {on('boost') && <b class="times">×2</b>}
               </span>
@@ -596,7 +596,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
 
       <div class={`vignette ${vignette.kind}${vignette.on ? ' on' : ''}`} />
       {floats.map((f) => (
-        <div class="float-score" key={f.id}>
+        <div class={`float-score${rules.goal || rules.seconds ? '' : ' fly'}`} key={f.id}>
           {f.text}
         </div>
       ))}

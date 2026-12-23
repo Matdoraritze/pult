@@ -2329,6 +2329,48 @@ textarea.field {
   animation: float-up 1.1s var(--ease) both;
 }
 
+/* Punkte springen auf und fliegen dann in die Anzeige oben links, die kurz mitfedert */
+.float-score.fly {
+  animation: float-fly 0.95s both;
+}
+
+@keyframes float-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.6);
+    animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1);
+  }
+  26% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.12);
+    animation-timing-function: ease-in-out;
+  }
+  46% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1.06);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.75, 0.4);
+  }
+  92% {
+    opacity: 1;
+    transform: translate(calc(-50vw + var(--safe-l) + 10px), calc(-46vh + var(--safe-t) + 6px)) scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50vw + var(--safe-l) + 10px), calc(-46vh + var(--safe-t) + 6px)) scale(0.42);
+  }
+}
+
+.hud-points.gain {
+  animation: gain 0.42s 0.84s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+@keyframes gain {
+  40% {
+    transform: scale(1.16);
+    background: rgba(36, 138, 61, 0.9);
+  }
+}
+
 @keyframes float-up {
   0% {
     opacity: 0;

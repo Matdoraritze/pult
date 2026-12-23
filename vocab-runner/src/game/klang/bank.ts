@@ -152,6 +152,8 @@ const SOUNDS = {
             partial(b, 0.026, f * 4.01, 0.26, 0.17 + v * 0.02);
             partial(b, 0.026, f * (5.45 + v * 0.13), 0.15, 0.1);
             partial(b, 0.026, f * (8.3 - v * 0.2), 0.06, 0.05);
+            // etwas Körper unter dem Glanz
+            partial(b, 0.026, f, 0.16, 0.09, { attack: 0.002 });
             noise(b, 0.024, 0.006, 0.12, makeRng(v), { kind: 'high', f: 6000, env: swell(0.2, 1) });
           }),
         -26,
@@ -180,6 +182,9 @@ const SOUNDS = {
               noise(b, 0, 0.3, 1, r, { kind: 'band', f: (u) => 480 + 1500 * Math.sin(Math.min(1, u * 1.5) * Math.PI * 0.62) + v * 90, q: 1.2, env: swell(0.22, 1.8) });
               noise(b, 0, 0.05, 0.5, r, { kind: 'high', f: 3200, env: swell(0.15, 2) });
               partial(b, 0, 190 + v * 9, 0.75, 0.2, { to: 390 + v * 18, glide: 0.055, attack: 0.008 });
+              // Abstoß der Sohle, dann schlägt der Stoff im Wind
+              noise(b, 0, 0.022, 0.7, r, { kind: 'band', f: 1500 + v * 200, q: 1, env: swell(0.08, 2) });
+              grains([b], r, { from: 0.06, dur: 0.2, count: 12, f: [700, 2200], t60: [0.012, 0.035], amp: 0.2, early: 1.2 });
             }),
           -27,
         ] as Entry,
@@ -227,6 +232,8 @@ const SOUNDS = {
               b[i] *= m;
             }
             filter(b, 'low', 5200);
+            // Aufsetzen der Hüfte
+            partial(b, 0.012, 132 - v * 10, 0.5, 0.13, { to: 70, glide: 0.03, attack: 0.003 });
             grains([b], r, { from: 0.03, dur: 0.6, count: 26, f: [1800, 5600], t60: [0.006, 0.02], amp: 0.22 });
           }),
         -28,

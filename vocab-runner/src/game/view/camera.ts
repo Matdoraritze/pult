@@ -30,7 +30,12 @@ export class CameraRig {
   private ahead = 8;
   private lookY = 1.25;
   private x = 0;
+  private xV = 0;
   private y = 0;
+  /** Kurvenlage beim Spurwechsel (rad) und Nachfedern nach der Landung */
+  private roll = 0;
+  private dipT = 9;
+  private dipK = 0;
   private shakeAmp = 0;
   private shakeT = 0;
   private kick = 0;
@@ -140,6 +145,12 @@ export class CameraRig {
     this.momentGoal = 0;
   }
 
+  /** Aufkommen nach einem Sprung: Die Kamera federt mit. @param k 0–1 */
+  land(k: number) {
+    this.dipT = 0;
+    this.dipK = this.calm ? k * 0.25 : k;
+  }
+
   fovKick(k: number) {
     this.kick = Math.max(this.kick, k);
   }
@@ -148,7 +159,11 @@ export class CameraRig {
     this.attract = damp(this.attract, this.attractTarget, this.attractTarget > this.attract ? 3 : 2.2, dt);
     this.showcase = damp(this.showcase, this.showcaseTarget, 3.2, dt);
     // bei schnellen (doppelten) Spurwechseln zügiger mitgehen: Die Figur bleibt auch im schmalen Hochformat ganz im Bild
-    this.x = damp(this.x, px * 0.72, 7 + 14 * smoothstep(0.9, 2, Math.abs(px - this.x)), dt);
+    // und mit weichem An- und Auslauf statt mit einem Ruck
+    [this.x, this.xV] = smoothDamp(this.x, px * 0.72, this.xV, lerp(0.17, 0.075, smoothstep(0.9, 2, Math.abs(px - this.x))), dt);
+    this.roll = damp(this.roll, this.calm ? 0 : clamp(-this.xV * 0.0036, -0.024, 0.024), 11, dt);
+    this.dipT += dt;
+    const dip = this.dipK * 0.17 * Math.sin(Math.min(Math.PI * 2, this.dipT * 13)) * Math.exp(-this.dipT * 6.5);
     this.y = damp(this.y, py * 0.32, 5, dt);
     // im Menü zügig mitgehen, damit der Kopf beim Sprung nicht oben aus dem Bild läuft
     this.menuY = damp(this.menuY, py, 18, dt);
@@ -174,10 +189,10 @@ export class CameraRig {
     // Spielansicht
     const back = this.back + (crashed ? 1.2 : 0) + 1.5 * surge;
     let gx = this.x + n1 * (sh + 0.012 * rush);
-    let gy = this.height * (1 - 0.1 * rush) + this.y + n2 * (sh * 0.7 + 0.01 * rush);
+    let gy = this.height * (1 - 0.1 * rush) + this.y - dip + n2 * (sh * 0.7 + 0.01 * rush);
     let gz = -s + back;
     let lx = this.x * 0.85;
-    let ly = this.lookY + this.y * 0.6;
+    let ly = this.lookY + this.y * 0.6 - dip * 0.5;
     let lz = -s - this.ahead;
 
     // das Tempo öffnet den Blick etwas, beim Lesen der Tore nur halb so viel
@@ -255,5 +270,7 @@ export class CameraRig {
       else this.cam.updateProjectionMatrix();
     }
     this.cam.lookAt(this.look);
+    const tilt = this.roll * (1 - a) * (1 - m1);
+    if (Math.abs(tilt) > 1e-5) this.cam.rotateZ(tilt);
   }
 }

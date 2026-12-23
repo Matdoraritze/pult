@@ -273,9 +273,9 @@ void main() {
   }
 
   /** extras: Überstrahlen und Lichtstrahlen (dürfen bei Zeitnot entfallen) */
-  render(scene: Scene, camera: Camera, look: Look, extras = true) {
+  render(scene: Scene, camera: Camera, look: Look, extras = true, drain = 0) {
     const r = this.renderer;
-    U.uGrade.value.set((look.contrast - 1) * 3, look.saturation, look.vignette, 0);
+    U.uGrade.value.set((look.contrast - 1) * 3, look.saturation * (1 - drain), look.vignette + 0.25 * drain, 0);
     U.uLo.value.copy(look.shadowTint);
     U.uHi.value.copy(look.lightTint);
     U.uEdge.value.copy(look.edge);
