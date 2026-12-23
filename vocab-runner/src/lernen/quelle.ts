@@ -72,15 +72,21 @@ export interface TaskPickerOptions {
 /** Wählt Aufgaben aus, ohne sie zu stellen – auch für Prüfung und Duell, die ihre Fragen vorher festlegen. */
 export function createPicker(o: TaskPickerOptions) {
   const rng = o.rng ?? Math.random;
-  const sources = o.sources.filter((s) => (!o.topics.length || o.topics.includes(s.topic)) && (s.make || s.tasks?.length));
+  const all = o.sources.filter((s) => (!o.topics.length || o.topics.includes(s.topic)) && (s.make || s.tasks?.length));
   const asked = new Map<string, number>();
   const recent: string[] = [];
   const recentPrompts: string[] = [];
   const wrongAt = new Map<string, number>();
   let index = 0;
 
+  const lastAsked = (t: Task) => recent.lastIndexOf(t.id);
+  /** Aufgabe, die am längsten zurückliegt */
+  const oldest = (tasks: readonly Task[]) => tasks.reduce((a, b) => (lastAsked(b) < lastAsked(a) ? b : a));
+
   const pickSource = (): TaskSource | null => {
-    if (!sources.length) return null;
+    // Themen mit wenigen Aufgaben setzen aus, solange dort alles gerade erst dran war (eigenes Material hat oft nur eine Karte je Art)
+    const sources = all.filter((s) => s.make || s.tasks!.some((t) => weight(t) > 0));
+    if (!sources.length) return all.length ? all.reduce((a, b) => (lastAsked(oldest(b.tasks!)) < lastAsked(oldest(a.tasks!)) ? b : a)) : null;
     const least = Math.min(...sources.map((s) => asked.get(s.topic) ?? 0));
     const w = sources.map((s) => {
       const st = o.topicStats(s.topic);
@@ -111,10 +117,10 @@ export function createPicker(o: TaskPickerOptions) {
       for (let i = 0; i < 8 && (recentPrompts.includes(t.prompt + t.caption) || t.wrong.length < 2); i++) t = s.make(level, rng);
       return t;
     }
-    const all = s.tasks!;
+    const tasks = s.tasks!;
     // gewünschte Stufe; ist sie erschöpft, die nächstgelegene
     for (const lv of ([level, level - 1, level + 1, level - 2, level + 2] as number[]).filter((x) => x >= 1 && x <= 3)) {
-      const list = all.filter((t) => t.level === lv);
+      const list = tasks.filter((t) => t.level === lv);
       const ws = list.map(weight);
       const total = ws.reduce((a, b) => a + b, 0);
       if (total <= 0) continue;
@@ -122,7 +128,8 @@ export function createPicker(o: TaskPickerOptions) {
       for (let i = 0; i < list.length; i++) if ((r -= ws[i]) <= 0) return list[i];
       return list[list.length - 1];
     }
-    return all[Math.floor(rng() * all.length)] ?? null;
+    // alles war eben erst dran
+    return oldest(tasks);
   };
 
   return {

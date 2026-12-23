@@ -16,7 +16,8 @@ export default async function ({ browser, server, BASE }) {
   const count = async () => Number((await page.locator('.subtitle').first().textContent()).match(/(\d+)\s+Vokabel/)?.[1] ?? NaN);
 
   await check('Vokabel eintippen', async () => {
-    await page.getByRole('button', { name: /Vokabeln/ }).first().click();
+    await page.getByRole('button', { name: /^Fach: Vokabeln, Englisch – Starter/ }).click();
+    await page.getByRole('button', { name: 'Listen verwalten' }).click();
     await page.getByText('Englisch – Starter', { exact: true }).click();
     await page.waitForSelector('text=Eintippen');
     const n = await count();
@@ -84,10 +85,10 @@ export default async function ({ browser, server, BASE }) {
     await page.goto(`${BASE}#/einstellungen`);
     await page.getByRole('button', { name: 'Mehr' }).first().click();
     await page.getByRole('button', { name: 'Mehr' }).first().click();
-    await page.getByText('12 s').waitFor({ timeout: 2000 });
+    await page.getByText('12 s', { exact: true }).waitFor({ timeout: 2000 });
     await sleep(500); // Speichern ist leicht verzögert
     await page.reload();
-    await page.getByText('12 s').waitFor({ timeout: 10000 });
+    await page.getByText('12 s', { exact: true }).waitFor({ timeout: 10000 });
     await page.goto(`${BASE}#/listen/sample-en-de`);
     await until(async () => (await count()) === n, 10000, 'Vokabeln verloren');
     await shotSettled(page, '09-liste');

@@ -127,6 +127,45 @@ export const steadyWords = (page) =>
     };
   });
 
+/** Überlegungszeit in den Einstellungen wählen („7 Sekunden“, „12 Sekunden“, „Aus“), danach steht der Startbildschirm bereit. */
+export async function thinkTime(page, base, label) {
+  await page.goto(`${base}#/einstellungen`);
+  const b = page.getByRole('group', { name: 'Überlegungszeit' }).getByRole('button', { name: label, exact: true });
+  await b.click();
+  assert((await b.getAttribute('aria-pressed')) === 'true', `Überlegungszeit „${label}“ nicht gewählt`);
+  await page.goto(`${base}#/`);
+  await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+}
+
+/** Laufende Runde über das Pausenmenü beenden und zurück zum Start. */
+export async function leave(page) {
+  await page.evaluate(() => {
+    window.__draw(true);
+    window.__engine.autopilot = null;
+    window.__engine.setActive(true);
+    window.__engine.pause();
+  });
+  await page.getByRole('button', { name: 'Runde beenden' }).click();
+  await page.locator('.summary-sheet').getByRole('button', { name: 'Fertig' }).click();
+  await page.waitForSelector('.play-btn:not([disabled])', { timeout: 10000 });
+}
+
+/** Wie eine ungeduldige Person: tippt weiter, sobald die Figur vor den Toren stehen bleibt. */
+export const hurry = (page) => page.evaluate(() => void (window.__hurry ??= setInterval(() => window.__engine.sim.hold && window.__engine.tap(), 60)));
+
+/** Straßenbahn in die eigene Spur stellen – erst auf freier Strecke, denn vor den Toren steht im Spiel nie ein Hindernis. */
+export const wall = (page, ahead = 16) =>
+  page.evaluate(async (ahead) => {
+    clearInterval(window.__free);
+    const { sim } = window.__engine;
+    const clear = () => sim.state === 'running' && !sim.hold && !sim.plan.gates.some((g) => g.s > sim.P - 2 && g.s < sim.P + ahead + 30);
+    for (const end = performance.now() + 40000; !clear(); ) {
+      if (performance.now() > end) throw new Error('keine freie Strecke');
+      await new Promise((ok) => setTimeout(ok, 30));
+    }
+    sim.spawner.obstacles.push({ id: 2e6 + Math.random(), kind: 'tram', lane: sim.runner.lane, s: sim.P + ahead, len: 10.6, k: 0, variant: 0, hit: false });
+  }, ahead);
+
 /** Power-up direkt vor die Figur legen (von selbst kommen sie nur alle 240–420 m). */
 export const drop = (page, kind, ahead = 9) =>
   page.evaluate(

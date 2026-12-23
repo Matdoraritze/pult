@@ -19,7 +19,7 @@ import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, Icon
 import { Sheet, num } from '../kit';
 import { BossBar, Combo, Intro, clock, type Toast } from '../play/Anzeigen';
 import { ExamReport, Summary, type RunExtras } from '../play/Auswertung';
-import { QuestionCard, Think, type QView } from '../play/Karte';
+import { isLongCard, QuestionCard, Think, type QView } from '../play/Karte';
 import { Badge } from '../parts/Badge';
 import { Treasure } from '../parts/Schatz';
 import { back, go, type PlayWhat, type Route } from '../router';
@@ -420,8 +420,10 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   }, [engine, banner]);
 
   /** Unterkante der Fragekarte: Die Tafeln stehen beim Überlegen darunter, nicht dahinter. */
-  const setCard = (bottom: number) => {
-    if (engine) engine.cardBottom = bottom;
+  const setCard = (bottom: number, side: number) => {
+    if (!engine) return;
+    engine.cardBottom = bottom;
+    engine.cardSide = side;
   };
 
   const resume = () => {
@@ -454,7 +456,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const total = rules.questions;
 
   return (
-    <div class={`play${news ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}${hud.hold ? ' holding' : ''}${intro === 'in' ? ' waiting' : ''}`} aria-label="Spiel">
+    <div class={`play${news ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}${hud.hold ? ' holding' : ''}${intro === 'in' ? ' waiting' : ''}${q && !finish && isLongCard(q) ? ' long-card' : ''}`} aria-label="Spiel">
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">

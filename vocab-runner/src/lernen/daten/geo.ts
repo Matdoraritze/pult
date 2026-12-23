@@ -146,7 +146,8 @@ function capitals(): Task[] {
     const wrongCity = [...(traps?.split(',') ?? []), ...near.map((c) => c[1])].filter((x) => x !== city);
     if (land !== city) {
       out.push({ id: taskId(topic, `stadt ${land}`, city), topic, level, caption: 'Wie heißt die Hauptstadt?', prompt: land, answer: city, wrong: [...new Set(wrongCity)].slice(0, 6), explain });
-      out.push({ id: taskId(topic, `land ${city}`, land), topic, level, caption: 'Hauptstadt von welchem Land?', prompt: city, answer: land, wrong: near.slice().sort((a, b) => Math.abs(a[0].length - land.length) - Math.abs(b[0].length - land.length)).slice(0, 7).map((c) => c[0]), explain });
+      // „Mexiko-Stadt“ verrät das Land schon: nur in der einen Richtung fragen
+      if (!city.includes(land)) out.push({ id: taskId(topic, `land ${city}`, land), topic, level, caption: 'Hauptstadt von welchem Land?', prompt: city, answer: land, wrong: near.slice().sort((a, b) => Math.abs(a[0].length - land.length) - Math.abs(b[0].length - land.length)).slice(0, 7).map((c) => c[0]), explain });
     }
   }
   return out;
@@ -183,7 +184,7 @@ const FLUESSE = readSheet(
 2 | Welcher Fluss fließt durch Prag? | Moldau | Donau ; Oder ; Elbe | Sie mündet in die Elbe.
 2 | Welcher Fluss fließt durch Rom? | Tiber | Po ; Arno ; Etsch | Der Arno fließt durch Florenz.
 2 | Welcher Fluss fließt durch Berlin? | Spree | Oder ; Saale ; Neiße | Sie mündet in Spandau in die Havel.
-2 | Welcher Fluss fließt durch Frankfurt (Main) und Würzburg? | Main | Neckar ; Lahn ; Mosel | Er mündet bei Mainz in den Rhein.
+2 | Welcher Fluss fließt durch Würzburg und Schweinfurt? | Main | Neckar ; Lahn ; Mosel | Er mündet bei Mainz in den Rhein.
 1 | Höchster Berg der Erde | Mount Everest | K2 ; Mont Blanc ; Kilimandscharo | Er ist rund 8 849 Meter hoch.
 1 | Höchster Berg Deutschlands | Zugspitze | Watzmann ; Brocken ; Feldberg | Sie ist 2 962 Meter hoch.
 1 | Höchster Berg der Alpen | Mont Blanc | Matterhorn ; Zugspitze ; Großglockner | Er liegt zwischen Frankreich und Italien.

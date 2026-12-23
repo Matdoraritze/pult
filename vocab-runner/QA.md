@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 22.12.2026, Version 3.0.0
+**Stand:** 23.12.2026, Version 4.0.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -35,6 +35,8 @@
 - [x] Grafikstufen: Umschalten wirkt sofort, das Bild bleibt vollständig, die Wahl bleibt gespeichert. Auch schnelles Hin
   und Her, Umschalten während des Ladens und nicht erreichbare Bilder enden in einem richtigen Bild (e2e).
 - [x] „Auto“ erkennt gängige Grafikkarten von Handys und Computern und schaltet nur schrittweise zurück (Unit-Tests).
+- [x] Die Tempelstadt durchläuft dieselben Tests wie das Bahnhofsviertel: Netze, offene Stellen, Trefferboxen, schaffbarer
+  Weg, einfache und genaue Fassung (Unit-Tests). Der Wechsel zwischen den Welten gelingt im laufenden Spiel (e2e).
 - [x] Alle Orte in allen vier Lichtstimmungen auf Bildschirmfotos angesehen (Handy hoch und quer, Computer).
 - [ ] Offen: Farben und Helligkeit auf echten Displays, besonders draußen in der Sonne.
 
@@ -98,7 +100,57 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 - [x] Auf iPhone und iPad erklären die Einstellungen, dass ein stummgeschaltetes Gerät auch das Spiel stumm schaltet.
 - [ ] Offen: Klang über echte Handy-Lautsprecher, Stummschalter am iPhone, Vibration.
 
+## Fächer und Aufgaben
+
+- [x] Mathematik: Jede erzeugte Aufgabe wird im Test unabhängig nachgerechnet. Falsche Antworten sind nie gleich groß wie
+  die richtige, auch nicht als anderer Bruch (Unit-Tests).
+- [x] Chemie, Biologie und Geografie: 901 feste Aufgaben in 17 Themen, jedes Thema in allen drei Stufen. Keine doppelten
+  Antworten, keine zu langen Texte, und keine Frage verrät ihre Antwort (Unit-Tests über alle Aufgaben).
+- [x] Jedes Fach im Browser gespielt: Thema wählen, Lauf starten, die Fragen gehören zum gewählten Thema (e2e).
+- [x] Falsch Beantwortetes kommt in derselben Runde wieder, dieselbe Frage nie zweimal direkt hintereinander, solange es
+  andere gibt. Die automatische Stufe folgt dem Können (Unit-Tests).
+- [ ] Offen: fachliche Durchsicht durch eine Lehrkraft. Die Aufgaben sind sorgfältig geprüft, aber nicht amtlich.
+
+## Eigenes Lernmaterial
+
+- [x] Drei Seiten auf einmal hochladen, ein Foto und eine PDF: Die App liest beides wirklich, ohne nachgestellte
+  Ergebnisse (e2e).
+- [x] Jede Frage lässt sich auf einen Satz des hochgeladenen Textes zurückführen. Der Satz steht beim Bearbeiten dabei
+  (Unit-Tests und e2e).
+- [x] Fragen ändern, abwählen und eigene ergänzen. Alles bleibt nach dem Neuladen (e2e).
+- [x] Lauf, Prüfung und alle anderen Modi mit eigenem Material (Unit-Tests, Lauf auch e2e).
+- [x] Nichts wird übertragen: Der Test zeichnet jede Netzanfrage auf, während Seiten gelesen werden. Es gibt keine, die
+  Inhalte verschickt (e2e).
+- [x] Ohne Netz: Seite neu laden, Foto und PDF lesen (e2e, nachdem die Modelle einmal geladen waren).
+- [x] Zeittafeln, Glossare, Lebensdaten, Abkürzungen und Silbentrennung am Zeilenende werden verstanden. Arbeitsaufträge
+  und Bruchstücke ergeben keine Fragen (Unit-Tests).
+- [ ] Grenze: Die Fragen entstehen nach Regeln, nicht durch Verstehen. Verschachtelte Sätze, Tabellen und Stichpunkte
+  ergeben wenige oder schiefe Fragen. Deshalb steht die Durchsicht vor dem Spielen.
+- [ ] Offen: echte Schulbuchseiten mit der Handykamera. Geprüft wurde mit selbst erzeugten Seiten.
+
+## Spielmodi
+
+- [x] Abenteuer: Etappe schaffen, Sterne, nächste Etappe offen, auch nach dem Neuladen (e2e). Alle 16 Etappen sind in
+  ihrer Welt spielbar und haben ihr eigenes Ziel (Unit-Test).
+- [x] Boss-Kampf: Der Lebensbalken sinkt, der Wächter wird besiegt, falsche Antworten kosten Herzen bis zur Niederlage (e2e).
+- [x] Schatzsuche: Schlüssel, fünf Truhen, der Fund steht in der Sammlung (e2e).
+- [x] Zeitrennen: endet nach Ablauf, der Bestwert je Dauer bleibt gespeichert (e2e).
+- [x] Prüfung: unterwegs keine Lösung, am Ende Note, Ergebnis je Thema und die Fehler zum Üben (e2e).
+- [x] Duell am selben Gerät und über einen Link in einem zweiten Browser: dieselben Fragen in derselben Reihenfolge,
+  Vergleich am Ende (e2e). Kaputte oder veränderte Links führen zu einer Meldung, nicht zum Absturz (Unit-Test).
+- [ ] Grenze: Im Duell läuft man nacheinander. Gleichzeitig ginge nur mit einem Server.
+
 ## Spiel
+
+### Überlegungszeit
+
+- [x] Die Figur hält vor den Toren an, der Countdown läuft sieben Sekunden, danach geht es von selbst weiter (e2e, gemessen).
+- [x] Tippen, Leertaste und Wischen nach oben beenden die Zeit sofort, Spurwechsel gehen auch im Stand (Unit-Tests und e2e).
+- [x] Figur und alle drei Tafeln stehen dabei groß im Bild, und die Fragekarte verdeckt nichts: 320 × 568 bis 1280 × 720,
+  auch mit sehr langen Antworten aus eigenem Material (e2e in sechs Größen).
+- [x] 7 Sekunden, 12 Sekunden oder aus. Mit „aus“ spielt es sich wie in Version 3 (e2e).
+
+### Grundlagen
 
 - [x] Die Figur läuft automatisch auf 3 Spuren. Spurwechsel, Springen und Rutschen funktionieren mit den
   Pfeiltasten und mit WASD (e2e).
@@ -144,13 +196,17 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 
 - [x] Freischalten mit Münzen: zu teure Figuren bleiben gesperrt, der Preis wird abgezogen (e2e).
 - [x] Die gewählte Figur läuft, springt und rutscht im Spiel und ist nach dem Neuladen noch gewählt (e2e).
-- [x] 18 Erfolge: Name, Beschreibung, eigenes Symbol, Bedingung und Belohnung sind vollständig, alle sind erreichbar
+- [x] Level, Lerntage, Entwicklung über Tage und Wochen und schwierige Themen stimmen, auch über die Umstellung auf
+  Sommerzeit hinweg (Unit-Tests).
+- [x] 38 Erfolge: Name, Beschreibung, eigenes Symbol, Bedingung und Belohnung sind vollständig, alle sind erreichbar
   (Unit-Test).
 - [x] Erfolge werden schon während der Runde freigeschaltet, genau einmal belohnt und sind nach dem Neuladen noch da
   (Unit-Test und e2e).
 - [x] Bestenliste mit den zehn besten Läufen (Unit-Test und e2e).
 
 ### Lesbarkeit der Antworttore
+
+Diese Werte gelten ohne Überlegungszeit. Mit Überlegungszeit steht die Figur vor den Toren, und alles ist groß zu sehen.
 
 Gemessen wird die Höhe der Großbuchstaben auf dem Bildschirm: ab 8 Pixeln lesbar, ab 11 Pixeln groß.
 
@@ -209,7 +265,8 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 
 ## Texterkennung
 
-Die Erkennung ist echt. Es gibt keine simulierten Ergebnisse. Der Teil ist seit Version 1 unverändert.
+Die Erkennung ist echt. Es gibt keine simulierten Ergebnisse. Für Vokabeln ist der Teil seit Version 1 unverändert,
+für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 
 - [x] Foto-Import im Browser-Test: Die App erkennt eine fotografierte, schräge Druckseite. Alle 10 Paare
   stimmen exakt (e2e).
@@ -255,6 +312,14 @@ Die Erkennung ist echt. Es gibt keine simulierten Ergebnisse. Der Teil ist seit 
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 4 gefundene und behobene Fehler
+
+- Bei schnellen doppelten Spurwechseln während der Überlegungszeit lief die Figur seitlich aus dem Bild.
+- Sehr lange Antworten aus eigenem Material verdeckten auf kleinen Handys die Tafeln und ragten im Querformat aus dem Bild.
+- Themen mit nur einer Aufgabe stellten dieselbe Frage zweimal kurz hintereinander.
+- Einzelne Fragen verrieten ihre Antwort („Welcher Fluss fließt durch Frankfurt (Main) …?“, „Mexiko-Stadt“ → „Mexiko“).
+- In der Auswertung waren lange Listen in einem kleinen Fenster gefangen, und „Nochmal“ stand außerhalb des Bildes.
 
 ## In Version 3 gefundene und behobene Fehler
 

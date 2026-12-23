@@ -71,6 +71,7 @@ describe('Fragen aus dem Text', () => {
         expect(text.includes(c.source!), `Quelle fehlt: ${c.source}`).toBe(true);
         expect(c.answer.length).toBeLessThanOrEqual(MAX_ANSWER);
         expect(c.prompt.length).toBeLessThanOrEqual(MAX_PROMPT);
+        expect(` ${c.prompt.replace(/[^\p{L}\p{N}]+/gu, ' ')} `.includes(` ${c.answer.replace(/[^\p{L}\p{N}]+/gu, ' ')} `), `${c.prompt} verrät ${c.answer}`).toBe(false);
         expect(new Set([c.answer, ...c.wrong].map((x) => x.toLowerCase())).size, c.prompt).toBe(c.wrong.length + 1);
         expect(c.prompt).toMatch(/[?.]$|^Welcher Begriff ist gemeint\? |^Zeittafel: /);
       }

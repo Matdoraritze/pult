@@ -61,7 +61,10 @@ export function Think({ left, total, touch, teach }: { left: number; total: numb
 /** Ab dieser Länge stehen die Antworten untereinander statt nebeneinander. */
 const LONG_ANSWER = 24;
 
-export function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSize: (bottom: number) => void }) {
+/** So viel Text, dass die Karte auf einem Handy im Querformat breiter sein muss */
+export const isLongCard = (q: QView) => !q.result && q.full.some((a) => a.length > LONG_ANSWER) && q.prompt.length + q.full.join('').length > 96;
+
+export function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSize: (bottom: number, side: number) => void }) {
   const rows = q.full.some((a) => a.length > LONG_ANSWER);
   const size = q.prompt.length > 84 ? ' tiny' : q.prompt.length > 40 ? ' small' : '';
   const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}${rows ? ' rows' : ''}${size}`;
@@ -74,7 +77,8 @@ export function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSi
     if (!el) return;
     const box = el.getBoundingClientRect();
     // Handy im Querformat: Die Karte steht links neben den Tafeln
-    onSize(box.left < innerWidth * 0.4 && box.right > innerWidth * 0.6 ? box.bottom : 0);
+    const above = box.left < innerWidth * 0.4 && box.right > innerWidth * 0.6;
+    onSize(above ? box.bottom : 0, above ? 0 : box.right);
   }, [q.labels, q.result]);
   const prompt = useMemo(() => {
     const text = softHyphens(q.prompt, q.promptLang);

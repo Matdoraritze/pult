@@ -108,7 +108,7 @@ const PFLANZEN = readSheet(
 1 | Welcher Pflanzenteil nimmt Wasser auf? | Wurzel | Blüte ; Blatt ; Frucht | Feine Wurzelhaare vergrößern die Oberfläche.
 1 | Welcher Teil lockt Insekten an? | Blütenblätter | Wurzeln ; Stängel ; Keimblätter | Farbe und Duft weisen den Weg.
 1 | Wie heißt die Übertragung von Pollen? | Bestäubung | Befruchtung ; Keimung ; Verdunstung | Danach kann die Befruchtung folgen.
-1 | Wer steht am Anfang jeder Nahrungskette? | Pflanzen | Raubtiere ; Pilze ; Pflanzenfresser | Pflanzen heißen darum Erzeuger.
+1 | Wie heißen Lebewesen am Anfang jeder Nahrungskette? | Erzeuger | Zersetzer ; Pflanzenfresser ; Fleischfresser | Das sind vor allem grüne Pflanzen.
 1 | Wie heißt ein Tier, das nur Pflanzen frisst? | Pflanzenfresser | Fleischfresser ; Allesfresser ; Zersetzer | Rehe und Hasen sind Beispiele.
 2 | Wie heißen männliche Blütenorgane? | Staubblätter | Fruchtblätter ; Kelchblätter ; Kronblätter | Sie bilden den Pollen.
 2 | Woraus entwickelt sich die Frucht? | Fruchtknoten | Staubblatt ; Kelchblatt ; Wurzel | Darin liegen die Samenanlagen.

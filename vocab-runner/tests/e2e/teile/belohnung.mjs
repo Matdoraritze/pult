@@ -1,5 +1,5 @@
 // Handy: Power-ups, Schild, Combos, Kollision, Auswertung, Erfolge und Bestenliste.
-import { PHONE, assert, check, drop, focus, info, shot, shotSettled, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, drop, focus, hurry, info, shot, shotSettled, until, wall, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const phone = await browser.newContext(PHONE);
@@ -20,6 +20,7 @@ export default async function ({ browser, BASE }) {
       e.autopilot = null;
       window.__free = setInterval(() => (e.sim.spawner.obstacles.length = 0), 20);
     });
+    await hurry(page);
     await page.locator('.hint').waitFor({ timeout: 5000 }); // Steuerungshilfe des ersten Laufs
     const names = { double: 'Münzen ×2', boost: 'Turbo', shield: 'Schild', magnet: 'Magnet' };
     const before = (await info(page)).powerupsCollected;
@@ -46,11 +47,7 @@ export default async function ({ browser, BASE }) {
     await drop(page, 'shield');
     await until(async () => (await info(page)).power.shield > 25, 8000, 'Schild nicht aktiv');
     const before = await info(page);
-    await page.evaluate(() => {
-      clearInterval(window.__free);
-      const { sim } = window.__engine;
-      sim.spawner.obstacles.push({ id: 2e6, kind: 'tram', lane: sim.runner.lane, s: sim.P + 14, len: 10.6, k: 0, variant: 0, hit: false });
-    });
+    await wall(page, 14);
     await page.getByText('Der Schild hat dich geschützt').waitFor({ timeout: 8000 });
     const after = await info(page);
     await page.evaluate(() => (window.__engine.autopilot = 'correct'));
@@ -60,6 +57,16 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Combo: Bonus ab 3 richtigen, falsche Antwort setzt zurück', async () => {
+    // Die ersten beiden Fragen ohne Zeichnen vorspulen: In Software-Grafik dauern drei Tore sonst bis zu zwei Minuten
+    await page.evaluate(async () => {
+      const e = window.__engine;
+      window.__draw(false);
+      for (let i = 0; e.sim.streak < 2 && i < 60 * 90; i++) {
+        e.frame(1 / 60);
+        if (i % 60 === 59) await new Promise((ok) => setTimeout(ok)); // Oberfläche mitlaufen lassen
+      }
+      window.__draw(true);
+    });
     const banner = page.locator('.combo-banner');
     await banner.waitFor({ timeout: 90000 });
     const text = (await banner.textContent()).replace(/\s+/g, ' ').trim();
@@ -161,8 +168,8 @@ export default async function ({ browser, BASE }) {
     for (const name of ['Combo-Bonus', 'Erste Combo', 'Aufgeladen', 'Werkzeugkasten', 'Gerade noch']) assert(rewards.includes(name), `Belohnung „${name}“ fehlt`);
     await page.getByRole('button', { name: 'Fertig' }).click();
     await page.waitForSelector('.play-btn', { timeout: 5000 });
-    const rec = await page.locator('.pill-stat').first().textContent();
-    assert(rec.replace(/\D/g, '') === String(runScore), `Rekord ${rec} ≠ ${runScore}`);
+    const rec = await page.getByRole('button', { name: /^Spielmodus: Freier Lauf/ }).locator('.row-sub').textContent();
+    assert(/Rekord/.test(rec) && rec.replace(/\D/g, '') === String(runScore), `${rec} ≠ ${runScore}`);
     return `${runScore} Punkte`;
   });
 

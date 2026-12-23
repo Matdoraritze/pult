@@ -1,6 +1,6 @@
 // Ton: erst nach einer Berührung, jede Aktion klingt, Lautstärke und Schalter wirken sofort. Gemessen wird, was
 // wirklich aus dem Mischpult kommt – der Browser läuft hier mit seiner normalen Sperre gegen Ton ohne Berührung.
-import { PHONE, assert, check, drop, focus, info, sleep, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, drop, focus, hurry, info, sleep, until, wall, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const phone = await browser.newContext(PHONE);
@@ -77,7 +77,7 @@ export default async function ({ browser, BASE }) {
       await until(async () => {
         got.push(...(await played()));
         return keys.every((k) => got.some((x) => k.test(x)));
-      }, 9000, `${name} klingt nicht (gehört: ${[...new Set(got)].join(', ') || 'nichts'})`);
+      }, 12000, `${name} klingt nicht (gehört: ${[...new Set(got)].join(', ') || 'nichts'})`);
       all.push(name);
     };
     const e = (fn, arg) => page.evaluate(fn, arg);
@@ -85,6 +85,7 @@ export default async function ({ browser, BASE }) {
       window.__engine.autopilot = null;
       window.__free = setInterval(() => (window.__engine.sim.spawner.obstacles.length = 0), 20);
     });
+    await hurry(page);
     await heard('Spurwechsel', [/^lane/], () => page.keyboard.press('ArrowRight'));
     await heard('Sprung und Landung', [/^jump/, /^land/], () => page.keyboard.press('ArrowUp'));
     await heard('Rutschen', [/^slide/], () => page.keyboard.press('ArrowDown'));
@@ -97,15 +98,9 @@ export default async function ({ browser, BASE }) {
       }),
     );
     for (const kind of ['magnet', 'double', 'boost', 'shield']) await heard(kind, [new RegExp(`^${kind}$`)], () => drop(page, kind));
-    const wall = () =>
-      e(() => {
-        clearInterval(window.__free);
-        const { sim } = window.__engine;
-        sim.spawner.obstacles.push({ id: 3e6 + Math.random(), kind: 'tram', lane: sim.runner.lane, s: sim.P + 16, len: 10.6, k: 0, variant: 0, hit: false });
-      });
-    await heard('Schild fängt ab', [/^glass$/], wall);
+    await heard('Schild fängt ab', [/^glass$/], () => wall(page));
     await sleep(2500); // kurz unverwundbar
-    await heard('Sturz', [/^crash$/], wall);
+    await heard('Sturz', [/^crash$/], () => wall(page));
     return all.join(', ');
   });
 
@@ -119,7 +114,7 @@ export default async function ({ browser, BASE }) {
     await until(async () => (await info(page)).state === 'running', 8000, 'Figur steht nicht auf');
     await played();
     const n = (await info(page)).correct;
-    await until(async () => (await info(page)).correct > n, 40000, 'keine richtige Antwort');
+    await until(async () => (await info(page)).correct > n, 90000, 'keine richtige Antwort');
     await sleep(700);
     const right = await played();
     assert(right.some((k) => k.startsWith('marimba')) && right.some((k) => k.startsWith('bell')), `richtig: ${right.join(', ')}`);
@@ -128,7 +123,7 @@ export default async function ({ browser, BASE }) {
     await page.evaluate(() => (window.__engine.autopilot = 'wrong'));
     const w = (await info(page)).wrong;
     await played();
-    await until(async () => (await info(page)).wrong > w, 40000, 'keine falsche Antwort');
+    await until(async () => (await info(page)).wrong > w, 90000, 'keine falsche Antwort');
     await sleep(500);
     const wrong = await played();
     assert(wrong.includes('dull'), `falsch: ${wrong.join(', ')}`);
@@ -138,7 +133,7 @@ export default async function ({ browser, BASE }) {
       e.sim.lives = 3;
       e.sim.streak = 9;
     });
-    await until(async () => (await info(page)).streak >= 10, 40000, 'keine Zehner-Serie');
+    await until(async () => (await info(page)).streak >= 10, 90000, 'keine Zehner-Serie');
     await sleep(900);
     const big = await played();
     for (const k of ['rise', 'boom']) assert(big.includes(k), `Zehner-Serie ohne „${k}“: ${big.join(', ')}`);

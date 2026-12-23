@@ -233,7 +233,11 @@ export class Engine {
   }
   /** Unterkante der Fragekarte in Pixeln: Beim Überlegen stehen die Tafeln darunter. */
   set cardBottom(px: number) {
-    this.rig.card = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.5);
+    this.rig.card = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.55);
+  }
+  /** Rechte Kante einer Karte links neben den Tafeln (px, 0 = keine): Reicht sie zu weit, rückt das Bild zur Seite. */
+  set cardSide(px: number) {
+    this.rig.cardSide = clamp(px / Math.max(1, this.container.clientWidth), 0, 0.5);
   }
   /** Vorschau in der Figurenauswahl: So lange klingen Sprung und Rutschen auch im Menü (Sekunden) */
   private previewing = 0;
@@ -484,6 +488,7 @@ export class Engine {
     this.hidden.clear();
     this.mode = 'attract';
     this.rig.attractTarget = 1;
+    this.rig.cardSide = 0;
     this.controls.enabled = false;
     this.clearGates();
     this.boss.stop();
@@ -515,6 +520,7 @@ export class Engine {
     this.firstActionSent = false;
     this.mode = 'run';
     this.rig.attractTarget = 0;
+    this.rig.cardSide = 0;
     this.controls.enabled = true;
     this.startClock = performance.now();
     this.emitHud();

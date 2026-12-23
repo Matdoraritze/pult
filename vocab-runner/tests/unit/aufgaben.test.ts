@@ -8,6 +8,8 @@ import type { Level, Task } from '../../src/lernen/typen';
 import { makeRng } from '../../src/game/util';
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** als eigenes Wort (oder eigene Wörter) enthalten */
+const says = (text: string, answer: string) => ` ${text.replace(/[^\p{L}\p{N}]+/gu, ' ')} `.includes(` ${answer.replace(/[^\p{L}\p{N}]+/gu, ' ')} `);
 
 function check(t: Task) {
   const where = `${t.topic}: „${t.prompt}“`;
@@ -56,6 +58,11 @@ describe('Fächer', () => {
       }
     }
     expect(n).toBeGreaterThan(600);
+  });
+
+  it('keine Frage verrät ihre Antwort', async () => {
+    for (const id of ['chemie', 'bio', 'geo'] as const)
+      for (const src of await loadTasks(id)) for (const t of src.tasks!) expect(says(t.prompt, t.answer), `${t.prompt} → ${t.answer}`).toBe(false);
   });
 
   it('Matheaufgaben: falsche Antworten sind nie gleich groß wie die richtige', async () => {
@@ -119,6 +126,23 @@ describe('Auswahl der Aufgaben', () => {
       expect(t.id).not.toBe(last);
       last = t.id;
     }
+  });
+
+  it('Themen mit einer einzigen Aufgabe wiederholen sie nicht, solange es anderes gibt', () => {
+    // wie bei eigenem Material: viele Jahreszahlen, aber nur ein Zusammenhang und zwei Personen
+    const sources = [6, 1, 2].map((n, k) => ({ topic: `mat.x.${k}`, tasks: Array.from({ length: n }, (_, i) => ({ ...task(k * 10 + i, ((i % 3) + 1) as Level), topic: `mat.x.${k}` })) }));
+    for (let seed = 0; seed < 60; seed++) {
+      const p = createPicker({ subject: 'geschichte', sources, topics: [], level: 'auto', rng: makeRng(seed), ...none });
+      const ids = Array.from({ length: 27 }, () => p.next()!.id);
+      ids.forEach((id, i) => expect(ids.slice(Math.max(0, i - 5), i), `Start ${seed}: ${ids.join(' ')}`).not.toContain(id));
+    }
+  });
+
+  it('drei Fragen insgesamt: immer im Wechsel, nie zweimal hintereinander', () => {
+    const sources = [2, 1].map((n, k) => ({ topic: `mat.y.${k}`, tasks: Array.from({ length: n }, (_, i) => ({ ...task(k * 10 + i, 1), topic: `mat.y.${k}` })) }));
+    const p = createPicker({ subject: 'geschichte', sources, topics: [], level: 1, rng: makeRng(1), ...none });
+    const ids = Array.from({ length: 30 }, () => p.next()!.id);
+    for (let i = 2; i < ids.length; i++) expect(new Set(ids.slice(i - 2, i + 1)).size, ids.join(' ')).toBe(3);
   });
 
   it('falsch Beantwortetes kommt in derselben Runde wieder', () => {

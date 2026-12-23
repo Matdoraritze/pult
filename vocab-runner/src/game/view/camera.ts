@@ -1,6 +1,7 @@
 // Kamera hinter der Figur. Der Bildausschnitt passt sich dem Seitenverhältnis an: Im Hochformat rückt sie
 // weiter zurück und öffnet das Sichtfeld, damit alle drei Spuren auf Höhe der Figur sichtbar bleiben.
 import { PerspectiveCamera, Vector3 } from 'three';
+import { THINK } from '../config';
 import { clamp, damp, lerp, smoothDamp, smoothstep } from '../util';
 
 /** Freier Teil des Bildes im Menü, als Anteil von Breite und Höhe (y nach unten). */
@@ -18,7 +19,7 @@ const MAX_SHARE = 0.72;
 /** Kamerafahrt bei großen Serien: Öffnungswinkel, sichtbare halbe Höhe an der Figur (m), Schwenk je Stufe (Grad) */
 const MOMENT = { fov: 46, half: 2.6, turn: [15, 21, 27] };
 /** Überlegungsphase: So viel Breite muss ins Bild (drei Tafeln mit Rand), Höhe und Mitte der Tafeln (m) */
-const THINK_VIEW = { width: 8.1, board: 1.42, mid: 4.55 };
+const THINK_VIEW = { width: 8.1, board: 1.42, mid: 4.55, half: 3.95 };
 /** So weit neben die Gleismitte darf die Kamera im Menü – daneben stehen Laternen, Bäume und Bahnsteige. */
 const MENU_SIDE = 3.3;
 
@@ -76,6 +77,10 @@ export class CameraRig {
   gateAhead = 12;
   /** So viel vom oberen Bildrand verdeckt die Fragekarte über den Tafeln (Anteil der Höhe) */
   card = 0;
+  /** Rechte Kante einer Karte, die links neben den Tafeln steht (Anteil der Breite, 0 = keine) */
+  cardSide = 0;
+  /** So weit rückt das Bild nach rechts, damit die Tafeln neben einer breiten Karte frei bleiben (Anteil der Breite) */
+  private aside = 0;
   private wide = 0;
   private thinkX = 0;
   private thinkFov = 50;
@@ -114,6 +119,16 @@ export class CameraRig {
     this.cam.aspect = aspect;
     this.cam.fov += this.fovBase - before; // laufende Kamerabewegung behalten, sonst zuckt das Bild
     this.cam.updateProjectionMatrix();
+  }
+
+  /** Überlegungsphase: Abstand der Kamera zu den Tafeln */
+  private thinkFar(gateAhead: number) {
+    return Math.max(THINK_VIEW.width / (2 * Math.tan((this.thinkFov * Math.PI) / 360) * this.cam.aspect), gateAhead + lerp(5.4, 6.8, this.wide));
+  }
+
+  /** Linke Kante der Tafeln, wenn die Figur davor steht (Anteil der Bildbreite) */
+  private boardsLeft() {
+    return 0.5 - THINK_VIEW.half / (2 * this.thinkFar(THINK.stop) * Math.tan((this.thinkFov * Math.PI) / 360) * this.cam.aspect);
   }
 
   /** Freien Platz im Menü festlegen: Die Figur wird so gezeigt, dass sie ganz hineinpasst. */
@@ -160,7 +175,7 @@ export class CameraRig {
     this.showcase = damp(this.showcase, this.showcaseTarget, 3.2, dt);
     // bei schnellen (doppelten) Spurwechseln zügiger mitgehen: Die Figur bleibt auch im schmalen Hochformat ganz im Bild
     // und mit weichem An- und Auslauf statt mit einem Ruck
-    [this.x, this.xV] = smoothDamp(this.x, px * 0.72, this.xV, lerp(0.17, 0.075, smoothstep(0.9, 2, Math.abs(px - this.x))), dt);
+    [this.x, this.xV] = smoothDamp(this.x, px * 0.72, this.xV, lerp(0.17, 0.055, smoothstep(0.8, 1.7, Math.abs(px - this.x))), dt);
     this.roll = damp(this.roll, this.calm ? 0 : clamp(-this.xV * 0.0036, -0.024, 0.024), 11, dt);
     this.dipT += dt;
     const dip = this.dipK * 0.17 * Math.sin(Math.min(Math.PI * 2, this.dipT * 13)) * Math.exp(-this.dipT * 6.5);
@@ -177,8 +192,10 @@ export class CameraRig {
     if (this.attractTarget > 0) this.momentGoal = 0;
     [this.moment, this.momentV] = smoothDamp(this.moment, this.momentGoal, this.momentV, this.momentGoal ? 0.17 : 0.2, dt);
     this.momentX = damp(this.momentX, px, 9, dt);
-    this.thinkX = damp(this.thinkX, px, 12, dt);
+    // dicht hinter der Figur: bei schnellen Wechseln zügiger mit, sonst liefe sie auf schmalen Handys aus dem Bild
+    this.thinkX = damp(this.thinkX, px, 14 + 44 * smoothstep(0.25, 0.9, Math.abs(px - this.thinkX)), dt);
     [this.think, this.thinkV] = smoothDamp(this.think, this.thinkTarget, this.thinkV, this.thinkTarget ? 0.36 : 0.3, dt);
+    this.aside = damp(this.aside, this.cardSide ? Math.max(0, this.cardSide + 0.03 - this.boardsLeft()) : 0, 6, dt);
     const rush = this.calm ? 0 : this.rush;
     const surge = this.calm ? 0 : (this.surge / 0.2) * Math.exp(1 - this.surge / 0.2);
 
@@ -204,14 +221,14 @@ export class CameraRig {
     const q = clamp(this.think, 0, 1) * (1 - a);
     if (q > 0.001) {
       const tan = Math.tan((this.thinkFov * Math.PI) / 360);
-      const far = Math.max(THINK_VIEW.width / (2 * tan * this.cam.aspect), this.gateAhead + lerp(5.4, 6.8, this.wide));
+      const far = this.thinkFar(this.gateAhead);
       const h = lerp(2.75, 2.2, this.wide);
       // Mitte der Tafeln unter die Fragekarte rücken, daraus folgt die Neigung
       const board = THINK_VIEW.board / (4 * far * tan);
-      const top = clamp(this.card + 0.034 + board, 0.17, 0.42);
+      const top = clamp(this.card + 0.034 + board, 0.17, 0.5);
       const up = Math.atan((THINK_VIEW.mid - h) / far) - Math.atan((1 - 2 * top) * tan);
       // Sie steht hinter der Figur und schaut zur Mitte der Tore: So sind Figur und alle Tafeln in jeder Spur ganz im Bild
-      const tx = this.thinkX * lerp(0.98, 0.6, this.wide);
+      const tx = this.thinkX * lerp(1.05, 0.6, this.wide);
       gx = lerp(gx, tx + n1 * sh, q);
       gy = lerp(gy, h + n2 * sh * 0.7, q);
       gz = lerp(gz, -s - this.gateAhead + far, q);
@@ -262,11 +279,12 @@ export class CameraRig {
       // Bildmitte auf den freien Platz verschieben. Die Maße sind Breite = Seitenverhältnis, Höhe = 1:
       // setViewOffset leitet daraus das Seitenverhältnis der Kamera ab, so bleibt es unverändert.
       const w = this.cam.aspect;
-      this.cam.setViewOffset(w, 1, (0.5 - m.cx) * a * w, (0.5 - m.cy) * a, w, 1);
+      this.cam.setViewOffset(w, 1, ((0.5 - m.cx) * a - this.aside * (1 - a)) * w, (0.5 - m.cy) * a, w, 1);
     } else {
       this.cam.position.set(gx, gy, gz);
       this.look.set(lx, ly, lz);
-      if (this.cam.view?.enabled) this.cam.clearViewOffset();
+      if (this.aside > 0.0005) this.cam.setViewOffset(this.cam.aspect, 1, -this.aside * this.cam.aspect, 0, this.cam.aspect, 1);
+      else if (this.cam.view?.enabled) this.cam.clearViewOffset();
       else this.cam.updateProjectionMatrix();
     }
     this.cam.lookAt(this.look);

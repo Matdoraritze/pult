@@ -1,5 +1,5 @@
 // Spielwelt auf dem Handy, Bild für Bild: Die Prüfung taktet die Bilder selbst, unabhängig von der Rechenleistung.
-import { PHONE, assert, check, focus, info, shot, shotSettled, sleep, steadyWords, throughTunnels, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, info, leave, shot, shotSettled, sleep, steadyWords, thinkTime, throughTunnels, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const world = await browser.newContext(PHONE);
@@ -20,7 +20,15 @@ export default async function ({ browser, BASE }) {
     return `${r.exits} Ausfahrten, ${r.frames} Bilder, höchster Anteil einer Farbe ${Math.round(r.plain * 100)} %, größter Helligkeitsschritt ${(r.step * 100).toFixed(1)} % (${r.at})`;
   });
 
-  await check('Antworten auf den Toren früh lesbar, Grafikspeicher bleibt gleich', async () => {
+  await check('Ohne Überlegungszeit: Antworten auf den Toren früh lesbar, Grafikspeicher bleibt gleich', async () => {
+    await leave(page);
+    await thinkTime(page, BASE, 'Aus');
+    await page.click('.play-btn');
+    await until(async () => (await info(page)).mode === 'run', 10000, 'Spiel läuft nicht');
+    await page.evaluate(() => {
+      window.__engine.setActive(false);
+      window.__engine.autopilot = 'correct';
+    });
     await steadyWords(page);
     const r = await page.evaluate(async () => {
       const e = window.__engine;
@@ -84,9 +92,12 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Figur bleibt auch bei schnellen doppelten Spurwechseln im Bild', async () => {
-    const max = await page.evaluate(() => {
+    const measure = (think) => page.evaluate((think) => {
       const e = window.__engine;
       e.autopilot = null;
+      e.sim.lives = 3;
+      e.sim.think = think; // mit und ohne Halt vor den Toren
+      let holds = 0;
       const V = e.character.mesh.position.constructor;
       let worst = 0;
       let dir = 'left';
@@ -97,15 +108,19 @@ export default async function ({ browser, BASE }) {
         if (k === 0) dir = dir === 'left' ? 'right' : 'left';
         if (k === 0 || k === 3) e.sim.input(dir);
         e.frame(1 / 60);
+        if (e.sim.hold) holds++;
         e.rig.cam.updateMatrixWorld(true);
         const p = e.character.mesh.getWorldPosition(new V());
         for (const dx of [-0.42, 0.42]) worst = Math.max(worst, Math.abs(new V(p.x + dx, p.y + 1.1, p.z).project(e.rig.cam).x));
       }
       window.__draw(true);
-      return worst;
-    });
-    assert(max < 0.95, `Körperkante bei ${Math.round(max * 100)} % der halben Bildbreite`);
-    return `höchstens ${Math.round(max * 100)} % der halben Bildbreite`;
+      return { worst, holds };
+    }, think);
+    const free = await measure(0);
+    const held = await measure(7);
+    assert(held.holds > 300, `nur ${held.holds} Bilder im Stand`);
+    for (const [name, max] of [['im Lauf', free.worst], ['vor den Toren', held.worst]]) assert(max < 0.95, `${name}: Körperkante bei ${Math.round(max * 100)} % der halben Bildbreite`);
+    return `höchstens ${Math.round(free.worst * 100)} % der halben Bildbreite, beim Halten ${Math.round(held.worst * 100)} %`;
   });
 
   await check('Alter Zeitstempel nach einer Blockade wirft die Kamera nicht aus der Bahn', async () => {

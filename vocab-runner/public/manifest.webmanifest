@@ -1,7 +1,7 @@
 {
   "name": "Vocab Runner",
   "short_name": "Vocab Runner",
-  "description": "Vokabeln lernen in einem Endless Runner – läuft komplett im Browser, ohne Konto.",
+  "description": "Vokabeln, Mathe, Chemie, Bio, Geografie und eigenes Lernmaterial in einem Endless Runner – läuft komplett im Browser, ohne Konto.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

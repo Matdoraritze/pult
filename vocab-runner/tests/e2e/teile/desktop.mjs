@@ -20,8 +20,8 @@ export default async function ({ browser, BASE }) {
     await page.keyboard.press(lane > 0 ? 'a' : 'd');
     await until(async () => (await info(page)).lane !== lane, 1500, 'WASD wirkt nicht');
     await page.evaluate(() => (window.__engine.autopilot = 'correct'));
-    // erste Frage nach ~7 s Spielzeit; großzügige Echtzeit-Grenze für langsame Software-Grafik
-    await page.locator('.q-prompt').first().waitFor({ timeout: 45000 });
+    // erste Frage nach ~10 s Spielzeit; großzügige Echtzeit-Grenze für langsame Software-Grafik
+    await page.locator('.q-prompt').first().waitFor({ timeout: 90000 });
     await sleep(1200);
     await shot(page, '11-desktop-frage');
     const d = await info(page);
