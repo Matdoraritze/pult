@@ -10,6 +10,7 @@ import { useStore } from '../../vocab/store';
 import { IconCheck, IconChevron, IconInfo, IconPlay, IconShare, IconX } from '../icons';
 import { Screen, Segmented, num, toast } from '../kit';
 import { useContent, fixRoute } from '../parts/Start';
+import { question } from '../play/Auswertung';
 import { back, go } from '../router';
 import { ModeTile, SubjectTile } from '../symbole';
 import type { EngineState } from './Home';
@@ -293,7 +294,7 @@ function Result({ d, onNew }: { d: Duel; onNew: () => void }) {
             <li key={i}>
               <Mark ok={mark(a, i)} />
               <span class="pair">
-                <span class="a-question">{q.prompt}</span>
+                <span class="a-question">{question(q.caption, q.prompt)}</span>
                 <span class="a-answer">{full[q.correctIndex]}</span>
               </span>
               <Mark ok={mark(b, i)} />

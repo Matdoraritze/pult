@@ -670,18 +670,83 @@
 }
 
 .hud-goal svg {
-  color: #1f8a3f;
+  color: #7be495;
 }
 
 .hud-goal small {
   margin-left: -4px;
   font-size: 0.82em;
   font-weight: 600;
-  color: #8e8e93;
+  opacity: 0.72;
 }
 
 .hud-time svg {
-  color: #0a7aff;
+  color: #7fc0ff;
+}
+
+.hud-time.low {
+  background: #ffe9e7;
+  color: #c4140a;
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.hud-time.low svg {
+  color: #c4140a;
+}
+
+@keyframes pulse {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+/* Zeitstrafe: Die Uhr selbst wird kurz rot und zeigt den Abzug */
+.time-penalty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: #d92d20;
+  color: #fff;
+  font-style: normal;
+  animation: penalty 1.4s var(--ease) both;
+  pointer-events: none;
+}
+
+@keyframes penalty {
+  0% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+  14%,
+  72% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.hud-keys svg {
+  width: 18px;
+  height: 18px;
+}
+
+.hud-goal svg {
+  color: #7be495;
+}
+
+.hud-goal small {
+  margin-left: -4px;
+  font-size: 0.82em;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.hud-time svg {
+  color: #7fc0ff;
 }
 
 .hud-time.low {
@@ -730,12 +795,17 @@
 }
 
 .hud-keys svg {
-  color: #b98412;
+  color: #ffd45e;
 }
 
 .hud-keys.have {
-  background: #fff3cf;
+  background: #ffe9ad;
+  color: #5a3d00;
   animation: key-pop 0.5s var(--ease) both;
+}
+
+.hud-keys.have svg {
+  color: #a36d00;
 }
 
 @keyframes key-pop {
@@ -746,6 +816,8 @@
 
 .hud-score {
   display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
   gap: 6px;
 }
 
@@ -1026,6 +1098,12 @@
 
 /* ------------------------------------------------------------------ Auswertung */
 
+.summary-head > .summary-eyebrow,
+.summary-head > .stars {
+  display: flex;
+  justify-content: center;
+}
+
 .summary-title {
   margin: 8px 0 4px;
   font-size: 26px;
@@ -1124,6 +1202,7 @@
 
 .xp-plus {
   color: var(--accent);
+  white-space: nowrap;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -1217,13 +1296,13 @@
 
 /* Prüfung */
 .grade {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 132px;
   height: 132px;
-  margin: 14px 0 12px;
+  margin: 14px auto 12px;
   border-radius: 50%;
   background: var(--grade-soft);
   color: var(--grade);
@@ -1303,18 +1382,20 @@
   background: none;
 }
 
-.exam-topic {
+.exam-topics .exam-topic {
   display: flex;
+  width: 100%;
   justify-content: space-between;
   gap: 12px;
 }
 
-.exam-topic .tabular {
+.exam-topics .exam-topic .tabular {
   color: var(--text-2);
 }
 
 .exam-bar {
   display: block;
+  width: 100%;
   height: 7px;
   margin-top: 6px;
   overflow: hidden;
@@ -1338,7 +1419,7 @@
 }
 
 .exam-advice {
-  margin: 12px 4px 0;
+  margin: 12px 4px 22px;
   font-size: 15px;
 }
 

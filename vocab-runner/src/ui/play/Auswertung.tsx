@@ -2,6 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { CHARACTERS } from '../../game/characters';
+import { subject } from '../../lernen/faecher';
 import { recentRate, levelInfo, levelOf, levelReward } from '../../lernen/stand';
 import { STAGES, isOpen, starReward, stageById } from '../../modi/abenteuer';
 import { setPractice, type Plan } from '../../modi/plan';
@@ -347,6 +348,9 @@ const Coins = ({ n }: { n: number }) => (
   </span>
 );
 
+/** „Welche Tierklasse? Frosch“ – ganze Fragen stehen für sich */
+export const question = (caption: string, prompt: string) => (/\?$/.test(prompt) ? prompt : `${caption}${/[?:.!]$/.test(caption) ? '' : ':'} ${prompt}`);
+
 /** Antworten zum Nachlesen: Vokabeln als Paar, andere Fächer mit Frage, Antwort und Begründung. */
 export function AnswerList({ of }: { of: readonly AnswerRecord[] }) {
   return (
@@ -357,7 +361,7 @@ export function AnswerList({ of }: { of: readonly AnswerRecord[] }) {
           <span class="pair">
             {a.caption ? (
               <>
-                <span class="a-question">{a.prompt}</span>
+                <span class="a-question">{question(a.caption, a.prompt)}</span>
                 <span class="a-answer">{a.correctAnswer}</span>
               </>
             ) : (
@@ -386,7 +390,7 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
   return (
     <div class="summary exam">
       <div class="summary-head">
-        <span class="summary-eyebrow">{complete ? `Prüfung · ${exam.title}` : 'Abgebrochen – ohne Wertung'}</span>
+        <span class="summary-eyebrow">{complete ? `Prüfung · ${subject(exam.subject).name}` : 'Abgebrochen – ohne Wertung'}</span>
         <div class={`grade g${exam.grade}`}>
           <b>{exam.grade}</b>
           <span>{GRADE_NAMES[exam.grade]}</span>

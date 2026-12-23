@@ -236,7 +236,8 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         setQ((cur) => (cur && cur.id === g.id ? { ...cur, out: true } : cur));
         qTimer.current = setTimeout(() => setQ((cur) => (cur && cur.id === g.id ? null : cur)), 320);
       },
-      big ? MOMENT_MS - 320 : secret ? 1000 : g.correct ? 1500 : 3300,
+      // Beim Wächter macht die Karte schnell Platz, damit man den Treffer sieht
+      big ? MOMENT_MS - 320 : secret ? 1000 : g.correct ? (p?.rules.boss ? 450 : 1500) : 3300,
     );
   };
 
