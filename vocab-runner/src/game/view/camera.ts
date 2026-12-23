@@ -17,6 +17,8 @@ const FIGURE = { h: 2.05, w: 1.5, mid: 0.93 };
 const MAX_SHARE = 0.72;
 /** Kamerafahrt bei großen Serien: Öffnungswinkel, sichtbare halbe Höhe an der Figur (m), Schwenk je Stufe (Grad) */
 const MOMENT = { fov: 46, half: 2.6, turn: [15, 21, 27] };
+/** Überlegungsphase: So viel Breite muss ins Bild (drei Tafeln mit Rand), Höhe und Mitte der Tafeln (m) */
+const THINK_VIEW = { width: 8.1, board: 1.42, mid: 4.55 };
 /** So weit neben die Gleismitte darf die Kamera im Menü – daneben stehen Laternen, Bäume und Bahnsteige. */
 const MENU_SIDE = 3.3;
 
@@ -61,6 +63,17 @@ export class CameraRig {
   private surge = 9;
   /** So viel vom oberen Bildrand verdeckt die Anzeige (Anteil der Höhe): Bei großen Serien rückt alles darunter. */
   headroom = 0;
+  /** Überlegungsphase 0–1: Die Kamera rückt so heran, dass Figur und alle drei Tafeln groß im Bild stehen. */
+  think = 0;
+  thinkTarget = 0;
+  private thinkV = 0;
+  /** Abstand der Figur zu den Toren (m) */
+  gateAhead = 12;
+  /** So viel vom oberen Bildrand verdeckt die Fragekarte über den Tafeln (Anteil der Höhe) */
+  card = 0;
+  private wide = 0;
+  private thinkX = 0;
+  private thinkFov = 50;
   /** Bewegung reduzieren: kein Schwenk, kein Rütteln, kein Rausch */
   calm = false;
   /** Höhe der Figur, der die Kamera im Menü folgt – ein Sprung bleibt so ganz im Bild. */
@@ -75,6 +88,8 @@ export class CameraRig {
     // 1 = Handy im Querformat: wenig Höhe, aber viel Breite. Längere Brennweite aus größerem Abstand – die Figur
     // bleibt gleich groß, alles in der Ferne (Hindernisse, Antworttafeln) wird deutlich größer.
     const tele = t * clamp((640 - heightPx) / 240, 0, 1);
+    this.wide = t;
+    this.thinkFov = lerp(lerp(56, 42, t), 36, tele);
     const before = this.fovBase;
     this.fovBase = lerp(lerp(64, 54, t), 41, tele);
     this.back = lerp(lerp(9.0, 7.0, t), 9.6, tele);
@@ -147,6 +162,8 @@ export class CameraRig {
     if (this.attractTarget > 0) this.momentGoal = 0;
     [this.moment, this.momentV] = smoothDamp(this.moment, this.momentGoal, this.momentV, this.momentGoal ? 0.17 : 0.2, dt);
     this.momentX = damp(this.momentX, px, 9, dt);
+    this.thinkX = damp(this.thinkX, px, 12, dt);
+    [this.think, this.thinkV] = smoothDamp(this.think, this.thinkTarget, this.thinkV, this.thinkTarget ? 0.36 : 0.3, dt);
     const rush = this.calm ? 0 : this.rush;
     const surge = this.calm ? 0 : (this.surge / 0.2) * Math.exp(1 - this.surge / 0.2);
 
@@ -167,6 +184,28 @@ export class CameraRig {
     const a = smoothstep(0, 1, this.attract);
     this.followDistance = back;
     let fov = this.fovBase + speedFrac * 5 * (1 - this.focus * 0.5) - this.focus * this.focusZoom + (this.kick * 4 + rush * 5 * (1 - this.focus) + surge * 4) * (1 - a) - a * 14;
+
+    // Überlegungsphase: Alle drei Tafeln füllen die Breite (Handy) bzw. gut die halbe Breite (Computer) unter der Karte
+    const q = clamp(this.think, 0, 1) * (1 - a);
+    if (q > 0.001) {
+      const tan = Math.tan((this.thinkFov * Math.PI) / 360);
+      const far = Math.max(THINK_VIEW.width / (2 * tan * this.cam.aspect), this.gateAhead + lerp(5.4, 6.8, this.wide));
+      const h = lerp(2.75, 2.2, this.wide);
+      // Mitte der Tafeln unter die Fragekarte rücken, daraus folgt die Neigung
+      const board = THINK_VIEW.board / (4 * far * tan);
+      const top = clamp(this.card + 0.034 + board, 0.17, 0.42);
+      const up = Math.atan((THINK_VIEW.mid - h) / far) - Math.atan((1 - 2 * top) * tan);
+      // Sie steht hinter der Figur und schaut zur Mitte der Tore: So sind Figur und alle Tafeln in jeder Spur ganz im Bild
+      const tx = this.thinkX * lerp(0.98, 0.6, this.wide);
+      gx = lerp(gx, tx + n1 * sh, q);
+      gy = lerp(gy, h + n2 * sh * 0.7, q);
+      gz = lerp(gz, -s - this.gateAhead + far, q);
+      this.followDistance = gz + s;
+      lx = lerp(lx, 0, q);
+      ly = lerp(ly, h + Math.tan(up) * far, q);
+      lz = lerp(lz, -s - this.gateAhead, q);
+      fov = lerp(fov, this.thinkFov, q);
+    }
 
     // Große Serie: tief und nah hinter die Figur, langsam zur Seite schwenkend – die Zahl steht über ihr im Himmel
     const m1 = clamp(this.moment, 0, 1);

@@ -413,6 +413,14 @@ export class Fx {
     this.p.emit(12, x, 0.3, z + 0.5, { kind: DUST, color: STONE, size: 0.4, life: 0.7, v: [0, 0.8, 3], spread: 1.8, drag: 2 });
   }
 
+  /** Antritt aus dem Stand: Staub und Steinchen fliegen nach hinten weg. */
+  dash(x: number, z: number, strong: boolean) {
+    const k = strong ? 1 : 0.5;
+    this.p.emit(Math.round(16 * k), x, 0.1, z + 0.3, { kind: DUST, color: STONE, size: 0.42, life: 0.75, v: [0, 0.9 * k, 3.4 * k], spread: 1.5, drag: 2.2, jitter: 0.25 });
+    if (!strong) return;
+    this.p.emit(10, x, 0.12, z + 0.2, { kind: SPARK, color: GOLD, size: 0.05, life: 0.4, v: [0, 1.6, 5], spread: 2.2, gravity: 8, drag: 1.2, jitter: 0.15 });
+  }
+
   /** Neue Bestmarke, Erfolg: goldenes Konfetti. */
   confetti(x: number, y: number, z: number) {
     for (const c of [GOLD, [2.2, 0.5, 0.35], [0.4, 1.3, 1.9], [1.9, 1.8, 1.6]] as RGB[]) this.p.emit(8, x, y, z, { kind: SHARD, color: c, size: 0.075, life: 1.4, v: [0, 5, -4], spread: 3.4, gravity: 6.5, drag: 1.1, jitter: 0.4 });

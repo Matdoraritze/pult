@@ -5,7 +5,7 @@ import type { Engine } from '../../game/engine';
 import type { QualityName } from '../../game/view/quality';
 import { lang } from '../../vocab/languages';
 import { activeList, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
-import type { Direction, Graphics, Tempo } from '../../vocab/types';
+import type { Direction, Graphics, Tempo, ThinkTime } from '../../vocab/types';
 import { IconDownload, IconSound, IconSoundLow, IconUpload } from '../icons';
 import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
 import { back } from '../router';
@@ -64,6 +64,19 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
       <h2 class="section-title">Spiel</h2>
       <div class="group">
         <div class="row row-stack">
+          <span class="row-title">Überlegungszeit vor den Toren</span>
+          <Segmented<ThinkTime>
+            label="Überlegungszeit"
+            value={settings.think}
+            onChange={(v) => updateSettings({ think: v })}
+            options={[
+              { value: 7, label: '7 Sekunden' },
+              { value: 12, label: '12 Sekunden' },
+              { value: 0, label: 'Aus' },
+            ]}
+          />
+        </div>
+        <div class="row row-stack">
           <span class="row-title">Tempo</span>
           <Segmented<Tempo>
             label="Tempo"
@@ -77,6 +90,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
           />
         </div>
       </div>
+      <p class="section-note">{settings.think ? 'Die Figur hält vor den Toren an. Ein Tippen beendet die Zeit sofort, sonst läuft sie von selbst weiter.' : 'Die Figur läuft ohne Halt durch die Tore. Du entscheidest dich unterwegs.'}</p>
 
       <h2 class="section-title">Ton</h2>
       <div class="group">

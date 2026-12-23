@@ -370,6 +370,94 @@ export class Sfx {
     d.play('air', { gain: 0.6, room: 0.2 });
   }
 
+  /** Überlegungsphase: Die Figur bleibt stehen – ein ruhiger, offener Akkord. */
+  hold() {
+    const d = this.d;
+    if (!d) return;
+    (['D4', 'A4', 'E5'] as const).forEach((n, i) => d.note('keys', n, { at: d.now + i * 0.05, gain: 0.26 - i * 0.03, pan: (i - 1) * 0.3, room: 0.5 }));
+  }
+
+  /** Letzte drei Sekunden: leises Holz, das sanft ansteigt. */
+  count(left: number) {
+    const d = this.d;
+    if (!d) return;
+    d.note('marimba', left === 1 ? 'A4' : 'D4', { gain: 0.26 + (3 - left) * 0.05, room: 0.2 });
+  }
+
+  /** Loslaufen: Antritt mit Schwung; von selbst etwas leiser. */
+  go(tapped: boolean) {
+    const d = this.d;
+    if (!d) return;
+    d.play('whoosh', { gain: tapped ? 0.85 : 0.45, rate: tapped ? 1.18 : 0.95, room: 0.2 });
+    if (tapped) d.play('jump1', { gain: 0.5, rate: 0.82, room: 0.12 });
+    d.note('marimba', 'D5', { gain: 0.42, at: d.now + 0.02, room: 0.2 });
+    d.note('marimba', 'A5', { gain: 0.42, at: d.now + 0.08, room: 0.25 });
+  }
+
+  /** Schlüssel eingesammelt */
+  key() {
+    const d = this.d;
+    if (!d) return;
+    (['A5', 'D6', 'A6'] as const).forEach((n, i) => d.note('bell', n, { at: d.now + i * 0.055, gain: 0.42, pan: -0.15 + i * 0.15, room: 0.4 }));
+    d.play('coin1', { gain: 0.5, rate: 0.75, room: 0.2 });
+  }
+
+  /** Truhe springt auf: Holz, dann ein kleiner Glockenlauf */
+  chest(open: boolean) {
+    const d = this.d;
+    if (!d) return;
+    d.play('bump', { gain: 0.5, rate: open ? 1.25 : 0.9, room: 0.25 });
+    if (!open) {
+      d.play('dull', { gain: 0.45, at: d.now + 0.04, room: 0.15 });
+      return;
+    }
+    const at = d.now + 0.12;
+    d.duck(0.55, 0.8);
+    (['D5', 'F#5', 'A5', 'D6', 'F#6', 'A6'] as const).forEach((n, i) => d.note(i % 2 ? 'bell' : 'marimba', n, { at: at + i * 0.07, gain: 0.5, pan: -0.35 + i * 0.14, room: 0.45 }));
+    for (const n of ['D4', 'A4', 'F#4']) d.note('keys', n, { at: at + 0.42, gain: 0.4, room: 0.45 });
+    d.play('shimmer', { at: at + 0.2, gain: 1, room: 0.5 });
+  }
+
+  /** Treffer am Wächter; ein Volltreffer kracht tiefer */
+  strike(crit: boolean) {
+    const d = this.d;
+    if (!d) return;
+    const at = d.now + 0.34;
+    d.play('whoosh', { gain: 0.7, rate: 1.35, room: 0.25 });
+    d.play('boom', { at, gain: crit ? 0.62 : 0.42, rate: crit ? 1.05 : 1.3, room: 0.25 });
+    d.play('crash', { at, gain: crit ? 0.4 : 0.24, rate: 1.4, room: 0.3 });
+  }
+
+  /** Der Wächter schlägt zurück */
+  hurt() {
+    const d = this.d;
+    if (!d) return;
+    d.duck(0.4, 0.6);
+    d.play('boom', { gain: 0.5, rate: 0.85, room: 0.3 });
+    d.play('bump', { at: d.now + 0.05, gain: 0.9, room: 0.2 });
+  }
+
+  /** Sieg oder Ziel erreicht: kleine Fanfare */
+  victory(big = false) {
+    const d = this.d;
+    if (!d) return;
+    const at = Math.max(d.now + 0.1, this.cueEnd - 0.25);
+    this.cueEnd = at + 1.1;
+    d.duck(0.4, 1.2);
+    const chord = (t: number, low: string[], bells: string[]) => {
+      low.forEach((n, i) => d.note('keys', n, { at: t + i * 0.012, gain: 0.44, pan: (i - 1) * 0.3, room: 0.35 }));
+      bells.forEach((n, i) => {
+        d.note('bell', n, { at: t + i * 0.06, gain: 0.42, pan: -0.3 + i * 0.2, room: 0.55 });
+        d.note('marimba', n, { at: t + i * 0.06, gain: 0.36, pan: -0.3 + i * 0.2, room: 0.3 });
+      });
+    };
+    chord(at, ['G3', 'D4', 'B4'], ['D5', 'G5']);
+    chord(at + 0.3, ['A3', 'E4', 'C#4'], ['E5', 'A5']);
+    chord(at + 0.6, ['D4', 'A4', 'F#4'], ['F#5', 'A5', 'D6', 'F#6']);
+    d.play('shimmer', { at: at + 0.65, gain: 0.9, room: 0.6 });
+    if (big) d.play('boom', { at: at + 0.6, gain: 0.5, room: 0.2 });
+  }
+
   /** Durch das Tor laufen */
   gate() {
     this.d?.play('whoosh', { gain: 0.8, room: 0.25 });

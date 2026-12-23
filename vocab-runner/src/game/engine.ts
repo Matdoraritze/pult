@@ -2,7 +2,7 @@
 import { Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMapping, Scene, SkinnedMesh, Texture, Vector3, WebGLRenderer, type ShaderMaterial } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
-import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from './config';
+import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, THINK, brakeDistance, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type RunRules, type StreakMoment } from './config';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
@@ -11,6 +11,7 @@ import { GameSim, type AnswerLog, type SimEvent } from './sim';
 import { clamp, damp, elapsed, hashString, smoothstep } from './util';
 import { Ambient } from './view/ambient';
 import { PowerAura } from './view/aura';
+import { ThinkRing } from './view/bedenk';
 import { CameraRig } from './view/camera';
 import { Character } from './view/figur/figur';
 import { Fx } from './view/fx';
@@ -45,6 +46,18 @@ export interface HudState {
   /** Combo-Fortschritt: von prev bis next richtige Antworten in Folge. */
   comboPrev: number;
   comboNext: number;
+  /** Spur, in der die Figur gerade läuft oder steht */
+  lane: number;
+  /** Überlegungsphase: Die Figur steht, so viele Sekunden bleiben noch */
+  hold: { left: number; total: number } | null;
+  /** Runde auf Zeit: verbleibende Sekunden */
+  timeLeft: number | null;
+  /** Beantwortete Fragen bisher */
+  answered: number;
+  /** Lebenskraft des Wächters, 0–1 (null = kein Wächter) */
+  boss: number | null;
+  keys: number;
+  chests: number;
 }
 
 export interface RunResult {
@@ -64,6 +77,12 @@ export interface RunResult {
   combos: number;
   comboCoins: number;
   magnetCoins: number;
+  /** Ziel der Runde erreicht (Etappe, Boss, Schatzsuche …) */
+  won: boolean;
+  chests: number;
+  /** Schaden am Wächter in Lebenspunkten */
+  damage: number;
+  livesLeft: number;
 }
 
 export interface EngineCallbacks {
@@ -80,6 +99,14 @@ export interface EngineCallbacks {
   onCombo?(bonus: ComboBonus, moment: StreakMoment | null): void;
   /** Falsche Antwort hat eine Combo beendet. */
   onComboLost?(streak: number): void;
+  /** Die Figur steht vor den Toren (true) bzw. läuft weiter. */
+  onHold?(g: GateSlot, waiting: boolean): void;
+  onKey?(keys: number): void;
+  /** Truhe geöffnet (Ergebnis: Name des Fundstücks für die Anzeige) oder mangels Schlüssel verschlossen */
+  onChest?(open: boolean, count: number): void;
+  onBossHit?(damage: number, left: number, crit: boolean): void;
+  onBossStrike?(livesLeft: number): void;
+  onFinish?(won: boolean): void;
   onCrash?(livesLeft: number): void;
   onRecover?(): void;
   onOver?(r: RunResult): void;
@@ -94,6 +121,9 @@ export interface RunOptions {
   quiz: QuizProvider | null;
   haptics: boolean;
   seed?: number;
+  /** Überlegungszeit vor den Toren (s), 0 = nicht anhalten */
+  think?: number;
+  rules?: RunRules;
 }
 
 /** Hintergrund, bis das erste Bild steht: heller Dunst wie am Horizont */
@@ -147,6 +177,7 @@ export class Engine {
   readonly fx: Fx;
   readonly powerItems: PowerItems;
   readonly powerAura: PowerAura;
+  readonly thinkRing = new ThinkRing();
   readonly halos = new Halos(140);
   readonly moments: MomentShow;
   readonly ambient: Ambient;
@@ -187,6 +218,10 @@ export class Engine {
   /** So viele Pixel verdeckt die Anzeige oben in der Bildmitte (Fragekarte) – große Zahlen bleiben darunter. */
   set covered(px: number) {
     this.rig.headroom = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.5);
+  }
+  /** Unterkante der Fragekarte in Pixeln: Beim Überlegen stehen die Tafeln darunter. */
+  set cardBottom(px: number) {
+    this.rig.card = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.5);
   }
   /** Vorschau in der Figurenauswahl: So lange klingen Sprung und Rutschen auch im Menü (Sekunden) */
   private previewing = 0;
@@ -230,7 +265,7 @@ export class Engine {
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
     this.shadow.frustumCulled = false;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.moments.group, this.fx.group, this.halos.mesh);
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.moments.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
     this.stage.casters = this.world.casters;
     this.stage.movers = [this.simRoot];
@@ -238,6 +273,7 @@ export class Engine {
     this.sim = this.attractSim();
     this.controls = new Controls(container, {
       onAction: (a) => this.action(a),
+      onTap: () => this.tap(),
       onPause: () => {
         if (this.mode === 'run') this.pause();
         else if (this.mode === 'paused') this.resume();
@@ -381,7 +417,7 @@ export class Engine {
     this.clearGates();
     this.moments.stop();
     this.rig.endMoment();
-    this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz });
+    this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz, think: o.think, rules: o.rules });
     this.sim.runner.reset(this.nearLane());
     this.hidden.clear();
     this.readableSent.clear();
@@ -453,6 +489,11 @@ export class Engine {
     this.action(a);
   }
 
+  /** Tippen, Klicken, Eingabetaste: beendet die Überlegungsphase. */
+  tap() {
+    if (this.mode === 'run') this.sim.go();
+  }
+
   private action(a: Action) {
     if (this.mode !== 'run') return;
     if (!this.firstActionSent) {
@@ -522,6 +563,10 @@ export class Engine {
       combos: s.combos,
       comboCoins: s.comboCoins,
       magnetCoins: s.magnetCoins,
+      won: s.won,
+      chests: s.chestsOpened,
+      damage: s.bossMax - s.bossHp,
+      livesLeft: s.lives,
     };
   }
 
@@ -541,10 +586,14 @@ export class Engine {
 
     this.simRoot.position.z = -this.offset;
     this.character.mesh.position.set(r.x, r.y, -P);
+    // Vor den Toren stehend: Ein Spurwechsel ist ein kurzer Lauf zur Seite
+    const waiting = !!s.hold;
+    const pace = waiting ? Math.min(12, Math.abs(r.vx) * 1.1) : s.speed;
     this.character.update({
       dt: sdt,
-      speed: s.speed,
-      moving: s.state === 'over' ? 0 : clamp(s.speed / 6, 0, 1),
+      speed: pace,
+      moving: s.state === 'over' && !s.won ? 0 : clamp(pace / 6, 0, 1),
+      wait: waiting,
       x: r.x,
       y: r.y,
       vx: r.vx,
@@ -554,7 +603,7 @@ export class Engine {
       fastFall: r.fastFall,
       sliding: r.sliding,
       slideLeft: r.slideLeft,
-      crashT: s.state === 'crashed' || s.state === 'over' ? s.crashT : -1,
+      crashT: s.state === 'crashed' || (s.state === 'over' && s.lives <= 0 && s.crashT > 0) ? s.crashT : -1,
       over: s.state === 'over',
       relaxed: this.mode === 'attract',
       boost: s.power.boost > 0 && this.mode === 'run' ? 1 : 0,
@@ -584,12 +633,16 @@ export class Engine {
     const live = this.mode === 'paused' || this.mode === 'quit' ? 0 : dt;
     this.moments.update({ dt: live, x: r.x, y: up, z: -P, cam: this.rig.cam, root: this.simRoot.position.z, sky: !this.world.isTunnel(this.offset + P + 38), night: this.stage.mood.lamps, clear: this.rig.headroom }, look.edge);
     this.halos.end();
-    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x);
+    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x, this.rig.think);
     this.fx.update(sdt);
+    this.thinkRing.update(this.mode === 'paused' ? 0 : dt, r.x, -P, this.mode === 'run' && s.hold ? s.hold.left / s.think : null);
 
     const absS = this.offset + P;
     const speedFrac = clamp((s.speed - TEMPO.normal.v0) / (TEMPO.normal.vmax - TEMPO.normal.v0), 0, 1);
-    if (this.mode !== 'paused') this.rig.focusTarget = this.readFocus();
+    if (this.mode !== 'paused') {
+      this.rig.focusTarget = this.readFocus();
+      this.frameGates();
+    }
     // Boost: weiter Blick, Schleier zum Bildrand hin und ein Hauch Violett
     this.rig.rush = this.mode === 'attract' ? 0 : clamp((s.pace - 1) / (BOOST.pace - 1), 0, 1.25);
     if (look.edge.w < 0.08 * this.rig.rush) look.edge.set(0.2, 0.05, 0.5, 0.08 * this.rig.rush);
@@ -713,13 +766,30 @@ export class Engine {
     const s = this.sim;
     if (this.mode !== 'run' || s.state !== 'running') return 0;
     const g = s.plan.gates.find((x) => x.state === 'asked');
-    if (!g) return 0;
+    if (!g || s.think) return 0;
     const t = (g.s - s.P) / Math.max(s.speed, 1);
     return (1 - smoothstep(3.2, 4.4, t)) * smoothstep(0.35, 1.1, t);
   }
 
+  /** Überlegungsphase: Kamera an die Tore heran, sobald die Figur bremst, und beim Loslaufen wieder zurück. */
+  private frameGates() {
+    const s = this.sim;
+    const { rig } = this;
+    rig.thinkTarget = 0;
+    if (this.mode !== 'run' || s.state !== 'running' || !s.think) return;
+    const g = s.plan.gates.find((x) => x.state === 'asked' && x.hold !== 'done');
+    if (!g) {
+      const last = s.plan.gates.find((x) => x.state === 'asked');
+      if (last) rig.gateAhead = Math.max(0.5, last.s - s.P);
+      return;
+    }
+    rig.gateAhead = g.s - s.P;
+    rig.thinkTarget = s.hold || rig.gateAhead < THINK.stop + brakeDistance(s.speed) + 1.5 ? 1 : 0;
+  }
+
   private legend() {
-    if (this.mode !== 'run') return;
+    // Mit Überlegungsphase bleiben die Antworten in der Karte stehen, bis die Figur weiterläuft
+    if (this.mode !== 'run' || this.sim.think) return;
     const g = this.sim.plan.gates.find((x) => x.state === 'asked');
     if (!g || this.readableSent.has(g.id)) return;
     const depth = g.s - this.sim.P + this.rig.followDistance;
@@ -744,6 +814,13 @@ export class Engine {
       powers,
       comboPrev: prevComboAt(s.streak),
       comboNext: nextComboAt(s.streak),
+      lane: s.runner.lane,
+      hold: s.hold && { left: s.hold.left, total: s.think },
+      timeLeft: s.timeLeft,
+      answered: s.answers.length,
+      boss: s.bossMax ? s.bossHp / s.bossMax : null,
+      keys: s.keys,
+      chests: s.chestsOpened,
     });
   }
 
@@ -844,6 +921,24 @@ export class Engine {
         case 'question':
           this.gates.ask(e.gate);
           this.cb.onQuestion?.(e.gate);
+          break;
+        case 'hold':
+          this.cb.onHold?.(e.gate, true);
+          this.emitHud();
+          break;
+        case 'tick':
+          this.thinkRing.tick();
+          break;
+        case 'go':
+          this.thinkRing.go();
+          this.fx.dash(s.runner.x, -s.P, e.tapped);
+          if (e.tapped) {
+            this.character.play('boost');
+            this.rig.launch();
+            if (this.haptics) haptic(12);
+          }
+          this.cb.onHold?.(e.gate, false);
+          this.emitHud();
           break;
         case 'answer': {
           const g = e.gate;

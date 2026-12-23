@@ -589,8 +589,9 @@ export class Gates {
    *                 damit sie nach dem Durchlaufen nicht die Figur verdecken.
    * @param realDt   Echtzeit – für das Ausblenden nach dem Durchlaufen
    * @param playerX  Lage der Figur quer zur Strecke: Ihre Spur leuchtet heller
+   * @param framed   0–1: Die Kamera zeigt gerade alle drei Tafeln (Überlegungsphase) – dann stehen sie in Originalgröße
    */
-  update(dt: number, playerS: number, cameraS = playerS - 9, realDt = dt, playerX = 0) {
+  update(dt: number, playerS: number, cameraS = playerS - 9, realDt = dt, playerX = 0, framed = 0) {
     this.time += dt;
     this.real += realDt;
     for (const inst of this.pool) {
@@ -617,7 +618,7 @@ export class Gates {
       if (!inst.group.visible) continue;
       inst.solids[0].material.transparent = fade < 0.995;
       inst.solids[1].material.transparent = fade * far < 0.995;
-      inst.k = damp(inst.k, this.wantScale(inst, depth), 6, realDt);
+      inst.k = damp(inst.k, 1 + (this.wantScale(inst, depth) - 1) * (1 - framed), 6 + 6 * framed, realDt);
       inst.boardGroup.scale.setScalar(inst.k);
       inst.bias.value = DEPTH_BIAS + Math.max(0, depth) * (1 - 1 / inst.k);
       if (inst.askedAt >= 0 && inst.resolvedAt < 0) this.turn(inst);

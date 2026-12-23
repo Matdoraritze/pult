@@ -36,7 +36,7 @@ interface QView {
 const LANE_NAMES = ['Links', 'Mitte', 'Rechts'];
 /** So lange stehen Ergebnis und Bonus einer großen Serie (etwas länger als die Zeitlupe). */
 const MOMENT_MS = 2700;
-const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3 };
+const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3, lane: 1, hold: null, timeLeft: null, answered: 0, boss: null, keys: 0, chests: 0 };
 
 /** Beschreibungen bewusst kurz: Sie müssen auf dem Handy neben die Combo-Anzeige passen. */
 const POWER_META: Record<PowerKind, { name: string; desc: string; color: string; Icon: (p: SVGAttributes<SVGSVGElement>) => JSX.Element }> = {
@@ -302,6 +302,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       interval: settings.questionInterval,
       quiz,
       haptics: settings.haptics,
+      think: settings.think,
     });
   };
 
@@ -332,6 +333,11 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
     engine.covered = box && box.left < innerWidth * 0.45 && box.right > innerWidth * 0.55 ? box.bottom + 6 : 0;
   }, [engine, banner]);
 
+  /** Unterkante der Fragekarte: Die Tafeln stehen beim Überlegen darunter, nicht dahinter. */
+  const setCard = (bottom: number) => {
+    if (engine) engine.cardBottom = bottom;
+  };
+
   const resume = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     engine?.resume();
@@ -352,11 +358,11 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
 
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Die Steuerungshilfe der ersten Läufe macht Platz, solange dort Power-ups oder eine Erfolgsmeldung stehen
-  const showHint = hint && !ach && !hud.powers.length;
+  const showHint = hint && !ach && !hud.powers.length && !hud.hold;
   const on = (kind: PowerKind) => hud.powers.some((p) => p.kind === kind);
 
   return (
-    <div class={`play${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}`} aria-label="Spiel">
+    <div class={`play${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}${hud.hold ? ' holding' : ''}`} aria-label="Spiel">
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">
@@ -384,7 +390,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
 
         {/* Karten untereinander am oberen Rand: Dort liegt nur Himmel, die Strecke bleibt frei */}
         <div class="hud-mid" ref={mid}>
-          {q && <QuestionCard q={q} />}
+          {q && <QuestionCard q={q} lane={hud.lane} onSize={setCard} />}
           {banner?.data.moment && (
             <div class={`moment-line stage-${banner.data.moment.stage}`} key={banner.id} role="status">
               <b>{SERIES[banner.data.streak] ?? banner.data.streak} in Folge</b>
@@ -440,6 +446,8 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
           <Combo hud={hud} lost={lost} />
         </div>
       </div>
+
+      {hud.hold && <Think left={hud.hold.left} total={hud.hold.total} touch={touch} teach={gamesPlayed < 6} />}
 
       <div class={`vignette ${vignette.kind}${vignette.on ? ' on' : ''}`} />
       {floats.map((f) => (
@@ -577,10 +585,46 @@ const cardWidth: Measure = (text, size) => {
   return ((ruler?.measureText(text).width ?? text.length * 60) * size) / 100;
 };
 
-function QuestionCard({ q }: { q: QView }) {
-  const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}`;
-  const question = !q.caption.trim().endsWith('?');
-  const answers = useMemo(() => q.labels.map((a) => cardText(cardWidth, a, q.lang)), [q.labels]);
+/** Überlegungsphase: ruhiger Countdown am unteren Rand, samt Hinweis, wie es weitergeht. */
+function Think({ left, total, touch, teach }: { left: number; total: number; touch: boolean; teach: boolean }) {
+  const r = 15;
+  const c = 2 * Math.PI * r;
+  const n = Math.max(1, Math.ceil(left));
+  return (
+    <div class={`think${left <= 3 ? ' soon' : ''}`}>
+      <span class="think-ring" role="timer" aria-label={`Noch ${n} Sekunden`}>
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r={r} />
+          <circle class="left" cx="18" cy="18" r={r} stroke-dasharray={c.toFixed(1)} stroke-dashoffset={(c * (1 - left / total)).toFixed(2)} />
+        </svg>
+        <b>{n}</b>
+      </span>
+      <span class="think-text">
+        <b>{touch ? 'Tippen und los' : 'Leertaste oder Klick'}</b>
+        {teach && <small>{touch ? 'Wischen wählt das Tor' : 'Pfeiltasten wählen das Tor'}</small>}
+      </span>
+    </div>
+  );
+}
+
+/** Ab dieser Länge stehen die Antworten untereinander statt nebeneinander. */
+const LONG_ANSWER = 24;
+
+function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSize: (bottom: number) => void }) {
+  const rows = q.full.some((a) => a.length > LONG_ANSWER);
+  const size = q.prompt.length > 84 ? ' tiny' : q.prompt.length > 40 ? ' small' : '';
+  const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}${rows ? ' rows' : ''}${size}`;
+  const question = !q.caption.trim().endsWith('?') && !/[?.!:]$/.test(q.prompt.trim());
+  // Gekürzt wird nur auf der Tafel, hier steht jede Antwort ganz
+  const answers = useMemo(() => q.full.map((a) => cardText(cardWidth, a, q.lang)), [q.labels]);
+  const card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    // Handy im Querformat: Die Karte steht links neben den Tafeln
+    onSize(box.left < innerWidth * 0.4 && box.right > innerWidth * 0.6 ? box.bottom : 0);
+  }, [q.labels, q.result]);
   const prompt = useMemo(() => {
     const text = softHyphens(q.prompt, q.promptLang);
     // breitestes Stück, das nicht umbrechen kann (in Vielfachen der Schriftgröße), samt Fragezeichen
@@ -619,7 +663,7 @@ function QuestionCard({ q }: { q: QView }) {
     );
   }
   return (
-    <div class={cls} role="status" aria-live="polite">
+    <div class={cls} role="status" aria-live="polite" ref={card}>
       <div class="q-caption">{q.caption}</div>
       <div class="q-word" ref={word}>
         <div class="q-prompt" style={`--wide:${prompt.wide.toFixed(2)}`}>
@@ -629,7 +673,7 @@ function QuestionCard({ q }: { q: QView }) {
       </div>
       <div ref={legend} class={`q-legend${q.legend ? '' : ' faded'}`} aria-label="Antworten">
         {answers.map((a, i) => (
-          <div key={i}>
+          <div key={i} class={i === lane ? 'on' : ''}>
             <small>{LANE_NAMES[i]}</small>
             <span style={`--one:${a.one.toFixed(2)};--two:${a.two.toFixed(2)}`}>
               <b>{a.text}</b>

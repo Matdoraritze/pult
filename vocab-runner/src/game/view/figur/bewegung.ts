@@ -5,7 +5,7 @@
 // abgebaut (Trägheitsübergang). So springt nichts, und jede Bewegung fließt in die nächste. Zuletzt setzt eine
 // Beinrechnung die Füße auf den Boden, und Rucksack, Kapuze, Zopf oder Schweif schwingen nach.
 import { Quaternion, Vector3 } from 'three';
-import { MOVE } from '../../config';
+import { LANE_X, MOVE } from '../../config';
 import { JUMP_VELOCITY } from '../../runner';
 import { clamp, damp, lerp, smoothstep } from '../../util';
 import { BONE_INDEX, type Rig } from './skelett';
@@ -45,7 +45,12 @@ export interface MotionInput {
   relaxed: boolean;
   /** Schub 0–1 */
   boost: number;
+  /** steht nachdenkend vor den Toren */
+  wait?: boolean;
 }
+
+/** Quer zur Strecke: Mitten der drei Tore, die beim Nachdenken angeschaut werden, und ihr Abstand (m) */
+const LOOK_AT = { x: LANE_X as readonly number[], far: 9.5 };
 
 type State = 'run' | 'air' | 'slide' | 'crash';
 
@@ -241,6 +246,11 @@ export class Motion {
   private bump = { t: 9, dir: 0 };
   private reach = { l: 0, r: 0, wait: 0 };
   private hop = 0;
+  /** Nachdenken 0–1, Blick von Tor zu Tor und Drehung beim Seitwärtslaufen */
+  private still = 0;
+  private stillT = 0;
+  private scan = 0;
+  private side = 0;
   private gesture: { name: Gesture; t: number; len: number } | null = null;
   private time = 0;
   private waveIn = 2.2;
@@ -342,6 +352,7 @@ export class Motion {
     this.restT = 9;
     this.landT = this.bump.t = 9;
     this.bank = this.bankV = this.turn = this.turnV = this.accel = 0;
+    this.still = this.stillT = this.side = 0;
     this.press[0] = this.press[1] = 0;
     this.lastSpeed = -1;
     for (const d of this.dangle) d.ready = false;
@@ -394,6 +405,83 @@ export class Motion {
       const g = u - Math.floor(u);
       o[s + PLANT] = k * (g < 0.5 ? 1 - smoothstep(0.17, 0.25, g) : smoothstep(0.965, 1, g));
     }
+  }
+
+  /**
+   * Vor den Toren stehen und überlegen: Gewicht auf einem Bein, eine Hand am Kinn, der Blick wandert von Tafel zu Tafel.
+   * Wechselt sie die Spur, dreht sie sich zur Seite und läuft hinüber.
+   */
+  private ponder(o: Float32Array, p: MotionInput, dt: number) {
+    this.still = damp(this.still, p.wait ? 1 : 0, p.wait ? 5.5 : 13, dt);
+    this.stillT = p.wait ? this.stillT + dt : 0;
+    this.side = damp(this.side, p.wait ? clamp(-p.vx * 9, -72, 72) : 0, 15, dt);
+    if (this.still < 0.002) return;
+    const t = this.stillT;
+    // beim Seitwärtslaufen fällt die Haltung ab
+    const go = smoothstep(0.8, 3.5, Math.abs(p.vx));
+    const k = this.still * (1 - go);
+    const chin = k * smoothstep(0.35, 0.85, t);
+    // Blickziel: die eigene Tafel zuerst, dann der Reihe nach
+    const turn = Math.floor(Math.max(0, t - 0.3) / 1.15) % 4;
+    const near = LOOK_AT.x.reduce((b, x, i) => (Math.abs(x - p.x) < Math.abs(LOOK_AT.x[b] - p.x) ? i : b), 0);
+    const at = LOOK_AT.x[turn === 0 ? near : turn - 1];
+    this.scan = damp(this.scan, (Math.atan2(p.x - at, LOOK_AT.far) * 180) / Math.PI, 7, dt);
+    const breath = Math.sin(this.time * 2.1);
+    const sway = Math.sin(this.time * 0.9);
+    const mix = (i: number, v: number, w = k) => void (o[i] = lerp(o[i], v, w));
+    mix(Y, -0.022 + 0.004 * breath);
+    mix(X, -0.035 + 0.01 * sway);
+    mix(PITCH, 0);
+    mix(YAW, -5);
+    mix(ROLL, -3.5 - sway);
+    mix(S_PITCH, 1);
+    mix(S_YAW, 3);
+    mix(S_ROLL, 3 + 0.6 * sway);
+    mix(C_PITCH, -2 + 1.6 * breath);
+    mix(C_YAW, 3 + this.scan * 0.2);
+    mix(C_ROLL, 1.5);
+    mix(N_PITCH, -5);
+    mix(H_PITCH, -12 + 1.5 * Math.sin(this.time * 1.3));
+    mix(H_YAW, this.scan);
+    mix(H_ROLL, 5 * chin + this.scan * 0.12);
+    // Standbein links, rechts locker angewinkelt
+    mix(L + HIP, 2);
+    mix(L + ABD, 5);
+    mix(L + TURN, 7);
+    mix(L + KNEE, 5);
+    mix(L + ANKLE, 1);
+    mix(L + TOE, 0);
+    mix(R + HIP, 15);
+    mix(R + ABD, 8);
+    mix(R + TURN, 16);
+    mix(R + KNEE, 25);
+    mix(R + ANKLE, 8);
+    mix(R + TOE, 0);
+    for (const s of [L, R]) {
+      mix(s + PLANT, 1);
+      mix(s + WRIST, 0);
+      mix(s + CLAV, 1.5 + breath);
+    }
+    // linker Arm quer vor dem Bauch, rechte Hand am Kinn
+    mix(L + SH, 4);
+    mix(L + OUT, 12);
+    mix(L + TWIST, 8);
+    mix(L + ELBOW, 22);
+    mix(R + SH, 4);
+    mix(R + OUT, 12);
+    mix(R + TWIST, 8);
+    mix(R + ELBOW, 22);
+    mix(L + SH, 24, chin);
+    mix(L + OUT, 5, chin);
+    mix(L + TWIST, 62, chin);
+    mix(L + ELBOW, 88, chin);
+    mix(R + SH, 44 + 2 * breath, chin);
+    mix(R + OUT, -2, chin);
+    mix(R + TWIST, 26, chin);
+    mix(R + ELBOW, 134 + 4 * Math.sin(this.time * 3.1), chin);
+    mix(R + WRIST, 14, chin);
+    o[YAW] += this.side * this.still;
+    o[H_YAW] -= this.side * this.still * 0.45;
   }
 
   private air(o: Float32Array, p: MotionInput) {
@@ -599,6 +687,7 @@ export class Motion {
     // hängt: Wer gleich nach der Landung rutscht, kommt aus der Hocke und nicht aus dem Stand.
     const g = this.target;
     this[this.state](g, p);
+    if (this.state === 'run') this.ponder(g, p, dt);
     this.layers(g, p, dt);
     const o = this.pose;
     if (this.fresh) {
