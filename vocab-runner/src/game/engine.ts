@@ -168,6 +168,12 @@ function openCanvas(pick: (gl: WebGL2RenderingContext) => QualityName) {
   return { ...open(true), quality };
 }
 
+/** Zeichenfläche ein- oder ausblenden */
+function canvasIn(canvas: HTMLCanvasElement, to = 1, ms = 420) {
+  canvas.style.transition = `opacity ${ms}ms ease`;
+  canvas.style.opacity = String(to);
+}
+
 export class Engine {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -249,6 +255,8 @@ export class Engine {
     this.stage = new Stage(this.renderer, this.scene, quality, world);
     this.renderer.setClearColor(CLEAR);
     canvas.className = 'game-canvas';
+    // bis zum ersten Bild unsichtbar: Eine leere Zeichenfläche ist schwarz
+    canvas.style.opacity = '0';
     canvas.setAttribute('aria-label', 'Spielfeld');
     container.appendChild(canvas);
 
@@ -363,6 +371,7 @@ export class Engine {
     await this.calibrate();
     this.stage.render(this.rig.cam);
     this.loop(performance.now());
+    canvasIn(this.renderer.domElement);
     // Klänge erst jetzt berechnen: Bis hierhin gehört die Rechenzeit dem Bild
     this.sfx.prepare();
     if (this.active) this.sfx.setScene('menu');
@@ -425,8 +434,7 @@ export class Engine {
     if (world === this.world.theme && region === this.region && clearSky === this.clearSky) return true;
     const canvas = this.renderer.domElement;
     const fade = (to: number, ms: number) => {
-      canvas.style.transition = `opacity ${ms}ms ease`;
-      canvas.style.opacity = String(to);
+      canvasIn(canvas, to, ms);
       return new Promise((r) => setTimeout(r, this.active ? ms + 20 : 0));
     };
     await fade(0, 260);

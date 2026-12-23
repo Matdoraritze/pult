@@ -90,6 +90,9 @@ export function isOpen(id: string, stars: Readonly<Record<string, number>>): boo
   return i === 0 || (i > 0 && (stars[STAGES[i - 1].id] ?? 0) > 0);
 }
 
+/** Hat das Abenteuer diese Welt schon erreicht? (Eine ihrer Etappen ist offen.) */
+export const reached = (world: WorldId, stars: Readonly<Record<string, number>>) => STAGES.some((s) => s.world === world && isOpen(s.id, stars));
+
 /** Nächste noch nicht geschaffte Etappe (oder die letzte). */
 export const nextStage = (stars: Readonly<Record<string, number>>): Stage => STAGES.find((s) => !stars[s.id]) ?? STAGES[STAGES.length - 1];
 

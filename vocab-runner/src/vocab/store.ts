@@ -6,7 +6,7 @@ import { SUBJECTS, topicById } from '../lernen/faecher';
 import type { Card, CardKind, Material, Page } from '../lernen/material';
 import { addToDay, levelOf, levelReward, updateTopic, xpForAnswer, xpFromHistory, type DayStats, type TopicStats } from '../lernen/stand';
 import type { LevelChoice, SubjectId } from '../lernen/typen';
-import { isOpen, stageById, starReward } from '../modi/abenteuer';
+import { isOpen, reached, stageById, starReward } from '../modi/abenteuer';
 import { MODES, type ModeId } from '../modi/modi';
 import { duplicateCoins, treasureById } from '../modi/schaetze';
 import { WORLDS, type WorldId } from '../modi/welten';
@@ -493,10 +493,13 @@ export function startAnswers() {
   answerStreak = 0;
 }
 
+/** Eigene Lernmaterialien, aus denen man spielen kann (ohne Beispiele) */
+export const ownMaterials = () => state.materials.filter((m) => !m.sample && m.cards.length > 0).length;
+
 /** Erfolge freischalten, deren Bedingung jetzt erfüllt ist (Belohnung landet sofort im Geldbeutel). */
 export function grantAchievements(run?: RunProgress): AchievementDef[] {
   const p = state.profile;
-  const reached = newlyReached(p, progressOf(p, run));
+  const reached = newlyReached(p, progressOf(p, run, ownMaterials()));
   if (!reached.length) return [];
   const now = Date.now();
   const achievements = { ...p.achievements };
@@ -554,12 +557,12 @@ function bookResult(p: Profile, mode: ModeId, r: ModeResult | undefined): { patc
   return { patch, coins, result };
 }
 
-/** Belohnung für jedes neu erreichte Level; das zweite öffnet die Tempelstadt. */
-function levelUps(p: Profile, before: number): { coins: number; worlds: WorldId[] } {
+/** Belohnung für jedes neu erreichte Level und die Welten, die Level oder Abenteuer jetzt öffnen. */
+function levelUps(p: Profile, before: number, stars: Profile['adventure']): { coins: number; worlds: WorldId[] } {
   const now = levelOf(p.xp);
   let coins = 0;
   for (let n = before + 1; n <= now; n++) coins += levelReward(n);
-  const worlds = WORLDS.filter((w) => p.worlds.includes(w.id) || now >= w.level).map((w) => w.id);
+  const worlds = WORLDS.filter((w) => p.worlds.includes(w.id) || now >= w.level || reached(w.id, stars)).map((w) => w.id);
   return { coins, worlds };
 }
 
@@ -580,7 +583,7 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'r
   const kinds = new Set([...p.powerKinds, ...(run.powerKinds ?? [])]);
   const { patch, coins, result } = bookResult(p, mode, run.result);
   const levelBefore = run.levelBefore ?? levelOf(p.xp);
-  const up = levelUps(p, levelBefore);
+  const up = levelUps(p, levelBefore, patch.adventure ?? p.adventure);
   commit(
     {
       profile: {
@@ -613,10 +616,9 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'r
   return summary;
 }
 
-/** Prüfungsergebnis sichern (neueste zuerst). */
+/** Prüfungsergebnis sichern (neueste zuerst). Vor finishRun aufrufen: Dort werden die Erfolge geprüft. */
 export function addExam(e: ExamResult) {
   commit({ profile: { ...state.profile, exams: [e, ...state.profile.exams].slice(0, MAX_EXAMS) } }, ['profile']);
-  grantAchievements();
 }
 
 /** Auswahl auf der Startseite (Fach, Themen, Modus, Welt). */
@@ -639,7 +641,7 @@ export function buyWorld(id: WorldId): boolean {
 /** Nach dem Start: Welten, die der erreichte Level schon öffnet (z. B. bei Spielständen aus älteren Fassungen). */
 export function openWorlds(): WorldId[] {
   const p = state.profile;
-  const fresh = WORLDS.filter((w) => !p.worlds.includes(w.id) && levelOf(p.xp) >= w.level).map((w) => w.id);
+  const fresh = WORLDS.filter((w) => !p.worlds.includes(w.id) && (levelOf(p.xp) >= w.level || reached(w.id, p.adventure))).map((w) => w.id);
   if (fresh.length) commit({ profile: { ...p, worlds: [...p.worlds, ...fresh] } }, ['profile']);
   return fresh;
 }

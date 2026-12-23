@@ -103,7 +103,8 @@
   height: 34px;
   padding: 0 12px 0 9px;
   border-radius: 999px;
-  background: var(--bg-fill);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
   color: var(--text-2);
   font-size: 14px;
   font-weight: 550;
@@ -193,7 +194,7 @@
   }
 }
 
-@container (max-width: 340px) {
+@container (max-width: 320px) {
   .place-pill {
     padding: 0 8px;
   }
@@ -2222,4 +2223,285 @@ textarea.page-text {
 
 .btn-plain.danger {
   color: var(--red-ink);
+}
+
+/* ------------------------------------------------------------------ Fortschritt */
+
+:root {
+  --chart: #e8542a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chart: #f0602f;
+  }
+}
+
+.level-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  margin-bottom: 10px;
+  border-radius: 22px;
+  background: var(--bg-elev);
+}
+
+.level-text h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.level-text p {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  font-size: 15px;
+  text-wrap: balance;
+}
+
+.level-text b {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.stat-hero.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.stat-hero.three .stat-card {
+  min-width: 0;
+  padding: 14px 12px;
+  text-align: left;
+}
+
+.stat-hero.three .v {
+  font-size: 26px;
+  white-space: nowrap;
+}
+
+.icon-v {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.icon-v svg {
+  width: 21px;
+  height: 21px;
+  color: var(--accent);
+}
+
+.icon-v.gold svg {
+  color: var(--gold);
+}
+
+.dev {
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--bg-elev);
+}
+
+.dev .k {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dev-big {
+  min-height: 38px;
+  font-size: 28px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-big small {
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+
+.dev-plot {
+  position: relative;
+  margin: 12px 0 14px;
+}
+
+.dev-grid {
+  position: absolute;
+  inset: 0 0 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.dev-grid span {
+  position: relative;
+  height: 0;
+  border-top: 1px solid var(--sep);
+}
+
+.dev-grid i {
+  position: absolute;
+  top: -8px;
+  right: 0;
+  width: 30px;
+  background: var(--bg-elev);
+  color: var(--text-2);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 15px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-bars {
+  position: relative;
+  display: flex;
+  margin-right: 34px;
+}
+
+.dev-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.dev-slot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 132px;
+}
+
+.dev-slot i {
+  width: 62%;
+  max-width: 22px;
+  border-radius: 4px 4px 0 0;
+  background: var(--chart);
+  transform-origin: bottom;
+  animation: bar-grow 0.5s var(--ease) both;
+  animation-delay: calc(var(--i) * 18ms);
+  transition: opacity 0.18s;
+}
+
+.dev-bar.off .dev-slot i {
+  opacity: 0.38;
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.dev-label {
+  display: flex;
+  justify-content: center;
+  height: 24px;
+  padding-top: 7px;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-bar.on .dev-label {
+  color: var(--text);
+}
+
+.skill-row .row-sub {
+  margin-top: 5px;
+}
+
+.skill-line {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skill-line > .tabular {
+  white-space: nowrap;
+}
+
+.skill-bar {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--bg-fill);
+  overflow: hidden;
+}
+
+.skill-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--chart);
+  transition: width 0.5s var(--ease);
+}
+
+.skill-chevron {
+  transition: transform 0.25s var(--ease);
+}
+
+.skill-chevron.open {
+  transform: rotate(90deg);
+}
+
+.skill-group + .skill-group {
+  border-top: 0.5px solid var(--sep);
+}
+
+.skill-topics {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 4px 44px 18px 62px;
+  list-style: none;
+  font-size: 15px;
+}
+
+.skill-name small {
+  display: block;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.grade-badge {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--grade-soft);
+  color: var(--grade);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 34px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dev-slot i {
+    animation: none;
+  }
+}
+
+/* Vier Kacheln nebeneinander: „Fortschritt“ braucht auf schmalen Karten jeden Pixel */
+.home-nav button {
+  min-width: 0;
+  letter-spacing: -0.01em;
+}
+
+@container (max-width: 320px) {
+  .home-card .home-nav button {
+    font-size: 11.5px;
+    letter-spacing: -0.02em;
+  }
 }

@@ -1,18 +1,28 @@
-// Statistik: Rekord, Münzen, richtige/falsche Antworten, abgefragte Vokabeln, Bestenliste, Spielzähler, häufige Fehler.
-import { useMemo, useState } from 'preact/hooks';
+// Fortschritt: Level, Entwicklung über die Zeit, Themen mit Übungsbedarf, Prüfungen, Bestenliste und Zahlen.
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { characterById } from '../../game/characters';
+import { SUBJECTS } from '../../lernen/faecher';
+import { chooseTopic, topicName } from '../../lernen/runde';
+import { dayStreak, levelInfo, recentRate, spans, weakTopics, type TopicStats } from '../../lernen/stand';
+import type { SubjectId } from '../../lernen/typen';
+import { TIME_CHOICES } from '../../modi/modi';
+import { ACHIEVEMENTS } from '../../vocab/achievements';
 import { isMastered } from '../../vocab/srs';
 import { resetStats, useStore } from '../../vocab/store';
 import { answerKey } from '../../vocab/text';
-import { Confirm, Screen, num, plural } from '../kit';
+import { IconChevron, IconFlame, IconTrophy } from '../icons';
+import { Confirm, Screen, Segmented, num, plural } from '../kit';
 import { Avatar } from '../parts/Avatar';
-import { back } from '../router';
+import { LevelRing } from '../parts/Level';
+import { back, go } from '../router';
+import { SubjectTile } from '../symbole';
 
-/** So viele Läufe zeigt die Bestenliste zugeklappt. */
+/** So viele Läufe und Prüfungen sind zugeklappt zu sehen. */
 const TOP = 5;
 
 const distance = (m: number) => (m >= 1000 ? `${(m / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km` : `${num(m)} m`);
 const day = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+const percent = (x: number) => `${Math.round(x * 100)} %`;
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -23,6 +33,246 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+const practise = (id: string) => {
+  if (chooseTopic(id)) go({ name: 'play' });
+};
+
+type Unit = 'day' | 'week';
+const UNITS: { value: Unit; label: string }[] = [
+  { value: 'day', label: '14 Tage' },
+  { value: 'week', label: '12 Wochen' },
+];
+
+/** Runde Obergrenze für die Achse: 10, 20, 50, 100 … */
+function niceMax(n: number): number {
+  for (let step = 10; ; step *= 10) for (const f of [1, 2, 3, 4, 5, 6, 8]) if (step * f >= n) return step * f;
+}
+
+/** Richtige Antworten je Tag oder Woche als Säulen. Antippen, Zeigen oder Pfeiltasten zeigen die genauen Zahlen. */
+function Development() {
+  const days = useStore((s) => s.profile.days);
+  const [unit, setUnit] = useState<Unit>('day');
+  const [pick, setPick] = useState<number | null>(null);
+  const now = Date.now();
+  const count = unit === 'day' ? 14 : 12;
+  const list = useMemo(() => spans(days, now, unit, count), [days, unit]);
+  const top = niceMax(Math.max(...list.map((s) => s.correct)));
+  // die letzten sieben Tage gegen die sieben davor (Kalenderwochen verglichen eine halbe Woche mit einer ganzen)
+  const [before, recent] = useMemo(() => {
+    const d = spans(days, now, 'day', 14).map((x) => x.correct);
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    return [sum(d.slice(0, 7)), sum(d.slice(7))];
+  }, [days]);
+  const diff = recent - before;
+  const touch = useRef(false);
+  const at = pick === null ? null : list[pick];
+  const short = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+  const long = (s: (typeof list)[number]) => (unit === 'day' ? new Date(s.from).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : `${short(s.from)} – ${short(s.to)}`);
+  const said = (s: (typeof list)[number]) => (s.correct + s.wrong ? `${num(s.correct)} von ${num(s.correct + s.wrong)} richtig` : 'nicht gespielt');
+
+  return (
+    <section class="dev">
+      <div class="dev-head">
+        {at ? (
+          <div aria-live="polite">
+            <div class="k">{long(at)}</div>
+            <div class="dev-big">
+              {num(at.correct)}
+              <small>{at.correct + at.wrong ? ` von ${num(at.correct + at.wrong)} richtig · ${num(at.xp)} EP` : ' · nicht gespielt'}</small>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <div class="k">Richtig in den letzten 7 Tagen</div>
+            <div class="dev-big">
+              {num(recent)}
+              <small>
+                {recent || before ? (diff === 0 ? ' · so viele wie in den 7 Tagen davor' : ` · ${num(Math.abs(diff))} ${diff > 0 ? 'mehr' : 'weniger'} als davor`) : ' · Los geht’s mit der ersten Runde'}
+              </small>
+            </div>
+          </div>
+        )}
+      </div>
+      <div class="dev-plot" onPointerLeave={(e) => e.pointerType === 'mouse' && setPick(null)}>
+        <div class="dev-grid" aria-hidden="true">
+          {[top, top / 2, 0].map((v) => (
+            <span key={v}>
+              <i>{num(v)}</i>
+            </span>
+          ))}
+        </div>
+        <div class="dev-bars" role="group" aria-label={unit === 'day' ? 'Richtige Antworten je Tag' : 'Richtige Antworten je Woche'}>
+          {list.map((s, i) => (
+            <button
+              key={s.from}
+              class={`dev-bar${pick === i ? ' on' : ''}${pick !== null && pick !== i ? ' off' : ''}`}
+              aria-label={`${long(s)}: ${said(s)}`}
+              aria-pressed={pick === i ? 'true' : 'false'}
+              onPointerDown={(e) => (touch.current = e.pointerType !== 'mouse')}
+              onClick={() => setPick(touch.current && pick === i ? null : i)}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && setPick(i)}
+              onFocus={(e) => (e.currentTarget as HTMLElement).matches(':focus-visible') && setPick(i)}
+            >
+              <span class="dev-slot">
+                <i style={`height:${(s.correct / top) * 100}%;--i:${i}`} />
+              </span>
+              <span class="dev-label" aria-hidden="true">
+                {unit === 'day'
+                  ? i === count - 1
+                    ? 'Heute'
+                    : (count - 1 - i) % 3 === 0
+                      ? short(s.from)
+                      : ''
+                  : (count - 1 - i) % 3 === 0
+                    ? short(s.from)
+                    : ''}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <Segmented
+        label="Zeitraum"
+        value={unit}
+        options={UNITS}
+        onChange={(u) => {
+          setPick(null);
+          setUnit(u);
+        }}
+      />
+    </section>
+  );
+}
+
+function Meter({ value }: { value: number }) {
+  return (
+    <span class="skill-bar" aria-hidden="true">
+      <i style={`width:${Math.max(3, value * 100)}%`} />
+    </span>
+  );
+}
+
+interface Known {
+  id: string;
+  name: string;
+  sub: string;
+  stats: TopicStats;
+}
+
+/** Alle geübten Themen, nach Fach sortiert; ein Fach klappt seine Themen auf. */
+function SubjectList() {
+  const topics = useStore((s) => s.profile.topics);
+  const lists = useStore((s) => s.lists);
+  const materials = useStore((s) => s.materials);
+  const [open, setOpen] = useState<SubjectId | null>(null);
+  const by = useMemo(() => {
+    const m = new Map<SubjectId, Known[]>();
+    for (const [id, stats] of Object.entries(topics)) {
+      const t = topicName(id);
+      if (t && stats.seen) m.set(t.subject, [...(m.get(t.subject) ?? []), { id, name: t.name, sub: t.sub, stats }]);
+    }
+    return m;
+  }, [topics, lists, materials]);
+  const seen = SUBJECTS.filter((s) => by.has(s.id));
+  if (!seen.length) return <p class="section-note">Sobald du Fragen beantwortet hast, steht hier, wie sicher du in jedem Thema bist.</p>;
+  return (
+    <div class="group">
+      {seen.map((s) => {
+        const list = by.get(s.id)!.sort((a, b) => b.stats.last - a.stats.last);
+        const n = list.reduce((x, t) => x + t.stats.seen, 0);
+        const skill = list.reduce((x, t) => x + t.stats.skill * t.stats.seen, 0) / n;
+        const on = open === s.id;
+        return (
+          <div class="skill-group" key={s.id}>
+            <button class="row skill-row" aria-expanded={on ? 'true' : 'false'} onClick={() => setOpen(on ? null : s.id)}>
+              <SubjectTile id={s.id} size={34} />
+              <span class="row-main">
+                <span class="skill-line">
+                  <span class="row-title">{s.name}</span>
+                  <span class="row-value tabular">{percent(skill)}</span>
+                </span>
+                <Meter value={skill} />
+                <span class="row-sub">{`${plural(n, 'Antwort', 'Antworten')} · ${plural(list.length, 'Thema', 'Themen')}`}</span>
+              </span>
+              <IconChevron class={`chev skill-chevron${on ? ' open' : ''}`} />
+            </button>
+            {on && (
+              <ul class="skill-topics">
+                {list.map((t) => (
+                  <li key={t.id}>
+                    <span class="skill-line">
+                      <span class="skill-name">
+                        {t.name}
+                        {s.id !== 'vokabeln' && t.sub !== s.name && <small>{t.sub}</small>}
+                      </span>
+                      <span class="tabular">{percent(t.stats.skill)}</span>
+                    </span>
+                    <Meter value={t.stats.skill} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function WeakTopics() {
+  const topics = useStore((s) => s.profile.topics);
+  const lists = useStore((s) => s.lists);
+  const materials = useStore((s) => s.materials);
+  const weak = useMemo(() => weakTopics(topics, 20).flatMap((w) => (topicName(w.id) ? [{ ...w, t: topicName(w.id)! }] : [])).slice(0, 4), [topics, lists, materials]);
+  const enough = Object.values(topics).some((t) => t.seen >= 4);
+  if (!weak.length) return <p class="section-note">{enough ? 'Gerade nichts: In allen geübten Themen sind mindestens drei von vier Antworten richtig.' : 'Nach ein paar Runden siehst du hier, welche Themen noch Übung brauchen.'}</p>;
+  return (
+    <div class="group">
+      {weak.map(({ id, t, stats }) => (
+        <div class="row" key={id}>
+          <SubjectTile id={t.subject} size={34} />
+          <span class="row-main">
+            <span class="row-title">{t.name}</span>
+            <span class="row-sub">{`${t.sub} · zuletzt ${percent(recentRate(stats))} richtig`}</span>
+          </span>
+          <button class="btn btn-secondary btn-sm" onClick={() => practise(id)} aria-label={`${t.name} üben`}>
+            Üben
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Exams() {
+  const exams = useStore((s) => s.profile.exams);
+  const [all, setAll] = useState(false);
+  if (!exams.length) return null;
+  return (
+    <>
+      <h2 class="section-title">Prüfungen</h2>
+      <div class="group">
+        {(all ? exams : exams.slice(0, 3)).map((e) => (
+          <div class="row" key={e.at}>
+            <span class={`grade-badge g${e.grade}`} aria-label={`Note ${e.grade}`}>
+              {e.grade}
+            </span>
+            <span class="row-main">
+              <span class="row-title">{e.title}</span>
+              <span class="row-sub">{`${day(e.at)} · ${e.correct} von ${e.total} richtig`}</span>
+            </span>
+          </div>
+        ))}
+        {exams.length > 3 && (
+          <button class="row board-more" onClick={() => setAll(!all)}>
+            {all ? 'Weniger anzeigen' : `Alle ${exams.length} anzeigen`}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
 export function Stats() {
   const profile = useStore((s) => s.profile);
   const lists = useStore((s) => s.lists);
@@ -30,14 +280,13 @@ export function Stats() {
   const [all, setAll] = useState(false);
 
   const words = useMemo(() => {
-    let asked = 0, mastered = 0, total = 0;
+    let asked = 0, mastered = 0;
     for (const l of lists)
       for (const e of l.entries) {
-        total++;
         if (e.stats && e.stats.seen > 0) asked++;
         if (isMastered(e)) mastered++;
       }
-    return { asked, mastered, total };
+    return { asked, mastered };
   }, [lists]);
 
   const mistakes = useMemo(() => {
@@ -52,55 +301,56 @@ export function Stats() {
   }, [profile.mistakes]);
 
   const answered = profile.correct + profile.wrong;
-  const rate = answered ? Math.round((profile.correct / answered) * 100) : 0;
   const best = all ? profile.highscores : profile.highscores.slice(0, TOP);
+  const level = levelInfo(profile.xp);
+  const streak = dayStreak(profile.days, Date.now());
+  const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
 
   return (
-    <Screen title="Statistik" back={() => back({ name: 'home' })} backLabel="Start">
-      <div class="stat-hero">
-        <div class="stat-card">
-          <div class="k">Rekord</div>
-          <div class="v">{num(profile.highscore)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="k">Münzen</div>
-          <div class="v coin-v">
-            <i class="coin" />
-            {num(profile.coins)}
-          </div>
-        </div>
-        <div class="stat-card wide">
-          <div class="k">Antworten</div>
-          <div class="v">
-            {answered ? `${rate} %` : '–'}
-            <span class="v-sub">{answered ? ' richtig' : ''}</span>
-          </div>
-          <div class="bar" aria-hidden="true">
-            <i style={`width:${answered ? (profile.correct / answered) * 100 : 0}%;background:var(--green)`} />
-            <i style={`width:${answered ? (profile.wrong / answered) * 100 : 0}%;background:var(--red)`} />
-          </div>
-          <div class="legend-row">
-            <span>
-              <i class="dot" style="background:var(--green)" />
-              <b>{num(profile.correct)}</b> richtig
-            </span>
-            <span>
-              <i class="dot" style="background:var(--red)" />
-              <b>{num(profile.wrong)}</b> falsch
-            </span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="k">Abgefragte Vokabeln</div>
-          <div class="v">{num(words.asked)}</div>
-          <div class="k-sub">von {num(words.total)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="k">Sicher gelernt</div>
-          <div class="v">{num(words.mastered)}</div>
-          <div class="k-sub">mehrfach richtig</div>
+    <Screen title="Fortschritt" back={() => back({ name: 'home' })} backLabel="Start">
+      <div class="level-card">
+        <LevelRing xp={profile.xp} size={76} />
+        <div class="level-text">
+          <h2>{level.title}</h2>
+          <p>
+            Noch <b class="tabular">{num(level.span - level.into)}</b> Erfahrungspunkte bis Level {level.level + 1}
+          </p>
         </div>
       </div>
+      <div class="stat-hero three">
+        <div class="stat-card">
+          <div class="k">Richtig</div>
+          <div class="v">{answered ? percent(profile.correct / answered) : '–'}</div>
+          <div class="k-sub">{`von ${num(answered)}`}</div>
+        </div>
+        <div class="stat-card">
+          <div class="k">Lerntage</div>
+          <div class="v icon-v">
+            <IconFlame />
+            {streak}
+          </div>
+          <div class="k-sub">in Folge</div>
+        </div>
+        <button class="stat-card" onClick={() => go({ name: 'trophies' })} aria-label={`${trophies} von ${ACHIEVEMENTS.length} Erfolgen. Ansehen`}>
+          <div class="k">Erfolge</div>
+          <div class="v icon-v gold">
+            <IconTrophy />
+            {trophies}
+          </div>
+          <div class="k-sub">{`von ${ACHIEVEMENTS.length}`}</div>
+        </button>
+      </div>
+
+      <h2 class="section-title">Entwicklung</h2>
+      <Development />
+
+      <h2 class="section-title">Das lohnt sich zu üben</h2>
+      <WeakTopics />
+
+      <h2 class="section-title">Fächer</h2>
+      <SubjectList />
+
+      <Exams />
 
       <h2 class="section-title">Bestenliste</h2>
       {best.length ? (
@@ -133,6 +383,11 @@ export function Stats() {
         <Row label="Weitester Lauf" value={distance(profile.bestDistance)} />
         <Row label="Gesamtstrecke" value={distance(profile.totalDistance)} />
         <Row label="Beste Serie" value={plural(profile.bestStreak, 'Antwort', 'Antworten')} />
+        {words.asked > 0 && <Row label="Vokabeln sicher gelernt" value={`${num(words.mastered)} von ${num(words.asked)}`} />}
+        {profile.bossWins > 0 && <Row label="Wächter besiegt" value={num(profile.bossWins)} />}
+        {profile.chests > 0 && <Row label="Truhen geöffnet" value={num(profile.chests)} />}
+        {profile.duels > 0 && <Row label="Duelle gespielt" value={num(profile.duels)} />}
+        {TIME_CHOICES.map((t) => profile.bests[`zeit.${t}`] > 0 && <Row key={t} label={`Zeitrennen, ${t} Sekunden`} value={plural(profile.bests[`zeit.${t}`], 'Treffer', 'Treffer')} />)}
         <Row label="Combo-Stufen" value={num(profile.combos)} />
         <Row label="Power-ups eingesammelt" value={num(profile.powerups)} />
         <Row label="Vom Schild gerettet" value={`${num(profile.shieldSaves)}×`} />
@@ -160,11 +415,11 @@ export function Stats() {
       <button class="btn btn-danger btn-block section-gap" onClick={() => setConfirm(true)} disabled={!profile.gamesPlayed && !answered}>
         Statistik zurücksetzen
       </button>
-      <p class="section-note center">Münzen, Figuren, Erfolge und Vokabellisten bleiben erhalten.</p>
+      <p class="section-note center">Level, Münzen, Figuren, Welten, Schätze, Erfolge und deine Inhalte bleiben erhalten.</p>
       <Confirm
         open={confirm}
         title="Statistik zurücksetzen?"
-        text="Rekord, Bestenliste, Zähler, Fehlerliste und der Lernstand aller Vokabeln werden gelöscht. Münzen, Figuren, Erfolge und Listen bleiben."
+        text="Rekorde, Bestenliste, Zähler, Prüfungen, Fehlerliste und der Lernstand aller Themen und Vokabeln werden gelöscht. Level, Münzen, Figuren, Welten, Schätze, Erfolge und deine Inhalte bleiben."
         confirm="Zurücksetzen"
         danger
         onConfirm={resetStats}

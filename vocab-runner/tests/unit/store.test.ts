@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { canPlay, createQuizProvider, labelsFor } from '../../src/ui/quiz-provider';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../../src/game/characters';
+import { dayKey } from '../../src/lernen/stand';
+import { STAGES } from '../../src/modi/abenteuer';
+import { MODES } from '../../src/modi/modi';
+import { TREASURES } from '../../src/modi/schaetze';
 import { ACHIEVEMENTS, achievementById, fraction, newlyReached, progressOf, type RunProgress } from '../../src/vocab/achievements';
 import { memoryKv, type KV } from '../../src/vocab/kv';
 import {
@@ -282,9 +286,13 @@ describe('Erfolge', () => {
       ...defaultProfile(),
       correct: 9999, coinsCollected: 99999, gamesPlayed: 999, bestStreak: 99, highscore: 999999, bestDistance: 99999, totalDistance: 999999,
       powerups: 99, powerKinds: ['magnet', 'shield', 'double', 'boost'], shieldSaves: 9, combos: 99, characters: ['juna', 'ben'],
+      xp: 999999, subjects: ['vokabeln', 'geschichte', 'mathe', 'chemie', 'bio', 'geo'], bossWins: 99, chests: 99, duels: 9, worlds: ['stadt', 'tempel'], modes: MODES.map((m) => m.id),
+      treasures: Object.fromEntries(TREASURES.map((t) => [t.id, 1])), adventure: Object.fromEntries(STAGES.map((s) => [s.id, 3])), bests: { 'zeit.60': 12 },
+      exams: [{ at: 1, subject: 'mathe', title: 'Alle Themen', total: 15, correct: 15, grade: 1, topics: [] }],
+      days: Array.from({ length: 9 }, (_, i) => ({ day: dayKey(Date.now() - (8 - i) * 864e5), correct: 3, wrong: 1, xp: 30, runs: 1 })),
     };
     const fresh = progressOf(defaultProfile());
-    const done = progressOf(champion);
+    const done = progressOf(champion, undefined, 1);
     for (const a of ACHIEVEMENTS) {
       expect(a.name.length, a.id).toBeGreaterThan(2);
       expect(a.desc.length, a.id).toBeGreaterThan(8);

@@ -38,6 +38,41 @@ export function addToDay(days: readonly DayStats[], at: number, add: Partial<Omi
   return [...(cur === last ? days.slice(0, -1) : days), next].slice(-MAX_DAYS);
 }
 
+/** Ein Balken der Entwicklung: ein Tag oder eine Woche. */
+export interface Span {
+  /** erster Tag (Mittag, Ortszeit) */
+  from: number;
+  to: number;
+  correct: number;
+  wrong: number;
+  xp: number;
+}
+
+/** Bilanz der letzten Tage oder Wochen (Montag bis Sonntag), ältester Abschnitt zuerst, Lücken als 0. */
+export function spans(days: readonly DayStats[], now: number, unit: 'day' | 'week', count: number): Span[] {
+  const by = new Map(days.map((d) => [d.day, d]));
+  const at = new Date(now);
+  at.setHours(12, 0, 0, 0);
+  const size = unit === 'day' ? 1 : 7;
+  // Wochen enden am Sonntag dieser Woche
+  if (unit === 'week') at.setDate(at.getDate() + ((7 - at.getDay()) % 7));
+  at.setDate(at.getDate() - size * count + 1);
+  const out: Span[] = [];
+  for (let i = 0; i < count; i++) {
+    const s: Span = { from: at.getTime(), to: at.getTime(), correct: 0, wrong: 0, xp: 0 };
+    for (let k = 0; k < size; k++) {
+      const d = by.get(dayKey(at.getTime()));
+      s.to = at.getTime();
+      s.correct += d?.correct ?? 0;
+      s.wrong += d?.wrong ?? 0;
+      s.xp += d?.xp ?? 0;
+      at.setDate(at.getDate() + 1);
+    }
+    out.push(s);
+  }
+  return out;
+}
+
 /** Tage in Folge mit mindestens einer Antwort (heute oder gestern endend). */
 export function dayStreak(days: readonly DayStats[], now: number): number {
   const have = new Set(days.filter((d) => d.correct + d.wrong > 0).map((d) => d.day));

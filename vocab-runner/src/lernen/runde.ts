@@ -1,7 +1,7 @@
 // Fragen für eine Runde: verbindet Fach, Themen und eigenes Material mit dem Lernstand im Speicher.
 import type { Question } from '../game/quiz';
 import { canPlay, createQuizProvider } from '../ui/quiz-provider';
-import { findList, findMaterial, getState, recordAnswer, startAnswers } from '../vocab/store';
+import { findList, findMaterial, getState, recordAnswer, setActiveList, setChoice, startAnswers } from '../vocab/store';
 import type { AnswerRecord, Choice, VocabList } from '../vocab/types';
 import { loadTasks, subject as subjectDef, topicById } from './faecher';
 import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type CardKind, type Material } from './material';
@@ -73,6 +73,22 @@ export function topicName(id: string): { name: string; sub: string; subject: Sub
   }
   const t = topicById(id);
   return t ? { name: t.name, sub: subjectDef(id.split('.')[0] as SubjectId).name, subject: id.split('.')[0] as SubjectId } : null;
+}
+
+/** Auswahl so einstellen, dass genau dieses Thema drankommt (für „Üben“). */
+export function chooseTopic(id: string): boolean {
+  const t = topicName(id);
+  if (!t) return false;
+  const c = getState().profile.choice;
+  const mat = parseMaterialTopic(id);
+  if (t.subject === 'vokabeln') setActiveList(id.slice(6));
+  setChoice({
+    subject: t.subject,
+    mode: 'lauf',
+    materials: { ...c.materials, [t.subject]: mat?.id },
+    ...(mat || t.subject === 'vokabeln' ? {} : { topics: { ...c.topics, [t.subject]: [id] } }),
+  });
+  return true;
 }
 
 export const lookups = {

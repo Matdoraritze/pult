@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Engine } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
-import { getState, useStore } from '../vocab/store';
+import { getState, useStore, openWorlds } from '../vocab/store';
 import { ToastHost } from './kit';
 import { href, useRoute } from './router';
 import { Adventure } from './screens/Adventure';
@@ -44,6 +44,11 @@ export function App() {
   const [graphicsLost, setGraphicsLost] = useState(false);
   /** Grafikstufe, die gerade gilt */
   const [quality, setQuality] = useState<QualityName | null>(null);
+
+  // Spielstände aus älteren Fassungen: Was Level oder Abenteuer schon öffnen, ist sofort offen
+  useEffect(() => {
+    if (ready) openWorlds();
+  }, [ready]);
 
   // erst wenn die Einstellungen geladen sind: Die Grafikstufe entscheidet, welche Bilder überhaupt geladen werden
   useEffect(() => {
