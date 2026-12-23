@@ -1,6 +1,8 @@
 // Lichtstimmungen: Ein Lauf beginnt am Nachmittag; hinter jedem Tunnel wartet eine andere Tageszeit.
+// In der Tempelstadt heißen sie Vormittag, Goldene Stunde, Mondnacht und Nebelmorgen.
 // Alle Werte sind linear und in „Szenenhelligkeit“ (1 ≈ weiße Fläche im Licht bei Belichtung 1).
 import { Color, Vector3 } from 'three';
+import type { WorldId } from '../../modi/welten';
 import { lerp } from '../util';
 
 export interface Mood {
@@ -196,6 +198,112 @@ export const MOODS: readonly Mood[] = [
     vignette: 0.2,
   },
 ];
+
+/** Tempelstadt: feuchte, grüne Luft; nachts Mondlicht und Feuerschalen. */
+export const TEMPLE_MOODS: readonly Mood[] = [
+  {
+    ...MOODS[0],
+    name: 'Vormittag im Dschungel',
+    sunDir: dir(-38, 47),
+    sunCol: c(2.72, 2.3, 1.72),
+    ambSky: c(0.42, 0.6, 0.66),
+    ambGround: c(0.24, 0.3, 0.16),
+    ambSun: c(0.24, 0.22, 0.15),
+    zenith: c(0.1, 0.4, 0.72),
+    horizon: c(0.8, 0.98, 0.9),
+    horizonSun: c(1.25, 1.12, 0.78),
+    ground: c(0.26, 0.34, 0.2),
+    cloudLit: c(1.6, 1.44, 1.14),
+    cloudShade: c(0.5, 0.66, 0.74),
+    fogA: c(0.6, 0.84, 0.78),
+    fogB: c(1.2, 1.1, 0.82),
+    fogStart: 22,
+    fogDensity: 0.0094,
+    wet: 0.15,
+    contrast: 1.05,
+    saturation: 1.1,
+    shadowTint: c(0.95, 1.02, 1.03),
+    lightTint: c(1.02, 1.0, 0.97),
+    shafts: 0.18,
+    vignette: 0.24,
+  },
+  {
+    ...MOODS[1],
+    name: 'Goldene Stunde',
+    sunDir: dir(-166, 17),
+    sunCol: c(4.6, 2.5, 0.95),
+    ambSky: c(0.5, 0.52, 0.68),
+    ambGround: c(0.36, 0.3, 0.16),
+    ambSun: c(0.9, 0.55, 0.22),
+    zenith: c(0.16, 0.28, 0.52),
+    horizon: c(1.05, 0.7, 0.42),
+    horizonSun: c(1.5, 0.84, 0.32),
+    ground: c(0.32, 0.26, 0.16),
+    cloudLit: c(1.6, 0.92, 0.48),
+    cloudShade: c(0.5, 0.42, 0.46),
+    fogA: c(0.74, 0.62, 0.46),
+    fogB: c(1.22, 0.76, 0.34),
+    fogStart: 16,
+    fogDensity: 0.01,
+    lamps: 0.4,
+    saturation: 1.13,
+    shadowTint: c(0.97, 1.0, 1.03),
+    lightTint: c(1.05, 1.0, 0.91),
+    shafts: 0.65,
+  },
+  {
+    ...MOODS[2],
+    name: 'Mondnacht',
+    sunDir: dir(152, 38),
+    sunCol: c(0.3, 0.52, 0.78),
+    ambSky: c(0.07, 0.17, 0.3),
+    ambGround: c(0.04, 0.09, 0.08),
+    ambSun: c(0.07, 0.13, 0.17),
+    zenith: c(0.014, 0.05, 0.15),
+    horizon: c(0.1, 0.27, 0.4),
+    horizonSun: c(0.3, 0.5, 0.62),
+    ground: c(0.04, 0.1, 0.1),
+    disc: c(9, 11, 13),
+    halo: 0.35,
+    cloudLit: c(0.26, 0.4, 0.5),
+    cloudShade: c(0.05, 0.1, 0.18),
+    fogA: c(0.08, 0.2, 0.27),
+    fogB: c(0.2, 0.37, 0.44),
+    fogStart: 20,
+    fogDensity: 0.0088,
+    wet: 0.7,
+    exposure: 1.36,
+    saturation: 1.12,
+    shadowTint: c(0.92, 1.02, 1.08),
+    lightTint: c(1.05, 1.0, 0.93),
+    shafts: 0.12,
+  },
+  {
+    ...MOODS[3],
+    name: 'Nebelmorgen',
+    sunDir: dir(118, 24),
+    sunCol: c(3.5, 2.6, 1.7),
+    ambSky: c(0.46, 0.58, 0.68),
+    ambGround: c(0.26, 0.3, 0.2),
+    ambSun: c(0.5, 0.42, 0.26),
+    zenith: c(0.26, 0.5, 0.74),
+    horizon: c(0.98, 0.98, 0.88),
+    horizonSun: c(1.7, 1.36, 0.92),
+    ground: c(0.36, 0.4, 0.3),
+    cloudLit: c(1.5, 1.24, 0.98),
+    cloudShade: c(0.58, 0.66, 0.74),
+    fogA: c(0.78, 0.88, 0.84),
+    fogB: c(1.32, 1.12, 0.82),
+    fogStart: 12,
+    fogDensity: 0.0112,
+    lamps: 0.15,
+    wet: 0.35,
+    shadowTint: c(0.98, 1.02, 1.02),
+    shafts: 0.32,
+  },
+];
+
+export const moodsOf = (world: WorldId): readonly Mood[] => (world === 'tempel' ? TEMPLE_MOODS : MOODS);
 
 export function cloneMood(m: Mood): Mood {
   const out = { ...m } as Record<string, unknown>;

@@ -9,9 +9,12 @@ import type { Action } from './runner';
 import { cue, soundState } from './klang/regie';
 import { GameSim, type AnswerLog, type SimEvent } from './sim';
 import { clamp, damp, elapsed, hashString, smoothstep } from './util';
+import { ZONE_OF, type Region } from '../modi/abenteuer';
+import type { WorldId } from '../modi/welten';
 import { Ambient } from './view/ambient';
 import { PowerAura } from './view/aura';
 import { ThinkRing } from './view/bedenk';
+import { BossShow } from './view/boss';
 import { CameraRig } from './view/camera';
 import { Character } from './view/figur/figur';
 import { Fx } from './view/fx';
@@ -20,6 +23,7 @@ import { Halos } from './view/halos';
 import { MomentShow } from './view/moment';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
+import { TreasureItems } from './view/schatz';
 import { Stage } from './view/stage';
 import { FRAME_GOAL, FRAME_LIMIT, Governor, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
@@ -181,6 +185,8 @@ export class Engine {
   readonly halos = new Halos(140);
   readonly moments: MomentShow;
   readonly ambient: Ambient;
+  readonly treasure: TreasureItems;
+  readonly boss: BossShow;
   readonly controls: Controls;
   sim: GameSim;
   mode: Mode = 'attract';
@@ -234,12 +240,13 @@ export class Engine {
   constructor(
     private container: HTMLElement,
     graphics: GraphicsSetting = 'auto',
+    world: WorldId = 'stadt',
   ) {
     this.setting = graphics;
     const { canvas, gl, quality } = openCanvas((c) => this.pickQuality(c));
     this.renderer = new WebGLRenderer({ canvas, context: gl });
     this.renderer.toneMapping = NoToneMapping;
-    this.stage = new Stage(this.renderer, this.scene, quality);
+    this.stage = new Stage(this.renderer, this.scene, quality, world);
     this.renderer.setClearColor(CLEAR);
     canvas.className = 'game-canvas';
     canvas.setAttribute('aria-label', 'Spielfeld');
@@ -247,25 +254,29 @@ export class Engine {
 
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     // Jeder Besuch hat seine eigene Strecke; ?seed= macht sie (und den Lauf) wiederholbar
-    this.world = new World(givenSeed() ?? randomSeed(), this.stage.quality.samples > 0);
+    this.world = new World(givenSeed() ?? randomSeed(), this.stage.quality.samples > 0, world);
     // Eigene Materialien für instanzierte Objekte: Teilen sie sich eins mit den Häusern, muss three.js in jedem Bild
     // mehrmals zwischen zwei Programmvarianten desselben Materials umschalten (kostet spürbar Rechenzeit)
     const mats = propMaterials(this.world.signs);
-    this.props = new Props(mats, this.halos);
-    this.gates = new Gates(FONT_STACK, aniso);
+    this.props = new Props(mats, this.halos, world);
+    this.gates = new Gates(FONT_STACK, aniso, world);
     this.fx = new Fx();
     this.powerItems = new PowerItems(mats, this.halos);
     this.powerAura = new PowerAura(mats.gold, this.halos);
     this.moments = new MomentShow(this.fx, this.halos);
     this.moments.onBurst = (side) => this.sfx.firework(side);
     this.ambient = new Ambient(mats);
+    this.ambient.setWorld(world);
+    this.sfx.setWorld(world);
+    this.treasure = new TreasureItems(mats, this.halos);
+    this.boss = new BossShow(this.halos, this.fx, world);
     void this.applyQuality();
     this.renderer.setPixelRatio(this.governor.ratio);
 
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
     this.shadow.frustumCulled = false;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.moments.group, this.fx.group, this.halos.mesh);
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.treasure.group, this.boss.group, this.moments.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
     this.stage.casters = this.world.casters;
     this.stage.movers = [this.simRoot];
@@ -387,6 +398,70 @@ export class Engine {
     for (const f of back) f();
   }
 
+  /** Gegend, die gerade bevorzugt gebaut wird */
+  private region: Region | null = null;
+  private clearSky = false;
+  private trip: Promise<unknown> = Promise.resolve();
+  /** Umbau läuft: nichts zeichnen */
+  private moving = false;
+
+  /** Spielwelt, die gerade steht */
+  get place(): WorldId {
+    return this.world.theme;
+  }
+
+  /**
+   * In eine andere Welt oder Gegend reisen: Das Bild blendet ab, die Strecke wird neu gebaut, das Bild blendet auf.
+   * @param clearSky nur Gegenden ohne Dach (der Wächter braucht Platz über dem Weg)
+   * Ergebnis: Hat es geklappt? (Ohne Netz fehlen Bilder einer Welt, die auf diesem Gerät noch nie zu sehen war.)
+   */
+  travel(world: WorldId, region: Region | null = null, clearSky = false): Promise<boolean> {
+    const next = this.trip.then(() => this.move(world, region, clearSky));
+    this.trip = next.catch(() => {});
+    return next;
+  }
+
+  private async move(world: WorldId, region: Region | null, clearSky: boolean): Promise<boolean> {
+    if (world === this.world.theme && region === this.region && clearSky === this.clearSky) return true;
+    const canvas = this.renderer.domElement;
+    const fade = (to: number, ms: number) => {
+      canvas.style.transition = `opacity ${ms}ms ease`;
+      canvas.style.opacity = String(to);
+      return new Promise((r) => setTimeout(r, this.active ? ms + 20 : 0));
+    };
+    await fade(0, 260);
+    this.moving = true;
+    let ok = true;
+    try {
+      if (world !== this.world.theme) await this.stage.setWorld(world);
+    } catch (err) {
+      console.warn('Spielwelt nicht erreichbar, die bisherige bleibt:', err);
+      ok = false;
+    }
+    if (ok) {
+      this.region = region;
+      this.clearSky = clearSky;
+      this.stage.setMood(0);
+      this.world.setTheme(world, region && ZONE_OF[region], clearSky);
+      this.props.setWorld(world);
+      this.gates.setWorld(world);
+      this.ambient.setWorld(world);
+      this.boss.setWorld(world);
+      this.sfx.setWorld(world);
+      await this.world.prepare(this.offset + this.sim.P);
+      if (!this.lost) {
+        this.world.update(this.offset + this.sim.P, this.rig.cam);
+        this.world.uploadAll();
+        this.upload();
+      }
+    }
+    this.moving = false;
+    this.last = performance.now();
+    if (!this.lost) this.frame(0);
+    void fade(1, 420);
+    return ok;
+  }
+
   private attractSim() {
     return new GameSim({ tempo: 'relaxed', interval: 10, seed: 7, quiz: null, obstacles: false });
   }
@@ -403,6 +478,8 @@ export class Engine {
     this.rig.attractTarget = 1;
     this.controls.enabled = false;
     this.clearGates();
+    this.boss.stop();
+    this.treasure.clear();
     this.sfx.resume();
     this.sfx.setScene('menu');
   }
@@ -417,8 +494,12 @@ export class Engine {
     this.clearGates();
     this.moments.stop();
     this.rig.endMoment();
+    const lane = this.nearLane();
     this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz, think: o.think, rules: o.rules });
-    this.sim.runner.reset(this.nearLane());
+    this.sim.runner.reset(lane);
+    this.treasure.clear();
+    if (this.sim.bossMax) this.boss.start();
+    else this.boss.stop();
     this.hidden.clear();
     this.readableSent.clear();
     this.powerKinds = [];
@@ -523,7 +604,7 @@ export class Engine {
     this.stage.setSize(Math.floor(w * pr), Math.floor(h * pr));
     this.rig.setView(w / h, h);
     // Größenänderung leert die Zeichenfläche – sofort neu zeichnen, sonst blitzt ein leeres Bild auf
-    if (draw && this.active && this.raf) this.stage.render(this.rig.cam);
+    if (draw && this.active && this.raf && !this.moving) this.stage.render(this.rig.cam);
   }
 
   private loop = (now: number) => {
@@ -531,7 +612,7 @@ export class Engine {
     this.raf = requestAnimationFrame(this.loop);
     const raw = elapsed(now, this.last);
     this.last = now;
-    if (this.lost) return;
+    if (this.lost || this.moving) return;
     const t = performance.now();
     // Auflösung vor dem Zeichnen anpassen (danach würde das fertige Bild gelöscht)
     this.adapt(raw);
@@ -627,6 +708,8 @@ export class Engine {
     this.powerItems.update(sdt, P, s.spawner.powerups, r);
     for (let i = 0; i < 4; i++) this.character.point(i, this.heads[i]);
     this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0, moment: s.moment ? s.momentK : 0 });
+    this.treasure.update(sdt, P, s.spawner.keys, s.chests, { x: r.x, y: up });
+    if (this.boss.active) this.boss.update({ dt: this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, x: r.x, y: up, P, gate: s.plan.gates.some((g) => g.state === 'asked'), think: this.rig.think, health: s.bossMax ? s.bossHp / s.bossMax : 0 });
     this.trailFx(sdt);
     const look = this.stage.look;
     look.edge.w = 0;
@@ -654,9 +737,9 @@ export class Engine {
     cam.updateMatrixWorld();
     this.world.keep = this.mode === 'attract' ? 130 : 30;
     this.world.update(absS, cam);
-    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), chunks: this.world.chunks });
+    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), night: this.stage.mood.lamps, chunks: this.world.chunks });
 
-    this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt));
+    this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt, this.world.waterAt(absS)));
     this.previewing = Math.max(0, this.previewing - dt);
     this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8) });
     this.world.changed = false;
@@ -942,6 +1025,15 @@ export class Engine {
           break;
         case 'answer': {
           const g = e.gate;
+          if (s.rules.secret) {
+            // Prüfung: Das Tor verrät nichts, die Antwort ist nur abgegeben
+            this.gates.accept(g);
+            this.fx.pass(LANE_X[g.chosen], -g.s - 0.5);
+            if (this.haptics) haptic(10);
+            this.cb.onAnswer?.(g, { streak: s.streak, multiplier: s.multiplier, points: 0 });
+            this.emitHud();
+            break;
+          }
           const big = g.correct && !!streakMoment(s.streak);
           this.gates.resolve(g, big);
           this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big);
@@ -957,6 +1049,56 @@ export class Engine {
           this.emitHud();
           break;
         }
+        case 'key':
+          this.treasure.pop(e.key);
+          this.fx.coin(LANE_X[e.key.lane], e.key.y, -e.key.s);
+          this.character.glow(1.0, 0.72, 0.2, 0.9);
+          if (this.haptics) haptic([12, 24, 12]);
+          this.cb.onKey?.(s.keys);
+          this.emitHud();
+          break;
+        case 'chest':
+          this.fx.puff(e.chest.x, 0.4, -e.chest.s);
+          break;
+        case 'chest-open':
+          this.fx.loot(e.chest.x, -e.chest.s);
+          this.character.play('fist');
+          this.rig.fovKick(1);
+          if (this.haptics) haptic([20, 30, 20, 30, 40]);
+          this.cb.onChest?.(true, s.chestsOpened);
+          this.emitHud();
+          break;
+        case 'chest-locked':
+          if (this.haptics) haptic(20);
+          this.cb.onChest?.(false, s.chestsOpened);
+          break;
+        case 'boss-hit':
+          this.boss.hit(s.runner.x, -s.P - 1, e.crit);
+          this.cb.onBossHit?.(e.damage, e.left, e.crit);
+          this.emitHud();
+          break;
+        case 'boss-strike':
+          this.boss.strike();
+          this.rig.shake(0.3);
+          if (this.haptics) haptic([40, 40, 70]);
+          this.cb.onBossStrike?.(e.livesLeft);
+          this.emitHud();
+          break;
+        case 'boss-down':
+          this.boss.down();
+          this.rig.shake(0.35);
+          if (this.haptics) haptic([30, 40, 30, 40, 90]);
+          break;
+        case 'finish':
+          this.controls.enabled = false;
+          if (e.won && !s.rules.secret) {
+            this.character.play('spin');
+            this.fx.streak(s.runner.x, -s.P, 1);
+            this.fx.confetti(s.runner.x, 1.6, -s.P - 1);
+          }
+          this.cb.onFinish?.(e.won);
+          this.emitHud();
+          break;
         case 'bump':
           this.character.motion?.bumped(Math.sign(LANE_X[e.o.lane] - s.runner.x) || 1);
           this.rig.shake(0.16);

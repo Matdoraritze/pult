@@ -18,6 +18,7 @@ import {
 } from 'three';
 import { Batch } from './batch';
 import { buildSail, buildSteamer } from './models/boats';
+import type { WorldId } from '../../modi/welten';
 import type { PropMaterials } from './props';
 import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, register, shared } from './shading';
 import { Kit } from './world/kit';
@@ -41,6 +42,9 @@ function birdGeometry(): BufferGeometry {
 }
 
 const BIRDS = 11;
+
+/** 0 = Wortstadt, 1 = Tempelstadt: bestimmt Farben der Vögel, Blätter und Glühwürmchen */
+const wild = { value: 0 };
 
 class Flock {
   readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
@@ -66,7 +70,7 @@ class Flock {
       g,
       register(
         new ShaderMaterial({
-          uniforms: shared({ uHead: { value: new Vector3(0, 0, -1) } }),
+          uniforms: shared({ uHead: { value: new Vector3(0, 0, -1) }, uWild: wild }),
           side: 2,
           vertexShader: /* glsl */ `
 ${BEND_GLSL}
@@ -76,6 +80,8 @@ uniform vec3 uHead;
 attribute float aWing;
 attribute vec4 iPos;
 varying float vS;
+varying vec3 vBird;
+uniform float uWild;
 void main() {
   // Flügelschlag mit Gleitphasen
   float glide = smoothstep(-0.2, 0.5, sin(uTime * 0.7 + iPos.w * 5.0));
@@ -89,14 +95,19 @@ void main() {
   vec3 q = bendWorld(w);
   vFog = fogAt(q, w);
   vS = 0.75 + 0.25 * beat * aWing;
+  // Papageien: roter, blauer oder grüner Leib, Flügelspitzen abgesetzt
+  vec3 body = iPos.w < 0.4 ? vec3(0.85, 0.09, 0.05) : iPos.w < 0.7 ? vec3(0.04, 0.32, 0.85) : vec3(0.10, 0.62, 0.16);
+  vec3 tip = iPos.w < 0.4 ? vec3(0.06, 0.22, 0.8) : iPos.w < 0.7 ? vec3(1.0, 0.66, 0.05) : vec3(0.9, 0.2, 0.08);
+  vBird = mix(vec3(0.16, 0.17, 0.2), mix(body, tip, smoothstep(0.35, 0.8, aWing)) * 1.5, uWild);
   gl_Position = project(q);
 }`,
           fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
 varying vec4 vFog;
 varying float vS;
+varying vec3 vBird;
 void main() {
-  vec3 col = vec3(0.16, 0.17, 0.2) * (uAmbSky + uSunCol * 0.12) * vS;
+  vec3 col = vBird * (uAmbSky + uSunCol * 0.12) * vS;
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
         }),
@@ -161,7 +172,7 @@ function motesMesh(count: number): Mesh<InstancedBufferGeometry, ShaderMaterial>
     g,
     register(
       new ShaderMaterial({
-        uniforms: shared(),
+        uniforms: shared({ uWild: wild }),
         transparent: true,
         depthWrite: false,
         blending: CustomBlending,
@@ -175,7 +186,8 @@ attribute vec4 iSeed;
 varying vec2 vQ;
 varying vec3 vP;
 varying float vF;
-flat varying float vLeaf, vHue;
+flat varying float vLeaf, vHue, vGlow;
+uniform float uWild;
 const vec3 BOX = vec3(22.0, 8.5, 46.0);
 void main() {
   vLeaf = step(iSeed.w, 0.30);
@@ -197,11 +209,13 @@ void main() {
   vF *= mix(1.0, 1.0 - smoothstep(0.0, 4.0, td), vLeaf);
   vP = bendWorld(w);
   vec4 e = viewMatrix * vec4(vP, 1.0);
+  // Glühwürmchen: jedes blinkt in seinem eigenen Takt
+  vGlow = uWild * (1.0 - vLeaf) * step(0.55, iSeed.x) * smoothstep(0.1, 0.9, sin(uTime * (0.8 + iSeed.y * 1.6) + iSeed.z * 40.0)) * smoothstep(5.5, 1.5, q.y);
   float r = iSeed.z * 6.28 + uTime * (1.2 + iSeed.x * 2.0);
   vec2 c = vec2(cos(r), sin(r));
   vec2 k = position.xy * vec2(1.0, mix(1.0, 0.25 + 0.75 * abs(cos(r * 1.3 + iSeed.y * 6.0)), vLeaf));
   vQ = position.xy;
-  e.xy += vec2(k.x * c.x - k.y * c.y, k.x * c.y + k.y * c.x) * mix(0.016 + 0.014 * iSeed.y, 0.07 + 0.045 * iSeed.y, vLeaf);
+  e.xy += vec2(k.x * c.x - k.y * c.y, k.x * c.y + k.y * c.x) * mix(0.016 + 0.014 * iSeed.y + 0.05 * vGlow, 0.07 + 0.045 * iSeed.y, vLeaf);
   gl_Position = projectionMatrix * e;
 }`,
         fragmentShader: /* glsl */ `
@@ -209,7 +223,8 @@ ${LIGHT_GLSL}
 varying vec2 vQ;
 varying vec3 vP;
 varying float vF;
-flat varying float vLeaf, vHue;
+flat varying float vLeaf, vHue, vGlow;
+uniform float uWild;
 void main() {
   float td = tunnelDepth(vP);
   float open = daylight(td);
@@ -220,14 +235,17 @@ void main() {
     float w = 0.55 * sqrt(max(0.0, 1.0 - vQ.y * vQ.y)) * (1.0 - 0.35 * vQ.y);
     float a = smoothstep(w, w - 0.12, abs(vQ.x)) * vF;
     if (a < 0.02) discard;
-    vec3 alb = mix(vec3(0.62, 0.36, 0.08), mix(vec3(0.34, 0.42, 0.10), vec3(0.72, 0.30, 0.24), step(0.7, vHue)), step(0.35, vHue)) * (0.8 + 0.4 * smoothstep(0.02, 0.10, abs(vQ.x)));
+    vec3 alb = mix(vec3(0.62, 0.36, 0.08), mix(vec3(0.34, 0.42, 0.10), vec3(0.72, 0.30, 0.24), step(0.7, vHue)), step(0.35, vHue)) ;
+    // Blütenblätter und sattgrünes Laub im Dschungel
+    alb = mix(alb, mix(vec3(0.95, 0.30, 0.45), mix(vec3(0.20, 0.50, 0.10), vec3(1.0, 0.72, 0.30), step(0.7, vHue)), step(0.35, vHue)), uWild) * (0.8 + 0.4 * smoothstep(0.02, 0.10, abs(vQ.x)));
     vec3 c = finish(alb * (uAmbSky * 0.9 + uAmbSun * 0.6 + uSunCol * (0.18 + back))).rgb;
     gl_FragColor = vec4(c * a, a);
   } else {
     float d = dot(vQ, vQ);
     if (d > 1.0) discard;
     float a = (1.0 - d) * (1.0 - d) * vF;
-    vec3 c = (uSunCol * (0.035 + 0.55 * back) * open + uAmbSky * 0.10 * open + TUBE * (0.12 * smoothstep(0.0, 4.0, td))) * a;
+    vec3 c = (uSunCol * (0.035 + 0.55 * back) * open + uAmbSky * 0.10 * open + uTube * (0.12 * smoothstep(0.0, 4.0, td))) * a;
+    c += vec3(0.75, 1.0, 0.28) * (vGlow * a * (0.15 + 1.5 * max(uLamp.y, 0.5 * smoothstep(0.0, 4.0, td))));
 #ifdef DIRECT
     c *= 0.5;
 #endif
@@ -242,10 +260,82 @@ void main() {
   return m;
 }
 
+/** Schmetterlinge am Wegrand: zwei Flügel, die auf- und zuklappen; jeder flattert um seinen festen Platz an der Strecke. */
+function butterflies(count: number): Mesh<InstancedBufferGeometry, ShaderMaterial> {
+  const g = new InstancedBufferGeometry();
+  // je Flügel ein Viereck: x = Abstand vom Leib (mit Vorzeichen), y = Länge
+  g.setAttribute('position', new BufferAttribute(new Float32Array([0, -1, 0, -1, -1, 0, -1, 1, 0, 0, 1, 0, 0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  const seed = new Float32Array(count * 4);
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+  g.setAttribute('iSeed', new InstancedBufferAttribute(seed, 4));
+  g.instanceCount = count;
+  const m = new Mesh(
+    g,
+    register(
+      new ShaderMaterial({
+        uniforms: shared(),
+        side: 2,
+        vertexShader: /* glsl */ `
+${BEND_GLSL}
+${FOG_GLSL}
+uniform float uTime;
+attribute vec4 iSeed;
+varying vec2 vQ;
+varying float vS;
+flat varying vec3 vC;
+const float LEN = 72.0;
+void main() {
+  float t = uTime * (0.55 + iSeed.x * 0.4) + iSeed.y * 40.0;
+  float side = iSeed.z < 0.5 ? -1.0 : 1.0;
+  float z0 = iSeed.w * LEN;
+  float o = cameraPosition.z - LEN + 6.0;
+  vec3 w = vec3(side * (4.7 + fract(iSeed.z * 2.0) * 3.6), 0.9 + 1.5 * iSeed.y, o + mod(z0 - o, LEN));
+  w += vec3(sin(t * 1.3) * 0.7 + sin(t * 3.1) * 0.2, 0.35 * sin(t * 2.3) + 0.12 * sin(t * 7.0), cos(t * 1.1) * 0.8);
+  vec2 dir = normalize(vec2(cos(t * 1.3) * 0.9 + 0.01, -sin(t * 1.1) * 0.9));
+  float flap = sin(uTime * (13.0 + iSeed.x * 5.0) + iSeed.y * 20.0) * 0.5 + 0.35;
+  float size = 0.12 + 0.07 * iSeed.x;
+  vec2 td = min(uTunnel.xz - w.z, w.z - uTunnel.yw);
+  size *= step(max(td.x, td.y), -1.0);
+  float open = cos(flap * 1.35);
+  vec3 r = vec3(-dir.y, 0.0, dir.x);
+  w += (r * position.x * open + vec3(0.0, abs(position.x) * sin(flap * 1.35), 0.0) + vec3(dir.x, 0.15, dir.y) * position.y * 0.8) * size;
+  vQ = vec2(abs(position.x), position.y);
+  vec3 p = bendWorld(w);
+  vFog = fogAt(p, w);
+  vS = 0.65 + 0.5 * open;
+  vC = iSeed.w < 0.3 ? vec3(0.05, 0.45, 0.95) : iSeed.w < 0.6 ? vec3(1.0, 0.42, 0.05) : iSeed.w < 0.8 ? vec3(0.95, 0.8, 0.15) : vec3(0.85, 0.2, 0.6);
+  gl_Position = project(p);
+}`,
+        fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec4 vFog;
+varying vec2 vQ;
+varying float vS;
+flat varying vec3 vC;
+void main() {
+  // Vorder- und Hinterflügel
+  float up = length((vQ - vec2(0.48, 0.38)) / vec2(0.52, 0.58));
+  float low = length((vQ - vec2(0.36, -0.48)) / vec2(0.38, 0.44));
+  float d = min(up, low);
+  if (d > 1.0 && vQ.x > 0.05) discard;
+  vec3 a = mix(vC, vec3(0.03, 0.02, 0.03), max(smoothstep(0.72, 0.86, d), step(vQ.x, 0.05)));
+  vec3 col = a * (uAmbSky * 1.1 + uAmbSun * 0.5 + uSunCol * 0.32) * vS;
+  gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
+}`,
+      }),
+    ),
+  );
+  m.frustumCulled = false;
+  return m;
+}
+
 export interface AmbientInput {
   dt: number;
   cam: Vector3;
   dark: boolean;
+  /** 0 Tag … 1 Nacht */
+  night: number;
   chunks: readonly ChunkInfo[];
 }
 
@@ -259,6 +349,8 @@ export class Ambient {
   readonly group = new Group();
   private flock = new Flock();
   private motes: Mesh;
+  private flies = butterflies(26);
+  private jungle = false;
   private boats: Batch[];
   private time = 0;
 
@@ -271,12 +363,20 @@ export class Ambient {
       if (k.glass.ni) parts.push([k.glass.build(), mats.glass]);
       return new Batch(parts, 4);
     });
-    this.group.add(this.flock.mesh, this.motes, ...this.boats.flatMap((b) => b.meshes));
+    this.flies.visible = false;
+    this.group.add(this.flock.mesh, this.motes, this.flies, ...this.boats.flatMap((b) => b.meshes));
+  }
+
+  setWorld(world: WorldId) {
+    this.jungle = world === 'tempel';
+    wild.value = this.jungle ? 1 : 0;
   }
 
   update(p: AmbientInput) {
     this.time += p.dt;
     this.flock.update(p.dt, p.cam, p.dark);
+    // nachts schlafen die Falter, dann leuchten die Glühwürmchen
+    this.flies.visible = this.jungle && !p.dark && p.night < 0.5;
     for (const b of this.boats) b.begin();
     for (const c of p.chunks) {
       if (c.kind !== 'bridge') continue;

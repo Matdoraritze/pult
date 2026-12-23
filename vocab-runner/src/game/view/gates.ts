@@ -19,11 +19,13 @@ import {
   type Texture,
 } from 'three';
 import { KEEP_BEHIND, LANE_X, VIEW_AHEAD } from '../config';
+import type { WorldId } from '../../modi/welten';
 import type { GateSlot } from '../quiz';
 import { damp, smoothstep } from '../util';
 import { layoutBoardText } from './board-text';
 import { roundedRect } from './canvas';
 import { buildGate, buildPanels } from './models/gate';
+import { buildTempleGate, buildTemplePanels } from './models/tempel';
 import { BEND_GLSL, BIAS_GLSL, LIGHT_GLSL, register, shared, solidMaterial } from './shading';
 import { CAST_MOVING } from './shadows';
 import { Kit } from './world/kit';
@@ -449,14 +451,29 @@ export class Gates {
   constructor(
     private font: string,
     private anisotropy: number,
+    private world: WorldId = 'stadt',
   ) {
-    const k = new Kit(5, false);
-    buildGate(k);
-    this.frameGeo = k.g.build();
-    const p = new Kit(5, false);
-    buildPanels(p, LANE_X, BOARD_W, BOARD_H);
-    this.panelGeo = p.g.build();
+    [this.frameGeo, this.panelGeo] = this.build();
     this.idle = idleTexture(anisotropy);
+  }
+
+  /** Gestell und Tafelrahmen im Stil der Welt */
+  private build(): [BufferGeometry, BufferGeometry] {
+    const temple = this.world === 'tempel';
+    const k = new Kit(5, false);
+    (temple ? buildTempleGate : buildGate)(k);
+    const p = new Kit(5, false);
+    (temple ? buildTemplePanels : buildPanels)(p, LANE_X, BOARD_W, BOARD_H);
+    return [k.g.build(), p.g.build()];
+  }
+
+  setWorld(world: WorldId) {
+    if (world === this.world) return;
+    this.world = world;
+    const old = [this.frameGeo, this.panelGeo];
+    [this.frameGeo, this.panelGeo] = this.build();
+    for (const i of this.pool) for (const [n, m] of i.solids.entries()) m.geometry = n ? this.panelGeo : this.frameGeo;
+    for (const g of old) g.dispose();
   }
 
   private make(): Instance {
@@ -530,6 +547,19 @@ export class Gates {
       b.lang = g.question.lang;
       b.next = g.question.answers[i];
     }
+  }
+
+  /** Prüfung: Antwort abgegeben. Das gewählte Tor leuchtet neutral auf, nichts verrät, ob sie stimmt. */
+  accept(g: GateSlot) {
+    const inst = this.find(g);
+    if (!inst || !g.question) return;
+    inst.resolvedAt = this.time;
+    inst.resolvedReal = this.real;
+    inst.quick = true;
+    inst.boards.forEach((b, i) => {
+      if (i === g.chosen) (b.u.uFlash.value as Vector3).set(0.5, 0.8, 1.3);
+      else b.u.uDim.value = DIM;
+    });
   }
 
   /** Durchgelaufen: gewähltes Tor grün oder rot, das richtige zusätzlich grün. @param quick Tor rasch ausblenden */

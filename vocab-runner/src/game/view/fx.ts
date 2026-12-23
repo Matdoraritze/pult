@@ -157,7 +157,7 @@ void main() {
     float n = sin(vQ.x * 4.1 + vR * 40.0) * sin(vQ.y * 3.7 + vR * 23.0) + 0.5 * sin(vQ.x * 9.0 - vR * 11.0) * sin(vQ.y * 8.0 + vR * 31.0);
     a = smoothstep(1.0, 0.0, d2 + n * 0.22) * fade * fade * smoothstep(0.0, 0.12, vT) * 0.42;
     float td = tunnelDepth(vP);
-    vec3 light = (uAmbSky * 0.8 + uAmbSun * 0.5 + uSunCol * (0.16 + 0.10 * vQ.y)) * daylight(td) + TUBE * 0.45 * smoothstep(-1.0, 3.0, td);
+    vec3 light = (uAmbSky * 0.8 + uAmbSun * 0.5 + uSunCol * (0.16 + 0.10 * vQ.y)) * daylight(td) + uTube * 0.45 * smoothstep(-1.0, 3.0, td);
     vec3 c = finish(vC * light).rgb;
     o = vec4(c * a, a);
   } else {
@@ -419,6 +419,29 @@ export class Fx {
     this.p.emit(Math.round(16 * k), x, 0.1, z + 0.3, { kind: DUST, color: STONE, size: 0.42, life: 0.75, v: [0, 0.9 * k, 3.4 * k], spread: 1.5, drag: 2.2, jitter: 0.25 });
     if (!strong) return;
     this.p.emit(10, x, 0.12, z + 0.2, { kind: SPARK, color: GOLD, size: 0.05, life: 0.4, v: [0, 1.6, 5], spread: 2.2, gravity: 8, drag: 1.2, jitter: 0.15 });
+  }
+
+  /** Prüfung: Antwort abgegeben – ein ruhiger, neutraler Lichtring. */
+  pass(x: number, z: number) {
+    this.wave(x, 1.5, z - 1.5, [0.5, 0.8, 1.3], 2, 0.45);
+    this.wave(x, 0.06, z - 1.5, [0.4, 0.65, 1.0], 2.4, 0.5, true);
+  }
+
+  /** Lichtkugel trifft: Blitz, Splitter und Funken in ihrer Farbe. */
+  blast(x: number, y: number, z: number, color: RGB, strong: boolean) {
+    const k = strong ? 1 : 0.6;
+    this.p.emit(1, x, y, z, { kind: GLOW, color, size: 3.4 * k, life: 0.28, jitter: 0 }, true);
+    this.p.emit(Math.round(34 * k), x, y, z, { kind: SPARK, color, size: 0.1, life: 0.8, v: [0, 1.5, 3], spread: 9 * k, gravity: 8, jitter: 0.4 });
+    this.p.emit(Math.round(16 * k), x, y, z, { kind: SHARD, color: [0.9, 0.82, 0.66], size: 0.22, life: 1.1, v: [0, 2.5, 4], spread: 6 * k, gravity: 11, jitter: 0.6 });
+    this.wave(x, y, z + 0.2, [color[0] * 0.6, color[1] * 0.6, color[2] * 0.6], 3.2 * k + 1, 0.45);
+  }
+
+  /** Truhe springt auf: Münzen und Edelsteine sprühen heraus. */
+  loot(x: number, z: number) {
+    this.p.emit(22, x, 0.8, z, { kind: SPARK, color: GOLD, size: 0.09, life: 1.1, v: [0, 5.6, -5], spread: 3, gravity: 9, jitter: 0.25 });
+    for (const c of [[2.4, 0.5, 0.6], [0.5, 1.6, 2.4], [0.6, 2.2, 0.9]] as RGB[]) this.p.emit(4, x, 0.8, z, { kind: SHARD, color: c, size: 0.12, life: 1.2, v: [0, 5, -5], spread: 2.6, gravity: 9, jitter: 0.25 });
+    this.p.emit(9, x, 1.0, z, { kind: STAR, color: [2.8, 2.3, 1.3], size: 0.42, life: 0.9, v: [0, 2.4, -5], spread: 2, gravity: 1, jitter: 0.5 });
+    this.wave(x, 0.06, z, [1.7, 1.15, 0.4], 2.8, 0.6, true);
   }
 
   /** Neue Bestmarke, Erfolg: goldenes Konfetti. */

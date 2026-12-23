@@ -7,6 +7,7 @@ import { Desk } from './klang/pult';
 import { STEP, bar, type Note } from './klang/musik';
 import { SoundStore } from './klang/vorrat';
 import { SLOWMO, type PowerKind } from './config';
+import type { WorldId } from '../modi/welten';
 import { clamp, damp } from './util';
 
 export interface SoundSettings {
@@ -38,6 +39,8 @@ export interface SoundState {
   down: boolean;
   /** 0 Tag … 1 Nacht */
   night: number;
+  /** Wasser in der Nähe 0…1 */
+  water: number;
 }
 
 /** Lautstärke der Musik je Szene */
@@ -62,6 +65,10 @@ export class Sfx {
   private sleepTimer: ReturnType<typeof setTimeout> | null = null;
   /** Schwache Geräte: ohne Hall */
   dry = false;
+  /** Spielwelt: bestimmt Musik und Umgebungsklänge */
+  private world: WorldId = 'stadt';
+  private water = 0;
+  private dripAt = 0;
 
   // Musik
   private playing = false;
@@ -212,6 +219,13 @@ export class Sfx {
     this.seed = 1 + Math.floor(Math.random() * 9999);
   }
 
+  /** Andere Spielwelt: andere Musik – die alte blendet aus, die neue setzt ein. */
+  setWorld(world: WorldId) {
+    if (world === this.world) return;
+    this.world = world;
+    if (this.playing) this.startMusic(0.5);
+  }
+
   private stopMusic(fade: number) {
     this.playing = false;
     this.notes = [];
@@ -231,7 +245,7 @@ export class Sfx {
       if (!this.notes.length) {
         if (this.barAt > now + AHEAD) return;
         this.start = this.barAt;
-        this.notes = bar(this.barIndex++, this.intensity, this.seed).sort((a, b) => a.t - b.t);
+        this.notes = bar(this.barIndex++, this.intensity, this.seed, this.world).sort((a, b) => a.t - b.t);
         this.barAt += 16 * STEP;
       }
       while (this.notes.length && this.start + this.notes[0].t < now + AHEAD) {
@@ -279,6 +293,14 @@ export class Sfx {
     d.loop('wind', out * (run ? 0.4 + 0.5 * s.speed + 0.6 * s.rush : 0.35) * (1 - 0.6 * s.slow), 0.2, (0.9 + 0.25 * s.speed + 0.3 * s.rush) * (1 - 0.4 * s.slow));
     d.loop('tunnel', this.tunnel * (1 + 0.4 * s.rush) * (1 - 0.4 * s.slow), 0.2, 1 - 0.35 * s.slow);
 
+    this.water = damp(this.water, s.water, 2.2, dt);
+    const temple = this.world === 'tempel';
+    d.loop('water', this.water * (run ? 0.85 : 0.5) * (1 - 0.6 * s.slow), 0.25, 1 - 0.3 * s.slow);
+    d.loop('crickets', temple ? out * clamp((s.night - 0.3) * 1.6, 0, 1) * (run ? 0.8 : 0.6) * (1 - 0.6 * s.slow) : 0, 0.3, 1);
+    if (temple && this.tunnel > 0.6 && now > this.dripAt) {
+      if (this.dripAt) d.play('drip', { gain: 0.5 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, room: 1, rate: 0.8 + Math.random() * 0.5 });
+      this.dripAt = now + 0.7 + Math.random() * 2.2;
+    }
     // Zeitlupe: Musik klingt wie unter Wasser und kommt weich zurück
     d.muffle(clamp(Math.max(s.slow * 0.92, s.down ? 0.7 : 0, this.tunnel * 0.14, this.scene === 'end' ? 0.2 : 0), 0, 1), s.down ? 0.25 : 0.1);
     const level = MUSIC_LEVEL[this.scene] * (s.asking ? 0.76 : 1) * (1 - 0.35 * s.slow) * (s.down ? 0.5 : 1);
@@ -287,7 +309,8 @@ export class Sfx {
     // Vögel: nur draußen, nur bei Tag, selten
     if (now > this.birdAt) {
       if (this.birdAt && out > 0.9 && s.night < 0.4 && s.slow < 0.1) d.play(`bird${Math.floor(Math.random() * 4)}`, { gain: 0.6 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, room: 0.5, rate: 0.92 + Math.random() * 0.16 });
-      this.birdAt = now + 4 + Math.random() * 9;
+      // im Dschungel ist mehr los
+      this.birdAt = now + (4 + Math.random() * 9) * (temple ? 0.45 : 1);
     }
   }
 

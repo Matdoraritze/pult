@@ -1,6 +1,7 @@
 // Vorrat an fertigen Weltabschnitten. Gebaut wird im Worker, der Reihe nach und nach Dringlichkeit;
 // geht das nicht (alter Browser), baut die Seite selbst in kleinen Happen.
 import type { BufferGeometry } from 'three';
+import type { WorldId } from '../../../modi/welten';
 import { unpack } from '../mesh';
 import { allKeys, type PackedParts, type PartName } from './names';
 
@@ -8,7 +9,7 @@ export type PartSet = Partial<Record<PartName, BufferGeometry>>;
 
 export class ChunkFactory {
   private store = new Map<string, PartSet>();
-  private queue: string[] = allKeys();
+  private queue: string[];
   private asked = new Set<string>();
   private worker: Worker | null = null;
   private busy = 0;
@@ -20,7 +21,8 @@ export class ChunkFactory {
   readonly fresh: PartSet[] = [];
   onReady: ((key: string) => void) | null = null;
 
-  constructor() {
+  constructor(world: WorldId) {
+    this.queue = allKeys(world);
     try {
       this.worker = new Worker(new URL('./bau.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<{ key: string; parts?: PackedParts; error?: string }>) => {

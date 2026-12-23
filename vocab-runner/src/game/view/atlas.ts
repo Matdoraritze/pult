@@ -1,5 +1,6 @@
 // Feste Angaben zu Oberflächen, Blattwerk und Glas – ohne Bilder und ohne Grafikkarte, damit auch der Bau-Worker
 // sie benutzen kann.
+import type { WorldId } from '../../modi/welten';
 
 interface Layer {
   /** Kantenlänge einer Kachel in Metern */
@@ -9,6 +10,8 @@ interface Layer {
   roughH: number;
   /** Stärke des Reliefs (wie in texturen.py) */
   relief: number;
+  /** Liegt nur in der Tempelstadt vor und nimmt dort den Platz dieser Schicht ein (spart Grafikspeicher) */
+  slot?: string;
 }
 
 export const LAYERS = {
@@ -34,11 +37,26 @@ export const LAYERS = {
   gras: { tile: 1.5, rough: 0.88, roughH: 0, relief: 4 },
   laub: { tile: 1.2, rough: 0.68, roughH: 0, relief: 5.5 },
   rinde: { tile: 1, rough: 0.94, roughH: 0, relief: 7 },
+  tempelstein: { tile: 2.4, rough: 0.9, roughH: -0.14, relief: 6.5, slot: 'ziegel' },
+  relief: { tile: 2, rough: 0.86, roughH: -0.2, relief: 8, slot: 'kacheln' },
+  fels: { tile: 4, rough: 0.94, roughH: -0.1, relief: 9, slot: 'schotter' },
+  tempelboden: { tile: 3, rough: 0.8, roughH: -0.26, relief: 6, slot: 'asphalt' },
+  dschungelboden: { tile: 2, rough: 0.95, roughH: 0, relief: 6, slot: 'bahnsteig' },
+  mosaik: { tile: 1, rough: 0.42, roughH: -0.4, relief: 4.5, slot: 'riffel' },
 } satisfies Record<string, Layer>;
 
 export type LayerName = keyof typeof LAYERS;
-export const LAYER_NAMES = Object.keys(LAYERS) as LayerName[];
-export const LAYER_INDEX = Object.fromEntries(LAYER_NAMES.map((n, i) => [n, i])) as Record<LayerName, number>;
+const slotOf = (n: LayerName) => (LAYERS[n] as Layer).slot as LayerName | undefined;
+const ALL = Object.keys(LAYERS) as LayerName[];
+/** Schichten der Textur, wie sie im Bahnhofsviertel belegt sind */
+export const LAYER_NAMES = ALL.filter((n) => !slotOf(n));
+export const LAYER_INDEX = Object.fromEntries(ALL.map((n) => [n, LAYER_NAMES.indexOf(slotOf(n) ?? n)])) as Record<LayerName, number>;
+
+/** Welche Oberfläche liegt in dieser Welt in welcher Schicht? */
+export function layersOf(world: WorldId): LayerName[] {
+  if (world === 'stadt') return LAYER_NAMES;
+  return LAYER_NAMES.map((n) => ALL.find((x) => slotOf(x) === n) ?? n);
+}
 
 /** Felder im Blattwerk-Bild (u0, v0, u1, v1). */
 export const LEAF = {
@@ -49,6 +67,10 @@ export const LEAF = {
   gras: [0.75, 0.5, 1, 0.75],
   efeu: [0.5, 0.75, 0.75, 1],
   farn: [0.75, 0.75, 1, 1],
+  // Tempelstadt (eigenes Bild mit derselben Einteilung)
+  palme: [0, 0.5, 0.5, 1],
+  riesen: [0.5, 0, 1, 0.5],
+  liane: [0.5, 0.75, 0.75, 1],
 } as const;
 
 /** Arten von Fenstern (aMat.x). */

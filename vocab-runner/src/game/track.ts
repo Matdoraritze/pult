@@ -188,6 +188,9 @@ export class Spawner {
     if (zone) {
       // Torbereich: frei lassen. Danach kann die Figur in jeder Spur sein → erste Reihe sanft.
       this.frontier = Math.max(zone.s1, s0 + 1);
+      // Liegen die Tore so dicht, dass keine Reihe dazwischen passt, kommt der Schlüssel in die freie Lücke
+      const ks = Math.max(s0 + 3, this.blockedUntil[this.pathLane] + 2);
+      if (this.withKeys && !this.keyDone && ks < zone.s0 - 1) this.keys.push({ id: this.nextId++, s: ks, lane: this.pathLane, y: POWER_Y, taken: false });
       this.gentle = true;
       this.keyDone = false;
       return;

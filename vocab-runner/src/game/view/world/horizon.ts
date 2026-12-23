@@ -1,6 +1,7 @@
 // Stadtsilhouette am Horizont: drei Staffeln aus Hügeln, Dächern, Türmen und Bäumen, die im Dunst versinken.
 // Sie folgt der Kamera – so hat die Straße immer ein Ziel, und der Rand der gebauten Welt bleibt unsichtbar.
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, ShaderMaterial } from 'three';
+import type { WorldId } from '../../../modi/welten';
 import { makeRng, pick, range } from '../../util';
 import { LIGHT_GLSL, VIEW_GLSL, register, shared } from '../shading';
 
@@ -84,8 +85,7 @@ class Spot {
 }
 
 /** Richtungen: Winkel 0 = voraus (−z), im Uhrzeigersinn. */
-function build(): BufferGeometry {
-  const s = new Sil();
+function city(s: Sil) {
   const r = makeRng(4711);
   const tone = (list: number[], k: number) => list.map((h) => new Color(h).multiplyScalar(k));
   const walls = tone([0xead2a8, 0xdba98a, 0xcfcabb, 0xf0e2c6, 0xbfc7c6, 0xe3bd92, 0xd9d2c2], 0.78);
@@ -293,6 +293,138 @@ function build(): BufferGeometry {
       q.face([[u0, -6, 0], [u1, -6, 0], [u1, y1, 0], [u0, y0, 0]], [(u0 / w) * 1.4, 0.55, -0.7], c, 2, [x + u0, -6, x + u1, -6, x + u1, y1, x + u0, y0]);
     }
   }
+}
+
+/** Dschungelgebirge mit Stufenpyramiden, Tafelbergen, fernen Wasserfällen und einem Vulkan. */
+function jungle(s: Sil) {
+  const r = makeRng(9127);
+  const leaf = new Color(0x4f8a4a).multiplyScalar(0.8);
+  const high = new Color(0x6f9a72).multiplyScalar(0.85);
+  const rock = new Color(0xb3a78c).multiplyScalar(0.8);
+  const stone = new Color(0xe2d6b8).multiplyScalar(0.8);
+  const mossy = new Color(0xa9b78a).multiplyScalar(0.8);
+  const foam = new Color(0xeaf6f2);
+  const dark = new Color(0x4b4a3c);
+  // Bergketten
+  for (const [rad, h, haze, seed, col] of [
+    [920, 128, 0.84, 1, high],
+    [700, 82, 0.72, 2, high],
+    [520, 44, 0.56, 5, leaf],
+  ] as const) {
+    const m = 150;
+    const top = (a: number) => h * (0.46 + 0.3 * Math.abs(Math.sin(a * 2.5 + seed)) + 0.22 * Math.abs(Math.sin(a * 6.5 + seed * 2.3)) + 0.07 * Math.sin(a * 19 + seed) + 0.03 * Math.sin(a * 57 + seed));
+    for (let i = 0; i < m; i++) {
+      const a = (i / m) * Math.PI * 2;
+      const b = ((i + 1) / m) * Math.PI * 2;
+      const [ax, az] = [Math.sin(a), -Math.cos(a)];
+      const [bx, bz] = [Math.sin(b), -Math.cos(b)];
+      // Flanken werfen eigenes Licht: Neigung quer zur Kette
+      const tilt = (top(b) - top(a)) / (rad * (b - a));
+      const nx = -ax * 0.55 - Math.cos(a) * tilt * 0.9;
+      const nz = -az * 0.55 - Math.sin(a) * tilt * 0.9;
+      s.quad([ax * rad, -30, az * rad], [bx * rad, -30, bz * rad], [bx * rad, top(b), bz * rad], [ax * rad, top(a), az * rad], [nx, 0.75, nz], col, haze, 2, [a * rad, -30, b * rad, -30, b * rad, top(b), a * rad, top(a)]);
+    }
+  }
+  /** Tafelberg: steile Felswand, grüne Kuppe, mitunter ein Wasserfall */
+  const mesa = (a: number, rad: number, w: number, h: number, haze: number, fall: boolean) => {
+    const q = new Spot(s, a, rad, haze);
+    const m = 12;
+    const f = (i: number): [number, number, number] => {
+      const t = (i / m) * Math.PI;
+      const k = 0.9 + 0.1 * Math.sin(i * 2.3 + a * 9);
+      return [-Math.cos(t) * w * 0.5 * k, 0, -Math.sin(t) * w * 0.32 * k];
+    };
+    for (let i = 0; i < m; i++) {
+      const [u0, , v0] = f(i);
+      const [u1, , v1] = f(i + 1);
+      const mid = ((i + 0.5) / m) * Math.PI;
+      const n: [number, number, number] = [-Math.cos(mid), 0.1, -Math.sin(mid)];
+      const c = rock.clone().multiplyScalar(i % 2 ? 0.92 : 1.06);
+      const y0 = h * (0.95 + 0.05 * Math.sin(i * 1.9));
+      const y1 = h * (0.95 + 0.05 * Math.sin((i + 1) * 1.9));
+      q.face([[u0 * 1.25, -20, v0 * 1.4], [u1 * 1.25, -20, v1 * 1.4], [u1, y1, v1], [u0, y0, v0]], n, c);
+      q.face([[u0, y0, v0], [u1, y1, v1], [u1 * 0.6, h * 1.12, v1 * 0.4], [u0 * 0.6, h * 1.12, v0 * 0.4]], [n[0] * 0.4, 0.85, n[2] * 0.4], leaf, 2, [u0, y0, u1, y1, u1, h * 1.12, u0, h * 1.12]);
+    }
+    if (fall) {
+      const u = w * 0.1;
+      const v = -w * 0.33;
+      q.face([[u - w * 0.035, -20, v * 1.42 - 1], [u + w * 0.045, -20, v * 1.42 - 1], [u + w * 0.03, h * 0.97, v - 1], [u - w * 0.025, h * 0.97, v - 1]], [0, 0.3, -1], foam);
+    }
+  };
+  mesa(-0.36, 520, 120, 112, 0.6, true);
+  mesa(-0.62, 610, 170, 132, 0.7, false);
+  mesa(0.42, 500, 105, 98, 0.58, true);
+  mesa(0.72, 640, 180, 140, 0.72, true);
+  for (let i = 0; i < 9; i++) mesa(1.25 + i * 0.44, 560 + (i % 3) * 50, 100 + ((i * 37) % 70), 78 + ((i * 53) % 60), 0.64, i % 2 === 0);
+
+  /** Vulkan mit Glut und Rauchfahne, halb hinter den Bergen */
+  {
+    const q = new Spot(s, 0.17, 860, 0.8);
+    const cone: [number, number][] = [[190, -30], [120, 70], [66, 140], [34, 186], [28, 190]];
+    q.lathe(cone, (i) => (i > 2 ? new Color(0x8a6a58) : new Color(0x77856c)), 20);
+    q.lathe([[27, 189], [1, 183]], new Color(0xff8a3a).multiplyScalar(1.6), 12);
+  }
+
+  /** Stufenpyramide mit Tempelhaus: Ziel am Ende des Wegs */
+  const pyramid = (a: number, rad: number, w: number, levels: number, haze: number) => {
+    const q = new Spot(s, a, rad, haze);
+    const h = (w / levels) * 0.36;
+    for (let i = 0; i < levels; i++) {
+      const u = w / 2 - (i * w * 0.42) / levels;
+      const v0 = (i * w * 0.42) / levels;
+      const y = -8 + i * h;
+      q.box(-u, u, y, y + h * 0.82, v0, w - v0, i % 2 ? stone : mossy);
+      q.box(-u - 0.6, u + 0.6, y + h * 0.82, y + h, v0 - 0.6, w - v0, stone);
+    }
+    const top = -8 + levels * h;
+    const back = w * 0.42;
+    q.face([[-w * 0.07, -8, -w * 0.06], [w * 0.07, -8, -w * 0.06], [w * 0.07, top, back], [-w * 0.07, top, back]], [0, 0.6, -0.8], stone.clone().multiplyScalar(1.12));
+    q.box(-w * 0.1, w * 0.1, top, top + w * 0.1, back, back + w * 0.12, stone);
+    q.box(-w * 0.03, w * 0.03, top, top + w * 0.065, back - 0.5, back, dark);
+    q.box(-w * 0.085, w * 0.085, top + w * 0.1, top + w * 0.16, back + w * 0.03, back + w * 0.07, mossy);
+  };
+  pyramid(0.012, 430, 118, 9, 0.46);
+  pyramid(-0.2, 520, 84, 7, 0.58);
+  pyramid(0.27, 470, 66, 6, 0.52);
+  pyramid(-0.95, 440, 90, 7, 0.5);
+  pyramid(1.7, 450, 96, 8, 0.52);
+  pyramid(-2.2, 450, 100, 8, 0.52);
+  pyramid(3.1, 440, 110, 9, 0.5);
+
+  // Kronendach davor: Baumkuppen in drei Reihen, einzelne Riesen ragen heraus
+  for (let i = 0; i < 420; i++) {
+    const a = r() * Math.PI * 2;
+    const side = Math.abs(a > Math.PI ? a - Math.PI * 2 : a);
+    const rad = range(r, 250, 400);
+    if (side < 0.13 && rad < 372) continue;
+    const tall = r() < 0.12;
+    const w = range(r, 13, 24) * (tall ? 1.1 : 1);
+    const h = range(r, 8, 15) + (tall ? 11 : 0);
+    const q = new Spot(s, a, rad, 0.34 + (rad - 250) * 0.0012);
+    const c = leaf.clone().multiplyScalar(range(r, 0.78, 1.3));
+    const m = 9;
+    const ph = r() * 9;
+    const y0 = tall ? h - 8 : -10;
+    const f = (e: number): [number, number] => {
+      const t = (e / m) * Math.PI;
+      const bump = 0.84 + 0.16 * Math.abs(Math.sin(e * 1.35 + ph));
+      return [-Math.cos(t) * w * 0.5 * bump, (tall ? h - 6 : 0) + Math.sin(t) * (tall ? 7 : h) * bump];
+    };
+    const x = a * rad;
+    for (let e = 0; e < m; e++) {
+      const [u0, y1] = f(e);
+      const [u1, y2] = f(e + 1);
+      q.face([[u0, y0, 0], [u1, y0, 0], [u1, y2, 0], [u0, y1, 0]], [(u0 / w) * 1.4, 0.6, -0.7], c, 2, [x + u0, y0, x + u1, y0, x + u1, y2, x + u0, y1]);
+    }
+    if (tall) q.box(-0.8, 0.8, -8, h - 6, 0.4, 2, dark);
+  }
+}
+
+/** Rundblick einer Welt als ein Netz. */
+export function horizonGeometry(world: WorldId): BufferGeometry {
+  const s = new Sil();
+  if (world === 'tempel') jungle(s);
+  else city(s);
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(s.p), 3));
   g.setAttribute('normal', new BufferAttribute(new Float32Array(s.n), 3));
@@ -302,9 +434,9 @@ function build(): BufferGeometry {
   return g;
 }
 
-export function horizonMesh(): Mesh {
+export function horizonMesh(world: WorldId): Mesh {
   const mesh = new Mesh(
-    build(),
+    horizonGeometry(world),
     register(
       new ShaderMaterial({
         uniforms: shared(),

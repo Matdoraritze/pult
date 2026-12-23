@@ -18,7 +18,8 @@ import {
   type WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
-import { LAYERS, LAYER_INDEX, LAYER_NAMES, type LayerName } from './atlas';
+import type { WorldId } from '../../modi/welten';
+import { LAYERS, LAYER_INDEX, LAYER_NAMES, layersOf, type LayerName } from './atlas';
 import { U } from './shading';
 
 const files = import.meta.glob<string>('../assets/tex/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -89,19 +90,25 @@ void main() {
 /** Bilder aller Schichten: Farben und (falls gebraucht) Höhen */
 type Images = { colors: ImageBitmap[]; heights: ImageBitmap[] };
 
-const names: LayerName[] = LAYER_NAMES.filter((x) => x !== 'glatt');
 
 export class Surfaces {
   readonly albedo: DataArrayTexture;
   relief: WebGLArrayRenderTarget | null = null;
+
+  /** Oberflächen in der Reihenfolge der Schichten; geladen werden alle außer der glatten */
+  private readonly layers: LayerName[];
+  private readonly names: LayerName[];
 
   constructor(
     private renderer: WebGLRenderer,
     readonly size: number,
     private withRelief: boolean,
     private aniso: number,
+    readonly world: WorldId = 'stadt',
   ) {
     const n = LAYER_NAMES.length;
+    this.layers = layersOf(world);
+    this.names = this.layers.filter((x) => x !== 'glatt');
     this.albedo = new DataArrayTexture(null, size, size, n);
     this.albedo.colorSpace = SRGBColorSpace;
     this.setup(this.albedo);
@@ -116,8 +123,8 @@ export class Surfaces {
   }
 
   /** Passt diese Fassung zu einer Grafikstufe? (Die Schärfe im flachen Winkel lässt sich nachträglich ändern.) */
-  fits(size: number, relief: boolean) {
-    return size === this.size && relief === this.withRelief;
+  fits(size: number, relief: boolean, world: WorldId = 'stadt') {
+    return size === this.size && relief === this.withRelief && world === this.world;
   }
 
   /** Schärfe im flachen Winkel ändern, ohne etwas neu zu laden. */
@@ -139,7 +146,7 @@ export class Surfaces {
 
   /** Bilder aller Schichten holen. */
   async fetch(): Promise<Images> {
-    const all = (kind: 'c' | 'h') => Promise.all(names.map((x) => loadBitmap(urlOf(x, kind), this.size === 512 ? undefined : this.size)));
+    const all = (kind: 'c' | 'h') => Promise.all(this.names.map((x) => loadBitmap(urlOf(x, kind), this.size === 512 ? undefined : this.size)));
     const [colors, heights] = await Promise.all([all('c'), this.withRelief ? all('h') : []]);
     return { colors, heights };
   }
@@ -161,12 +168,13 @@ export class Surfaces {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     const white = new Uint8Array(size * size * 4).fill(255);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, white);
-    names.forEach((x, i) => {
+    this.names.forEach((x, i) => {
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, LAYER_INDEX[x], size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, colors[i]);
       colors[i].close();
     });
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     U.uAlb.value = this.albedo;
+    U.uRough.value = this.layers.map((x) => LAYERS[x].rough);
 
     // Relief: aus den Höhen Normale, Rauheit und Vertiefung berechnen (die Sparfassung kommt ohne aus)
     this.relief?.dispose();
@@ -177,9 +185,9 @@ export class Surfaces {
     this.setup(rt.texture);
     rt.texture.generateMipmaps = false;
     const mat = new ShaderMaterial({ ...reliefShader, uniforms: { uH: { value: null as Texture | null }, uP: { value: [0, 0, 0, size] } }, depthTest: false, depthWrite: false });
-    LAYER_NAMES.forEach((x, i) => {
+    this.layers.forEach((x, i) => {
       const L = LAYERS[x];
-      const h = i > 0 && this.withRelief ? heights[names.indexOf(x)] : null;
+      const h = i > 0 && this.withRelief ? heights[this.names.indexOf(x)] : null;
       const tex = new Texture(h ?? blank());
       tex.minFilter = tex.magFilter = LinearFilter;
       tex.generateMipmaps = false;

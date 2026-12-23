@@ -535,6 +535,44 @@ const SOUNDS = {
       ),
     -30,
   ],
+  // Wasser: Rauschen des Falls, darüber Plätschern
+  water: [
+    () =>
+      loop(
+        wide(7, 361, (b, r, side) => {
+          noise(b, 0, 7, 0.8, r, { kind: 'band', f: (u) => 900 + 120 * Math.sin(u * 13 + side), q: 0.4, env: (u) => 0.85 + 0.15 * Math.sin(u * 29) });
+          noise(b, 0, 7, 0.5, r, { kind: 'band', f: (u) => 2600 + 300 * Math.sin(u * 37), q: 0.6, env: (u) => 0.7 + 0.3 * Math.sin(u * 53 + side) });
+          for (let t = 0.05; t < 6.8; t += 0.03 + r() * 0.12) {
+            const f = 500 + r() * 1100;
+            partial(b, t, f, 0.1 + 0.16 * r(), 0.05 + r() * 0.05, { to: f * (1.3 + r() * 0.5), glide: 0.03, attack: 0.004 });
+          }
+        }),
+        1,
+      ),
+    -30,
+  ],
+  // Grillen und Frösche der Dschungelnacht
+  crickets: [
+    () =>
+      loop(
+        wide(7, 371, (b, r) => {
+          for (const [f, every, amp] of [[4300, 0.62, 0.35], [3650, 0.87, 0.28], [5100, 1.13, 0.2]] as const)
+            for (let t = r() * 0.4; t < 6.7; t += every * (0.92 + r() * 0.16)) for (let i = 0; i < 4; i++) partial(b, t + i * 0.036, f * (0.995 + r() * 0.01), amp, 0.05, { attack: 0.008 });
+          for (let t = 0.8; t < 6.4; t += 1.3 + r() * 1.4) for (let i = 0; i < 2; i++) partial(b, t + i * 0.13, 420 + r() * 60, 0.35, 0.1, { to: 330, glide: 0.05, attack: 0.012 });
+        }),
+        1,
+      ),
+    -37,
+  ],
+  // Tropfen in der Kristallhöhle
+  drip: [
+    () =>
+      mono(0.5, (b) => {
+        partial(b, 0, 880, 0.7, 0.12, { to: 1480, glide: 0.03, attack: 0.002 });
+        partial(b, 0.055, 1320, 0.4, 0.3, { to: 1720, glide: 0.04, attack: 0.002 });
+      }),
+    -32,
+  ],
   ...Object.fromEntries(
     [0, 1, 2, 3].map((v) => [
       `bird${v}`,
@@ -568,7 +606,7 @@ export const ROOMS = {
 /** Klänge, die nur die Musik braucht: Ist sie aus, werden sie gar nicht erst berechnet. */
 const MUSIC = /^(kick|snap|hat|shaker|open|tom|pad:|bass:|pluck:)/;
 /** Kommt zuletzt dran: Umgebung und Seltenes */
-const LATE = /^(bird|firework|wind|tunnel|glass|crash|powerdown)/;
+const LATE = /^(bird|firework|wind|tunnel|water|crickets|drip|glass|crash|powerdown)/;
 
 /** Alle Klänge in der Reihenfolge, in der sie gebraucht werden: Bewegung und Antworten, Räume, Musik, Umgebung. */
 export function bankKeys(music = true): string[] {
@@ -577,6 +615,9 @@ export function bankKeys(music = true): string[] {
   const all = [...own.filter((k) => !LATE.test(k) && !MUSIC.test(k)), ...tones.filter((k) => !MUSIC.test(k)), 'room:street', 'room:tube', ...own.filter((k) => LATE.test(k))];
   return music ? [...all, ...own.filter((k) => MUSIC.test(k)), ...tones.filter((k) => MUSIC.test(k))] : all;
 }
+
+/** Umgebung in Schleife */
+export const LOOPS = new Set(['wind', 'tunnel', 'water', 'crickets']);
 
 export interface Rendered {
   data: Sound;
@@ -597,6 +638,6 @@ export function render(key: string): Rendered {
   if (!e) throw new Error(`Unbekannter Klang: ${key}`);
   const s = level(e[0](), e[1]);
   // Schleifen müssen Anfang und Ende behalten
-  if (name === 'wind' || name === 'tunnel') return { data: halve(s), rate: SR / 2 };
+  if (LOOPS.has(name)) return { data: halve(s), rate: SR / 2 };
   return { data: trim(s), rate: SR };
 }

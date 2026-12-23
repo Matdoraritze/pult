@@ -9,6 +9,9 @@ import { coinGeo } from '../../src/game/view/models/coin';
 import { GATE_X, buildGate } from '../../src/game/view/models/gate';
 import { buildBarrier, buildCart, buildOverhead, buildTarp } from '../../src/game/view/models/obstacles';
 import { buildPower, ringGeo } from '../../src/game/view/models/powerups';
+import { buildChest, buildKey, buildLid } from '../../src/game/view/models/schatz';
+import { SERPENTS, buildBlock, buildDrum, buildLintel, buildSerpent, buildTempleGate, buildTrunk } from '../../src/game/view/models/tempel';
+import { buildFist, buildGuardian } from '../../src/game/view/models/waechter';
 import { LIVERIES, buildTram } from '../../src/game/view/models/tram';
 import { Kit } from '../../src/game/view/world/kit';
 import { PART_NAMES, allKeys, type PartName } from '../../src/game/view/world/names';
@@ -203,6 +206,11 @@ describe('Einfache und genaue Fassung zeigen dasselbe', () => {
     ['Balken', buildOverhead, 0.015],
     ['Plane', buildTarp, 0.015],
     ...LIVERIES.map((l, i) => [`Bahn ${i + 1}`, (k: Kit) => buildTram(k, l), 0.015] as const),
+    ['Steinblock', buildBlock, 0.03],
+    ['Säulentrommel', buildDrum, 0.03],
+    ['Türsturz', buildLintel, 0.03],
+    ['Baumstamm', buildTrunk, 0.03],
+    ...SERPENTS.map((l, i) => [`Steinschlange ${i + 1}`, (k: Kit) => buildSerpent(k, l), 0.03] as const),
   ] as const)('%s', (_name, build, gap) => {
     const [near, far] = [false, true].map((f) => new Kit(3, f));
     build(near);
@@ -220,7 +228,7 @@ describe('Hindernisse sehen so aus, wie sie sich verhalten', () => {
     return { boxes, lo: [0, 1, 2].map((a) => at(a, 'lo')) as P, hi: [0, 1, 2].map((a) => at(a, 'hi')) as P, tris: boxes.reduce((n, b) => n + b.tris, 0) };
   };
 
-  it.each([['Absperrung', buildBarrier], ['Gepäckwagen', buildCart]] as const)('%s: so breit und hoch wie die Trefferbox, im Sprung sicher überquert', (name, build) => {
+  it.each([['Absperrung', buildBarrier], ['Gepäckwagen', buildCart], ['Steinblock', buildBlock], ['Säulentrommel', buildDrum]] as const)('%s: so breit und hoch wie die Trefferbox, im Sprung sicher überquert', (name, build) => {
     for (const far of [false, true]) {
       const m = shape(build, far, name);
       for (const s of [-1, 1]) {
@@ -234,7 +242,7 @@ describe('Hindernisse sehen so aus, wie sie sich verhalten', () => {
     }
   });
 
-  it.each([['Balken', buildOverhead], ['Plane', buildTarp]] as const)('%s: darunter ist genau so viel Platz, wie die Trefferbox sagt', (name, build) => {
+  it.each([['Balken', buildOverhead], ['Plane', buildTarp], ['Türsturz', buildLintel], ['Baumstamm', buildTrunk]] as const)('%s: darunter ist genau so viel Platz, wie die Trefferbox sagt', (name, build) => {
     for (const far of [false, true]) {
       const m = shape(build, far, name);
       // unter der Kante frei: So niedrig rutscht die Figur, und so hoch beginnt der Treffer
@@ -257,9 +265,20 @@ describe('Hindernisse sehen so aus, wie sie sich verhalten', () => {
     }
   });
 
-  it('Antworttor: alle drei Spuren frei, Säulen daneben', () => {
+  it.each(SERPENTS.map((l, i) => [i, l] as const))('Steinschlange %i: füllt ihre Trefferbox und bleibt in ihrer Spur', (_, look) => {
     for (const far of [false, true]) {
-      const m = shape(buildGate, far, 'Tor');
+      const m = shape((k) => buildSerpent(k, look), far, 'Schlange');
+      expect(m.hi[0]).toBeGreaterThan(SPEC.tram.halfW - 0.05);
+      expect(m.hi[0]).toBeLessThan((LANE_X[2] - LANE_X[1]) / 2 + 0.15);
+      expect(m.hi[1]).toBeGreaterThan(2.8);
+      expect(m.hi[2] - m.lo[2]).toBeLessThan(SPEC.tram.len + 0.9);
+      expect(m.tris).toBeLessThan(far ? 2600 : 14_000);
+    }
+  });
+
+  it.each([['Bahnhofsviertel', buildGate], ['Tempelstadt', buildTempleGate]] as const)('Antworttor %s: alle drei Spuren frei, Säulen daneben', (_, build) => {
+    for (const far of [false, true]) {
+      const m = shape(build, far, 'Tor');
       for (const b of m.boxes) for (const x of LANE_X) expect(firstIn(b.g, [[x - 0.8, 0.12, -3], [x + 0.8, 2.6, 3]]), 'Tor versperrt eine Spur').toBeNull();
       expect(m.hi[0]).toBeGreaterThan(GATE_X);
     }
@@ -281,5 +300,28 @@ describe('Münzen und Power-ups', () => {
       expect(n, kind).toBeLessThan(5000);
     }
     expect(tris(ringGeo())).toBeLessThan(1200);
+  });
+});
+
+describe('Schatzsuche und Wächter', () => {
+  const tris = (build: (k: Kit) => void, name: string) => {
+    const k = new Kit(3, false);
+    build(k);
+    const s = sound(k.g.build(), name);
+    expect(s.front, `${name}: verkehrt herum`).toBeGreaterThan(0.999);
+    return s;
+  };
+  it('Schlüssel und Truhe sind sauber gebaut, der Deckel passt auf den Kasten', () => {
+    expect(tris(buildKey, 'Schlüssel').tris).toBeLessThan(1500);
+    const chest = tris(buildChest, 'Truhe');
+    const lid = tris(buildLid, 'Deckel');
+    expect(chest.lo[1]).toBeGreaterThanOrEqual(0);
+    for (const a of [0]) expect(Math.abs(lid.hi[a] - chest.hi[a])).toBeLessThan(0.05);
+  });
+  it.each(['stadt', 'tempel'] as const)('Wächter %s: Kopf und Fäuste sauber gebaut und nicht zu schwer', (world) => {
+    const head = tris((k) => buildGuardian(k, world), 'Kopf');
+    expect(head.tris).toBeLessThan(6000);
+    expect(head.hi[1] - head.lo[1]).toBeGreaterThan(4);
+    for (const s of [-1, 1]) expect(tris((k) => buildFist(k, world, s), 'Faust').tris).toBeLessThan(1200);
   });
 });

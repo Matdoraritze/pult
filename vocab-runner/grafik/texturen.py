@@ -546,6 +546,265 @@ def rinde():
 # ---------------------------------------------------------------- Ausgabe
 
 
+# ---------------------------------------------------------------- Versunkene Tempelstadt
+
+
+def moss_over(alb, h, amount, seed, col=(0x5E7A33, 0x86994A)):
+    """Moos: weiche Polster dort, wo amount groß ist; überdeckt Farbe und füllt Vertiefungen."""
+    f1, _, ident, _, _ = worley(64, seed=seed)
+    tuft = np.clip(1 - f1 * 1.25, 0, 1) * per_id(ident, seed + 1, 0.5, 1)
+    fine = fbm(70, 3, seed + 2)
+    k = smooth(0.35, 0.75, amount + 0.22 * fine + 0.16 * (tuft - 0.4))
+    c = lerp(hexrgb(col[0]), hexrgb(col[1]), np.clip(0.25 + 0.6 * tuft + 0.35 * fine, 0, 1))
+    c = c * (0.86 + 0.3 * tuft)[..., None]
+    return lerp(alb, c, k * 0.94), h * (1 - k * 0.35) + k * (0.30 + 0.16 * tuft), k
+
+
+def ashlar(rows, seed, joint=3.2, wob=0.004):
+    """Schichtenmauerwerk mit unregelmäßigen Breiten: Abstand zur Fuge (Pixel), Nummer, Lage im Stein."""
+    r = rng(seed)
+    u, v = grid()
+    uu = u + wob * noise(9, 9, seed + 1) + wob * 0.5 * noise(28, 28, seed + 2)
+    vv = np.mod(v + wob * noise(9, 9, seed + 3) + wob * 0.5 * noise(28, 28, seed + 4), 1)
+    edge = np.concatenate([[0], np.cumsum(rows) / np.sum(rows)])
+    row = np.clip(np.searchsorted(edge, vv, side='right') - 1, 0, len(rows) - 1)
+    fy = (vv - edge[row]) / (edge[row + 1] - edge[row])
+    hh = (edge[row + 1] - edge[row]) * N
+    fx, wd, col = np.zeros((N, N)), np.zeros((N, N)), np.zeros((N, N), int)
+    for j in range(len(rows)):
+        n = 3 + int(r.random() < 0.5)
+        w = 1 + 0.55 * (r.random(n) - 0.5) * 2
+        cut = np.concatenate([[0], np.cumsum(w) / w.sum()])
+        mk = row == j
+        x = np.mod(uu[mk] + r.random(), 1)
+        c = np.clip(np.searchsorted(cut, x, side='right') - 1, 0, n - 1)
+        fx[mk], wd[mk], col[mk] = (x - cut[c]) / (cut[c + 1] - cut[c]), (cut[c + 1] - cut[c]) * N, c
+    dx, dy = np.minimum(fx, 1 - fx) * wd - joint, np.minimum(fy, 1 - fy) * hh - joint
+    return dx, dy, row * 8 + col, fx, fy
+
+
+def cracks(fx, seed, width=0.035, amount=0.35):
+    """Feine Risse entlang der Grenzen großer, verbogener Zellen."""
+    u, v = grid()
+    f1, f2, ident, _, _ = worley(fx, seed=seed, u=u + 0.03 * noise(7, 7, seed + 1) + 0.008 * noise(40, 40, seed + 2), v=v + 0.03 * noise(7, 7, seed + 3) + 0.008 * noise(40, 40, seed + 4))
+    gate = smooth(0.0, 0.3, fbm(4, 3, seed + 5) + amount - 0.35)
+    return (1 - smooth(0.0, width, f2 - f1)) * gate
+
+
+@layer('tempelstein')
+def tempelstein():
+    # große, verwitterte Quader, Kachel 2,4 m; Moos wächst aus den Fugen
+    dx, dy, ident, fx, fy = ashlar([1.1, 0.85, 1.2, 0.95], 401)
+    rr = 9.0
+    d = rr - np.hypot(np.maximum(rr - dx, 0), np.maximum(rr - dy, 0)) + 1.6 * noise(40, 40, 405)
+    m = smooth(-0.5, 5.0, d)
+    tone = per_id(ident, 406)
+    a = lerp(hexrgb(0xB9AD93), hexrgb(0xD3C7A8), tone)
+    a = lerp(a, hexrgb(0xA59F90), (per_id(ident, 407) > 0.72) * 0.7)
+    grain = fbm(44, 4, 408)
+    big = fbm(5, 4, 409)
+    a = a * (1 + 0.10 * grain + 0.09 * big)[..., None]
+    # dunkle Wasserläufe, helle Flechten
+    drip = smooth(0.05, 0.6, noise(30, 2, 410) + 0.5 * noise(70, 3, 411)) * smooth(-0.2, 0.5, fbm(4, 3, 412))
+    a = lerp(a, a * np.array([0.66, 0.68, 0.64]), drip * 0.6)
+    lf1, _, li, _, _ = worley(22, seed=413, jitter=1)
+    lichen = (1 - smooth(0.16, 0.34, lf1 + 0.10 * noise(80, 80, 414))) * (per_id(li, 415) > 0.70)
+    a = lerp(a, hexrgb(0xDADCB8), lichen * 0.55)
+    crk = cracks(5, 416, 0.03)
+    pits = smooth(0.40, 0.62, noise(70, 70, 420))
+    a = lerp(a, a * 0.6, np.maximum(crk * 0.8, pits * 0.35))
+    alb = lerp(fill(0x5B5342), a, m)
+    h = m * (0.62 + 0.10 * per_id(ident, 421, -1, 1) + 0.12 * per_id(ident, 422, -1, 1) * (fx - 0.5) + 0.12 * per_id(ident, 423, -1, 1) * (fy - 0.5)) + 0.05 * grain + 0.05 * big - 0.22 * crk - 0.12 * pits * m
+    alb, h, _ = moss_over(alb, h, 0.62 * (1 - smooth(-1.0, 11.0, d)) + 0.55 * smooth(0.12, 0.6, fbm(3, 4, 424)), 425)
+    return result(alb, h, 6.5, 0.06, (72, 66))
+
+
+def carve(paint, S=4):
+    """Flächen zeichnen (weiß = erhaben): paint(draw, M) in einem Feld von M × M; Ergebnis N × N mit weichen Kanten."""
+    from PIL import ImageDraw
+    M = N * S
+    im = Image.new('L', (M, M), 0)
+    paint(ImageDraw.Draw(im), M)
+    return np.asarray(im.resize((N, N), Image.LANCZOS), float) / 255
+
+
+@layer('relief')
+def relief():
+    # Bildfelder 1 × 1 m im Wechsel: Sonne, Treppenmäander, Maske, Welle – Kachel 2 m
+    def paint(d, M):
+        P = M / 2
+        def poly(x, y, pts, c):
+            d.polygon([((x + a) * P, (y + b) * P) for a, b in pts], fill=c)
+        def ring(x, y, r0, r1, c):
+            d.ellipse([(x - r1) * P, (y - r1) * P, (x + r1) * P, (y + r1) * P], fill=c)
+            if r0:
+                d.ellipse([(x - r0) * P, (y - r0) * P, (x + r0) * P, (y + r0) * P], fill=0)
+        for x in range(2):
+            for y in range(2):
+                d.rectangle([(x + 0.035) * P, (y + 0.035) * P, (x + 0.965) * P, (y + 0.965) * P], fill=210)
+                d.rectangle([(x + 0.085) * P, (y + 0.085) * P, (x + 0.915) * P, (y + 0.915) * P], fill=0)
+        # Sonne mit Strahlen und Gesicht
+        cx, cy = 0.5, 0.5
+        for i in range(16):
+            a = i * np.pi / 8
+            w = 0.07 if i % 2 == 0 else 0.045
+            l = 0.375 if i % 2 == 0 else 0.33
+            p = lambda r, t: (cx + r * np.cos(t), cy + r * np.sin(t))
+            poly(0, 0, [p(0.235, a - w / 0.235 / 1.1), p(l, a), p(0.235, a + w / 0.235 / 1.1)], 235)
+        ring(cx, cy, 0, 0.222, 255)
+        ring(cx, cy, 0, 0.185, 90)
+        ring(cx, cy, 0, 0.165, 235)
+        for s in (-1, 1):
+            d.ellipse([(cx + s * 0.07 - 0.032) * P, (cy - 0.055) * P, (cx + s * 0.07 + 0.032) * P, (cy - 0.01) * P], fill=20)
+        d.rectangle([(cx - 0.018) * P, (cy - 0.05) * P, (cx + 0.018) * P, (cy + 0.045) * P], fill=255)
+        d.rounded_rectangle([(cx - 0.075) * P, (cy + 0.07) * P, (cx + 0.075) * P, (cy + 0.105) * P], 0.015 * P, fill=20)
+        # Treppenmäander
+        def fret(x0, y0, flip):
+            f = lambda a, b: (x0 + (1 - a if flip else a), y0 + b)
+            w = 0.075
+            path = [(0.14, 0.86), (0.14, 0.14), (0.86, 0.14), (0.86, 0.72), (0.30, 0.72), (0.30, 0.30), (0.70, 0.30), (0.70, 0.56), (0.46, 0.56), (0.46, 0.44)]
+            for (ax, ay), (bx, by) in zip(path[:-1], path[1:]):
+                p0, p1 = f(ax, ay), f(bx, by)
+                d.rectangle([(min(p0[0], p1[0]) - w / 2) * P, (min(p0[1], p1[1]) - w / 2) * P, (max(p0[0], p1[0]) + w / 2) * P, (max(p0[1], p1[1]) + w / 2) * P], fill=240)
+            for i in range(4):
+                a, b = f(0.34 + i * 0.13, 0.86 - 0.02), f(0.34 + i * 0.13 + 0.09, 0.90)
+                d.rectangle([min(a[0], b[0]) * P, a[1] * P, max(a[0], b[0]) * P, b[1] * P], fill=200)
+        fret(1, 0, False)
+        fret(0, 1, True)
+        # Maske mit Federkrone
+        mx, my = 1.5, 1.56
+        for i in range(7):
+            a = -np.pi / 2 + (i - 3) * 0.34
+            q = lambda r, t: (mx + r * np.cos(t), my + r * np.sin(t))
+            poly(0, 0, [q(0.16, a - 0.17), q(0.36, a - 0.12), q(0.41, a), q(0.36, a + 0.12), q(0.16, a + 0.17)], 200 if i % 2 else 235)
+        d.rounded_rectangle([(mx - 0.20) * P, (my - 0.15) * P, (mx + 0.20) * P, (my + 0.29) * P], 0.09 * P, fill=255)
+        for s in (-1, 1):
+            ring(mx + s * 0.095, my - 0.01, 0, 0.066, 30)
+            ring(mx + s * 0.095, my - 0.01, 0, 0.034, 240)
+            ring(mx + s * 0.27, my + 0.05, 0.03, 0.062, 225)
+        poly(0, 0, [(mx - 0.03, my + 0.02), (mx + 0.03, my + 0.02), (mx + 0.055, my + 0.12), (mx - 0.055, my + 0.12)], 170)
+        d.rounded_rectangle([(mx - 0.12) * P, (my + 0.165) * P, (mx + 0.12) * P, (my + 0.24) * P], 0.02 * P, fill=30)
+        for i in range(5):
+            d.rectangle([(mx - 0.105 + i * 0.046) * P, (my + 0.17) * P, (mx - 0.105 + i * 0.046 + 0.034) * P, (my + 0.205) * P], fill=235)
+    c = blur(carve(paint), 1.1)
+    chip = smooth(0.30, 0.62, fbm(16, 4, 441))
+    c = c * (1 - 0.75 * chip)
+    grain, big = fbm(48, 4, 442), fbm(4, 4, 443)
+    pits = smooth(0.42, 0.64, noise(80, 80, 444))
+    a = fill(0xC9BC9C) * (1 + 0.10 * grain + 0.08 * big)[..., None]
+    a = lerp(a * np.array([0.60, 0.60, 0.56]), a * 1.06, smooth(0.05, 0.6, c))
+    a = lerp(a, a * 0.7, pits * 0.4)
+    h = 0.42 + 0.46 * c + 0.045 * grain - 0.07 * pits - 0.12 * cracks(4, 445, 0.03)
+    edge = blur(np.abs(c - blur(c, 6)), 5)
+    alb, h, _ = moss_over(a, h, 0.34 * (1 - smooth(0.0, 0.5, c)) + 0.8 * smooth(0.18, 0.62, fbm(4, 4, 447)) - 0.2 * edge, 448)
+    return result(alb, h, 8.0, 0.05, (74, 70))
+
+
+@layer('fels')
+def fels():
+    # Felswand: gebrochene Flächen in drei Größen, Bänke, Moos auf den Absätzen – Kachel 4 m
+    u, v = grid()
+    wu, wv = u + 0.035 * fbm(4, 4, 461), v + 0.035 * fbm(4, 4, 462)
+    h = 0
+    lines = 0
+    for i, (fx, fy, amp) in enumerate(((4, 5, 1.0), (9, 11, 0.5), (21, 24, 0.22))):
+        f1, f2, ident, ddx, ddy = worley(fx, fy, seed=463 + i * 7, jitter=1, u=wu, v=wv)
+        plane = per_id(ident, 464 + i * 7, -0.5, 0.5) + 0.9 * per_id(ident, 465 + i * 7, -1, 1) * ddx + per_id(ident, 466 + i * 7, 0.1, 1.2) * ddy
+        h = h + amp * plane
+        lines = lines + amp * (1 - smooth(0.0, 0.12, f2 - f1))
+    bank = np.mod(wv * 6 + 0.35 * noise(3, 6, 484), 1)
+    h = h * 0.42 + 0.30 * smooth(0.0, 0.10, bank) * (1 - 0.7 * bank) + 0.22 * fbm(9, 5, 485) + 0.06 * fbm(60, 3, 486)
+    h = norm01(blur(h, 0.9))
+    cav = cavity(h, (3, 9, 22))
+    tone = fbm(4, 4, 487)
+    a = lerp(hexrgb(0x8E7E68), hexrgb(0xCDBB9A), np.clip(0.45 + 0.35 * cav + 0.35 * tone, 0, 1))
+    a = lerp(a, hexrgb(0x86847C), smooth(0.05, 0.6, fbm(5, 4, 488)) * 0.6)
+    a = a * (1 + 0.10 * fbm(60, 3, 489))[..., None]
+    a = lerp(a, a * 0.62, np.clip(lines, 0, 1) * 0.35)
+    streak = smooth(0.1, 0.6, noise(24, 2, 490) + 0.5 * noise(60, 3, 491))
+    a = lerp(a, a * np.array([0.74, 0.72, 0.68]), streak * 0.45)
+    # Moos liegt dort, wo die Fläche nach oben zeigt
+    slope = blur(np.roll(h, -3, 0) - np.roll(h, 3, 0), 2)
+    slope = slope / (np.std(slope) * 2)
+    a, h2, _ = moss_over(a, h, 0.62 * smooth(0.1, 1.0, slope) * smooth(-0.35, 0.3, fbm(4, 4, 492)) + 0.35 * smooth(0.2, 0.6, fbm(3, 4, 493)), 494, (0x55702F, 0x7F9445))
+    return result(a, h2, 9.0, 0.10, (66, 58))
+
+
+@layer('tempelboden')
+def tempelboden():
+    # unregelmäßige Bodenplatten, glatt getreten, Gras in den Fugen – Kachel 3 m
+    u, v = grid()
+    f1, f2, ident, ddx, ddy = worley(5, 5, seed=481, jitter=0.72, u=u + 0.010 * noise(14, 14, 482), v=v + 0.010 * noise(14, 14, 483))
+    gap = (f2 - f1) * N / 5 * 0.5 + 1.2 * noise(50, 50, 484)
+    m = smooth(2.2, 6.5, gap)
+    a = lerp(hexrgb(0xBDB095), hexrgb(0xD9CDAF), per_id(ident, 485))
+    a = lerp(a, hexrgb(0xA9A291), (per_id(ident, 486) > 0.75) * 0.65)
+    grain = fbm(50, 4, 487)
+    a = a * (granite(488, 0.30) + 0.07 * grain + 0.06 * fbm(5, 4, 489))[..., None]
+    wear = smooth(0.0, 0.6, fbm(4, 3, 490))
+    a = lerp(a, a * 1.08, wear * 0.6)
+    crk = cracks(4, 491, 0.028, 0.42)
+    a = lerp(a, a * 0.55, crk * 0.8)
+    alb = lerp(fill(0x5E5340), a, m)
+    dome = 1 - (1 - np.clip(gap / 26, 0, 1)) ** 2.2
+    h = m * (0.48 + 0.24 * dome + 0.10 * per_id(ident, 495, -1, 1) + 0.12 * per_id(ident, 496, -1, 1) * ddx + 0.12 * per_id(ident, 497, -1, 1) * ddy) + 0.04 * grain - 0.18 * crk
+    alb, h, _ = moss_over(alb, h, 0.85 * (1 - smooth(1.0, 9.0, gap)) * (0.55 + 0.45 * smooth(-0.3, 0.3, fbm(4, 3, 498))) + 0.42 * smooth(0.25, 0.7, fbm(3, 4, 499)), 500)
+    return result(alb, h, 6.0, 0.06, (72, 66))
+
+
+@layer('dschungelboden')
+def dschungelboden():
+    # Moos, Farnspitzen und altes Laub, Kachel 2 m
+    f1, _, ident, _, _ = worley(34, seed=510)
+    pad = np.clip(1 - f1 * 1.1, 0, 1) * per_id(ident, 509, 0.6, 1)
+    moss = lerp(hexrgb(0x4C6A2C), hexrgb(0x93A850), np.clip(0.15 + 0.7 * pad + 0.3 * fbm(80, 3, 508), 0, 1))
+    col, hei = leaves(2600, 13, 2.6, [0x5C7D30, 0x74953E, 0x8FAA4C, 0x688A3A], 511, tip=1.3, mid=0.2, hsv=0.3)
+    k = smooth(0.12, 0.4, hei)
+    alb = lerp(moss, col * 1.15, k * 0.8)
+    c2, h2 = leaves(260, 14, 7.0, [0x9A7444, 0xB08A52, 0x8A6238, 0xBE9A5C], 512, tip=0.9, mid=0.35, hsv=0.3)
+    q = smooth(0.10, 0.35, h2) * smooth(-0.25, 0.25, fbm(4, 4, 513))
+    alb = lerp(alb, c2 * 1.1, q * 0.9)
+    h = 0.45 * pad + 0.4 * k * hei + 0.45 * q * h2 + 0.14 * fbm(5, 3, 514)
+    alb = alb * (1 + 0.16 * fbm(4, 4, 515))[..., None]
+    return result(alb, blur(h, 0.7), 6.0, 0.10, (60, 42))
+
+
+@layer('mosaik')
+def mosaik():
+    # Steinchen von gut 3 cm, Kachel 1 m: Türkis und Tiefblau mit goldener Rosette
+    n = 30
+    u, v = grid()
+    uu, vv = u + 0.0035 * noise(26, 26, 521), v + 0.0035 * noise(26, 26, 522)
+    x, y = np.mod(uu, 1) * n, np.mod(vv, 1) * n
+    i, j = np.floor(x).astype(int) % n, np.floor(y).astype(int) % n
+    fx, fy = x - np.floor(x), y - np.floor(y)
+    e = np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy)) * N / n
+    m = smooth(0.7, 2.3, e)
+    ci, cj = i + 0.5 - n / 2, j + 0.5 - n / 2
+    r, a = np.hypot(ci, cj), np.arctan2(cj, ci)
+    petal = 8.4 + 3.1 * np.cos(a * 8)
+    band = np.maximum(np.abs(ci), np.abs(cj))
+    ident = j * n + i
+    pal = lambda *c: np.array([hexrgb(q) for q in c])
+    sea, gold, white, deep = pal(0x2F9C96, 0x3FB0A6, 0x268A8C, 0x57BFB0), pal(0xD9A941, 0xE8C062, 0xC8923A), pal(0xEFE7D2, 0xE2D7BC), pal(0x1F5C7A, 0x246A88, 0x1B4F6C)
+    t = per_id(ident, 523)
+    take = lambda p: p[(t * len(p)).astype(int)]
+    c = take(sea)
+    c = np.where((r < petal)[..., None], take(deep), c)
+    c = np.where((np.abs(r - petal) < 0.75)[..., None], take(gold), c)
+    c = np.where((r < 3.2)[..., None], take(gold), c)
+    c = np.where((r < 1.6)[..., None], take(white), c)
+    c = np.where((band > 13.4)[..., None], take(gold), c)
+    c = np.where(((band > 11.6) & (band < 13.4))[..., None], np.where((((i + j) % 4) < 2)[..., None], take(white), take(deep)), c)
+    c = c * (0.86 + 0.26 * per_id(ident, 524))[..., None] * (1 + 0.05 * fbm(60, 2, 525))[..., None]
+    lost = (per_id(ident, 526) > 0.965)
+    m = m * (1 - lost)
+    alb = lerp(fill(0x9C917C) * (1 + 0.1 * fbm(70, 2, 527))[..., None], c, m)
+    h = m * (0.72 + 0.16 * per_id(ident, 528, -1, 1) + 0.25 * per_id(ident, 529, -1, 1) * (fx - 0.5) + 0.25 * per_id(ident, 530, -1, 1) * (fy - 0.5))
+    return result(alb, h, 4.5, 0.03, (80, 72))
+
+
+
 def lit(res, sun=(0.55, 0.45, 0.70)):
     s = np.array(sun) / np.linalg.norm(sun)
     nx, ny, nz = normal_from_height(res['h'], res['strength'])

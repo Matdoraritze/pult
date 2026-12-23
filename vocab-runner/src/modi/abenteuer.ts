@@ -5,6 +5,9 @@ import type { WorldId } from './welten';
 /** Streckenabschnitte, die in einer Etappe vorkommen (Namen aus der Welt) */
 export type Region = 'markt' | 'park' | 'bahnhof' | 'tunnel' | 'vorplatz' | 'dschungel' | 'schlucht' | 'wasser' | 'hoehle';
 
+/** … und wie die Strecke sie nennt (src/game/view/world/sequence.ts) */
+export const ZONE_OF = { markt: 'city', park: 'park', bahnhof: 'station', tunnel: 'tunnel', vorplatz: 'hof', dschungel: 'pfad', schlucht: 'schlucht', wasser: 'garten', hoehle: 'hoehle' } as const satisfies Record<Region, string>;
+
 export interface Stage {
   id: string;
   name: string;
@@ -72,7 +75,7 @@ export const CHAPTERS: readonly Chapter[] = [
       { id: 'k4-1', name: 'Abendverkehr', kind: 'lauf', world: 'stadt', goal: 12, level: 2, region: 'markt', text: 'Beantworte 12 Fragen richtig.' },
       { id: 'k4-2', name: 'Alles auf Anfang', kind: 'zeit', world: 'stadt', goal: 13, seconds: 150, level: 3, region: 'bahnhof', text: 'Schaffe 13 richtige Antworten in 150 Sekunden.' },
       { id: 'k4-3', name: 'Verborgene Truhen', kind: 'schatz', world: 'stadt', goal: 5, level: 3, region: 'park', text: 'Öffne 5 Truhen.' },
-      { id: 'k4-4', name: 'Das letzte Duell', kind: 'boss', world: 'stadt', goal: 240, level: 3, region: 'tunnel', text: 'Besiege den Wächter endgültig.' },
+      { id: 'k4-4', name: 'Das letzte Duell', kind: 'boss', world: 'stadt', goal: 240, level: 3, region: 'park', text: 'Besiege den Wächter endgültig.' },
     ],
   },
 ];
