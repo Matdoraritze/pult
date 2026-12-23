@@ -1,25 +1,14 @@
 // Liefert dem Spiel die Fragen: wählt die nächste Vokabel (Lernstand), baut drei Antworten und speichert jede Antwort.
-import type { Question, QuizProvider } from '../game/quiz';
+import type { Question } from '../game/quiz';
 import { buildOptions, type Asked } from '../vocab/distractors';
 import { questionCaption } from '../vocab/languages';
 import { pickEntry } from '../vocab/srs';
 import { findList, recordAnswer } from '../vocab/store';
 import { answerKey, gateLabel } from '../vocab/text';
+import { recordOf, type QuestionMeta, type QuizSession } from '../lernen/quelle';
 import type { AnswerRecord, Direction, VocabList } from '../vocab/types';
 
-export interface QuestionMeta {
-  listId: string;
-  entryId: string;
-  asked: Asked;
-  index: number;
-  /** Vollständige Antworten (auf den Toren stehen ggf. gekürzte Fassungen). */
-  full: string[];
-}
-
-export interface QuizSession extends QuizProvider {
-  /** Alle Antworten dieses Laufs (älteste zuerst). */
-  readonly records: AnswerRecord[];
-}
+export type { QuestionMeta, QuizSession };
 
 /** Wie viele Vokabeln mit unterschiedlicher Bedeutung hat die Liste? Für eine Frage braucht es mindestens drei. */
 export function distinctAnswers(list: VocabList | null, side: 'translation' | 'term' = 'translation'): number {
@@ -78,7 +67,7 @@ export function createQuizProvider(listId: string, direction: Direction, rng: ()
           continue;
         }
         const prompt = asked === 'term' ? entry.term : entry.translation;
-        const meta: QuestionMeta = { listId, entryId: entry.id, asked, index, full: opts.answers };
+        const meta: QuestionMeta = { subject: 'vokabeln', topic: `liste.${listId}`, listId, entryId: entry.id, asked, index, full: opts.answers };
         recent.push(entry.id);
         if (recent.length > 12) recent.shift();
         index++;
@@ -99,16 +88,7 @@ export function createQuizProvider(listId: string, direction: Direction, rng: ()
       if (!m) return;
       if (!correct) wrongThisRun.set(m.entryId, m.index);
       else wrongThisRun.delete(m.entryId);
-      const rec: AnswerRecord = {
-        listId: m.listId,
-        entryId: m.entryId,
-        prompt: q.prompt,
-        correctAnswer: m.full[q.correctIndex],
-        chosen: m.full[chosenIndex] ?? '',
-        correct,
-        asked: m.asked,
-        at: Date.now(),
-      };
+      const rec = recordOf(q, chosenIndex, correct, Date.now());
       records.push(rec);
       recordAnswer(rec);
     },

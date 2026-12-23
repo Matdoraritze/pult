@@ -1,6 +1,9 @@
 // Der eigentliche Spielablauf – ohne Grafik. Die Darstellung (view/) liest diesen Zustand und die Ereignisse.
 import {
   BOOST,
+  BOSS,
+  CHEST,
+  FINISH_TIME,
   INVULNERABLE_TIME,
   KEEP_BEHIND,
   LANE_X,
@@ -15,19 +18,23 @@ import {
   SLOWMO,
   SPAWN_AHEAD,
   TEMPO,
+  THINK,
   VIEW_AHEAD,
+  bossDamage,
+  brakeDistance,
   comboBonus,
   multiplierFor,
   speedAt,
   streakMoment,
   type ComboBonus,
   type PowerKind,
+  type RunRules,
   type StreakMoment,
   type TempoPreset,
 } from './config';
 import { QuizPlan, type GateSlot, type QuizProvider } from './quiz';
 import { Runner, type Action, type RunnerEvent } from './runner';
-import { Spawner, testHit, type Coin, type Obstacle, type PowerUp } from './track';
+import { Spawner, testHit, type Coin, type KeyItem, type Obstacle, type PowerUp } from './track';
 import { clamp, makeRng, smoothstep } from './util';
 import type { Tempo } from '../vocab/types';
 
@@ -49,8 +56,34 @@ export type SimEvent =
   | { type: 'bump'; o: Obstacle }
   | { type: 'crash'; o: Obstacle; livesLeft: number }
   | { type: 'recover'; cleared: Obstacle[] }
+  /** Überlegungsphase: Die Figur steht vor den Toren … */
+  | { type: 'hold'; gate: GateSlot }
+  /** … und läuft weiter – angetippt oder nach Ablauf der Zeit. */
+  | { type: 'go'; gate: GateSlot; tapped: boolean }
+  /** letzte drei Sekunden der Überlegungszeit */
+  | { type: 'tick'; left: number }
+  | { type: 'key'; key: KeyItem }
+  /** Truhe hinter dem Tor: aufgestellt, geöffnet (mit Schlüssel) oder verschlossen geblieben */
+  | { type: 'chest'; chest: Chest }
+  | { type: 'chest-open'; chest: Chest }
+  | { type: 'chest-locked'; chest: Chest }
+  | { type: 'boss-hit'; damage: number; left: number; crit: boolean }
+  /** falsche Antwort: Der Wächter schlägt zurück */
+  | { type: 'boss-strike'; livesLeft: number }
+  | { type: 'boss-down' }
+  /** Die Runde ist zu Ende (Ziel, Zeit, letzte Frage): Die Figur läuft aus. */
+  | { type: 'finish'; won: boolean }
   | { type: 'over' }
   | { type: 'runner'; e: RunnerEvent };
+
+/** Truhe der Schatzsuche, neben der Spur (x). */
+export interface Chest {
+  id: number;
+  s: number;
+  x: number;
+  hasKey: boolean;
+  state: 'shut' | 'open' | 'locked';
+}
 
 export interface SimOptions {
   tempo: Tempo;
@@ -62,6 +95,9 @@ export interface SimOptions {
   /** Hindernisse erzeugen (false z. B. für den Hintergrund des Startbildschirms). */
   obstacles?: boolean;
   keepPath?: boolean;
+  /** Überlegungszeit vor den Toren in Sekunden (0 = nicht anhalten) */
+  think?: number;
+  rules?: RunRules;
 }
 
 export interface AnswerLog {
@@ -90,7 +126,25 @@ export class GameSim {
   speed: number;
   speedMul = 1;
   timeScale = 1;
-  state: 'running' | 'crashed' | 'over' = 'running';
+  state: 'running' | 'crashed' | 'finished' | 'over' = 'running';
+  readonly rules: RunRules;
+  /** Überlegungszeit (0 = aus) */
+  readonly think: number;
+  /** Die Figur steht vor den Toren: so viele Sekunden bleiben */
+  hold: { gate: GateSlot; left: number } | null = null;
+  /** Anlaufen nach der Überlegungsphase */
+  private start: { t: number; time: number } | null = null;
+  /** verbleibende Rundenzeit (Zeitrennen), sonst null */
+  timeLeft: number | null;
+  bossMax: number;
+  bossHp: number;
+  keys = 0;
+  chestsOpened = 0;
+  readonly chests: Chest[] = [];
+  /** Runde geschafft? (steht fest, sobald sie zu Ende ist) */
+  won = false;
+  private finishT = 0;
+  private asks = 0;
   score = 0;
   coins = 0;
   streak = 0;
@@ -126,10 +180,14 @@ export class GameSim {
   constructor(private opts: SimOptions) {
     this.preset = TEMPO[opts.tempo];
     this.speed = this.preset.v0;
-    this.lives = opts.lives ?? LIVES;
+    this.rules = opts.rules ?? {};
+    this.think = opts.quiz ? (opts.think ?? 0) : 0;
+    this.lives = opts.lives ?? this.rules.lives ?? LIVES;
+    this.timeLeft = this.rules.seconds ?? null;
+    this.bossMax = this.bossHp = this.rules.boss ?? 0;
     const rng = makeRng(opts.seed);
     this.plan = new QuizPlan(
-      { interval: opts.interval, lead: QUIZ.lead, firstAt: Math.min(QUIZ.firstAt, opts.interval), clearBefore: QUIZ.clearBefore, clearAfter: QUIZ.clearAfter },
+      { interval: opts.interval, lead: this.think ? this.thinkLead(this.preset.v0) / this.preset.v0 : QUIZ.lead, firstAt: Math.min(QUIZ.firstAt, opts.interval), clearBefore: QUIZ.clearBefore, clearAfter: QUIZ.clearAfter },
       (t) => this.distanceAfter(t),
       (s) => this.expectedSpeed(s),
     );
@@ -141,7 +199,7 @@ export class GameSim {
         reserved: (a, b) => (opts.quiz ? this.plan.reserved(a, b) : null),
         gateIn: (a, b) => !!opts.quiz && this.plan.gateIn(a, b),
       },
-      { keepPath: opts.keepPath },
+      { keepPath: opts.keepPath, keys: this.rules.treasure, start: this.rules.quiet ? Infinity : undefined, powerups: !this.rules.quiet },
     );
     this.refill();
   }
@@ -177,7 +235,45 @@ export class GameSim {
 
   input(a: Action) {
     if (this.state !== 'running') return;
+    if (this.hold) {
+      // Im Stand: seitlich wechselt die Spur, nach oben heißt „los“, Rutschen gibt es nicht
+      if (a === 'jump') this.go();
+      else if (a !== 'slide') this.runner.input(a);
+      return;
+    }
     this.runner.input(a);
+  }
+
+  /** Tippen: Überlegungsphase beenden und sofort loslaufen. Ergebnis: Stand die Figur? */
+  go(tapped = true): boolean {
+    const h = this.hold;
+    if (!h) return false;
+    this.hold = null;
+    h.gate.hold = 'done';
+    h.gate.quick = tapped ? clamp(h.left / this.think, 0, 1) : 0;
+    this.start = { t: 0, time: tapped ? THINK.goTap : THINK.goAuto };
+    this.speedMul = 1;
+    this.events.push({ type: 'go', gate: h.gate, tapped });
+    return true;
+  }
+
+  /** So weit vor dem Tor erscheint die Frage, wenn die Figur davor stehen bleibt. */
+  private thinkLead(v: number) {
+    return THINK.stop + brakeDistance(v) + v * THINK.lead;
+  }
+
+  /** Runde beenden: Die Figur läuft aus, dann folgt „over“. */
+  private finish(won: boolean) {
+    if (this.state !== 'running') return;
+    this.won = won;
+    this.state = 'finished';
+    this.finishT = 0;
+    this.hold = null;
+    this.slowmo = null;
+    this.timeScale = 1;
+    this.momentK = 0;
+    this.moment = null;
+    this.events.push({ type: 'finish', won });
   }
 
   step(realDt: number) {
@@ -187,6 +283,24 @@ export class GameSim {
     const dt = rdt * this.timeScale;
 
     if (this.state === 'over') return;
+    if (this.state === 'running' && this.timeLeft !== null) {
+      this.timeLeft = Math.max(0, this.timeLeft - rdt);
+      if (this.timeLeft === 0) this.finish(this.rules.goal ? this.correct >= this.rules.goal : true);
+    }
+    if (this.state === 'finished') {
+      this.finishT += rdt;
+      this.speed *= Math.exp(-1.9 * rdt);
+      this.prevP = this.P;
+      this.P += this.speed * rdt;
+      this.runner.update(rdt);
+      this.drainRunner();
+      this.openChests();
+      if (this.finishT >= FINISH_TIME) {
+        this.state = 'over';
+        this.events.push({ type: 'over' });
+      }
+      return;
+    }
     if (this.state === 'crashed') {
       this.crashT += rdt;
       this.speed *= Math.exp(-14 * rdt);
@@ -213,19 +327,24 @@ export class GameSim {
 
   private refill() {
     if (this.opts.quiz) this.plan.ensure(this.P + SPAWN_AHEAD + 320);
-    if (this.opts.obstacles !== false) this.spawner.fill(this.P + SPAWN_AHEAD);
+    if (this.opts.obstacles !== false && !this.rules.quiet) this.spawner.fill(this.P + SPAWN_AHEAD);
     else this.fillCoinsOnly();
     this.spawner.prune(this.P);
     this.plan.prune(this.P, KEEP_BEHIND);
   }
 
   private fillCoinsOnly() {
+    if (this.rules.quiet) return;
     // Startbildschirm und Figurenauswahl: freie Strecke. Die Kamera steht dort vor der Figur – Münzen auf dem Weg
     // würden direkt an der Kamera vorbeifliegen und die Figur verdecken.
     this.spawner.frontier = Math.max(this.spawner.frontier, this.P + SPAWN_AHEAD);
   }
 
   private substep(h: number, steer: number) {
+    if (this.hold) {
+      this.wait(h, steer);
+      return;
+    }
     this.t += h;
     this.speedMul = Math.min(1, this.speedMul + h * 0.55);
     // nach Sturz/Anstoßen: zügig, aber ohne Ruck wieder auf Tempo (ease-out)
@@ -233,6 +352,15 @@ export class GameSim {
     const base = speedAt(this.t, this.preset);
     this.updatePace(h, base);
     this.speed = base * m * this.pace;
+    if (this.start) {
+      // Antritt: aus dem Stand kräftig los, sanft ins Lauftempo
+      this.start.t += h;
+      const k = Math.min(1, this.start.t / this.start.time);
+      this.speed *= Math.max(0.08, 1 - (1 - k) * (1 - k));
+      if (k >= 1) this.start = null;
+    }
+    const stop = this.think ? this.stopAhead() : null;
+    if (stop) this.speed = Math.min(this.speed, stop.v);
     this.prevP = this.P;
     this.P += this.speed * h;
     this.runner.update(h, steer);
@@ -244,7 +372,48 @@ export class GameSim {
     this.tickPowers(h);
     this.collide();
     this.collect();
+    this.openChests();
     this.gates();
+    if (stop && stop.d - this.speed * h < 0.004 && this.state === 'running') {
+      this.speed = 0;
+      this.hold = { gate: stop.gate, left: this.think };
+      stop.gate.hold = 'waiting';
+      this.events.push({ type: 'hold', gate: stop.gate });
+    }
+  }
+
+  /** Nächster Haltepunkt: Abstand und das Tempo, mit dem die Figur dort weich zum Stehen kommt. */
+  private stopAhead() {
+    const gate = this.plan.gates.find((g) => g.state === 'asked' && g.hold === 'ahead');
+    if (!gate) return null;
+    const d = Math.max(0, gate.s - THINK.stop - this.P);
+    return { gate, d, v: 0.05 + THINK.k * d ** THINK.p };
+  }
+
+  /** Überlegungsphase: Die Welt steht, nur Spurwechsel und die Uhr laufen. */
+  private wait(h: number, steer: number) {
+    const w = this.hold!;
+    this.speed = 0;
+    this.prevP = this.P;
+    this.runner.update(h, steer);
+    this.drainRunner();
+    const before = Math.ceil(w.left);
+    w.left = Math.max(0, w.left - h);
+    const now = Math.ceil(w.left);
+    if (now < before && now >= 1 && now <= 3) this.events.push({ type: 'tick', left: now });
+    if (w.left === 0) this.go(false);
+  }
+
+  /** Truhen öffnen sich, sobald die Figur nah genug ist. */
+  private openChests() {
+    for (const c of this.chests) {
+      if (c.state !== 'shut' || c.s - this.P > CHEST.open) continue;
+      c.state = c.hasKey ? 'open' : 'locked';
+      if (c.hasKey) this.chestsOpened++;
+      this.events.push({ type: c.hasKey ? 'chest-open' : 'chest-locked', chest: c });
+      if (c.hasKey && this.rules.chests && this.chestsOpened >= this.rules.chests) this.finish(true);
+    }
+    while (this.chests.length && this.chests[0].s < this.P - KEEP_BEHIND) this.chests.shift();
   }
 
   /** Geschwindigkeitsboost: kräftiger Antritt, dann gleichmäßig schneller; vor einem Tor nimmt er Tempo heraus. */
@@ -369,16 +538,25 @@ export class GameSim {
       this.activate(p.kind);
       this.events.push({ type: 'power', kind: p.kind, p });
     }
+    for (const k of this.spawner.keys) {
+      if (k.taken || k.s < lo || k.s > hi) continue;
+      if (Math.abs(r.x - LANE_X[k.lane]) > 0.95 || k.y < r.y - 0.5 || k.y > r.y + r.height + 0.5) continue;
+      k.taken = true;
+      this.keys = Math.min(3, this.keys + 1);
+      this.events.push({ type: 'key', key: k });
+    }
   }
 
   private gates() {
     const q = this.opts.quiz;
     if (!q) return;
     this.asked = false;
-    const lead = this.plan.askDistance(this.plainSpeed * Math.min(this.pace, BOOST.asked));
+    const lead = this.think ? this.thinkLead(this.speed) : this.plan.askDistance(this.plainSpeed * Math.min(this.pace, BOOST.asked));
     for (const g of this.plan.gates) {
+      if (this.state !== 'running') return;
       if (g.state === 'planned' && g.s - this.P < VIEW_AHEAD - 8) {
-        g.question = q.next();
+        g.question = this.rules.questions !== undefined && this.asks >= this.rules.questions ? null : q.next();
+        if (g.question) this.asks++;
         g.state = 'armed';
         if (g.question) this.events.push({ type: 'gate-armed', gate: g });
       }
@@ -397,34 +575,66 @@ export class GameSim {
           this.streak += 1;
           this.correct += 1;
           this.bestStreak = Math.max(this.bestStreak, this.streak);
-          this.score += SCORE.correct * this.multiplier * this.boost;
-          this.spawner.bonusTrail(g.chosen, g.s + 3.2, 7);
-          combo = comboBonus(this.streak);
+          // wer schneller sicher ist, bekommt etwas mehr
+          this.score += SCORE.correct * this.multiplier * this.boost * (1 + 0.5 * g.quick);
+          if (!this.rules.quiet) this.spawner.bonusTrail(g.chosen, g.s + 3.2, 7);
+          combo = this.rules.secret ? null : comboBonus(this.streak);
           if (combo) {
             this.combos++;
             this.comboCoins += combo.coins;
             this.coins += combo.coins;
             this.score += combo.points * this.boost;
           }
-          moment = streakMoment(this.streak);
+          moment = this.rules.secret ? null : streakMoment(this.streak);
           if (moment) {
             this.moment = moment;
             this.slowmo = { t: 0, delay: SLOWMO.delay, ease: SLOWMO.ease, hold: moment.hold, back: SLOWMO.back, scale: moment.slow };
           }
         } else {
-          if (this.streak >= 3) this.events.push({ type: 'combo-lost', streak: this.streak });
+          if (this.streak >= 3 && !this.rules.secret) this.events.push({ type: 'combo-lost', streak: this.streak });
           this.streak = 0;
           this.wrong += 1;
-          this.slowmo = { t: 0, delay: 0, ease: 0.18, hold: QUIZ.learnHold, back: 0.6, scale: QUIZ.learnSlow };
+          if (!this.rules.secret) this.slowmo = { t: 0, delay: 0, ease: 0.18, hold: QUIZ.learnHold, back: 0.6, scale: QUIZ.learnSlow };
+          if (this.timeLeft !== null && this.rules.penalty) this.timeLeft = Math.max(0.01, this.timeLeft - this.rules.penalty);
         }
         this.answers.push({ gate: g, at: this.clock });
         q.answered(g.question, g.chosen, g.correct);
         this.events.push({ type: 'answer', gate: g });
         if (combo) this.events.push({ type: 'combo', bonus: combo });
         if (moment) this.events.push({ type: 'moment', moment });
+        this.applyRules(g);
       }
       if (g.state === 'asked') this.asked = true;
     }
+  }
+
+  /** Folgen einer Antwort in den besonderen Spielmodi und Ende der Runde. */
+  private applyRules(g: GateSlot) {
+    const r = this.rules;
+    if (this.bossMax > 0) {
+      if (g.correct) {
+        const damage = bossDamage(this.streak, g.quick);
+        this.bossHp = Math.max(0, this.bossHp - damage);
+        this.events.push({ type: 'boss-hit', damage, left: this.bossHp / this.bossMax, crit: damage >= BOSS.crit });
+        if (this.bossHp === 0) {
+          this.events.push({ type: 'boss-down' });
+          return this.finish(true);
+        }
+      } else if (r.wrongCostsLife) {
+        this.lives -= 1;
+        this.events.push({ type: 'boss-strike', livesLeft: this.lives });
+        if (this.lives <= 0) return this.finish(false);
+      }
+    }
+    if (r.treasure && g.correct) {
+      const lane = g.chosen;
+      const chest: Chest = { id: g.id, s: g.s + CHEST.after, x: LANE_X[lane] + (lane === 0 ? 1 : lane === 2 ? -1 : g.id % 2 ? 1 : -1) * CHEST.side, hasKey: this.keys > 0, state: 'shut' };
+      if (chest.hasKey) this.keys--;
+      this.chests.push(chest);
+      this.events.push({ type: 'chest', chest });
+    }
+    if (r.goal && this.correct >= r.goal) return this.finish(true);
+    if (r.questions && this.answers.length >= r.questions) this.finish(true);
   }
 
   /** Zeitlupe (Lernmoment, große Serie): kurz abbremsen, halten, sanft wieder beschleunigen. */

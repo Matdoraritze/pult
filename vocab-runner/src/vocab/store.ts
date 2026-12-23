@@ -2,17 +2,28 @@
 // Alles bleibt lokal im Browser (IndexedDB, notfalls localStorage). Kein Konto, kein Server.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../game/characters';
+import { SUBJECTS, topicById } from '../lernen/faecher';
+import type { Card, CardKind, Material, Page } from '../lernen/material';
+import { addToDay, levelOf, levelReward, updateTopic, xpForAnswer, xpFromHistory, type DayStats, type TopicStats } from '../lernen/stand';
+import type { LevelChoice, SubjectId } from '../lernen/typen';
+import { isOpen, stageById, starReward } from '../modi/abenteuer';
+import { MODES, type ModeId } from '../modi/modi';
+import { duplicateCoins, treasureById } from '../modi/schaetze';
+import { WORLDS, type WorldId } from '../modi/welten';
 import { newlyReached, progressOf, type AchievementDef, type RunProgress } from './achievements';
 import { openKv, type KV } from './kv';
 import { sampleList } from './sample';
 import { applyAnswer } from './srs';
 import { tidy, uid } from './text';
-import { DEFAULT_SETTINGS, defaultProfile } from './types';
-import type { AnswerRecord, HighscoreEntry, LangCode, Profile, RunSummary, Settings, VocabEntry, VocabList } from './types';
+import { DEFAULT_CHOICE, DEFAULT_SETTINGS, defaultProfile } from './types';
+import type { AnswerRecord, Choice, ExamResult, HighscoreEntry, LangCode, ModeResult, Profile, RunSummary, Settings, VocabEntry, VocabList, WordStats } from './types';
 
 export interface State {
   ready: boolean;
   lists: VocabList[];
+  materials: Material[];
+  /** Lernstand einzelner Aufgaben (Fächer und eigene Materialien) */
+  tasks: Record<string, WordStats>;
   profile: Profile;
   storage: KV['kind'] | 'pending';
 }
@@ -20,9 +31,12 @@ export interface State {
 const MAX_TEXT = 160;
 const MAX_MISTAKES = 150;
 const MAX_HIGHSCORES = 10;
+const MAX_EXAMS = 30;
+/** Mehr Aufgaben behält der Lernstand nicht (die am längsten nicht gesehenen fallen heraus). */
+const MAX_TASKS = 3000;
 
 let kv: KV | null = null;
-let state: State = { ready: false, lists: [], profile: defaultProfile(), storage: 'pending' };
+let state: State = { ready: false, lists: [], materials: [], tasks: {}, profile: defaultProfile(), storage: 'pending' };
 const listeners = new Set<() => void>();
 const dirty = new Set<string>();
 let flushing = false;
@@ -58,7 +72,12 @@ export async function flush(): Promise<void> {
   for (const k of keys) {
     if (k === 'profile') writes.push(kv.set('profile', state.profile));
     else if (k === 'index') writes.push(kv.set('lists', state.lists.map((l) => l.id)));
-    else if (k.startsWith('list:')) {
+    else if (k === 'materials') writes.push(kv.set('materials', state.materials.map((m) => m.id)));
+    else if (k === 'tasks') writes.push(kv.set('tasks', state.tasks));
+    else if (k.startsWith('material:')) {
+      const m = state.materials.find((x) => x.id === k.slice(9));
+      writes.push(m ? kv.set(k, m) : kv.del(k));
+    } else if (k.startsWith('list:')) {
       const id = k.slice(5);
       const list = state.lists.find((l) => l.id === id);
       writes.push(list ? kv.set(k, list) : kv.del(k));
@@ -120,8 +139,66 @@ function cleanSettings(s: Partial<Settings> | undefined): Settings {
     music: m.music !== false,
     haptics: m.haptics !== false,
     graphics: oneOf(m.graphics, ['auto', 'low', 'medium', 'high'], d.graphics),
+    think: ([0, 7, 12] as unknown[]).includes(m.think) ? m.think : d.think,
   };
 }
+
+const record = (v: unknown): [string, unknown][] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v) : []);
+const counts = (v: unknown): Record<string, number> => Object.fromEntries(record(v).filter((e): e is [string, number] => num0(e[1]) > 0));
+
+const SUBJECT_IDS = SUBJECTS.map((s) => s.id);
+const MODE_IDS = MODES.map((m) => m.id);
+const WORLD_IDS = WORLDS.map((w) => w.id);
+
+/** Auswahl der Startseite: Unbekanntes fällt auf den Standard zurück. */
+function cleanChoice(c: Partial<Choice> | undefined, worlds: readonly WorldId[]): Choice {
+  const d = DEFAULT_CHOICE;
+  const m = { ...d, ...(c && typeof c === 'object' ? c : {}) };
+  const topics: Choice['topics'] = {};
+  for (const [k, v] of record(m.topics)) if (SUBJECT_IDS.includes(k as SubjectId)) topics[k as SubjectId] = strings(v).filter((id) => !!topicById(id));
+  const materials: Choice['materials'] = {};
+  for (const [k, v] of record(m.materials)) if (SUBJECT_IDS.includes(k as SubjectId) && typeof v === 'string') materials[k as SubjectId] = v;
+  return {
+    subject: oneOf(m.subject, SUBJECT_IDS, d.subject),
+    topics,
+    materials,
+    level: ([1, 2, 3] as LevelChoice[]).includes(m.level) ? m.level : 'auto',
+    mode: oneOf(m.mode, MODE_IDS, d.mode),
+    world: worlds.includes(m.world) ? m.world : d.world,
+    seconds: [60, 120, 180].includes(m.seconds) ? m.seconds : d.seconds,
+    questions: [10, 15, 20, 30].includes(m.questions) ? m.questions : d.questions,
+  };
+}
+
+function cleanTopics(v: unknown): Record<string, TopicStats> {
+  const out: Record<string, TopicStats> = {};
+  for (const [id, x] of record(v)) {
+    const t = x as Partial<TopicStats> | null;
+    if (!t || !num0(t.seen)) continue;
+    out[id] = { seen: num0(t.seen), correct: num0(t.correct), skill: Math.min(1, num0(t.skill)), recent: String(t.recent ?? '').replace(/[^01]/g, '').slice(-30), last: num0(t.last) };
+  }
+  return out;
+}
+
+const cleanDays = (v: unknown): DayStats[] =>
+  (Array.isArray(v) ? (v as (Partial<DayStats> | null)[]) : [])
+    .filter((d): d is Partial<DayStats> => !!d && /^\d{4}-\d\d-\d\d$/.test(String(d.day)))
+    .map((d) => ({ day: String(d.day), correct: num0(d.correct), wrong: num0(d.wrong), xp: num0(d.xp), runs: num0(d.runs) }))
+    .sort((a, b) => (a.day < b.day ? -1 : 1));
+
+const cleanExams = (v: unknown): ExamResult[] =>
+  (Array.isArray(v) ? (v as (Partial<ExamResult> | null)[]) : [])
+    .filter((e): e is Partial<ExamResult> => !!e && num0(e.total) > 0 && num0(e.grade) > 0)
+    .map((e) => ({
+      at: num0(e.at),
+      subject: oneOf(e.subject, SUBJECT_IDS, 'vokabeln'),
+      title: String(e.title ?? ''),
+      total: num0(e.total),
+      correct: num0(e.correct),
+      grade: num0(e.grade),
+      topics: (Array.isArray(e.topics) ? e.topics : []).map((t) => ({ id: String(t?.id ?? ''), name: String(t?.name ?? ''), total: num0(t?.total), correct: num0(t?.correct) })),
+    }))
+    .slice(0, MAX_EXAMS);
 
 /** Gespeichertes Profil mit den Standardwerten auffüllen – ältere Spielstände bleiben gültig. */
 function mergeProfile(p: Partial<Profile> | undefined): Profile {
@@ -138,11 +215,27 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_HIGHSCORES);
   // Ältere Spielstände kennen nur den Rekord selbst: Er eröffnet die Bestenliste (ohne Datum und Strecke)
-  const record = num0(p.highscore);
-  if (!highscores.length && record) highscores.push({ score: record, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
+  const top = num0(p.highscore);
+  if (!highscores.length && top) highscores.push({ score: top, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
+  const worlds = WORLD_IDS.filter((w) => w === 'stadt' || strings(p.worlds).includes(w));
   return {
     ...d,
     ...p,
+    // Ältere Spielstände kannten keine Erfahrung: Sie ergibt sich aus dem, was schon geschafft ist
+    xp: typeof p.xp === 'number' && Number.isFinite(p.xp) ? Math.max(0, p.xp) : xpFromHistory({ correct: num0(p.correct), wrong: num0(p.wrong), gamesPlayed: num0(p.gamesPlayed) }),
+    choice: cleanChoice(p.choice, worlds),
+    topics: cleanTopics(p.topics),
+    days: cleanDays(p.days),
+    worlds,
+    treasures: counts(p.treasures),
+    adventure: counts(p.adventure),
+    bests: counts(p.bests),
+    exams: cleanExams(p.exams),
+    bossWins: num0(p.bossWins),
+    duels: num0(p.duels),
+    chests: num0(p.chests),
+    modes: MODE_IDS.filter((m) => strings(p.modes).includes(m)),
+    subjects: SUBJECT_IDS.filter((m) => strings(p.subjects).includes(m)),
     settings: cleanSettings(p.settings),
     mistakes: Array.isArray(p.mistakes) ? p.mistakes : [],
     characters: [...new Set(characters)],
@@ -157,6 +250,49 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
   };
 }
 
+const KINDS: readonly CardKind[] = ['jahr', 'person', 'ort', 'begriff', 'zusammenhang', 'zahl', 'luecke', 'eigene'];
+
+function cleanCard(c: Partial<Card> | null): Card | null {
+  if (!c || typeof c !== 'object') return null;
+  const prompt = tidy(String(c.prompt ?? '')).slice(0, MAX_TEXT);
+  const answer = tidy(String(c.answer ?? '')).slice(0, 90);
+  return {
+    id: typeof c.id === 'string' && c.id ? c.id : uid('f'),
+    kind: oneOf(c.kind, KINDS, 'eigene'),
+    level: c.level === 1 || c.level === 3 ? c.level : 2,
+    prompt,
+    answer,
+    wrong: strings(c.wrong).map((w) => tidy(w).slice(0, 90)).slice(0, 6),
+    ...(typeof c.source === 'string' ? { source: c.source.slice(0, 400) } : {}),
+    ...(typeof c.page === 'number' ? { page: c.page } : {}),
+    on: c.on !== false,
+    ...(c.weak ? { weak: true } : {}),
+  };
+}
+
+function cleanMaterial(m: Partial<Material> | undefined, now: number): Material | null {
+  if (!m || typeof m !== 'object' || !Array.isArray(m.pages) || !Array.isArray(m.cards)) return null;
+  return {
+    id: typeof m.id === 'string' && m.id ? m.id : uid('m'),
+    name: tidy(String(m.name ?? '')).slice(0, 60) || 'Lernmaterial',
+    subject: oneOf(m.subject, SUBJECT_IDS, 'geschichte'),
+    pages: m.pages.map((p, i): Page => ({ id: String(p?.id ?? uid('p')), name: String(p?.name ?? `Seite ${i + 1}`).slice(0, 80), text: String(p?.text ?? ''), source: oneOf(p?.source, ['foto', 'pdf', 'scan', 'text'], 'text'), ...(num0(p?.unsure) ? { unsure: num0(p.unsure) } : {}) })),
+    cards: m.cards.map(cleanCard).filter((c): c is Card => !!c),
+    createdAt: Number(m.createdAt) || now,
+    updatedAt: Number(m.updatedAt) || now,
+    ...(m.sample ? { sample: true } : {}),
+  };
+}
+
+function cleanTasks(v: unknown): Record<string, WordStats> {
+  const out: Record<string, WordStats> = {};
+  for (const [id, x] of record(v)) {
+    const t = x as Partial<WordStats> | null;
+    if (t && num0(t.seen)) out[id] = { box: Math.min(5, num0(t.box)), seen: num0(t.seen), correct: num0(t.correct), wrong: num0(t.wrong), streak: num0(t.streak), lastSeen: num0(t.lastSeen), ...(t.confusions ? { confusions: strings(t.confusions).slice(0, 3) } : {}) };
+  }
+  return out;
+}
+
 /** Beim Start einmal aufrufen. */
 export async function initStore(backend?: KV): Promise<void> {
   kv = backend ?? (await openKv());
@@ -168,6 +304,12 @@ export async function initStore(backend?: KV): Promise<void> {
     const l = sanitizeList((await kv.get<VocabList>(`list:${id}`)) as VocabList, now);
     if (l) lists.push(l);
   }
+  const materials: Material[] = [];
+  for (const id of (await kv.get<string[]>('materials')) ?? []) {
+    const m = cleanMaterial(await kv.get<Material>(`material:${id}`), now);
+    if (m) materials.push(m);
+  }
+  const tasks = cleanTasks(await kv.get('tasks'));
   const keys: string[] = [];
   if (!lists.length && !profile.onboarded) {
     const s = sampleList(now);
@@ -176,7 +318,7 @@ export async function initStore(backend?: KV): Promise<void> {
     keys.push('index', `list:${s.id}`, 'profile');
   }
   if (profile.activeListId && !lists.some((l) => l.id === profile.activeListId)) profile.activeListId = lists[0]?.id ?? null;
-  commit({ ready: true, lists, profile, storage: kv.kind }, keys);
+  commit({ ready: true, lists, materials, tasks, profile, storage: kv.kind }, keys);
 
   if (typeof window !== 'undefined') {
     const bye = () => void flush();
@@ -189,7 +331,7 @@ export async function initStore(backend?: KV): Promise<void> {
 export function isUntouched(): boolean {
   const { profile: p, lists } = state;
   const onlySample = lists.length === 1 && !!lists[0].sample && pristine(lists[0]);
-  return !p.onboarded && !p.gamesPlayed && !p.correct && !p.wrong && onlySample && JSON.stringify(p.settings) === JSON.stringify(DEFAULT_SETTINGS);
+  return !p.onboarded && !p.gamesPlayed && !p.correct && !p.wrong && onlySample && !state.materials.length && JSON.stringify(p.settings) === JSON.stringify(DEFAULT_SETTINGS);
 }
 
 /** Browser bitten, die Daten nicht bei Speicherknappheit zu löschen (wirkt v. a. auf Android/Chrome). */
@@ -306,22 +448,48 @@ export function updateSettings(patch: Partial<Settings>) {
   commit({ profile: { ...state.profile, settings: { ...state.profile.settings, ...patch } } }, ['profile']);
 }
 
-/** Eine Antwort im Spiel: Lernstand der Vokabel + Gesamtzählung sofort sichern. */
-export function recordAnswer(rec: AnswerRecord) {
+/** Schwächste Vokabelstufe ergibt die Schwierigkeit: Neues zählt leicht, sicher Gelerntes schwerer. */
+const wordLevel = (st: WordStats | undefined) => ((st?.box ?? 0) >= 4 ? 3 : (st?.box ?? 0) >= 2 ? 2 : 1);
+
+/** Richtige Antworten in Folge in der laufenden Runde (für die Erfahrungspunkte) */
+let answerStreak = 0;
+
+/** Eine Antwort im Spiel: Lernstand von Vokabel oder Aufgabe, Thema, Tag, Erfahrung und Gesamtzählung sofort sichern. */
+export function recordAnswer(rec: AnswerRecord): number {
   const l = findList(rec.listId);
   const p = state.profile;
+  const entry = l?.entries.find((e) => e.id === rec.entryId);
+  const level = rec.level ?? wordLevel(entry?.stats);
+  answerStreak = rec.correct ? answerStreak + 1 : 0;
+  const xp = xpForAnswer(rec.correct, level, answerStreak);
+  const subject = rec.subject ?? 'vokabeln';
+  const topic = rec.topic ?? (rec.listId ? `liste.${rec.listId}` : '');
+  const at = rec.at || Date.now();
   const profile: Profile = {
     ...p,
     correct: p.correct + (rec.correct ? 1 : 0),
     wrong: p.wrong + (rec.correct ? 0 : 1),
     mistakes: rec.correct ? p.mistakes : [rec, ...p.mistakes].slice(0, MAX_MISTAKES),
+    xp: p.xp + xp,
+    days: addToDay(p.days, at, { correct: rec.correct ? 1 : 0, wrong: rec.correct ? 0 : 1, xp }),
+    ...(topic ? { topics: { ...p.topics, [topic]: updateTopic(p.topics[topic], rec.correct, level, at) } } : {}),
+    ...(p.subjects.includes(subject) ? {} : { subjects: [...p.subjects, subject] }),
   };
-  if (!l) {
-    commit({ profile }, ['profile']);
-    return;
-  }
-  const entries = l.entries.map((e) => (e.id === rec.entryId ? { ...e, stats: applyAnswer(e.stats, rec.correct, rec.correct ? null : rec.chosen, rec.at) } : e));
-  commit({ profile, lists: state.lists.map((x) => (x.id === l.id ? { ...l, entries } : x)) }, ['profile', `list:${l.id}`]);
+  if (l) {
+    const entries = l.entries.map((e) => (e.id === rec.entryId ? { ...e, stats: applyAnswer(e.stats, rec.correct, rec.correct ? null : rec.chosen, rec.at) } : e));
+    commit({ profile, lists: state.lists.map((x) => (x.id === l.id ? { ...l, entries } : x)) }, ['profile', `list:${l.id}`]);
+  } else if (subject !== 'vokabeln' && rec.entryId) {
+    let tasks: Record<string, WordStats> = { ...state.tasks, [rec.entryId]: applyAnswer(state.tasks[rec.entryId], rec.correct, rec.correct ? null : rec.chosen, at) };
+    const ids = Object.keys(tasks);
+    if (ids.length > MAX_TASKS) tasks = Object.fromEntries(Object.entries(tasks).sort((a, b) => b[1].lastSeen - a[1].lastSeen).slice(0, MAX_TASKS * 0.9));
+    commit({ profile, tasks }, ['profile', 'tasks']);
+  } else commit({ profile }, ['profile']);
+  return xp;
+}
+
+/** Zu Beginn einer Runde aufrufen: Die Serie für die Erfahrungspunkte beginnt neu. */
+export function startAnswers() {
+  answerStreak = 0;
 }
 
 /** Erfolge freischalten, deren Bedingung jetzt erfüllt ist (Belohnung landet sofort im Geldbeutel). */
@@ -340,25 +508,87 @@ export function grantAchievements(run?: RunProgress): AchievementDef[] {
   return reached;
 }
 
+/** Ergebnis eines Spielmodus verbuchen: Schätze, Sterne, Bestwerte. Gibt die Ergänzungen fürs Profil und Münzen zurück. */
+function bookResult(p: Profile, mode: ModeId, r: ModeResult | undefined): { patch: Partial<Profile>; coins: number; result?: ModeResult } {
+  if (!r) return { patch: {}, coins: 0 };
+  const patch: Partial<Profile> = {};
+  let coins = 0;
+  const result: ModeResult = { ...r };
+  if (r.treasures?.length) {
+    const treasures = { ...p.treasures };
+    const fresh: string[] = [];
+    for (const id of r.treasures) {
+      const t = treasureById(id);
+      if (!t) continue;
+      if (treasures[id]) coins += duplicateCoins(t);
+      else {
+        fresh.push(id);
+        coins += t.coins;
+      }
+      treasures[id] = (treasures[id] ?? 0) + 1;
+    }
+    patch.treasures = treasures;
+    patch.chests = p.chests + r.treasures.length;
+    result.newTreasures = fresh;
+  }
+  if (r.won && (mode === 'boss' || stageById(r.stage)?.kind === 'boss')) patch.bossWins = p.bossWins + 1;
+  const stage = stageById(r.stage);
+  if (stage && isOpen(stage.id, p.adventure)) {
+    const before = p.adventure[stage.id] ?? 0;
+    const after = Math.max(before, r.stars ?? 0);
+    result.starsBefore = before;
+    if (after > before) {
+      patch.adventure = { ...p.adventure, [stage.id]: after };
+      coins += starReward(stage, before, after);
+    }
+  }
+  if (mode === 'zeit' && r.seconds && !stage) {
+    const key = `zeit.${r.seconds}`;
+    const best = p.bests[key] ?? 0;
+    result.newBest = (r.best ?? 0) > best;
+    if (result.newBest) patch.bests = { ...p.bests, [key]: r.best! };
+    result.best = Math.max(best, r.best ?? 0);
+  }
+  if (mode === 'duell') patch.duels = p.duels + 1;
+  return { patch, coins, result };
+}
+
+/** Belohnung für jedes neu erreichte Level; das zweite öffnet die Tempelstadt. */
+function levelUps(p: Profile, before: number): { coins: number; worlds: WorldId[] } {
+  const now = levelOf(p.xp);
+  let coins = 0;
+  for (let n = before + 1; n <= now; n++) coins += levelReward(n);
+  const worlds = WORLDS.filter((w) => p.worlds.includes(w.id) || now >= w.level).map((w) => w.id);
+  return { coins, worlds };
+}
+
 /** Ende eines Laufs: Highscore, Münzen, Zähler, Bestenliste, Erfolge. */
 export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'rank'>): RunSummary {
   const p = state.profile;
-  const newHighscore = run.score > p.highscore && run.score > 0;
+  const mode = run.mode ?? 'lauf';
+  // Punkte vergleichen lassen sich nur Läufe mit denselben Regeln: In die Bestenliste kommt der freie Lauf
+  const ranked = mode === 'lauf';
+  const newHighscore = ranked && run.score > p.highscore && run.score > 0;
   let highscores = p.highscores;
   let rank = 0;
-  if (run.score > 0) {
+  if (ranked && run.score > 0) {
     const entry: HighscoreEntry = { score: run.score, distance: run.distance, correct: run.correct, at: run.endedAt, character: p.character };
     highscores = [...p.highscores, entry].sort((a, b) => b.score - a.score).slice(0, MAX_HIGHSCORES);
     rank = highscores.indexOf(entry) + 1;
   }
   const kinds = new Set([...p.powerKinds, ...(run.powerKinds ?? [])]);
+  const { patch, coins, result } = bookResult(p, mode, run.result);
+  const levelBefore = run.levelBefore ?? levelOf(p.xp);
+  const up = levelUps(p, levelBefore);
   commit(
     {
       profile: {
         ...p,
-        highscore: Math.max(p.highscore, run.score),
-        coins: p.coins + run.coins,
+        ...patch,
+        highscore: ranked ? Math.max(p.highscore, run.score) : p.highscore,
+        coins: p.coins + run.coins + coins + up.coins,
         coinsCollected: p.coinsCollected + run.coins,
+        worlds: up.worlds,
         gamesPlayed: p.gamesPlayed + 1,
         bestStreak: Math.max(p.bestStreak, run.bestStreak),
         totalDistance: p.totalDistance + run.distance,
@@ -367,6 +597,8 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'r
         powerKinds: [...kinds],
         shieldSaves: p.shieldSaves + (run.shieldSaves ?? 0),
         combos: p.combos + (run.combos ?? 0),
+        days: addToDay(p.days, run.endedAt || Date.now(), { runs: 1 }),
+        modes: p.modes.includes(mode) ? p.modes : [...p.modes, mode],
         highscores,
         onboarded: true,
       },
@@ -374,10 +606,79 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'r
     ['profile'],
   );
   const unlocked = grantAchievements().map((a) => a.id);
-  const summary: RunSummary = { ...run, newHighscore, unlocked, rank };
+  const summary: RunSummary = { ...run, newHighscore, unlocked, rank, levelBefore, ...(result ? { result } : {}) };
   commit({ profile: { ...state.profile, lastRun: { ...summary, answers: summary.answers.slice(0, 60) } } }, ['profile']);
   void flush();
   return summary;
+}
+
+/** Prüfungsergebnis sichern (neueste zuerst). */
+export function addExam(e: ExamResult) {
+  commit({ profile: { ...state.profile, exams: [e, ...state.profile.exams].slice(0, MAX_EXAMS) } }, ['profile']);
+  grantAchievements();
+}
+
+/** Auswahl auf der Startseite (Fach, Themen, Modus, Welt). */
+export function setChoice(patch: Partial<Choice>) {
+  const p = state.profile;
+  commit({ profile: { ...p, choice: { ...p.choice, ...patch } } }, ['profile']);
+}
+
+/** Welt vorzeitig mit Münzen öffnen. */
+export function buyWorld(id: WorldId): boolean {
+  const p = state.profile;
+  const def = WORLDS.find((w) => w.id === id);
+  if (!def || p.worlds.includes(id) || p.coins < def.price) return false;
+  commit({ profile: { ...p, coins: p.coins - def.price, worlds: [...p.worlds, id], choice: { ...p.choice, world: id } } }, ['profile']);
+  grantAchievements();
+  void flush();
+  return true;
+}
+
+/** Nach dem Start: Welten, die der erreichte Level schon öffnet (z. B. bei Spielständen aus älteren Fassungen). */
+export function openWorlds(): WorldId[] {
+  const p = state.profile;
+  const fresh = WORLDS.filter((w) => !p.worlds.includes(w.id) && levelOf(p.xp) >= w.level).map((w) => w.id);
+  if (fresh.length) commit({ profile: { ...p, worlds: [...p.worlds, ...fresh] } }, ['profile']);
+  return fresh;
+}
+
+// ---------------------------------------------------------------- Eigene Lernmaterialien
+
+export const findMaterial = (id: string | null | undefined) => state.materials.find((m) => m.id === id) ?? null;
+
+function putMaterial(m: Material, extra: string[] = []) {
+  const known = state.materials.some((x) => x.id === m.id);
+  commit({ materials: known ? state.materials.map((x) => (x.id === m.id ? m : x)) : [m, ...state.materials] }, [`material:${m.id}`, ...(known ? [] : ['materials']), ...extra]);
+}
+
+export function createMaterial(name: string, subject: SubjectId, pages: Page[], cards: Card[], sample = false): Material {
+  const now = Date.now();
+  const m: Material = { id: uid('m'), name: tidy(name).slice(0, 60) || 'Lernmaterial', subject, pages, cards, createdAt: now, updatedAt: now, ...(sample ? { sample: true } : {}) };
+  putMaterial(m);
+  setChoice({ subject, materials: { ...state.profile.choice.materials, [subject]: m.id } });
+  requestPersistence();
+  return m;
+}
+
+export function updateMaterial(id: string, patch: Partial<Pick<Material, 'name' | 'subject' | 'pages' | 'cards'>>) {
+  const m = findMaterial(id);
+  if (!m) return;
+  const name = patch.name !== undefined ? tidy(patch.name).slice(0, 60) || m.name : m.name;
+  putMaterial({ ...m, ...patch, name, updatedAt: Date.now() });
+}
+
+export function deleteMaterial(id: string) {
+  const c = state.profile.choice;
+  const materials = Object.fromEntries(Object.entries(c.materials).filter(([, v]) => v !== id));
+  const topics = Object.fromEntries(Object.entries(state.profile.topics).filter(([k]) => !k.startsWith(`mat.${id}.`)));
+  const tasks = Object.fromEntries(Object.entries(state.tasks).filter(([k]) => !k.startsWith(`m:${id}:`)));
+  commit({ materials: state.materials.filter((m) => m.id !== id), tasks, profile: { ...state.profile, topics, choice: { ...c, materials } } }, ['materials', `material:${id}`, 'profile', 'tasks']);
+}
+
+/** Gelöschtes Material zurückholen (Rückgängig). */
+export function restoreMaterial(m: Material) {
+  if (!findMaterial(m.id)) putMaterial(m);
 }
 
 // ---------------------------------------------------------------- Figuren
@@ -414,10 +715,18 @@ export function resetStats() {
         characters: p.characters,
         character: p.character,
         achievements: p.achievements,
+        xp: p.xp,
+        choice: p.choice,
+        worlds: p.worlds,
+        treasures: p.treasures,
+        adventure: p.adventure,
+        modes: p.modes,
+        subjects: p.subjects,
       },
+      tasks: {},
       lists: state.lists.map((l) => ({ ...l, entries: l.entries.map(({ stats: _s, ...e }) => e) })),
     },
-    ['profile', ...state.lists.map((l) => `list:${l.id}`)],
+    ['profile', 'tasks', ...state.lists.map((l) => `list:${l.id}`)],
   );
 }
 
@@ -429,10 +738,13 @@ interface Backup {
   exportedAt: string;
   profile: Profile;
   lists: VocabList[];
+  /** ab Fassung 4 dabei */
+  materials?: Material[];
+  tasks?: Record<string, WordStats>;
 }
 
 export function exportBackup(): string {
-  const b: Backup = { app: 'vocab-runner', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, lists: state.lists };
+  const b: Backup = { app: 'vocab-runner', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, lists: state.lists, materials: state.materials, tasks: state.tasks };
   return JSON.stringify(b);
 }
 
@@ -443,7 +755,7 @@ const pristine = (l: VocabList) => l.updatedAt === l.createdAt && !l.entries.som
  * Listen werden zusammengeführt (neuere Fassung gewinnt; eine unberührte Liste wird immer ersetzt),
  * die Statistik mit mehr Spielen wird übernommen.
  */
-export function importBackup(text: string): { lists: number } {
+export function importBackup(text: string): { lists: number; materials: number } {
   let data: Partial<Backup>;
   try {
     data = JSON.parse(text);
@@ -465,12 +777,25 @@ export function importBackup(text: string): { lists: number } {
       n++;
     }
   }
+  const materials = [...state.materials];
+  const arrived: Material[] = [];
+  for (const raw of Array.isArray(data.materials) ? data.materials : []) {
+    const m = cleanMaterial(raw, now);
+    if (!m) continue;
+    const i = materials.findIndex((x) => x.id === m.id);
+    if (i >= 0 && materials[i].updatedAt >= m.updatedAt) continue;
+    if (i < 0) materials.push(m);
+    else materials[i] = m;
+    arrived.push(m);
+  }
+  const tasks = { ...state.tasks };
+  for (const [id, st] of Object.entries(cleanTasks(data.tasks))) if (st.seen > (tasks[id]?.seen ?? 0)) tasks[id] = st;
   let profile = state.profile;
   const imported = data.profile ? mergeProfile(data.profile) : null;
   if (imported && imported.gamesPlayed > profile.gamesPlayed) profile = { ...imported, settings: profile.settings };
   if (!profile.activeListId || !lists.some((l) => l.id === profile.activeListId)) profile = { ...profile, activeListId: lists[0]?.id ?? null };
-  commit({ lists, profile }, ['index', 'profile', ...incoming.map((l) => `list:${l.id}`)]);
-  return { lists: n };
+  commit({ lists, materials, tasks, profile }, ['index', 'profile', 'materials', 'tasks', ...incoming.map((l) => `list:${l.id}`), ...arrived.map((m) => `material:${m.id}`)]);
+  return { lists: n, materials: arrived.length };
 }
 
 // ---------------------------------------------------------------- Preact

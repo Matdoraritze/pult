@@ -202,7 +202,7 @@ describe('Spielstände aus Version 1', () => {
     const p = profile();
     for (const k of ['highscore', 'coins', 'coinsCollected', 'gamesPlayed', 'correct', 'wrong', 'bestStreak', 'totalDistance', 'onboarded'] as const) expect(p[k], k).toEqual(V1[k]);
     // Einstellungen bleiben, wie sie waren; was es damals noch nicht gab, hat den Standardwert
-    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto' });
+    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto', think: 7 });
     expect(p.characters).toEqual([DEFAULT_CHARACTER]);
     expect(p.character).toBe(DEFAULT_CHARACTER);
     expect(p.achievements).toEqual({});
@@ -227,7 +227,7 @@ describe('Spielstände aus Version 1', () => {
     expect(p.highscores[1]).toEqual({ score: 5, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
     expect([p.combos, p.powerups]).toEqual([0, 0]);
     await open({ ...V1, settings: { questionInterval: 'oft', direction: 'quer', tempo: 'fast', sound: false, volume: 7, music: 'ja', graphics: 'ultra', fremd: 1 } });
-    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto' });
+    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto', think: 7 });
     await open({ ...V1, settings: null });
     expect(profile().settings).toEqual(DEFAULT_SETTINGS);
     await open(null);

@@ -67,6 +67,61 @@ export const QUIZ = {
   learnSlow: 0.22,
 };
 
+/** Überlegungsphase: Die Figur bremst, bleibt vor den Toren stehen und läuft auf ein Tippen (oder von selbst) weiter. */
+export const THINK = {
+  /** so weit vor den Toren bleibt sie stehen (m) */
+  stop: 9.5,
+  /** Bremsweg: Tempo = k · Abstand^p. Die Verzögerung nimmt dabei bis zum Stand stetig ab – kein Ruck am Ende. */
+  k: 4.2,
+  p: 0.62,
+  /** Die Frage erscheint so viele Sekunden, bevor das Bremsen beginnt. */
+  lead: 0.55,
+  /** Anlaufen nach dem Tippen bzw. von selbst (Sekunden bis volles Tempo) – von selbst bleibt Zeit, die Spur zu wechseln */
+  goTap: 0.55,
+  goAuto: 1.05,
+};
+
+/** Strecke, auf der sie aus dem Tempo v zum Stehen kommt */
+export const brakeDistance = (v: number) => (v / THINK.k) ** (1 / THINK.p);
+
+/** Regeln einer Runde. Ohne Angaben: freier Lauf mit drei Leben. */
+export interface RunRules {
+  /** Infinity = Stürze kosten nichts */
+  lives?: number;
+  /** Eine falsche Antwort kostet ein Leben (Boss) */
+  wrongCostsLife?: boolean;
+  /** Die Runde endet nach so vielen Fragen … */
+  questions?: number;
+  /** … nach so vielen Sekunden (die Uhr läuft auch beim Überlegen) … */
+  seconds?: number;
+  /** … oder ist geschafft nach so vielen richtigen Antworten */
+  goal?: number;
+  /** … bzw. so vielen geöffneten Truhen */
+  chests?: number;
+  /** Zeitstrafe für eine falsche Antwort (s) */
+  penalty?: number;
+  /** Lebenskraft des Wächters */
+  boss?: number;
+  /** Schlüssel auf der Strecke, Truhen hinter den Toren */
+  treasure?: boolean;
+  /** Keine Hindernisse, Münzen und Power-ups (Prüfung) */
+  quiet?: boolean;
+  /** Nicht zeigen, ob eine Antwort stimmt (Prüfung) */
+  secret?: boolean;
+}
+
+/** Schaden am Wächter: Grundwert, Zuschlag je Antwort in Folge und für schnelles Antworten. */
+export const BOSS = { hit: 10, streak: 2, streakMax: 5, quick: 8, /** ab diesem Schaden ist es ein Volltreffer */ crit: 22 };
+
+export function bossDamage(streak: number, quick: number): number {
+  return Math.round(BOSS.hit + BOSS.streak * Math.min(BOSS.streakMax, Math.max(0, streak - 1)) + BOSS.quick * Math.min(1, Math.max(0, quick)));
+}
+
+/** Truhen: so weit hinter dem Tor, neben der gewählten Spur; sie öffnet sich im Vorbeilaufen. */
+export const CHEST = { after: 15, side: 1.25, open: 7 };
+/** Am Ziel: Auslaufen und Jubeln, bevor die Auswertung kommt (s) */
+export const FINISH_TIME = 2.1;
+
 export const LIVES = 3;
 export const INVULNERABLE_TIME = 2.2;
 /** Hindernisfreier Anlauf am Start. */

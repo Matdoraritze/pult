@@ -7,8 +7,16 @@ import { nearEdge } from './track';
 
 export type GateChoice = (q: Question) => number;
 
-export function autopilotStep(sim: GameSim, gateChoice: GateChoice) {
+/** @param patience  so viele Sekunden bleibt er in der Überlegungsphase stehen (Infinity = wartet bis zum Ende) */
+export function autopilotStep(sim: GameSim, gateChoice: GateChoice, patience = 0.6) {
   const r = sim.runner;
+  if (sim.hold) {
+    const want = gateChoice(sim.hold.gate.question!);
+    if (Math.abs(r.x - LANE_X[r.lane]) > 0.2) return;
+    if (r.lane !== want) sim.input(want > r.lane ? 'right' : 'left');
+    else if (sim.think - sim.hold.left >= patience) sim.go();
+    return;
+  }
   const P = sim.P;
   const v = Math.max(sim.speed, 1);
   const laneFree = (lane: number, a: number, b: number) =>

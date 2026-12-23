@@ -33,6 +33,10 @@ export interface GateSlot {
   question: Question | null;
   chosen: number;
   correct: boolean;
+  /** Überlegungsphase: noch nicht dort, die Figur steht, sie läuft weiter */
+  hold: 'ahead' | 'waiting' | 'done';
+  /** Anteil der Überlegungszeit, der beim Loslaufen übrig war (0–1) */
+  quick: number;
 }
 
 export interface QuizTiming {
@@ -63,7 +67,7 @@ export class QuizPlan {
       if (last && last.s > upTo) return;
       const s = last ? last.s + this.speedAtS(last.s) * this.timing.interval : this.sAtTime(this.timing.firstAt + this.timing.lead);
       const v = this.speedAtS(s);
-      this.gates.push({ id: this.nextId++, s, v, state: 'planned', question: null, chosen: -1, correct: false });
+      this.gates.push({ id: this.nextId++, s, v, state: 'planned', question: null, chosen: -1, correct: false, hold: 'ahead', quick: 0 });
     }
   }
 
