@@ -41,6 +41,8 @@ export interface Card {
   on: boolean;
   /** die Regel war sich nicht sicher (z. B. aufgelöstes „er“) – in der Vorschau markiert */
   weak?: boolean;
+  /** von Hand geändert – bleibt beim erneuten Erstellen erhalten */
+  edited?: boolean;
 }
 
 export interface Material {

@@ -23,6 +23,10 @@ function serviceWorker(): Plugin {
       };
       const later = files.filter((f) => (figure(f) ?? FIRST_FIGURE) !== FIRST_FIGURE);
       if (!later.length) this.error('Service Worker: Figuren nicht erkannt');
+      // PDF.js (über 1 MB) kommt erst auf das Gerät, wenn jemand eine PDF-Datei öffnet
+      const pdf = files.filter((f) => /\/pdf[.-]/.test(f) && f.endsWith('.js'));
+      if (!pdf.length) this.error('Service Worker: PDF.js nicht erkannt');
+      later.push(...pdf);
       const shell = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg', ...files.filter((f) => !later.includes(f))];
       const version = `${pkg.version}-${Date.now().toString(36)}`;
       const source = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')

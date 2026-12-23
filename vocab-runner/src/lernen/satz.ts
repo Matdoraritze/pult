@@ -23,11 +23,14 @@ export function cleanText(raw: string): string {
     .map((l) => l.replace(/\s+/g, ' ').trim());
   const out: string[] = [];
   let cur = '';
+  // übliche Zeilenlänge: Eine deutlich kürzere Zeile ohne Satzzeichen ist eine Überschrift
+  const lengths = lines.filter((l) => l.length > 12).map((l) => l.length).sort((a, b) => a - b);
+  const usual = lengths[Math.floor(lengths.length * 0.6)] ?? 0;
   const flush = () => {
     if (cur) out.push(cur);
     cur = '';
   };
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
     // Seitenzahlen, Quellen- und Bildkennungen
     if (!line || /^\d{1,3}$/.test(line) || /^(?:Abb\.?|Bild|M|Q|D|T)\s?\d{1,3}[a-z]?$/i.test(line) || /^[^\p{L}\d]+$/u.test(line)) {
       flush();
@@ -36,6 +39,12 @@ export function cleanText(raw: string): string {
     const text = line.replace(/^(?:[•●▪■–—*-]|\d{1,2}[.)])\s+(?=\p{L})/u, '').replace(/^(?:M|Q|D|T)\s?\d{1,3}[a-z]?\s+(?=\p{Lu})/u, '');
     const bullet = text !== line && /^[•●▪■–—*-]/.test(line);
     if (bullet) flush();
+    // Zwischenüberschrift mitten im Text: nach einem Satzende, kurz, und danach beginnt etwas Neues
+    if (cur && /[.!?]["')]?$/.test(cur) && text.length < usual * 0.72 && heading(text) && /^["\p{Lu}\d]/u.test(lines[i + 1] ?? '')) {
+      flush();
+      out.push(text);
+      continue;
+    }
     // Überschriften: kurz, ohne Satzzeichen am Ende, danach geht es groß weiter
     if (!cur) cur = text;
     else if (/[\p{L}]-$/u.test(cur) && /^\p{Ll}/u.test(text) && !/^(?:und|oder|bzw)\b/.test(text)) cur = cur.slice(0, -1) + text;

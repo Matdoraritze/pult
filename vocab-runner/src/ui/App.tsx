@@ -10,6 +10,7 @@ import { Characters } from './screens/Characters';
 import { DuelScreen } from './screens/DuelScreen';
 import { Home, type EngineState } from './screens/Home';
 import { Learn } from './screens/Learn';
+import { MaterialPage } from './screens/MaterialPage';
 import { Modes } from './screens/Modes';
 import { Import } from './screens/Import';
 import { ListDetail } from './screens/ListDetail';
@@ -19,6 +20,7 @@ import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Treasures } from './screens/Treasures';
 import { Trophies } from './screens/Trophies';
+import { Upload } from './screens/Upload';
 
 /** Die 3D-Bühne ist der größte Teil des Programms und kommt als eigene Datei: Die Oberfläche steht schon vorher. */
 const stageCode = import('../game/engine');
@@ -108,6 +110,8 @@ export function App() {
       {ready && route.name === 'adventure' && <Adventure engineState={engineState} />}
       {ready && route.name === 'duel' && <DuelScreen code={route.code} engineState={engineState} />}
       {ready && route.name === 'treasures' && <Treasures />}
+      {ready && route.name === 'upload' && <Upload key={href(route)} subject={route.subject} id={route.id} />}
+      {ready && route.name === 'material' && <MaterialPage key={route.id} id={route.id} engineState={engineState} />}
       {ready && route.name === 'lists' && <Lists />}
       {ready && route.name === 'list' && <ListDetail id={route.id} key={route.id} />}
       {ready && route.name === 'import' && <Import id={route.id} key={route.id} />}

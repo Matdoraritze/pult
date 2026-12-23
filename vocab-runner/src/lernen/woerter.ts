@@ -23,6 +23,17 @@ export const PLACES = new Set(PLACE_LIST.split(' '));
 
 export const PLACE_POOL = ['Paris', 'Wien', 'Berlin', 'London', 'Rom', 'Moskau', 'Frankfurt', 'Madrid', 'Prag', 'Versailles'];
 export const PERSON_POOL = ['Klemens von Metternich', 'Friedrich der Große', 'Maria Theresia', 'Karl der Große', 'Martin Luther', 'Ludwig XIV.', 'Friedrich Ebert', 'Wilhelm II.', 'Katharina die Große', 'Winston Churchill'];
+/** Ablenker für „Wer war …?“ */
+export const PERSON_ROLES = [
+  'ein Seefahrer und Entdecker',
+  'ein berühmter Baumeister',
+  'ein Erfinder',
+  'ein Dichter',
+  'ein General im Dreißigjährigen Krieg',
+  'ein Maler der Renaissance',
+  'ein Papst im Mittelalter',
+  'ein Kaufmann aus Venedig',
+];
 export const ROLE_POOL = [
   'ein Seefahrer und Entdecker',
   'ein bekannter Erfinder',

@@ -267,6 +267,7 @@ function cleanCard(c: Partial<Card> | null): Card | null {
     ...(typeof c.page === 'number' ? { page: c.page } : {}),
     on: c.on !== false,
     ...(c.weak ? { weak: true } : {}),
+    ...(c.edited ? { edited: true } : {}),
   };
 }
 

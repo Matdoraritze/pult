@@ -4,7 +4,7 @@
 // vor dem Lauf prüfen und ändern.
 import type { Card, CardKind, Page } from './material';
 import { ask, cleanText, isPastVerb, lowerFirst, MONTHS, sentences, splitClause, squeeze, trimTail, type Clause } from './satz';
-import { CAUSE_POOL, EFFECT_POOL, FIRST_NAMES, PERSON_POOL, PLACES, PLACE_POOL, ROLE_POOL, TERM_POOL, TITLES } from './woerter';
+import { CAUSE_POOL, EFFECT_POOL, FIRST_NAMES, PERSON_POOL, PERSON_ROLES, PLACES, PLACE_POOL, ROLE_POOL, TERM_POOL, TITLES } from './woerter';
 import type { Level } from './typen';
 
 export const MAX_ANSWER = 62;
@@ -111,7 +111,9 @@ function findPlace(s: string): { place: string; text: string; at: number } | nul
   return null;
 }
 
-const PRONOUN = /^(?:Er|Sie|Es|Dieser|Diese|Dieses|Dies|Das|Dort|Dabei|Damit|Dadurch|Danach|Daraufhin|Hier|Beide|Man|Wir|Ich|Ihr)$/;
+const PRONOUN = /^(?:Er|Sie|Es|Dieser|Diese|Dieses|Dies|Dort|Dabei|Damit|Dadurch|Danach|Daraufhin|Hier|Beide|Man|Wir|Ich|Ihr)$/;
+/** Beginnt das Satzglied mit einem Fürwort? „Das“ zählt nur allein: „Das Deutsche Reich“ ist ein Begriff. */
+const vague = (front: string) => front === 'Das' || PRONOUN.test(front.split(' ')[0]);
 /** Bezugswörter, die ohne den vorigen Satz unverständlich sind */
 const DANGLING = /\b(?:dies(?:er|e|es|em|en)?|jene[rsnm]?|dort|dabei|daran|darin|davon|dafür|dagegen|dazu|hierzu|letztere[rsn]?|ihn|ihm|ihnen|ihrerseits)\b/i;
 /** Arbeitsanweisungen aus Büchern und Arbeitsblättern */
@@ -123,7 +125,7 @@ const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const noParens = (s: string) => squeeze(s.replace(/\s*\([^)]*\)/g, ''));
 
 /** Satzglied vor dem Verb als eigenständiges Subjekt brauchbar? */
-const goodSubject = (s: string) => s.length > 1 && s.length <= 70 && !PRONOUN.test(s.split(' ')[0]) && !/,/.test(s);
+const goodSubject = (s: string) => s.length > 1 && s.length <= 70 && !vague(s) && !/,/.test(s);
 
 const removeAt = (s: string, at: number, len: number) => squeeze(`${s.slice(0, at)} ${s.slice(at + len)}`);
 
@@ -190,6 +192,16 @@ export function draftsFrom(text: string, page: number): { drafts: Draft[]; gaps:
         weak = true;
       }
     }
+    // „Im Jahr 1799 stürzte er die Regierung“: Hier steht das Fürwort hinter dem Verb
+    let unclear = false;
+    const inner = splitClause(s);
+    const pronoun = inner && /^(er|sie|ihn|ihm|ihnen) /.exec(inner.rest);
+    if (pronoun) {
+      if (pronoun[1] === 'er' && person && para === personPara && !findPeople(inner.front).length) {
+        s = `${inner.front} ${inner.verb} ${person} ${inner.rest.slice(3)}`;
+        weak = true;
+      } else unclear = true;
+    }
     topic = '';
     const people = findPeople(s);
     if (people.length === 1 || (people.length && people[0].at < 4)) person = people[0].name;
@@ -207,7 +219,7 @@ export function draftsFrom(text: string, page: number): { drafts: Draft[]; gaps:
     if (/^(?:Der|Die) \p{Lu}/u.test(c.front) && c.front.length <= 44 && !/(?:en|aren|sind|haben)$/.test(c.verb)) topic = c.front;
     // „… war ein Gefängnis in Paris“ ist eine Erklärung, kein Ereignis mit Ort und Zeit
     const explains = /^(?:ist|sind|war|waren)$/.test(c.verb) && /^(?:der|die|das|ein|eine) /.test(c.rest);
-    const dangling = DANGLING.test(main) || (PRONOUN.test(c.front.split(' ')[0]) && !weak);
+    const dangling = unclear || DANGLING.test(main) || (vague(c.front) && !weak);
 
     const when = findTime(main);
     if (when && !dangling && !explains) {
@@ -272,7 +284,7 @@ export function draftsFrom(text: string, page: number): { drafts: Draft[]; gaps:
 
     // Zahlen als Lücke: „Rund ___ Millionen Menschen starben …“
     const num = /(?:^| )((?:\d{1,3}(?:[. ]\d{3})+|\d+(?:,\d+)?)) ?(Prozent|%|Millionen|Milliarden|Tausend|Kilometer|km|Meter|Jahre|Tage|Monate|Menschen|Soldaten|Einwohner|Staaten|Länder|Tonnen|Arten|Knochen|Grad|°C|Chromosomen|Tote|Mitglieder|Abgeordnete)/.exec(main);
-    if (num && !PRONOUN.test(c.front.split(' ')[0]) && main.length <= MAX_PROMPT - 4 && !/^(?:1\d{3}|20\d{2})$/.test(num[1])) {
+    if (num && !vague(c.front) && main.length <= MAX_PROMPT - 4 && !/^(?:1\d{3}|20\d{2})$/.test(num[1])) {
       add({ kind: 'zahl', level: 3, prompt: main.replace(`${num[1]}`, '___') + '.', answer: num[1], group: 'zahl', weak: weak || dangling });
     }
 
@@ -419,7 +431,7 @@ function causes(s: string, before: string, weak: boolean, add: Add): boolean {
   m = /^(?:Deshalb|Daher|Darum|Aus diesem Grund|Deswegen) (\p{Ll}+) (.{8,})$/u.exec(s);
   if (m && before && !DANGLING.test(m[2]) && !/\?$/.test(before)) {
     const reason = shortDefinition(noParens(before));
-    if (reason.length <= MAX_ANSWER && !PRONOUN.test(reason.split(' ')[0])) {
+    if (reason.length <= MAX_ANSWER && !vague(reason)) {
       put(`Warum ${m[1]} ${m[2]}?`, reason, 'grund', true);
       return true;
     }
@@ -547,7 +559,8 @@ export function addWrong(d: Draft, all: readonly Draft[], peopleInText: readonly
       list = [...same, ...shuffled(placesInText, seed), ...shuffled(PLACE_POOL, seed)];
       break;
     case 'rolle':
-      list = [...same, ...shuffled(ROLE_POOL, seed)];
+      // „Wer war …?“ braucht Menschen als Ablenker, „Was war …?“ Sachen
+      list = [...same, ...shuffled(/^Wer /.test(d.prompt) ? PERSON_ROLES : ROLE_POOL, seed)];
       break;
     case 'begriff':
       list = [...same, ...shuffled(TERM_POOL, seed)];
@@ -617,4 +630,18 @@ export function makeCards(pages: readonly Pick<Page, 'text'>[]): Card[] {
     out.push({ id: `f${hash(d.kind + d.prompt).toString(36)}`, kind: d.kind, level: d.level, prompt: d.prompt, answer: d.answer, wrong, source: d.source, page: d.page, on: true, ...(d.weak ? { weak: true } : {}) });
   }
   return out;
+}
+
+/**
+ * Fragen nach einer Änderung am Text neu bilden. Eigene und von Hand geänderte Fragen bleiben, ebenso die Auswahl.
+ * `onlyFrom`: nur ab dieser Seite Neues aufnehmen (Seiten angehängt), der Rest bleibt, wie er ist.
+ */
+export function renewCards(old: readonly Card[], pages: readonly Pick<Page, 'text'>[], onlyFrom = 0): Card[] {
+  const fresh = makeCards(pages);
+  const known = new Map(old.map((c) => [c.id, c]));
+  const prompts = new Set(old.map((c) => key(c.prompt)));
+  if (onlyFrom > 0) return [...old, ...fresh.filter((c) => (c.page ?? 0) >= onlyFrom && !known.has(c.id) && !prompts.has(key(c.prompt)))];
+  const mine = old.filter((c) => c.edited || c.kind === 'eigene');
+  const kept = new Set(mine.map((c) => c.id));
+  return [...fresh.filter((c) => !kept.has(c.id)).map((c) => (known.get(c.id)?.on === false ? { ...c, on: false } : c)), ...mine].sort((a, b) => (a.page ?? 1e6) - (b.page ?? 1e6));
 }
