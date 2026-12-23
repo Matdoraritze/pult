@@ -4,15 +4,20 @@ import type { Engine } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
 import { getState, useStore } from '../vocab/store';
 import { ToastHost } from './kit';
-import { useRoute } from './router';
+import { href, useRoute } from './router';
+import { Adventure } from './screens/Adventure';
 import { Characters } from './screens/Characters';
+import { DuelScreen } from './screens/DuelScreen';
 import { Home, type EngineState } from './screens/Home';
+import { Learn } from './screens/Learn';
+import { Modes } from './screens/Modes';
 import { Import } from './screens/Import';
 import { ListDetail } from './screens/ListDetail';
 import { Lists } from './screens/Lists';
 import { Play } from './screens/Play';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
+import { Treasures } from './screens/Treasures';
 import { Trophies } from './screens/Trophies';
 
 /** Die 3D-Bühne ist der größte Teil des Programms und kommt als eigene Datei: Die Oberfläche steht schon vorher. */
@@ -28,6 +33,7 @@ export function App() {
   const route = useRoute();
   const ready = useStore((s) => s.ready);
   const character = useStore((s) => s.profile.character);
+  const world = useStore((s) => s.profile.choice.world);
   const { sound, volume, music, graphics } = useStore((s) => s.profile.settings);
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
@@ -46,7 +52,7 @@ export function App() {
       .then(async ({ Engine }) => {
         if (gone) return;
         try {
-          e = new Engine(stage.current!, graphics);
+          e = new Engine(stage.current!, graphics, getState().profile.choice.world);
         } catch (err) {
           console.error(err);
           setEngineState('failed');
@@ -86,11 +92,22 @@ export function App() {
     return () => removeEventListener('online', show);
   }, [engine, character, route.name]);
 
+  // Start, Figuren und Auswahlseiten zeigen die gewählte Welt; im Spiel entscheidet der Lauf selbst, wohin es geht
+  useEffect(() => {
+    if (!engine || engineState !== 'ready' || route.name === 'play') return;
+    void engine.travel(world);
+  }, [engine, engineState, world, route.name]);
+
   return (
     <>
       <div class="stage" ref={stage} hidden={!onStage} />
       {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} graphicsLost={graphicsLost} />}
-      {ready && route.name === 'play' && <Play engine={engine} engineState={engineState} graphicsLost={graphicsLost} />}
+      {ready && route.name === 'play' && <Play key={href(route)} what={route.what ?? { kind: 'mode' }} engine={engine} engineState={engineState} graphicsLost={graphicsLost} />}
+      {ready && route.name === 'learn' && <Learn subject={route.subject} engineState={engineState} />}
+      {ready && route.name === 'modes' && <Modes engineState={engineState} />}
+      {ready && route.name === 'adventure' && <Adventure engineState={engineState} />}
+      {ready && route.name === 'duel' && <DuelScreen code={route.code} engineState={engineState} />}
+      {ready && route.name === 'treasures' && <Treasures />}
       {ready && route.name === 'lists' && <Lists />}
       {ready && route.name === 'list' && <ListDetail id={route.id} key={route.id} />}
       {ready && route.name === 'import' && <Import id={route.id} key={route.id} />}

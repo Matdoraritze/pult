@@ -21,6 +21,7 @@
     "@tesseract.js-data/ita": "1.0.0",
     "@tesseract.js-data/lat": "1.0.0",
     "@tesseract.js-data/spa": "1.0.0",
+    "lz-string": "^1.5.0",
     "preact": "11.3.0",
     "tesseract.js": "7.0.0",
     "three": "0.188.0"

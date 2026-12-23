@@ -5,8 +5,8 @@ import { findList, findMaterial, getState, recordAnswer, startAnswers } from '..
 import type { AnswerRecord, Choice, VocabList } from '../vocab/types';
 import { loadTasks, subject as subjectDef, topicById } from './faecher';
 import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type CardKind, type Material } from './material';
-import { createPicker, recordOf, toQuestion, type QuizSession } from './quelle';
-import type { LevelChoice, SubjectId, Task, TaskSource } from './typen';
+import { createPicker, recordOf, toQuestion, type QuestionMeta, type QuizSession } from './quelle';
+import type { Level, LevelChoice, SubjectId, Task, TaskSource } from './typen';
 
 /** Karten eines Materials als Aufgaben, nach Art getrennt (jede Art ist ein eigenes Thema im Lernstand). */
 export function materialSources(m: Material): TaskSource[] {
@@ -143,6 +143,69 @@ export async function drawQuestions(c: Content, count: number, level: LevelChoic
     }
   }
   return out;
+}
+
+/** Prüfungsbogen: Alle Themen kommen gleich oft dran, von leicht bis schwer gemischt (oder auf der gewählten Stufe). */
+export async function drawExam(c: Content, count: number, level: LevelChoice, rng: () => number = Math.random): Promise<Question[]> {
+  if (c.list) return drawQuestions(c, count, level, rng);
+  const sources = (await sourcesOf(c)).filter((s) => !c.topics.length || c.topics.includes(s.topic));
+  const order = shuffled(sources, rng);
+  // Der Lernstand einzelner Aufgaben zählt hier nicht mit: Geprüft wird, was dran war – nicht, was gerade schwerfällt
+  const pickers = order.map((s) => ({ s, at: (lv: Level) => createPicker({ subject: c.subject, sources: [s], topics: [], level: lv, rng, topicStats: () => undefined, taskStats: () => undefined }), by: new Map<Level, ReturnType<typeof createPicker>>() }));
+  const out: Question[] = [];
+  const seen = new Set<string>();
+  for (let i = 0, misses = 0; out.length < count && pickers.length && misses < pickers.length * 6; i++) {
+    const p = pickers[i % pickers.length];
+    const lv: Level = level === 'auto' ? EXAM_LEVELS[(i + Math.floor(i / pickers.length)) % EXAM_LEVELS.length] : level;
+    if (!p.by.has(lv)) p.by.set(lv, p.at(lv));
+    let added = false;
+    for (let k = 0; k < 10 && !added; k++) {
+      const t = p.by.get(lv)!.next();
+      if (!t || seen.has(`${t.caption}|${t.prompt}`)) continue;
+      seen.add(`${t.caption}|${t.prompt}`);
+      out.push(toQuestion(t, c.subject, out.length, rng, undefined, boardLabels));
+      added = true;
+    }
+    misses = added ? 0 : misses + 1;
+  }
+  return out;
+}
+const EXAM_LEVELS: readonly Level[] = [1, 2, 2, 1, 3];
+
+export function shuffled<T>(list: readonly T[], rng: () => number): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Fehler üben: jede Frage so oft, bis sie einmal richtig war. */
+export function practiceSession(questions: readonly Question[], rng: () => number = Math.random): QuizSession {
+  startAnswers();
+  const records: AnswerRecord[] = [];
+  const queue = shuffled(questions, rng);
+  return {
+    records,
+    next: () => {
+      const q = queue.shift();
+      return q ? remix(q, rng) : null;
+    },
+    answered(q, chosen, correct) {
+      const rec = recordOf(q, chosen, correct, Date.now());
+      records.push(rec);
+      recordAnswer(rec);
+      if (!correct) queue.push(q);
+    },
+  };
+}
+
+/** Dieselbe Frage mit neu verteilten Antworten. */
+export function remix(q: Question, rng: () => number): Question {
+  const order = shuffled([0, 1, 2], rng);
+  const meta = q.meta as QuestionMeta;
+  return { ...q, answers: order.map((i) => q.answers[i]), correctIndex: order.indexOf(q.correctIndex), meta: { ...meta, full: order.map((i) => meta.full[i]) } };
 }
 
 /** Vorher festgelegte Fragen der Reihe nach stellen. @param learn  Antworten im Lernstand verbuchen */

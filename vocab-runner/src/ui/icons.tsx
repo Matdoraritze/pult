@@ -126,3 +126,14 @@ export const IconTrophy = (p: P) =>
     p,
   );
 export const IconPerson = (p: P) => base([<circle cx="12" cy="7.5" r="3.5" />, <path d="M5 20.5c.6-3.9 3.4-6.5 7-6.5s6.4 2.6 7 6.5" />], p);
+export const IconPin = (p: P) => base([<path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11Z" />, <circle cx="12" cy="10" r="2.3" fill="currentColor" stroke="none" />], p);
+export const IconChest = (p: P) =>
+  base([<path d="M4 11h16v7.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11Z" />, <path d="M4 11V9.2A4.2 4.2 0 0 1 8.2 5h7.6A4.2 4.2 0 0 1 20 9.2V11" />, <path d="M10.3 11v2.7h3.4V11" />], p);
+export const IconKey = (p: P) =>
+  base([<circle cx="8" cy="12" r="4.2" fill="none" stroke-width="2.4" />, <path d="M12.2 12H21M18 12v3.2M14.9 12v2.4" stroke-width="2.4" />], p);
+export const IconClock = (p: P) => base([<circle cx="12" cy="12.5" r="8" />, <path d="M12 8v4.5l3 1.8" />], p);
+export const IconShare = (p: P) => base([<path d="M12 14.5V4" />, <path d="m8 7.5 4-4 4 4" />, <path d="M7 11H5.5c-.6 0-1 .4-1 1v7.5c0 .6.4 1 1 1h13c.6 0 1-.4 1-1V12c0-.6-.4-1-1-1H17" />], p);
+export const IconStar = (p: P) => base(<path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8L12 3.2Z" />, p, true);
+export const IconFile = (p: P) => base([<path d="M7 3.5h6.8L18.5 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z" />, <path d="M13.5 3.8V8.3h4.7" />, <path d="M9 12.5h6M9 16h4" />], p);
+export const IconRepeat = (p: P) => base([<path d="m16.5 3.5 3 3-3 3" />, <path d="M4.5 11.5V9.5a3 3 0 0 1 3-3h12" />, <path d="m7.5 20.5-3-3 3-3" />, <path d="M19.5 12.5v2a3 3 0 0 1-3 3h-12" />], p);
+export const IconHeart = (p: P) => base(<path d="M12 20.3C6.5 16.5 3.5 13.3 3.5 9.5A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.5 2.8c0 3.8-3 7-8.5 10.8Z" />, p, true);

@@ -1,9 +1,21 @@
 // Mini-Router über den URL-Hash (#/listen/abc). Funktioniert ohne Server-Konfiguration – ideal für GitHub Pages.
 import { useLayoutEffect, useState } from 'preact/hooks';
+import { SUBJECTS } from '../lernen/faecher';
+import type { SubjectId } from '../lernen/typen';
+
+/** Was gespielt wird: die Auswahl der Startseite, eine Etappe, ein Duell oder die eigenen Fehler */
+export type PlayWhat = { kind: 'mode' } | { kind: 'stage'; id: string } | { kind: 'duel' } | { kind: 'practice' };
 
 export type Route =
   | { name: 'home' }
-  | { name: 'play' }
+  | { name: 'play'; what?: PlayWhat }
+  | { name: 'learn'; subject?: SubjectId }
+  | { name: 'modes' }
+  | { name: 'adventure' }
+  | { name: 'duel'; code?: string }
+  | { name: 'treasures' }
+  | { name: 'material'; id: string }
+  | { name: 'upload'; subject: SubjectId; id?: string }
   | { name: 'lists' }
   | { name: 'list'; id: string }
   | { name: 'import'; id: string }
@@ -12,11 +24,42 @@ export type Route =
   | { name: 'characters' }
   | { name: 'trophies' };
 
+const isSubject = (id: string | undefined): id is SubjectId => SUBJECTS.some((s) => s.id === id);
+
+const decode = (part: string) => {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+};
+
+function parsePlay(parts: string[]): PlayWhat {
+  if (parts[1] === 'etappe' && parts[2]) return { kind: 'stage', id: parts[2] };
+  if (parts[1] === 'duell') return { kind: 'duel' };
+  if (parts[1] === 'ueben') return { kind: 'practice' };
+  return { kind: 'mode' };
+}
+
 export function parse(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
   switch (parts[0]) {
     case 'spielen':
-      return { name: 'play' };
+      return { name: 'play', what: parsePlay(parts) };
+    case 'lernen':
+      return { name: 'learn', ...(isSubject(parts[1]) ? { subject: parts[1] } : {}) };
+    case 'modus':
+      return { name: 'modes' };
+    case 'abenteuer':
+      return { name: 'adventure' };
+    case 'duell':
+      return { name: 'duel', ...(parts[1] ? { code: parts[1] } : {}) };
+    case 'schaetze':
+      return { name: 'treasures' };
+    case 'material':
+      return parts[1] ? { name: 'material', id: parts[1] } : { name: 'learn' };
+    case 'hochladen':
+      return { name: 'upload', subject: isSubject(parts[1]) ? parts[1] : 'geschichte', ...(parts[2] ? { id: parts[2] } : {}) };
     case 'listen':
       return parts[1] ? { name: 'list', id: parts[1] } : { name: 'lists' };
     case 'scan':
@@ -39,7 +82,24 @@ export function href(r: Route): string {
     case 'home':
       return '#/';
     case 'play':
+      if (r.what?.kind === 'stage') return `#/spielen/etappe/${r.what.id}`;
+      if (r.what?.kind === 'duel') return '#/spielen/duell';
+      if (r.what?.kind === 'practice') return '#/spielen/ueben';
       return '#/spielen';
+    case 'learn':
+      return r.subject ? `#/lernen/${r.subject}` : '#/lernen';
+    case 'modes':
+      return '#/modus';
+    case 'adventure':
+      return '#/abenteuer';
+    case 'duel':
+      return r.code ? `#/duell/${r.code}` : '#/duell';
+    case 'treasures':
+      return '#/schaetze';
+    case 'material':
+      return `#/material/${encodeURIComponent(r.id)}`;
+    case 'upload':
+      return `#/hochladen/${r.subject}${r.id ? `/${encodeURIComponent(r.id)}` : ''}`;
     case 'lists':
       return '#/listen';
     case 'list':

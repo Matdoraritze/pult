@@ -15,9 +15,9 @@ export function Lists() {
 
   return (
     <Screen
-      title="Vokabeln"
-      back={() => back({ name: 'home' })}
-      backLabel="Start"
+      title="Vokabellisten"
+      back={() => back({ name: 'learn', subject: 'vokabeln' })}
+      backLabel="Lernen"
       right={
         <button class="nav-btn" onClick={() => setCreating(true)} aria-label="Neue Liste">
           <IconPlus />
