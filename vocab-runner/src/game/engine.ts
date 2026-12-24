@@ -653,7 +653,7 @@ export class Engine {
     this.raceT = 0;
     this.ghostBeaten = false;
     this.ghostFigure.hide();
-    this.sim.runner.reset(lane);
+    this.sim.startIn(lane);
     this.treasure.clear();
     if (this.sim.bossMax) this.boss.start();
     else this.boss.stop();

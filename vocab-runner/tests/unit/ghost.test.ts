@@ -171,6 +171,19 @@ describe('Ghost', () => {
     }
   });
 
+  it('beginnt in der Spur, in der die Aufnahme begonnen hat', () => {
+    for (const lane of [0, 1, 2]) {
+      const sim = make({ quiz: null, obstacles: false });
+      sim.startIn(lane);
+      for (let i = 0; i < 120; i++) sim.step(DT);
+      const g = new GhostPlayer(cleanTape(JSON.parse(JSON.stringify(sim.recorder!.finish())))!);
+      for (let i = 0; i < 100; i++) {
+        g.advance(DT);
+        expect(g.runner.x, `Spur ${lane}, Bild ${i}`).toBe(sim.runner.x);
+      }
+    }
+  });
+
   it('kommt mit jeder Bildrate zur selben Zeit am selben Ort an', () => {
     const { tape } = recorded(60);
     const at = (dt: number) => {

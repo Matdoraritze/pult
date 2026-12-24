@@ -13,6 +13,7 @@ export const TAPE_STEP = 0.1;
 export const TAPE_MAX = 30 * 60;
 const SUBSTEP = 1 / 120;
 
+/** up: steht (wieder) aufrecht in dieser Spur – beim Start und nach einem Sturz */
 export const Mark = { lane: 0, jump: 1, slide: 2, bump: 3, crash: 4, up: 5, hold: 6, go: 7 } as const;
 export type MarkCode = (typeof Mark)[keyof typeof Mark];
 

@@ -456,6 +456,8 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
   iOS 15.
 - [x] Damit das so bleibt, läuft das Spiel im Browser-Test ohne Hintergrund-Worker und ohne neuere Funktionen (e2e). Ein
   Unit-Test sucht im Quelltext nach allem, was iOS 15 nicht kennt.
+- [ ] Offen: Selten wartet der Browser nach einem Update bis zu einer halben Minute oder länger, bevor er den alten
+  Offline-Vorrat austauscht (auch mit 5.0.0 beobachtet). Die neue Version läuft da schon, sie kommt immer zuerst aus dem Netz.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
@@ -464,6 +466,8 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 
 - Im Fokus-Modus wurde die Strecke anders ausgewürfelt als ohne ihn. Ghost und eigener Lauf hätten danach verschiedene
   Hindernisse gehabt, ebenso die beiden Seiten eines Duells. Jetzt räumt er nur weg.
+- Begann eine Aufnahme in einer Außenspur (etwa nach „Nochmal“), lief ihr Ghost bis zum ersten Spurwechsel in der Mitte. Die
+  Startspur gehört jetzt zur Aufnahme.
 - Der Blick der Kamera sprang beim Spurwechsel mit der Seitengeschwindigkeit der Figur. Jetzt läuft er weich an und aus.
 - War ein Teil des Speichers unlesbar, meldete die App das bei jedem Start neu, und ein zweiter Schaden überschrieb die Kopie
   des ersten.

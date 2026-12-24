@@ -302,6 +302,12 @@ export class GameSim {
     this.act(a);
   }
 
+  /** Startspur: Die Runde beginnt dort, wo die Figur gerade läuft. Der Ghost muss es wissen, sonst liefe er zuerst in der Mitte. */
+  startIn(lane: number) {
+    this.runner.reset(lane);
+    this.recorder?.mark(0, Mark.up, lane);
+  }
+
   private act(a: Action) {
     const lane = this.runner.lane;
     this.runner.input(a);
