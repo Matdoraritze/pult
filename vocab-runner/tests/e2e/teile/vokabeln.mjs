@@ -1,7 +1,7 @@
 // Handy: Vokabeln verwalten, Foto-Import, Einstellungen, Figuren, Start ohne Netz, neue Version, Wechsel auf https://.
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { DIST, MIME, PAGE_HTML, PAGE_PAIRS, PHONE, SUB, assert, check, clearTrack, focus, info, record, recorded, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
+import { DIST, MIME, MOVE, PAGE_HTML, PAGE_PAIRS, PHONE, SUB, assert, check, clearTrack, focus, info, record, recorded, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, server, BASE }) {
   const phone = await browser.newContext(PHONE);
@@ -16,7 +16,8 @@ export default async function ({ browser, server, BASE }) {
   const count = async () => Number((await page.locator('.subtitle').first().textContent()).match(/(\d+)\s+Vokabel/)?.[1] ?? NaN);
 
   await check('Vokabel eintippen', async () => {
-    await page.getByRole('button', { name: /Vokabeln/ }).first().click();
+    await page.getByRole('button', { name: /^Fach: Vokabeln, Englisch – Starter/ }).click();
+    await page.getByRole('button', { name: 'Listen verwalten' }).click();
     await page.getByText('Englisch – Starter', { exact: true }).click();
     await page.waitForSelector('text=Eintippen');
     const n = await count();
@@ -29,7 +30,7 @@ export default async function ({ browser, server, BASE }) {
     await page.getByRole('button', { name: 'Mehrere auf einmal' }).click();
     await page.fill('#mn-text', 'harbour – Hafen\nto sail = segeln\nwave: Welle');
     await page.getByRole('button', { name: '3 Vokabeln hinzufügen' }).click();
-    await until(async () => (await count()) === n + 4, 3000, `Anzahl stimmt nicht (${await count()})`);
+    await until(async () => (await count()) === n + 4, 3000, async () => `Anzahl stimmt nicht (${await count()})`);
     return `${n} → ${n + 4}`;
   });
 
@@ -75,7 +76,7 @@ export default async function ({ browser, server, BASE }) {
     assert(hits >= PAGE_PAIRS.length - 1, `nur ${hits}/${PAGE_PAIRS.length} richtig erkannt: ${JSON.stringify(rows)}`);
     await page.getByRole('button', { name: /übernehmen/ }).click();
     // station, platform, journey stehen schon in der Beispielliste und werden nicht doppelt angelegt
-    await until(async () => (await count()) >= n + PAGE_PAIRS.length - 4, 5000, `nicht übernommen (${n} → ${await count()})`);
+    await until(async () => (await count()) >= n + PAGE_PAIRS.length - 4, 5000, async () => `nicht übernommen (${n} → ${await count()})`);
     return `Ecke verschoben, ${hits}/${PAGE_PAIRS.length} exakt, ${(await count()) - n} neu`;
   });
 
@@ -84,10 +85,10 @@ export default async function ({ browser, server, BASE }) {
     await page.goto(`${BASE}#/einstellungen`);
     await page.getByRole('button', { name: 'Mehr' }).first().click();
     await page.getByRole('button', { name: 'Mehr' }).first().click();
-    await page.getByText('12 s').waitFor({ timeout: 2000 });
+    await page.getByText('12 s', { exact: true }).waitFor({ timeout: 2000 });
     await sleep(500); // Speichern ist leicht verzögert
     await page.reload();
-    await page.getByText('12 s').waitFor({ timeout: 10000 });
+    await page.getByText('12 s', { exact: true }).waitFor({ timeout: 10000 });
     await page.goto(`${BASE}#/listen/sample-en-de`);
     await until(async () => (await count()) === n, 10000, 'Vokabeln verloren');
     await shotSettled(page, '09-liste');
@@ -109,7 +110,7 @@ export default async function ({ browser, server, BASE }) {
     await page.getByRole('option', { name: /Nova/ }).click();
     assert(await page.getByRole('button', { name: 'Noch 4.000 Münzen' }).isDisabled(), 'Nova wäre ohne genug Münzen kaufbar');
     await page.getByRole('option', { name: /Ben/ }).click();
-    await until(async () => (await info(page)).character === 'ben', 3000, 'Bühne zeigt die Figur nicht');
+    await until(async () => (await info(page)).character === 'ben', MOVE, 'Bühne zeigt die Figur nicht');
     await page.getByRole('button', { name: /Freischalten/ }).click();
     await page.getByRole('button', { name: 'Ausgewählt' }).waitFor({ timeout: 3000 });
     await page.getByText(/Ben ist freigeschaltet/).waitFor({ timeout: 3000 });
@@ -123,7 +124,7 @@ export default async function ({ browser, server, BASE }) {
     await page.getByRole('option', { name: /Juna/ }).click();
     await page.getByRole('button', { name: 'Auswählen' }).click();
     await page.getByRole('button', { name: 'Zurück zum Start' }).click();
-    await until(async () => (await info(page)).character === 'juna', 3000, 'Wechsel wirkt nicht');
+    await until(async () => (await info(page)).character === 'juna', MOVE, 'Wechsel wirkt nicht');
     await page.goto(`${BASE}#/figuren`);
     await page.getByRole('option', { name: /Ben/ }).click();
     await page.getByRole('button', { name: 'Auswählen' }).click();
@@ -135,10 +136,10 @@ export default async function ({ browser, server, BASE }) {
     await clearTrack(page);
     await record(page);
     await page.keyboard.press('ArrowUp');
-    await until(async () => (await recorded(page)).airAt > 0, 1500, 'springt nicht');
-    await until(async () => !(await info(page)).airborne, 2500, 'landet nicht');
+    await until(async () => (await recorded(page)).airAt > 0, MOVE, 'springt nicht');
+    await until(async () => !(await info(page)).airborne, MOVE, 'landet nicht');
     await page.keyboard.press('ArrowDown');
-    await until(async () => (await recorded(page)).slideAt > 0, 1500, 'rutscht nicht');
+    await until(async () => (await recorded(page)).slideAt > 0, MOVE, 'rutscht nicht');
     await shot(page, '19-lauf-mit-ben');
     await page.goto(`${BASE}#/`);
     await page.waitForSelector('.play-btn:not([disabled])', { timeout: 10000 });

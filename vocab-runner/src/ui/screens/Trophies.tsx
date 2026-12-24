@@ -1,7 +1,7 @@
 // Erfolge: alle Abzeichen mit Fortschritt; freigeschaltete in Farbe mit Datum, die anderen grau mit Balken.
 import { useState } from 'preact/hooks';
 import { ACHIEVEMENTS, fraction, progressOf, type AchievementDef } from '../../vocab/achievements';
-import { useStore } from '../../vocab/store';
+import { ownMaterials, useStore } from '../../vocab/store';
 import { IconLock } from '../icons';
 import { Screen, Sheet, num } from '../kit';
 import { Badge } from '../parts/Badge';
@@ -12,7 +12,8 @@ const fmtDate = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'n
 export function Trophies() {
   const profile = useStore((s) => s.profile);
   const [open, setOpen] = useState<AchievementDef | null>(null);
-  const prog = progressOf(profile);
+  useStore((s) => s.materials);
+  const prog = progressOf(profile, undefined, ownMaterials());
   const done = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
   const coins = ACHIEVEMENTS.reduce((n, a) => n + (profile.achievements[a.id] ? a.reward : 0), 0);
   // freigeschaltete zuerst (neueste oben), dann nach Fortschritt
@@ -42,28 +43,37 @@ export function Trophies() {
         </div>
       </div>
 
-      <div class="trophy-grid">
-        {sorted.map((a) => {
-          const at = profile.achievements[a.id];
-          const f = fraction(a, prog);
-          return (
-            <button key={a.id} class={`trophy${at ? '' : ' locked'}`} onClick={() => setOpen(a)} aria-label={`${a.name}: ${at ? 'freigeschaltet' : `${Math.floor(f * 100)} Prozent`}`}>
-              <Badge a={a} locked={!at} size={52} />
-              <span class="trophy-name">{a.name}</span>
-              <span class="trophy-desc">{a.desc}</span>
-              {at ? (
-                <span class="trophy-meta">{fmtDate(at)}</span>
-              ) : (
-                <span class="trophy-progress">
-                  <span class="mini-bar">
-                    <i style={`width:${f * 100}%`} />
-                  </span>
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {(['done', 'open'] as const).map((part) => {
+        const list = sorted.filter((a) => !!profile.achievements[a.id] === (part === 'done'));
+        if (!list.length) return null;
+        return (
+          <section key={part}>
+            <h2 class="section-title">{part === 'done' ? 'Freigeschaltet' : 'Noch offen'}</h2>
+            <div class="trophy-grid">
+              {list.map((a) => {
+                const at = profile.achievements[a.id];
+                const f = fraction(a, prog);
+                return (
+                  <button key={a.id} class={`trophy${at ? '' : ' locked'}`} onClick={() => setOpen(a)} aria-label={`${a.name}: ${at ? 'freigeschaltet' : `${Math.floor(f * 100)} Prozent`}`}>
+                    <Badge a={a} locked={!at} size={52} />
+                    <span class="trophy-name">{a.name}</span>
+                    <span class="trophy-desc">{a.desc}</span>
+                    {at ? (
+                      <span class="trophy-meta">{fmtDate(at)}</span>
+                    ) : (
+                      <span class="trophy-progress">
+                        <span class="mini-bar">
+                          <i style={`width:${f * 100}%`} />
+                        </span>
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
 
       <Sheet open={!!open} onClose={() => setOpen(null)}>
         {open && <Detail a={open} at={profile.achievements[open.id]} value={open.value(prog)} />}

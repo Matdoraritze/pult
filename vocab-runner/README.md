@@ -1,22 +1,57 @@
 # Vocab Runner
 
-Vokabeln lernen beim Laufen: ein Endless Runner im Browser. Die Figur läuft durch eine Stadt mit drei Spuren
-und sammelt Münzen. Sie weicht Straßenbahnen und Absperrungen aus, springt darüber oder rutscht darunter durch.
+Lernen beim Laufen: ein Endless Runner im Browser für Vokabeln, Mathematik, Chemie, Biologie, Geografie und
+Geschichte. Die Figur läuft auf drei Spuren, sammelt Münzen, weicht Hindernissen aus, springt darüber oder rutscht
+darunter durch.
 
 **Spielen:** <https://matdoraritze.github.io/pult/vocab-runner/> (leitet auf deinepräsentation.org/vocab-runner/ weiter)
 
 Etwa alle 10 Sekunden erscheint oben eine Frage, zum Beispiel: „Was bedeutet das englische Wort *weather*?“.
-Auf der Strecke stehen dann drei Tore, eins pro Spur, mit je einer Antwort. Die Wahl gilt, sobald die Figur
-durch ein Tor läuft:
+Auf der Strecke stehen dann drei Tore, eins pro Spur, mit je einer Antwort. Davor bleibt die Figur stehen: Du hast
+sieben Sekunden zum Überlegen und tippst, sobald du dir sicher bist. Die Wahl gilt, sobald die Figur durch ein Tor
+läuft:
 
-- **Richtig:** grünes Leuchten, Bonuspunkte und eine Münzspur.
-- **Falsch:** rotes Signal. Die richtige Übersetzung bleibt kurz stehen.
-
-Die falschen Antworten stammen aus der eigenen Vokabelliste und werden so gewählt, dass sie plausibel sind.
+- **Richtig:** grünes Leuchten, Konfetti, Bonuspunkte und eine Münzspur.
+- **Falsch:** rotes Signal. Die richtige Antwort bleibt kurz stehen, bei den Sachfächern mit einer kurzen Begründung.
 
 Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und keine kostenpflichtigen Dienste.
 
 ## Funktionen
+
+### Fächer
+
+| Fach | Themen | Aufgaben |
+| --- | --- | --- |
+| Vokabeln | eigene Listen, dazu eine Beispielliste | so viele wie eingetragen |
+| Mathematik | Grundrechenarten, Brüche, Prozentrechnung, Gleichungen, Geometrie | werden laufend neu erzeugt |
+| Chemie | Elemente und Symbole, Periodensystem, Formeln, Fachbegriffe, Grundlagen | 306 |
+| Biologie | Zellen, Organe, Körper, Pflanzen und Ökologie, Genetik und Evolution, Tiere | 155 |
+| Geografie | Hauptstädte, Flüsse und Gebirge, Kontinente, Deutschland, Kartenwissen, Zusammenhänge | 440 |
+| Geschichte | eigenes Lernmaterial | entstehen aus den hochgeladenen Seiten |
+
+- Themen lassen sich einzeln wählen, die Stufe ist leicht, mittel, schwer oder automatisch nach Können.
+- **Eigenes Lernmaterial** (Geschichte, Chemie, Biologie, Geografie): Fotos, Scans, PDFs oder Text hinzufügen, mehrere
+  Seiten auf einmal. Die App liest den Text auf dem Gerät und macht daraus Fragen nach Jahreszahlen, Personen, Orten,
+  Begriffen, Zahlen und Zusammenhängen.
+  - Vor dem Spielen stehen alle Fragen in einer Liste. Dort lassen sie sich ändern, abwählen, löschen und durch eigene
+    ergänzen. Unsichere sind markiert.
+  - Die Fragen entstehen nach festen Regeln, ohne KI. Das klappt gut bei Sachtexten mit ganzen Sätzen und weniger gut bei
+    Stichpunkten, Tabellen und Handschrift. Ein Blick in die Liste lohnt sich deshalb immer.
+
+### Spielmodi
+
+| Modus | Worum es geht |
+| --- | --- |
+| Freier Lauf | drei Leben, so weit du kommst |
+| Abenteuer | 16 Etappen in vier Kapiteln durch beide Welten, je Etappe bis zu drei Sterne |
+| Boss-Kampf | richtige Antworten treffen den Wächter, falsche kosten ein Herz |
+| Schatzsuche | Schlüssel sammeln, richtig antworten, Truhe öffnen: zwölf Schätze für die Sammlung |
+| Zeitrennen | 60, 120 oder 180 Sekunden, eine falsche Antwort kostet fünf |
+| Duell | zwei Personen, dieselben zehn Fragen und dieselbe Strecke: am selben Gerät oder über einen Link |
+| Prüfung | 10 bis 30 Fragen ohne Lösungen unterwegs, danach Note, Ergebnis je Thema und die Fehler zum Üben |
+
+Ein Duell über einen Link braucht keinen Server: Fragen, Strecke und Ergebnis stecken im Link selbst. Deshalb läuft man
+nacheinander, nicht gleichzeitig.
 
 ### Spiel
 
@@ -24,12 +59,16 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
   Eine Aktion löst bereits während der Wischbewegung aus, nicht erst beim Loslassen.
   - Pause mit <kbd>Esc</kbd> oder <kbd>P</kbd>.
   - Drei Leben pro Runde.
+- **Überlegungszeit:** 7 Sekunden (Standard), 12 Sekunden oder aus. Tippen, Leertaste oder Wischen nach oben beendet
+  sie sofort. Wer schnell sicher ist, bekommt mehr Punkte.
 - **Fragen:**
   - Abstand 7–20 s, Standard 10 s.
   - Abfragerichtung: zum Beispiel Englisch → Deutsch, Deutsch → Englisch oder gemischt.
   - Tempo: entspannt, normal oder schnell.
-  - Neue und falsch beantwortete Vokabeln kommen öfter dran, sichere seltener (Lernkartei). Ein falsch
-    beantwortetes Wort kommt in derselben Runde nach wenigen Fragen noch einmal.
+  - Die falschen Antworten sind so gewählt, dass sie plausibel sind: bei Vokabeln aus der eigenen Liste, bei eigenem
+    Material aus demselben Text.
+  - Neue und falsch beantwortete Aufgaben kommen öfter dran, sichere seltener (Lernkartei). Was falsch
+    war, kommt in derselben Runde nach wenigen Fragen noch einmal.
 - **Power-ups** schweben in Blasen über der Strecke und werden beim Durchlaufen eingesammelt. Unten links stehen
   Symbol und Restzeit:
 
@@ -56,7 +95,9 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 
 ### Grafik und Ton
 
-- **Welt:** Innenstadt, Bahnhof, Tunnel, Brücke und Park wechseln sich ab. In jedem Tunnel wechselt draußen das Licht:
+- **Zwei Welten:** das Bahnhofsviertel und die Versunkene Tempelstadt mit Vorplatz, Dschungel, Schlucht, Wassergärten und
+  Kristallhöhle. Die Tempelstadt öffnet sich ab Level 2 oder für 150 Münzen.
+- **Bahnhofsviertel:** Innenstadt, Bahnhof, Tunnel, Brücke und Park wechseln sich ab. In jedem Tunnel wechselt draußen das Licht:
   Nachmittag, Abendrot, Blaue Stunde, Morgen. Sonne, Schatten, Spiegelungen und Lampen gehen mit.
 - **Figuren:** Lauf, Sprung, Landung, Rutschen und Spurwechsel gehen fließend ineinander über. Haare, Tücher und
   Rucksäcke schwingen nach.
@@ -68,12 +109,14 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 
 ### Fortschritt
 
+- **Level:** Erfahrungspunkte gibt es für jede richtige Antwort, dazu kommen Lerntage in Folge.
 - **Figuren:** acht Läuferinnen und Läufer mit eigenem Aussehen. Juna ist von Anfang an dabei, die anderen
   schaltest du mit Münzen frei: Ben (250), Lia (500), Kenji (800), Zoe (1.200), Flinn (2.000), Robo R7 (3.500) und
   Nova (5.000).
-- **Erfolge:** 18 Abzeichen in Bronze, Silber und Gold, jeweils mit Münzen als Belohnung. Die Übersicht zeigt
+- **Erfolge:** 38 Abzeichen in Bronze, Silber und Gold, jeweils mit Münzen als Belohnung. Die Übersicht zeigt
   Bedingung und Fortschritt.
-- **Statistik:** Trefferquote, sicher gelernte Wörter, häufige Fehler und die zehn besten Läufe.
+- **Statistik:** Entwicklung über die letzten Wochen, Trefferquote je Fach, starke und schwierige Themen, Prüfungen mit
+  Note, häufige Fehler und die zehn besten Läufe. Schwierige Themen lassen sich von dort direkt üben.
 
 ### Vokabeln
 
@@ -83,16 +126,18 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 - **Texterkennung:** übernommen aus dem Handschrift-Repository, siehe `src/ocr/handschrift/HERKUNFT.md`. Sie
   läuft auf dem Gerät, die Bilder verlassen es nicht.
   - Ablauf: Blatt zuschneiden, dann PaddleOCR PP-OCRv6. Tesseract dient als Ersatzweg.
+  - Lernmaterial nutzt dieselbe Erkennung. PDFs mit Text liest PDF.js direkt, gescannte PDFs gehen durch die Texterkennung.
   - Danach steht jedes erkannte Paar in einer Prüfliste. Unsichere Paare sind markiert und lassen sich vor dem
     Speichern korrigieren oder abwählen.
 
 ### Daten und Offline
 
-- Alles wird lokal im Browser gespeichert, in IndexedDB oder ersatzweise in localStorage. Spielstände aus Version 1
-  und 2 werden übernommen.
+- Alles wird lokal im Browser gespeichert, in IndexedDB oder ersatzweise in localStorage. Spielstände aus
+  früheren Versionen werden übernommen.
+- Hochgeladene Seiten verlassen das Gerät nicht. Gespeichert werden nur der erkannte Text und die Fragen.
 - Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren.
-- Nach dem ersten Besuch startet die App auch ohne Netz (Service Worker). Sie lässt sich zum Home-Bildschirm
-  hinzufügen.
+- Nach dem ersten Besuch startet die App auch ohne Netz (Service Worker), einschließlich PDF und Texterkennung,
+  sobald die Modelle einmal geladen sind. Sie lässt sich zum Home-Bildschirm hinzufügen.
 - Eine neue Version erscheint beim nächsten Öffnen von selbst.
 - **Browser:** ausgelegt für Safari ab iOS 15.4 und andere Browser ab etwa 2021, mit WebGL 2.
 
@@ -124,13 +169,15 @@ Der Browser-Test spielt die App wirklich durch:
 - Steuerung, Fragen und Tore (richtig und falsch), Kollision, Pause und Auswertung
 - Power-ups, Schild, Combos, Zeitlupe, Figuren, Erfolge und Bestenliste
 - Tunnel hinein und hinaus Bild für Bild, in niedrigster und höchster Grafikstufe
+- Alle Fächer und Spielmodi bis zur Auswertung, Überlegungszeit, Duell am selben Gerät und über einen Link
+- Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Fragen ändern, damit spielen, auch ohne Netz
 - Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
 - Ton erst nach der ersten Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an und aus
 - Grafikstufen umschalten, alle acht Figuren, Verlust der 3D-Grafik, ältere Browser
 - Vokabeln verwalten und Foto-Import mit echter Texterkennung
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
-Er besteht aus neun unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Er besteht aus elf unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)
@@ -164,8 +211,10 @@ Inhalt von `dist/` hochzuladen.
 | Ordner | Inhalt |
 | --- | --- |
 | `src/game/` | Spiel: Simulation ohne Grafik (`sim.ts`, `runner.ts`, `track.ts`, `quiz.ts`), Figuren (`characters.ts`), Werte zum Einstellen (`config.ts`), Darstellung mit Three.js (`engine.ts`, `view/`) und Ton (`audio.ts`, `klang/`) |
+| `src/lernen/` | Fächer, Themen und Aufgaben, Auswahl nach Lernstand, eigenes Material: Text → Fragen (`satz.ts`, `fragen.ts`) |
+| `src/modi/` | Spielmodi: Regeln je Runde (`plan.ts`), Prüfung, Duell, Abenteuer, Schätze, Welten |
 | `src/vocab/` | Vokabellisten, Speicher, Erfolge, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
-| `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare) |
+| `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare), `lesen.ts` (Zeilen → Fließtext), `pdf.ts` |
 | `src/ui/` | Oberfläche (Preact) |
 | `scripts/` | `prepare-ocr-assets.mjs`: Erkennungsmodelle bereitstellen |
 | `grafik/` | Werkstatt: erzeugt Texturen, Figuren und Porträts (nur für die Entwicklung) |
@@ -179,6 +228,7 @@ Inhalt von `dist/` hochzuladen.
 - ONNX Runtime Web: MIT
 - PP-OCRv6 (PaddleOCR): Apache-2.0
 - tesseract.js und Tesseract: Apache-2.0
+- PDF.js: Apache-2.0
 - Schrift Inter: SIL OFL 1.1
 
 Details stehen in der App unter **Einstellungen → Lizenzen** und nach dem Build in `ocr/LIZENZEN.txt`.

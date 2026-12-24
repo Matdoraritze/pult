@@ -22,9 +22,36 @@ export function cue(sfx: Sfx, e: SimEvent, s: GameSim) {
     case 'question':
       sfx.question();
       break;
+    case 'hold':
+      sfx.hold();
+      break;
+    case 'tick':
+      sfx.count(e.left);
+      break;
+    case 'go':
+      sfx.go(e.tapped);
+      break;
+    case 'key':
+      sfx.key();
+      break;
+    case 'chest-open':
+    case 'chest-locked':
+      sfx.chest(e.type === 'chest-open');
+      break;
+    case 'boss-hit':
+      sfx.strike(e.crit);
+      break;
+    case 'boss-strike':
+      sfx.hurt();
+      break;
+    case 'finish':
+      if (e.won && !s.rules.secret) sfx.victory(s.bossMax > 0);
+      break;
     case 'answer': {
       sfx.gate();
-      if (!e.gate.correct) sfx.wrong();
+      // Prüfung: Ob die Antwort stimmt, verrät erst die Auswertung
+      if (s.rules.secret) sfx.question();
+      else if (!e.gate.correct) sfx.wrong();
       else {
         sfx.correct(s.streak);
         const m = streakMoment(s.streak);
@@ -57,7 +84,7 @@ export function cue(sfx: Sfx, e: SimEvent, s: GameSim) {
 }
 
 /** Zustand der Klangwelt aus dem Spielstand. */
-export function soundState(s: GameSim, tunnel: boolean, night: number, dt: number): SoundState {
+export function soundState(s: GameSim, tunnel: boolean, night: number, dt: number, water = 0): SoundState {
   const v = s.speed / Math.max(1, s.pace);
   return {
     dt,
@@ -67,8 +94,9 @@ export function soundState(s: GameSim, tunnel: boolean, night: number, dt: numbe
     rush: clamp((s.pace - 1) / (BOOST.pace - 1), 0, 1),
     streak: s.streak,
     distance: s.P,
-    asking: s.plan.gates.some((g) => g.state === 'asked'),
+    asking: !!s.hold || s.plan.gates.some((g) => g.state === 'asked'),
     down: s.state === 'crashed' || s.state === 'over',
     night,
+    water,
   };
 }

@@ -2,15 +2,19 @@
 import { Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMapping, Scene, SkinnedMesh, Texture, Vector3, WebGLRenderer, type ShaderMaterial } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
-import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from './config';
+import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, THINK, brakeDistance, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type RunRules, type StreakMoment } from './config';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
 import { cue, soundState } from './klang/regie';
 import { GameSim, type AnswerLog, type SimEvent } from './sim';
 import { clamp, damp, elapsed, hashString, smoothstep } from './util';
+import { ZONE_OF, type Region } from '../modi/abenteuer';
+import type { WorldId } from '../modi/welten';
 import { Ambient } from './view/ambient';
 import { PowerAura } from './view/aura';
+import { ThinkRing } from './view/bedenk';
+import { BossShow } from './view/boss';
 import { CameraRig } from './view/camera';
 import { Character } from './view/figur/figur';
 import { Fx } from './view/fx';
@@ -19,6 +23,7 @@ import { Halos } from './view/halos';
 import { MomentShow } from './view/moment';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
+import { TreasureItems } from './view/schatz';
 import { Stage } from './view/stage';
 import { FRAME_GOAL, FRAME_LIMIT, Governor, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
@@ -45,6 +50,18 @@ export interface HudState {
   /** Combo-Fortschritt: von prev bis next richtige Antworten in Folge. */
   comboPrev: number;
   comboNext: number;
+  /** Spur, in der die Figur gerade läuft oder steht */
+  lane: number;
+  /** Überlegungsphase: Die Figur steht, so viele Sekunden bleiben noch */
+  hold: { left: number; total: number } | null;
+  /** Runde auf Zeit: verbleibende Sekunden */
+  timeLeft: number | null;
+  /** Beantwortete Fragen bisher */
+  answered: number;
+  /** Lebenskraft des Wächters, 0–1 (null = kein Wächter) */
+  boss: number | null;
+  keys: number;
+  chests: number;
 }
 
 export interface RunResult {
@@ -64,6 +81,12 @@ export interface RunResult {
   combos: number;
   comboCoins: number;
   magnetCoins: number;
+  /** Ziel der Runde erreicht (Etappe, Boss, Schatzsuche …) */
+  won: boolean;
+  chests: number;
+  /** Schaden am Wächter in Lebenspunkten */
+  damage: number;
+  livesLeft: number;
 }
 
 export interface EngineCallbacks {
@@ -80,6 +103,14 @@ export interface EngineCallbacks {
   onCombo?(bonus: ComboBonus, moment: StreakMoment | null): void;
   /** Falsche Antwort hat eine Combo beendet. */
   onComboLost?(streak: number): void;
+  /** Die Figur steht vor den Toren (true) bzw. läuft weiter. */
+  onHold?(g: GateSlot, waiting: boolean): void;
+  onKey?(keys: number): void;
+  /** Truhe geöffnet (Ergebnis: Name des Fundstücks für die Anzeige) oder mangels Schlüssel verschlossen */
+  onChest?(open: boolean, count: number): void;
+  onBossHit?(damage: number, left: number, crit: boolean): void;
+  onBossStrike?(livesLeft: number): void;
+  onFinish?(won: boolean): void;
   onCrash?(livesLeft: number): void;
   onRecover?(): void;
   onOver?(r: RunResult): void;
@@ -94,6 +125,9 @@ export interface RunOptions {
   quiz: QuizProvider | null;
   haptics: boolean;
   seed?: number;
+  /** Überlegungszeit vor den Toren (s), 0 = nicht anhalten */
+  think?: number;
+  rules?: RunRules;
 }
 
 /** Hintergrund, bis das erste Bild steht: heller Dunst wie am Horizont */
@@ -134,6 +168,12 @@ function openCanvas(pick: (gl: WebGL2RenderingContext) => QualityName) {
   return { ...open(true), quality };
 }
 
+/** Zeichenfläche beim ersten Bild einblenden */
+function canvasIn(canvas: HTMLCanvasElement) {
+  canvas.style.transition = 'opacity 420ms ease';
+  canvas.style.opacity = '1';
+}
+
 export class Engine {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -147,9 +187,12 @@ export class Engine {
   readonly fx: Fx;
   readonly powerItems: PowerItems;
   readonly powerAura: PowerAura;
+  readonly thinkRing = new ThinkRing();
   readonly halos = new Halos(140);
   readonly moments: MomentShow;
   readonly ambient: Ambient;
+  readonly treasure: TreasureItems;
+  readonly boss: BossShow;
   readonly controls: Controls;
   sim: GameSim;
   mode: Mode = 'attract';
@@ -188,6 +231,14 @@ export class Engine {
   set covered(px: number) {
     this.rig.headroom = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.5);
   }
+  /** Unterkante der Fragekarte in Pixeln: Beim Überlegen stehen die Tafeln darunter. */
+  set cardBottom(px: number) {
+    this.rig.card = clamp(px / Math.max(1, this.container.clientHeight), 0, 0.55);
+  }
+  /** Rechte Kante einer Karte links neben den Tafeln (px, 0 = keine): Reicht sie zu weit, rückt das Bild zur Seite. */
+  set cardSide(px: number) {
+    this.rig.cardSide = clamp(px / Math.max(1, this.container.clientWidth), 0, 0.5);
+  }
   /** Vorschau in der Figurenauswahl: So lange klingen Sprung und Rutschen auch im Menü (Sekunden) */
   private previewing = 0;
   private unlisten: () => void;
@@ -199,38 +250,45 @@ export class Engine {
   constructor(
     private container: HTMLElement,
     graphics: GraphicsSetting = 'auto',
+    world: WorldId = 'stadt',
   ) {
     this.setting = graphics;
     const { canvas, gl, quality } = openCanvas((c) => this.pickQuality(c));
     this.renderer = new WebGLRenderer({ canvas, context: gl });
     this.renderer.toneMapping = NoToneMapping;
-    this.stage = new Stage(this.renderer, this.scene, quality);
+    this.stage = new Stage(this.renderer, this.scene, quality, world);
     this.renderer.setClearColor(CLEAR);
     canvas.className = 'game-canvas';
+    // bis zum ersten Bild unsichtbar: Eine leere Zeichenfläche ist schwarz
+    canvas.style.opacity = '0';
     canvas.setAttribute('aria-label', 'Spielfeld');
     container.appendChild(canvas);
 
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     // Jeder Besuch hat seine eigene Strecke; ?seed= macht sie (und den Lauf) wiederholbar
-    this.world = new World(givenSeed() ?? randomSeed(), this.stage.quality.samples > 0);
+    this.world = new World(givenSeed() ?? randomSeed(), this.stage.quality.samples > 0, world);
     // Eigene Materialien für instanzierte Objekte: Teilen sie sich eins mit den Häusern, muss three.js in jedem Bild
     // mehrmals zwischen zwei Programmvarianten desselben Materials umschalten (kostet spürbar Rechenzeit)
     const mats = propMaterials(this.world.signs);
-    this.props = new Props(mats, this.halos);
-    this.gates = new Gates(FONT_STACK, aniso);
+    this.props = new Props(mats, this.halos, world);
+    this.gates = new Gates(FONT_STACK, aniso, world);
     this.fx = new Fx();
     this.powerItems = new PowerItems(mats, this.halos);
     this.powerAura = new PowerAura(mats.gold, this.halos);
     this.moments = new MomentShow(this.fx, this.halos);
     this.moments.onBurst = (side) => this.sfx.firework(side);
     this.ambient = new Ambient(mats);
+    this.ambient.setWorld(world);
+    this.sfx.setWorld(world);
+    this.treasure = new TreasureItems(mats, this.halos);
+    this.boss = new BossShow(this.halos, this.fx, world);
     void this.applyQuality();
     this.renderer.setPixelRatio(this.governor.ratio);
 
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
     this.shadow.frustumCulled = false;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.powerItems.group, this.powerAura.group, this.moments.group, this.fx.group, this.halos.mesh);
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.treasure.group, this.boss.group, this.moments.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
     this.stage.casters = this.world.casters;
     this.stage.movers = [this.simRoot];
@@ -238,6 +296,7 @@ export class Engine {
     this.sim = this.attractSim();
     this.controls = new Controls(container, {
       onAction: (a) => this.action(a),
+      onTap: () => this.tap(),
       onPause: () => {
         if (this.mode === 'run') this.pause();
         else if (this.mode === 'paused') this.resume();
@@ -316,6 +375,7 @@ export class Engine {
     await this.calibrate();
     this.stage.render(this.rig.cam);
     this.loop(performance.now());
+    canvasIn(this.renderer.domElement);
     // Klänge erst jetzt berechnen: Bis hierhin gehört die Rechenzeit dem Bild
     this.sfx.prepare();
     if (this.active) this.sfx.setScene('menu');
@@ -351,6 +411,96 @@ export class Engine {
     for (const f of back) f();
   }
 
+  /** Gegend, die gerade bevorzugt gebaut wird */
+  private region: Region | null = null;
+  private clearSky = false;
+  private trip: Promise<unknown> = Promise.resolve();
+  /** Umbau läuft: nichts zeichnen */
+  private moving = false;
+
+  /** Spielwelt, die gerade steht */
+  get place(): WorldId {
+    return this.world.theme;
+  }
+
+  /**
+   * In eine andere Welt oder Gegend reisen: Das letzte Bild bleibt stehen, bis die Strecke neu gebaut ist, und blendet
+   * dann in das neue über.
+   * @param clearSky nur Gegenden ohne Dach (der Wächter braucht Platz über dem Weg)
+   * Ergebnis: Hat es geklappt? (Ohne Netz fehlen Bilder einer Welt, die auf diesem Gerät noch nie zu sehen war.)
+   */
+  travel(world: WorldId, region: Region | null = null, clearSky = false): Promise<boolean> {
+    const next = this.trip.then(() => this.move(world, region, clearSky));
+    this.trip = next.catch(() => {});
+    return next;
+  }
+
+  private async move(world: WorldId, region: Region | null, clearSky: boolean): Promise<boolean> {
+    if (world === this.world.theme && region === this.region && clearSky === this.clearSky) return true;
+    if (world !== this.world.theme) {
+      // Erst laden, dann umbauen: Bei langsamem Netz läuft die bisherige Welt so lange weiter
+      try {
+        await this.stage.warm(world);
+      } catch (err) {
+        console.warn('Spielwelt nicht erreichbar, die bisherige bleibt:', err);
+        return false;
+      }
+    }
+    const reveal = this.still();
+    this.moving = true;
+    let ok = true;
+    try {
+      try {
+        if (world !== this.world.theme) await this.stage.setWorld(world);
+      } catch (err) {
+        console.warn('Spielwelt nicht erreichbar, die bisherige bleibt:', err);
+        ok = false;
+      }
+      if (ok) await this.rebuild(world, region, clearSky);
+    } finally {
+      this.moving = false;
+      this.last = performance.now();
+      if (!this.lost) this.frame(0);
+      reveal();
+    }
+    return ok;
+  }
+
+  private async rebuild(world: WorldId, region: Region | null, clearSky: boolean) {
+    this.region = region;
+    this.clearSky = clearSky;
+    this.stage.setMood(0);
+    this.world.setTheme(world, region && ZONE_OF[region], clearSky);
+    this.props.setWorld(world);
+    this.gates.setWorld(world);
+    this.ambient.setWorld(world);
+    this.boss.setWorld(world);
+    this.sfx.setWorld(world);
+    await this.world.prepare(this.offset + this.sim.P);
+    if (!this.lost) {
+      this.world.update(this.offset + this.sim.P, this.rig.cam);
+      this.world.uploadAll();
+      this.upload();
+    }
+  }
+
+  /** Das jetzige Bild als stehende Kopie über die Zeichenfläche legen. Das Ergebnis blendet die Kopie wieder aus. */
+  private still(): () => void {
+    if (!this.active || this.lost) return () => {};
+    const canvas = this.renderer.domElement;
+    const copy = document.createElement('canvas');
+    copy.className = 'still';
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    this.stage.render(this.rig.cam); // im selben Takt, sonst ist die Zeichenfläche schon wieder leer
+    copy.getContext('2d')!.drawImage(canvas, 0, 0);
+    canvas.after(copy);
+    return () => {
+      copy.classList.add('out');
+      setTimeout(() => copy.remove(), 520);
+    };
+  }
+
   private attractSim() {
     return new GameSim({ tempo: 'relaxed', interval: 10, seed: 7, quiz: null, obstacles: false });
   }
@@ -365,8 +515,11 @@ export class Engine {
     this.hidden.clear();
     this.mode = 'attract';
     this.rig.attractTarget = 1;
+    this.rig.cardSide = 0;
     this.controls.enabled = false;
     this.clearGates();
+    this.boss.stop();
+    this.treasure.clear();
     this.sfx.resume();
     this.sfx.setScene('menu');
   }
@@ -381,8 +534,12 @@ export class Engine {
     this.clearGates();
     this.moments.stop();
     this.rig.endMoment();
-    this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz });
-    this.sim.runner.reset(this.nearLane());
+    const lane = this.nearLane();
+    this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz, think: o.think, rules: o.rules });
+    this.sim.runner.reset(lane);
+    this.treasure.clear();
+    if (this.sim.bossMax) this.boss.start();
+    else this.boss.stop();
     this.hidden.clear();
     this.readableSent.clear();
     this.powerKinds = [];
@@ -390,6 +547,7 @@ export class Engine {
     this.firstActionSent = false;
     this.mode = 'run';
     this.rig.attractTarget = 0;
+    this.rig.cardSide = 0;
     this.controls.enabled = true;
     this.startClock = performance.now();
     this.emitHud();
@@ -453,6 +611,11 @@ export class Engine {
     this.action(a);
   }
 
+  /** Tippen, Klicken, Eingabetaste: beendet die Überlegungsphase. */
+  tap() {
+    if (this.mode === 'run') this.sim.go();
+  }
+
   private action(a: Action) {
     if (this.mode !== 'run') return;
     if (!this.firstActionSent) {
@@ -482,7 +645,7 @@ export class Engine {
     this.stage.setSize(Math.floor(w * pr), Math.floor(h * pr));
     this.rig.setView(w / h, h);
     // Größenänderung leert die Zeichenfläche – sofort neu zeichnen, sonst blitzt ein leeres Bild auf
-    if (draw && this.active && this.raf) this.stage.render(this.rig.cam);
+    if (draw && this.active && this.raf && !this.moving) this.stage.render(this.rig.cam);
   }
 
   private loop = (now: number) => {
@@ -490,7 +653,7 @@ export class Engine {
     this.raf = requestAnimationFrame(this.loop);
     const raw = elapsed(now, this.last);
     this.last = now;
-    if (this.lost) return;
+    if (this.lost || this.moving) return;
     const t = performance.now();
     // Auflösung vor dem Zeichnen anpassen (danach würde das fertige Bild gelöscht)
     this.adapt(raw);
@@ -522,6 +685,10 @@ export class Engine {
       combos: s.combos,
       comboCoins: s.comboCoins,
       magnetCoins: s.magnetCoins,
+      won: s.won,
+      chests: s.chestsOpened,
+      damage: s.bossMax - s.bossHp,
+      livesLeft: s.lives,
     };
   }
 
@@ -541,10 +708,14 @@ export class Engine {
 
     this.simRoot.position.z = -this.offset;
     this.character.mesh.position.set(r.x, r.y, -P);
+    // Vor den Toren stehend: Ein Spurwechsel ist ein kurzer Lauf zur Seite
+    const waiting = !!s.hold;
+    const pace = waiting ? Math.min(12, Math.abs(r.vx) * 1.1) : s.speed;
     this.character.update({
       dt: sdt,
-      speed: s.speed,
-      moving: s.state === 'over' ? 0 : clamp(s.speed / 6, 0, 1),
+      speed: pace,
+      moving: s.state === 'over' && !s.won ? 0 : clamp(pace / 6, 0, 1),
+      wait: waiting,
       x: r.x,
       y: r.y,
       vx: r.vx,
@@ -554,13 +725,17 @@ export class Engine {
       fastFall: r.fastFall,
       sliding: r.sliding,
       slideLeft: r.slideLeft,
-      crashT: s.state === 'crashed' || s.state === 'over' ? s.crashT : -1,
+      crashT: s.state === 'crashed' || (s.state === 'over' && s.lives <= 0 && s.crashT > 0) ? s.crashT : -1,
       over: s.state === 'over',
       relaxed: this.mode === 'attract',
       boost: s.power.boost > 0 && this.mode === 'run' ? 1 : 0,
       ghost: s.invulnerable > 0 && s.state === 'running',
       fill: this.rig.attract,
     });
+    // Antwort: Freude leuchtet nach, ein Fehler nimmt der Welt kurz die Farbe
+    this.cheer = Math.max(0, this.cheer - sdt / 0.95);
+    this.gloom = Math.max(0, this.gloom - sdt / 0.8);
+    this.stage.drain = 0.4 * smoothstep(0, 0.6, this.gloom) * smoothstep(1, 0.86, this.gloom);
     const golden = this.mode === 'run' && s.streak >= 30;
     this.character.shine = damp(this.character.shine, golden ? 1 : 0, 3, sdt);
     // Freudensprung: alles, was an der Figur hängt, geht mit
@@ -578,18 +753,24 @@ export class Engine {
     this.powerItems.update(sdt, P, s.spawner.powerups, r);
     for (let i = 0; i < 4; i++) this.character.point(i, this.heads[i]);
     this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0, moment: s.moment ? s.momentK : 0 });
+    this.treasure.update(sdt, P, s.spawner.keys, s.chests, { x: r.x, y: up });
+    if (this.boss.active) this.boss.update({ dt: this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, x: r.x, y: up, P, gate: s.plan.gates.some((g) => g.state === 'asked'), think: this.rig.think, health: s.bossMax ? s.bossHp / s.bossMax : 0 });
     this.trailFx(sdt);
     const look = this.stage.look;
     look.edge.w = 0;
     const live = this.mode === 'paused' || this.mode === 'quit' ? 0 : dt;
     this.moments.update({ dt: live, x: r.x, y: up, z: -P, cam: this.rig.cam, root: this.simRoot.position.z, sky: !this.world.isTunnel(this.offset + P + 38), night: this.stage.mood.lamps, clear: this.rig.headroom }, look.edge);
     this.halos.end();
-    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x);
+    this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x, this.rig.think);
     this.fx.update(sdt);
+    this.thinkRing.update(this.mode === 'paused' ? 0 : dt, r.x, -P, this.mode === 'run' && s.hold ? s.hold.left / s.think : null);
 
     const absS = this.offset + P;
     const speedFrac = clamp((s.speed - TEMPO.normal.v0) / (TEMPO.normal.vmax - TEMPO.normal.v0), 0, 1);
-    if (this.mode !== 'paused') this.rig.focusTarget = this.readFocus();
+    if (this.mode !== 'paused') {
+      this.rig.focusTarget = this.readFocus();
+      this.frameGates();
+    }
     // Boost: weiter Blick, Schleier zum Bildrand hin und ein Hauch Violett
     this.rig.rush = this.mode === 'attract' ? 0 : clamp((s.pace - 1) / (BOOST.pace - 1), 0, 1.25);
     if (look.edge.w < 0.08 * this.rig.rush) look.edge.set(0.2, 0.05, 0.5, 0.08 * this.rig.rush);
@@ -601,9 +782,9 @@ export class Engine {
     cam.updateMatrixWorld();
     this.world.keep = this.mode === 'attract' ? 130 : 30;
     this.world.update(absS, cam);
-    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), chunks: this.world.chunks });
+    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), night: this.stage.mood.lamps, chunks: this.world.chunks });
 
-    this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt));
+    this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt, this.world.waterAt(absS)));
     this.previewing = Math.max(0, this.previewing - dt);
     this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8) });
     this.world.changed = false;
@@ -713,13 +894,30 @@ export class Engine {
     const s = this.sim;
     if (this.mode !== 'run' || s.state !== 'running') return 0;
     const g = s.plan.gates.find((x) => x.state === 'asked');
-    if (!g) return 0;
+    if (!g || s.think) return 0;
     const t = (g.s - s.P) / Math.max(s.speed, 1);
     return (1 - smoothstep(3.2, 4.4, t)) * smoothstep(0.35, 1.1, t);
   }
 
+  /** Überlegungsphase: Kamera an die Tore heran, sobald die Figur bremst, und beim Loslaufen wieder zurück. */
+  private frameGates() {
+    const s = this.sim;
+    const { rig } = this;
+    rig.thinkTarget = 0;
+    if (this.mode !== 'run' || s.state !== 'running' || !s.think) return;
+    const g = s.plan.gates.find((x) => x.state === 'asked' && x.hold !== 'done');
+    if (!g) {
+      const last = s.plan.gates.find((x) => x.state === 'asked');
+      if (last) rig.gateAhead = Math.max(0.5, last.s - s.P);
+      return;
+    }
+    rig.gateAhead = g.s - s.P;
+    rig.thinkTarget = s.hold || rig.gateAhead < THINK.stop + brakeDistance(s.speed) + 1.5 ? 1 : 0;
+  }
+
   private legend() {
-    if (this.mode !== 'run') return;
+    // Mit Überlegungsphase bleiben die Antworten in der Karte stehen, bis die Figur weiterläuft
+    if (this.mode !== 'run' || this.sim.think) return;
     const g = this.sim.plan.gates.find((x) => x.state === 'asked');
     if (!g || this.readableSent.has(g.id)) return;
     const depth = g.s - this.sim.P + this.rig.followDistance;
@@ -744,10 +942,21 @@ export class Engine {
       powers,
       comboPrev: prevComboAt(s.streak),
       comboNext: nextComboAt(s.streak),
+      lane: s.runner.lane,
+      hold: s.hold && { left: s.hold.left, total: s.think },
+      timeLeft: s.timeLeft,
+      answered: s.answers.length,
+      boss: s.bossMax ? s.bossHp / s.bossMax : null,
+      keys: s.keys,
+      chests: s.chestsOpened,
     });
   }
 
   /** Laufende Effekte an der Figur: Glitzern, Leuchtspuren, Staub und Funken beim Rutschen, Schrittstaub. */
+  /** Nachklang der letzten Antwort (1 → 0): richtig, falsch */
+  private cheer = 0;
+  private gloom = 0;
+
   private trailFx(dt: number) {
     const s = this.sim;
     if (dt <= 0 || s.state !== 'running') return;
@@ -758,6 +967,7 @@ export class Engine {
       if (s.power.double > 0 && Math.random() < 0.4) this.fx.sparkle(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P);
       if (s.power.boost > 0 && Math.random() < 0.7) this.fx.streaks(r.x, r.y, -s.P, s.speed);
       if (this.character.shine > 0.5 && Math.random() < 0.5) this.fx.gild(r.x, r.y, -s.P);
+      if (this.cheer > 0) this.fx.afterglow(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P, this.cheer, s.speed);
       if (r.sliding && r.slideLeft > 0.12) this.fx.slide(r.x, -s.P);
     }
     const step = this.character.motion?.step ?? 0;
@@ -845,23 +1055,104 @@ export class Engine {
           this.gates.ask(e.gate);
           this.cb.onQuestion?.(e.gate);
           break;
+        case 'hold':
+          this.cb.onHold?.(e.gate, true);
+          this.emitHud();
+          break;
+        case 'tick':
+          this.thinkRing.tick();
+          break;
+        case 'go':
+          this.thinkRing.go();
+          this.fx.dash(s.runner.x, -s.P, e.tapped);
+          if (e.tapped) {
+            this.character.play('boost');
+            this.rig.launch();
+            if (this.haptics) haptic(12);
+          }
+          this.cb.onHold?.(e.gate, false);
+          this.emitHud();
+          break;
         case 'answer': {
           const g = e.gate;
+          if (s.rules.secret) {
+            // Prüfung: Das Tor verrät nichts, die Antwort ist nur abgegeben
+            this.gates.accept(g);
+            this.fx.pass(LANE_X[g.chosen], -g.s - 0.5);
+            if (this.haptics) haptic(10);
+            this.cb.onAnswer?.(g, { streak: s.streak, multiplier: s.multiplier, points: 0 });
+            this.emitHud();
+            break;
+          }
           const big = g.correct && !!streakMoment(s.streak);
           this.gates.resolve(g, big);
-          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big);
+          this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big, s.speed);
           if (g.correct) {
+            this.cheer = 1;
             this.character.play('fist');
+            this.character.glow(0.25, 1.0, 0.45, 0.8);
             this.rig.fovKick(1);
             if (this.haptics) haptic(18);
           } else {
+            this.gloom = 1;
             this.character.play('wrong');
+            this.rig.shake(0.12);
             if (this.haptics) haptic([30, 50, 30]);
           }
           this.cb.onAnswer?.(g, { streak: s.streak, multiplier: s.multiplier, points: g.correct ? SCORE.correct * s.multiplier * s.boost : 0 });
           this.emitHud();
           break;
         }
+        case 'key':
+          this.treasure.pop(e.key);
+          this.fx.coin(LANE_X[e.key.lane], e.key.y, -e.key.s);
+          this.character.glow(1.0, 0.72, 0.2, 0.9);
+          if (this.haptics) haptic([12, 24, 12]);
+          this.cb.onKey?.(s.keys);
+          this.emitHud();
+          break;
+        case 'chest':
+          this.fx.puff(e.chest.x, 0.4, -e.chest.s);
+          break;
+        case 'chest-open':
+          this.fx.loot(e.chest.x, -e.chest.s);
+          this.character.play('fist');
+          this.rig.fovKick(1);
+          if (this.haptics) haptic([20, 30, 20, 30, 40]);
+          this.cb.onChest?.(true, s.chestsOpened);
+          this.emitHud();
+          break;
+        case 'chest-locked':
+          if (this.haptics) haptic(20);
+          this.cb.onChest?.(false, s.chestsOpened);
+          break;
+        case 'boss-hit':
+          this.boss.hit(s.runner.x, -s.P - 1, e.crit);
+          this.cb.onBossHit?.(e.damage, e.left, e.crit);
+          this.emitHud();
+          break;
+        case 'boss-strike':
+          this.boss.strike();
+          this.rig.shake(0.3);
+          if (this.haptics) haptic([40, 40, 70]);
+          this.cb.onBossStrike?.(e.livesLeft);
+          this.emitHud();
+          break;
+        case 'boss-down':
+          this.boss.down();
+          this.rig.shake(0.35);
+          if (this.haptics) haptic([30, 40, 30, 40, 90]);
+          break;
+        case 'finish':
+          this.controls.enabled = false;
+          if (e.won && !s.rules.secret) {
+            this.character.play('spin');
+            this.fx.streak(s.runner.x, -s.P, 1);
+            this.fx.confetti(s.runner.x, 1.6, -s.P - 1, s.speed);
+          }
+          this.cb.onFinish?.(e.won);
+          this.emitHud();
+          break;
         case 'bump':
           this.character.motion?.bumped(Math.sign(LANE_X[e.o.lane] - s.runner.x) || 1);
           this.rig.shake(0.16);
@@ -891,8 +1182,8 @@ export class Engine {
               this.fx.jump(s.runner.x, -s.P);
               break;
             case 'land':
-              this.fx.land(s.runner.x, -s.P);
-              this.rig.shake(0.03);
+              this.fx.land(s.runner.x, -s.P, s.runner.fastFall ? 1.3 : 1);
+              this.rig.land(s.runner.fastFall ? 1 : 0.6);
               break;
             case 'slide':
               this.fx.slide(s.runner.x, -s.P);

@@ -6,6 +6,7 @@
   --bg-veil: rgba(245, 245, 247, 0.88);
   --bg-clear: rgba(245, 245, 247, 0);
   --bg-elev: #ffffff;
+  --bg-elev-0: rgba(255, 255, 255, 0);
   --bg-fill: rgba(118, 118, 128, 0.12);
   --bg-fill-strong: rgba(118, 118, 128, 0.2);
   --text: #1d1d1f;
@@ -41,6 +42,7 @@
     --bg-veil: rgba(0, 0, 0, 0.88);
     --bg-clear: rgba(0, 0, 0, 0);
     --bg-elev: #1c1c1e;
+    --bg-elev-0: rgba(28, 28, 30, 0);
     --bg-fill: rgba(118, 118, 128, 0.24);
     --bg-fill-strong: rgba(118, 118, 128, 0.36);
     --text: #f5f5f7;
@@ -133,6 +135,20 @@ button {
   height: 100%;
 }
 
+/* letztes Bild der alten Spielwelt, solange die neue entsteht (engine.ts) */
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.still.out {
+  opacity: 0;
+}
+
 /* ------------------------------------------------------------------ Seiten */
 
 .screen {
@@ -186,6 +202,15 @@ button {
   background: var(--bg-veil);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* Auf breiten Bildschirmen reicht die Leiste über die Textspalte hinaus bis an beide Ränder */
+@media (min-width: 720px) {
+  .nav {
+    margin: 0 calc(340px - 50vw);
+    padding-left: calc(50vw - 340px - 8px);
+    padding-right: calc(50vw - 340px - 8px);
+  }
 }
 
 .nav-title {
@@ -546,6 +571,13 @@ textarea.field {
   font-weight: 500;
   color: var(--text);
   transition: background 0.2s var(--ease), box-shadow 0.2s;
+}
+
+@media (max-width: 340px) {
+  .segmented button {
+    padding: 0 2px;
+    font-size: 13px;
+  }
 }
 
 .segmented button[aria-pressed='true'] {
@@ -1881,6 +1913,21 @@ textarea.field {
     right: auto;
     width: min(26.5vw, 250px);
   }
+
+  /* sehr viel Text: breiter, dafür rückt das Bild zur Seite (camera.ts) */
+  .long-card .hud-mid {
+    width: min(max(40vw, 248px), 320px);
+  }
+
+  /* Das Bild rückt neben die lange Karte. Rechts unten steht dann die Figur – die Serie wartet bis nach der Antwort. */
+  .hud-combo {
+    transition: opacity 0.2s, visibility 0.2s;
+  }
+
+  .long-card .hud-combo {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 
 /* Fragekarte */
@@ -1988,6 +2035,57 @@ textarea.field {
   overflow-wrap: anywhere;
 }
 
+.q-legend div {
+  transition: background 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+/* Die Spur, in der die Figur gerade steht */
+.q-legend div.on {
+  background: #fff3dc;
+  box-shadow: inset 0 0 0 1.5px #e9a92c;
+}
+
+.q-legend div.on small {
+  color: #9a6400;
+}
+
+/* lange Fragen kleiner, lange Antworten untereinander */
+.qcard.small .q-prompt {
+  --size: 20px;
+  line-height: 1.22;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+
+.qcard.tiny .q-prompt {
+  --size: 17px;
+  line-height: 1.26;
+  font-weight: 680;
+  letter-spacing: -0.006em;
+}
+
+.qcard.rows .q-legend {
+  grid-template-columns: 1fr;
+  gap: 5px;
+  max-height: 210px;
+}
+
+.qcard.rows .q-legend div {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.qcard.rows .q-legend b {
+  display: block;
+  font-size: 15px;
+  line-height: 1.22;
+  -webkit-line-clamp: none;
+}
+
 .q-legend small {
   font-size: 10px;
   font-weight: 600;
@@ -2017,6 +2115,29 @@ textarea.field {
   .q-legend div {
     padding: 4px;
     gap: 1px;
+  }
+
+  .qcard.rows .q-legend {
+    gap: 4px;
+  }
+
+  .qcard.rows .q-legend div {
+    grid-template-columns: 42px 1fr;
+    column-gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .qcard.rows .q-legend b {
+    font-size: 13px;
+    line-height: 1.18;
+  }
+
+  .qcard.rows.small .q-prompt {
+    --size: 17px;
+  }
+
+  .qcard.rows.tiny .q-prompt {
+    --size: 15px;
   }
 }
 
@@ -2073,6 +2194,33 @@ textarea.field {
   .q-legend small {
     font-size: 9px;
     letter-spacing: 0.04em;
+  }
+
+  /* lange Antworten: engere Zeilen, damit die Karte über den Power-ups endet */
+  .qcard.rows .q-legend {
+    gap: 3px;
+    margin-top: 6px;
+    max-height: none;
+  }
+
+  .qcard.rows .q-legend div {
+    grid-template-columns: 38px 1fr;
+    column-gap: 5px;
+    padding: 3px 6px;
+  }
+
+  .qcard.rows .q-legend b {
+    font-size: 12.5px;
+    line-height: 1.16;
+  }
+
+  .qcard.rows .q-prompt {
+    --size: 18px;
+  }
+
+  .qcard.rows.small .q-prompt,
+  .qcard.rows.tiny .q-prompt {
+    --size: 14px;
   }
 
   .q-answer {
@@ -2137,6 +2285,110 @@ textarea.field {
   color: #c4140a;
 }
 
+/* Überlegungsphase: Countdown unten in der Mitte */
+.think {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 22px);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 52px;
+  padding: 6px 20px 6px 7px;
+  border-radius: 999px;
+  background: rgba(20, 22, 28, 0.72);
+  color: #fff;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: think-in 0.45s var(--ease) both;
+}
+
+/* Beim Überlegen ruht die untere Anzeige: Dort steht jetzt der Countdown */
+.hud-bottom {
+  transition: opacity 0.3s var(--ease);
+}
+
+.holding .hud-bottom {
+  opacity: 0;
+}
+
+/* Handy im Querformat: unter der Fragekarte, die Figur steht frei in der Mitte */
+@media (min-aspect-ratio: 5/4) and (max-height: 560px) {
+  .think {
+    left: calc(var(--safe-l) + 12px);
+    bottom: calc(var(--safe-b) + 12px);
+    min-height: 46px;
+    transform: none;
+    animation-name: think-side;
+  }
+
+  @keyframes think-side {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}
+
+@keyframes think-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.96);
+  }
+}
+
+.think-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+
+.think-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.think-ring circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.2);
+  stroke-width: 3;
+}
+
+.think-ring .left {
+  stroke: #ffc95e;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.09s linear, stroke 0.4s;
+}
+
+.think.soon .left {
+  stroke: #ff8a4c;
+}
+
+.think-ring b {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.think-text {
+  display: grid;
+  gap: 1px;
+}
+
+.think-text b {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.think-text small {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
 /* Effekte am Bildrand */
 .vignette {
   position: fixed;
@@ -2172,6 +2424,48 @@ textarea.field {
   letter-spacing: -0.02em;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 4px 18px rgba(0, 0, 0, 0.3);
   animation: float-up 1.1s var(--ease) both;
+}
+
+/* Punkte springen auf und fliegen dann in die Anzeige oben links, die kurz mitfedert */
+.float-score.fly {
+  animation: float-fly 0.95s both;
+}
+
+@keyframes float-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.6);
+    animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1);
+  }
+  26% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.12);
+    animation-timing-function: ease-in-out;
+  }
+  46% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1.06);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.75, 0.4);
+  }
+  92% {
+    opacity: 1;
+    transform: translate(calc(-50vw + var(--safe-l) + 10px), calc(-46vh + var(--safe-t) + 6px)) scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50vw + var(--safe-l) + 10px), calc(-46vh + var(--safe-t) + 6px)) scale(0.42);
+  }
+}
+
+.hud-points.gain {
+  animation: gain 0.42s 0.84s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+@keyframes gain {
+  40% {
+    transform: scale(1.16);
+    background: rgba(36, 138, 61, 0.9);
+  }
 }
 
 @keyframes float-up {
@@ -3685,13 +3979,33 @@ button.row:disabled {
   color: var(--red-ink);
 }
 
-.summary .answer-list {
-  max-height: 34vh;
-  overflow-y: auto;
+/* Wie es weitergeht, bleibt unten im Blick – darüber scrollt die ganze Auswertung an einem Stück */
+.summary > .btn-row:last-child {
+  position: sticky;
+  bottom: calc(-20px - var(--safe-b)); /* der Innenabstand des Blatts zählt mit */
+  z-index: 1;
+  margin: 0 calc(-20px - var(--safe-r)) calc(-20px - var(--safe-b)) calc(-20px - var(--safe-l));
+  padding: 12px calc(20px + var(--safe-r)) calc(16px + var(--safe-b)) calc(20px + var(--safe-l));
+  background: var(--bg-elev);
+}
+
+.summary > .btn-row:last-child::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 22px;
+  background: linear-gradient(to top, var(--bg-elev), var(--bg-elev-0));
+  pointer-events: none;
 }
 
 .summary .section-title {
   margin-top: 4px;
+}
+
+.summary-head + .section-title {
+  margin-top: 20px;
 }
 
 /* Vokabeln & Import */

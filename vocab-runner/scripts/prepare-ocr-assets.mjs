@@ -127,6 +127,7 @@ function prepareTesseract() {
 function writeLicenses() {
   const full = (title, ...path) => `\n${'='.repeat(100)}\n${title}\n\n${readFileSync(join(NM, ...path), 'utf8').trim()}\n`;
   const tessVersion = JSON.parse(readFileSync(join(NM, 'tesseract.js', 'package.json'), 'utf8')).version;
+  const pdfVersion = JSON.parse(readFileSync(join(NM, 'pdfjs-dist', 'package.json'), 'utf8')).version;
   const coreVersion = JSON.parse(readFileSync(join(NM, 'tesseract.js-core', 'package.json'), 'utf8')).version;
   writeFileSync(
     join(OUT, 'LIZENZEN.txt'),
@@ -148,8 +149,11 @@ tesseract/core/* – tesseract.js-core ${coreVersion} (Tesseract OCR) – Apache
 tesseract/lang/* – tessdata (4.0.0_best_int) über @tesseract.js-data – Apache License 2.0
   https://github.com/naptha/tesseract.js  ·  https://github.com/tesseract-ocr/tesseract
 
+PDF-Seiten lesen (assets/pdf-*.js): PDF.js ${pdfVersion} (pdfjs-dist) – Copyright (c) Mozilla Foundation – Apache License 2.0
+  https://github.com/mozilla/pdf.js
+
 Spiel und Oberfläche: three.js, meshoptimizer, Preact und die Schrift Inter. Vollständige Texte:
-${full('three.js', 'three', 'LICENSE')}${full('meshoptimizer', 'meshoptimizer', 'LICENSE.md')}${full('Preact', 'preact', 'LICENSE')}${full('Inter', '@fontsource-variable', 'inter', 'LICENSE')}`,
+${full('three.js', 'three', 'LICENSE')}${full('meshoptimizer', 'meshoptimizer', 'LICENSE.md')}${full('Preact', 'preact', 'LICENSE')}${full('Inter', '@fontsource-variable', 'inter', 'LICENSE')}${full('PDF.js, PaddleOCR, Tesseract (Apache License 2.0)', 'pdfjs-dist', 'LICENSE')}`,
   );
 }
 

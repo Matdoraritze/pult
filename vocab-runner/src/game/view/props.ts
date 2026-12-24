@@ -8,10 +8,12 @@ import type { Halos } from './halos';
 import { goldMaterial, glassMaterial, signMaterial } from './materials';
 import { coinDisc, coinGeo } from './models/coin';
 import { buildBarrier, buildCart, buildOverhead, buildTarp } from './models/obstacles';
+import { SERPENTS, SERPENT_EYES, buildBlock, buildDrum, buildLintel, buildSerpent, buildTrunk } from './models/tempel';
 import { LIVERIES, buildTram } from './models/tram';
 import { BEND_GLSL, LIGHT_GLSL, register, shared, solidMaterial } from './shading';
 import { Kit } from './world/kit';
 import type { Texture } from 'three';
+import type { WorldId } from '../../modi/welten';
 
 const TRAM_CAR = SPEC.tram.len;
 
@@ -61,6 +63,12 @@ class Model {
   end() {
     this.near.end();
     this.far.end();
+  }
+  dispose() {
+    for (const m of this.meshes) {
+      m.geometry.dispose();
+      m.dispose();
+    }
   }
 }
 
@@ -120,15 +128,52 @@ export interface Popping {
   magnet: boolean;
 }
 
-const POP_TIME = 0.3;
+const POP_TIME = 0.42;
 export const MAGNET_TIME = 0.26;
+
+/** Lichter an einem Hindernis: Stellen, Größe, Farbe; blink = Warnblinken statt Dauerlicht */
+interface Lights {
+  at: readonly (readonly [number, number, number])[];
+  size: number;
+  color: readonly [number, number, number];
+  blink: boolean;
+}
+interface ObstacleSet {
+  trams: Model[];
+  barriers: Model[];
+  overheads: Model[];
+  /** Lichter je Bauart (Sperren, dann Balken) */
+  lights: { barriers: readonly (Lights | null)[]; overheads: readonly (Lights | null)[] };
+}
+const AMBER = [1.5, 0.72, 0.12] as const;
+
+function obstacleSet(world: WorldId, mats: PropMaterials): ObstacleSet {
+  const make = (b: (k: Kit) => void, n: number) => new Model(b, mats, n);
+  if (world === 'tempel')
+    return {
+      trams: SERPENTS.map((s) => make((k) => buildSerpent(k, s), 16)),
+      barriers: [buildBlock, buildDrum].map((b) => make(b, 18)),
+      overheads: [buildLintel, buildTrunk].map((b) => make(b, 14)),
+      lights: { barriers: [null, null], overheads: [{ at: [[0, 2.13, 0.05]], size: 0.62, color: [1.2, 0.6, 0.14], blink: false }, null] },
+    };
+  return {
+    trams: LIVERIES.map((l) => make((k) => buildTram(k, l), 16)),
+    barriers: [buildBarrier, buildCart].map((b) => make(b, 18)),
+    overheads: [buildOverhead, buildTarp].map((b) => make(b, 14)),
+    lights: {
+      barriers: [{ at: [[-0.78, 1.08, -0.16], [0.78, 1.08, -0.16]], size: 0.34, color: AMBER, blink: true }, null],
+      overheads: [
+        { at: [[-0.72, 2.36, -0.1], [0.72, 2.36, -0.1]], size: 0.36, color: [1.5, 0.28, 0.12], blink: true },
+        { at: [[-0.9, 3.17, -0.16], [0.9, 3.17, -0.16]], size: 0.34, color: AMBER, blink: true },
+      ],
+    },
+  };
+}
 
 /** Alle Hindernisse, Münzen und Kontaktschatten. */
 export class Props {
   readonly group = new Group();
-  private trams: Model[];
-  private barriers: Model[];
-  private overheads: Model[];
+  private set: ObstacleSet;
   private coinNear: Batch;
   private coinFar: Batch;
   private contact: InstancedMesh;
@@ -138,12 +183,11 @@ export class Props {
   reach = 46;
 
   constructor(
-    mats: PropMaterials,
+    private mats: PropMaterials,
     private halos: Halos,
+    private world: WorldId = 'stadt',
   ) {
-    this.trams = LIVERIES.map((l) => new Model((k) => buildTram(k, l), mats, 16));
-    this.barriers = [buildBarrier, buildCart].map((b) => new Model(b, mats, 18));
-    this.overheads = [buildOverhead, buildTarp].map((b) => new Model(b, mats, 14));
+    this.set = obstacleSet(world, mats);
     this.coinNear = new Batch([[coinGeo(false).build(), mats.gold]], 80, coinDisc());
     this.coinFar = new Batch([[coinGeo(true).build(), mats.gold]], 240);
     this.contact = new InstancedMesh(contactGeometry(), contactMaterial(), 64);
@@ -156,7 +200,19 @@ export class Props {
   }
 
   private get models() {
-    return [...this.trams, ...this.barriers, ...this.overheads];
+    return [...this.set.trams, ...this.set.barriers, ...this.set.overheads];
+  }
+
+  /** Hindernisse einer anderen Welt; die bisherigen verlassen die Grafikkarte. */
+  setWorld(world: WorldId) {
+    if (world === this.world) return;
+    this.world = world;
+    for (const m of this.models) {
+      this.group.remove(...m.meshes);
+      m.dispose();
+    }
+    this.set = obstacleSet(world, this.mats);
+    for (const m of this.models) this.group.add(...m.meshes);
   }
 
   /** Münze eingesammelt: kurz hochfliegen und verschwinden (Magnet: zur Figur fliegen). */
@@ -189,7 +245,7 @@ export class Props {
       const dist = s - playerS;
       if (o.kind === 'tram') {
         const cars = Math.max(1, Math.round(o.len / TRAM_CAR));
-        const model = this.trams[(o.variant + o.lane) % this.trams.length];
+        const model = this.set.trams[(o.variant + o.lane) % this.set.trams.length];
         for (let c = 0; c < cars; c++) {
           tmpM.makeTranslation(x, 0, -(s + c * TRAM_CAR));
           model.add(tmpM, dist + c * TRAM_CAR > this.reach);
@@ -198,21 +254,26 @@ export class Props {
         // Scheinwerfer: entgegenkommende Bahnen haben Fernlicht
         const f = (o.k ? 1.5 : 0.5) * (0.7 + night * 0.8);
         if (dist > -2) {
-          this.halos.add(x, 1.16, -s + 0.12, 0.5 + 0.35 * f, 1.5 * f, 1.25 * f, 0.85 * f);
-          for (const q of [-0.72, 0.72]) this.halos.add(x + q, 0.72, -s + 0.05, 0.28 + 0.2 * f, 1.1 * f, 0.92 * f, 0.62 * f);
+          if (this.world === 'tempel') {
+            for (const [ex, ey, ez] of SERPENT_EYES) this.halos.add(x + ex, ey, -s + ez + 0.25, 0.42 + 0.3 * f, 1.3 * f, 0.72 * f, 0.2 * f);
+            if (o.k) this.halos.add(x, 0.98, -s - 0.5, 0.9, 1.1 * f, 0.34 * f, 0.08 * f);
+          } else {
+            this.halos.add(x, 1.16, -s + 0.12, 0.5 + 0.35 * f, 1.5 * f, 1.25 * f, 0.85 * f);
+            for (const q of [-0.72, 0.72]) this.halos.add(x + q, 0.72, -s + 0.05, 0.28 + 0.2 * f, 1.1 * f, 0.92 * f, 0.62 * f);
+          }
         }
       } else {
         tmpM.makeTranslation(x, 0, -s);
         const tall = o.kind === 'overhead';
-        const set = tall ? this.overheads : this.barriers;
+        const set = tall ? this.set.overheads : this.set.barriers;
         const v = o.variant % set.length;
         set[v].add(tmpM, dist > this.reach);
         addContact(x, -s - 0.25, tall ? 2.9 : 2.5, tall ? 1.4 : 1.5);
-        if (dist > -1 && dist < 90) {
-          const l = blink * (0.8 + night * 0.7);
-          if (!tall && v === 0) for (const q of [-0.78, 0.78]) this.halos.add(x + q, 1.08, -s - 0.16, 0.34, 1.5 * l, 0.72 * l, 0.12 * l);
-          if (tall && v === 0) for (const q of [-0.72, 0.72]) this.halos.add(x + q, 2.36, -s - 0.1, 0.36, 1.5 * l, 0.28 * l, 0.12 * l);
-          if (tall && v === 1) for (const q of [-0.9, 0.9]) this.halos.add(x + q, 3.17, -s - 0.16, 0.34, 1.5 * l, 0.72 * l, 0.12 * l);
+        const lit = (tall ? this.set.lights.overheads : this.set.lights.barriers)[v];
+        if (lit && dist > -1 && dist < 90) {
+          const l = (lit.blink ? blink : 0.8) * (0.8 + night * 0.7);
+          const [r, g, b] = lit.color;
+          for (const [lx, ly, lz] of lit.at) this.halos.add(x + lx, ly, -s + lz, lit.size, r * l, g * l, b * l);
         }
       }
     }
@@ -250,8 +311,12 @@ export class Props {
         this.halos.add(tmpP.x, tmpP.y, tmpP.z, 0.5, 0.7 * g, 0.45 * g, 0.1 * g);
       } else {
         const k = p.t / POP_TIME;
-        const sc = (1 + k * 0.5) * (1 - k * k);
-        tmpM.compose(tmpP.set(p.x, p.y + k * 1.3, p.z - k * 2), tmpQ, tmpS.set(sc, sc, sc));
+        // springt hoch, läuft ein Stück mit und verschwindet im Glanz
+        const sc = (1 + 0.35 * Math.sin(k * Math.PI)) * (1 - k ** 4);
+        tmpQ.setFromAxisAngle(UP, this.spin * 4 + k * 9);
+        tmpM.compose(tmpP.set(p.x, p.y + 2.1 * k * (1.6 - k * 0.6) * 0.75, p.z + (-playerS - 0.6 - p.z) * Math.min(1, k * 1.4) - k * 1.4), tmpQ, tmpS.set(sc, sc, sc));
+        const g = Math.sin(k * Math.PI);
+        this.halos.add(tmpP.x, tmpP.y, tmpP.z, 0.55, 0.6 * g, 0.38 * g, 0.08 * g);
       }
       this.coinNear.add(tmpM);
     }

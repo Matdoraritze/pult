@@ -1,6 +1,7 @@
 // Kamera hinter der Figur. Der Bildausschnitt passt sich dem Seitenverhältnis an: Im Hochformat rückt sie
 // weiter zurück und öffnet das Sichtfeld, damit alle drei Spuren auf Höhe der Figur sichtbar bleiben.
 import { PerspectiveCamera, Vector3 } from 'three';
+import { THINK } from '../config';
 import { clamp, damp, lerp, smoothDamp, smoothstep } from '../util';
 
 /** Freier Teil des Bildes im Menü, als Anteil von Breite und Höhe (y nach unten). */
@@ -17,6 +18,8 @@ const FIGURE = { h: 2.05, w: 1.5, mid: 0.93 };
 const MAX_SHARE = 0.72;
 /** Kamerafahrt bei großen Serien: Öffnungswinkel, sichtbare halbe Höhe an der Figur (m), Schwenk je Stufe (Grad) */
 const MOMENT = { fov: 46, half: 2.6, turn: [15, 21, 27] };
+/** Überlegungsphase: So viel Breite muss ins Bild (drei Tafeln mit Rand), Höhe und Mitte der Tafeln (m) */
+const THINK_VIEW = { width: 8.1, board: 1.42, mid: 4.55, half: 3.95 };
 /** So weit neben die Gleismitte darf die Kamera im Menü – daneben stehen Laternen, Bäume und Bahnsteige. */
 const MENU_SIDE = 3.3;
 
@@ -28,7 +31,12 @@ export class CameraRig {
   private ahead = 8;
   private lookY = 1.25;
   private x = 0;
+  private xV = 0;
   private y = 0;
+  /** Kurvenlage beim Spurwechsel (rad) und Nachfedern nach der Landung */
+  private roll = 0;
+  private dipT = 9;
+  private dipK = 0;
   private shakeAmp = 0;
   private shakeT = 0;
   private kick = 0;
@@ -61,6 +69,21 @@ export class CameraRig {
   private surge = 9;
   /** So viel vom oberen Bildrand verdeckt die Anzeige (Anteil der Höhe): Bei großen Serien rückt alles darunter. */
   headroom = 0;
+  /** Überlegungsphase 0–1: Die Kamera rückt so heran, dass Figur und alle drei Tafeln groß im Bild stehen. */
+  think = 0;
+  thinkTarget = 0;
+  private thinkV = 0;
+  /** Abstand der Figur zu den Toren (m) */
+  gateAhead = 12;
+  /** So viel vom oberen Bildrand verdeckt die Fragekarte über den Tafeln (Anteil der Höhe) */
+  card = 0;
+  /** Rechte Kante einer Karte, die links neben den Tafeln steht (Anteil der Breite, 0 = keine) */
+  cardSide = 0;
+  /** So weit rückt das Bild nach rechts, damit die Tafeln neben einer breiten Karte frei bleiben (Anteil der Breite) */
+  private aside = 0;
+  private wide = 0;
+  private thinkX = 0;
+  private thinkFov = 50;
   /** Bewegung reduzieren: kein Schwenk, kein Rütteln, kein Rausch */
   calm = false;
   /** Höhe der Figur, der die Kamera im Menü folgt – ein Sprung bleibt so ganz im Bild. */
@@ -75,6 +98,8 @@ export class CameraRig {
     // 1 = Handy im Querformat: wenig Höhe, aber viel Breite. Längere Brennweite aus größerem Abstand – die Figur
     // bleibt gleich groß, alles in der Ferne (Hindernisse, Antworttafeln) wird deutlich größer.
     const tele = t * clamp((640 - heightPx) / 240, 0, 1);
+    this.wide = t;
+    this.thinkFov = lerp(lerp(56, 42, t), 36, tele);
     const before = this.fovBase;
     this.fovBase = lerp(lerp(64, 54, t), 41, tele);
     this.back = lerp(lerp(9.0, 7.0, t), 9.6, tele);
@@ -94,6 +119,16 @@ export class CameraRig {
     this.cam.aspect = aspect;
     this.cam.fov += this.fovBase - before; // laufende Kamerabewegung behalten, sonst zuckt das Bild
     this.cam.updateProjectionMatrix();
+  }
+
+  /** Überlegungsphase: Abstand der Kamera zu den Tafeln */
+  private thinkFar(gateAhead: number) {
+    return Math.max(THINK_VIEW.width / (2 * Math.tan((this.thinkFov * Math.PI) / 360) * this.cam.aspect), gateAhead + lerp(5.4, 6.8, this.wide));
+  }
+
+  /** Linke Kante der Tafeln, wenn die Figur davor steht (Anteil der Bildbreite) */
+  private boardsLeft() {
+    return 0.5 - THINK_VIEW.half / (2 * this.thinkFar(THINK.stop) * Math.tan((this.thinkFov * Math.PI) / 360) * this.cam.aspect);
   }
 
   /** Freien Platz im Menü festlegen: Die Figur wird so gezeigt, dass sie ganz hineinpasst. */
@@ -125,6 +160,12 @@ export class CameraRig {
     this.momentGoal = 0;
   }
 
+  /** Aufkommen nach einem Sprung: Die Kamera federt mit. @param k 0–1 */
+  land(k: number) {
+    this.dipT = 0;
+    this.dipK = this.calm ? k * 0.25 : k;
+  }
+
   fovKick(k: number) {
     this.kick = Math.max(this.kick, k);
   }
@@ -133,7 +174,11 @@ export class CameraRig {
     this.attract = damp(this.attract, this.attractTarget, this.attractTarget > this.attract ? 3 : 2.2, dt);
     this.showcase = damp(this.showcase, this.showcaseTarget, 3.2, dt);
     // bei schnellen (doppelten) Spurwechseln zügiger mitgehen: Die Figur bleibt auch im schmalen Hochformat ganz im Bild
-    this.x = damp(this.x, px * 0.72, 7 + 14 * smoothstep(0.9, 2, Math.abs(px - this.x)), dt);
+    // und mit weichem An- und Auslauf statt mit einem Ruck
+    [this.x, this.xV] = smoothDamp(this.x, px * 0.72, this.xV, lerp(0.17, 0.055, smoothstep(0.8, 1.7, Math.abs(px - this.x))), dt);
+    this.roll = damp(this.roll, this.calm ? 0 : clamp(-this.xV * 0.0036, -0.024, 0.024), 11, dt);
+    this.dipT += dt;
+    const dip = this.dipK * 0.17 * Math.sin(Math.min(Math.PI * 2, this.dipT * 13)) * Math.exp(-this.dipT * 6.5);
     this.y = damp(this.y, py * 0.32, 5, dt);
     // im Menü zügig mitgehen, damit der Kopf beim Sprung nicht oben aus dem Bild läuft
     this.menuY = damp(this.menuY, py, 18, dt);
@@ -147,6 +192,10 @@ export class CameraRig {
     if (this.attractTarget > 0) this.momentGoal = 0;
     [this.moment, this.momentV] = smoothDamp(this.moment, this.momentGoal, this.momentV, this.momentGoal ? 0.17 : 0.2, dt);
     this.momentX = damp(this.momentX, px, 9, dt);
+    // dicht hinter der Figur: bei schnellen Wechseln zügiger mit, sonst liefe sie auf schmalen Handys aus dem Bild
+    this.thinkX = damp(this.thinkX, px, 14 + 44 * smoothstep(0.25, 0.9, Math.abs(px - this.thinkX)), dt);
+    [this.think, this.thinkV] = smoothDamp(this.think, this.thinkTarget, this.thinkV, this.thinkTarget ? 0.36 : 0.3, dt);
+    this.aside = damp(this.aside, this.cardSide ? Math.max(0, this.cardSide + 0.03 - this.boardsLeft()) : 0, 6, dt);
     const rush = this.calm ? 0 : this.rush;
     const surge = this.calm ? 0 : (this.surge / 0.2) * Math.exp(1 - this.surge / 0.2);
 
@@ -157,16 +206,38 @@ export class CameraRig {
     // Spielansicht
     const back = this.back + (crashed ? 1.2 : 0) + 1.5 * surge;
     let gx = this.x + n1 * (sh + 0.012 * rush);
-    let gy = this.height * (1 - 0.1 * rush) + this.y + n2 * (sh * 0.7 + 0.01 * rush);
+    let gy = this.height * (1 - 0.1 * rush) + this.y - dip + n2 * (sh * 0.7 + 0.01 * rush);
     let gz = -s + back;
     let lx = this.x * 0.85;
-    let ly = this.lookY + this.y * 0.6;
+    let ly = this.lookY + this.y * 0.6 - dip * 0.5;
     let lz = -s - this.ahead;
 
     // das Tempo öffnet den Blick etwas, beim Lesen der Tore nur halb so viel
     const a = smoothstep(0, 1, this.attract);
     this.followDistance = back;
     let fov = this.fovBase + speedFrac * 5 * (1 - this.focus * 0.5) - this.focus * this.focusZoom + (this.kick * 4 + rush * 5 * (1 - this.focus) + surge * 4) * (1 - a) - a * 14;
+
+    // Überlegungsphase: Alle drei Tafeln füllen die Breite (Handy) bzw. gut die halbe Breite (Computer) unter der Karte
+    const q = clamp(this.think, 0, 1) * (1 - a);
+    if (q > 0.001) {
+      const tan = Math.tan((this.thinkFov * Math.PI) / 360);
+      const far = this.thinkFar(this.gateAhead);
+      const h = lerp(2.75, 2.2, this.wide);
+      // Mitte der Tafeln unter die Fragekarte rücken, daraus folgt die Neigung
+      const board = THINK_VIEW.board / (4 * far * tan);
+      const top = clamp(this.card + 0.034 + board, 0.17, 0.5);
+      const up = Math.atan((THINK_VIEW.mid - h) / far) - Math.atan((1 - 2 * top) * tan);
+      // Sie steht hinter der Figur und schaut zur Mitte der Tore: So sind Figur und alle Tafeln in jeder Spur ganz im Bild
+      const tx = this.thinkX * lerp(1.05, 0.6, this.wide);
+      gx = lerp(gx, tx + n1 * sh, q);
+      gy = lerp(gy, h + n2 * sh * 0.7, q);
+      gz = lerp(gz, -s - this.gateAhead + far, q);
+      this.followDistance = gz + s;
+      lx = lerp(lx, 0, q);
+      ly = lerp(ly, h + Math.tan(up) * far, q);
+      lz = lerp(lz, -s - this.gateAhead, q);
+      fov = lerp(fov, this.thinkFov, q);
+    }
 
     // Große Serie: tief und nah hinter die Figur, langsam zur Seite schwenkend – die Zahl steht über ihr im Himmel
     const m1 = clamp(this.moment, 0, 1);
@@ -208,13 +279,16 @@ export class CameraRig {
       // Bildmitte auf den freien Platz verschieben. Die Maße sind Breite = Seitenverhältnis, Höhe = 1:
       // setViewOffset leitet daraus das Seitenverhältnis der Kamera ab, so bleibt es unverändert.
       const w = this.cam.aspect;
-      this.cam.setViewOffset(w, 1, (0.5 - m.cx) * a * w, (0.5 - m.cy) * a, w, 1);
+      this.cam.setViewOffset(w, 1, ((0.5 - m.cx) * a - this.aside * (1 - a)) * w, (0.5 - m.cy) * a, w, 1);
     } else {
       this.cam.position.set(gx, gy, gz);
       this.look.set(lx, ly, lz);
-      if (this.cam.view?.enabled) this.cam.clearViewOffset();
+      if (this.aside > 0.0005) this.cam.setViewOffset(this.cam.aspect, 1, -this.aside * this.cam.aspect, 0, this.cam.aspect, 1);
+      else if (this.cam.view?.enabled) this.cam.clearViewOffset();
       else this.cam.updateProjectionMatrix();
     }
     this.cam.lookAt(this.look);
+    const tilt = this.roll * (1 - a) * (1 - m1);
+    if (Math.abs(tilt) > 1e-5) this.cam.rotateZ(tilt);
   }
 }

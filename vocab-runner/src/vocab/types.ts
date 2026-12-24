@@ -1,3 +1,8 @@
+import type { DayStats, TopicStats } from '../lernen/stand';
+import type { Level, LevelChoice, SubjectId } from '../lernen/typen';
+import type { ModeId } from '../modi/modi';
+import type { WorldId } from '../modi/welten';
+
 export type LangCode = 'en' | 'de' | 'fr' | 'es' | 'it' | 'la' | 'pt' | 'nl' | 'sv' | 'pl' | 'tr' | 'ru' | 'other';
 
 /** Lernstand einer Vokabel (Leitner-Fächer 0–5). */
@@ -39,6 +44,9 @@ export type Tempo = 'relaxed' | 'normal' | 'fast';
 /** auto: nach Gerät und gemessener Bildrate */
 export type Graphics = 'auto' | 'low' | 'medium' | 'high';
 
+/** Üblich sind sieben Sekunden; zwölf geben mehr Zeit zum Lesen. */
+export type ThinkTime = 0 | 7 | 12;
+
 export interface Settings {
   /** Sekunden zwischen zwei Fragen (Erscheinen bis Erscheinen). */
   questionInterval: number;
@@ -50,9 +58,28 @@ export interface Settings {
   music: boolean;
   haptics: boolean;
   graphics: Graphics;
+  /** Überlegungsphase: so viele Sekunden hält die Figur vor den Toren an (0 = gar nicht) */
+  think: ThinkTime;
+}
+
+/** Zuletzt gewähltes Fach, Thema und Spielmodus (Startseite). */
+export interface Choice {
+  subject: SubjectId;
+  /** gewählte Themen je Fach (fehlt oder leer = alle) */
+  topics: Partial<Record<SubjectId, string[]>>;
+  /** eigenes Material je Fach (statt der eingebauten Themen) */
+  materials: Partial<Record<SubjectId, string>>;
+  level: LevelChoice;
+  mode: ModeId;
+  world: WorldId;
+  /** Zeitrennen: Dauer in Sekunden */
+  seconds: number;
+  /** Prüfung: Zahl der Fragen */
+  questions: number;
 }
 
 export interface AnswerRecord {
+  /** Vokabelliste, aus der gefragt wurde (sonst leer) */
   listId: string;
   entryId: string;
   prompt: string;
@@ -61,6 +88,44 @@ export interface AnswerRecord {
   correct: boolean;
   asked: 'term' | 'translation';
   at: number;
+  /** Fach und Thema (ältere Einträge: Vokabeln) */
+  subject?: SubjectId;
+  topic?: string;
+  caption?: string;
+  explain?: string;
+  level?: Level;
+}
+
+/** Ergebnis, das nur ein bestimmter Spielmodus kennt. */
+export interface ModeResult {
+  /** Ziel erreicht: Wächter besiegt, Etappe geschafft … */
+  won?: boolean;
+  /** Boss: verbliebene Lebenskraft 0–1 */
+  bossLeft?: number;
+  /** Schatzsuche: gefundene Schätze (ids) und davon neue */
+  treasures?: string[];
+  newTreasures?: string[];
+  /** Abenteuer */
+  stage?: string;
+  stars?: number;
+  starsBefore?: number;
+  /** Zeitrennen */
+  seconds?: number;
+  best?: number;
+  newBest?: boolean;
+}
+
+/** Ergebnis einer Prüfung. */
+export interface ExamResult {
+  at: number;
+  subject: SubjectId;
+  title: string;
+  total: number;
+  correct: number;
+  /** Schulnote 1–6 */
+  grade: number;
+  /** je Thema: gefragt und richtig */
+  topics: { id: string; name: string; total: number; correct: number }[];
 }
 
 export interface RunSummary {
@@ -85,6 +150,13 @@ export interface RunSummary {
   unlocked?: string[];
   /** Platz in der Bestenliste (1 = bester Lauf, 0 = nicht drin). */
   rank?: number;
+  mode?: ModeId;
+  subject?: SubjectId;
+  world?: WorldId;
+  /** Erfahrung dieser Runde und Level davor */
+  xp?: number;
+  levelBefore?: number;
+  result?: ModeResult;
 }
 
 export interface HighscoreEntry {
@@ -124,6 +196,27 @@ export interface Profile {
   bestDistance: number;
   /** Beste Läufe (höchstens 10, bester zuerst). */
   highscores: HighscoreEntry[];
+  /** Erfahrungspunkte über alle Fächer */
+  xp: number;
+  choice: Choice;
+  /** Lernstand je Thema: „mathe.brueche“, „liste.<id>“, „mat.<id>.jahr“ */
+  topics: Record<string, TopicStats>;
+  /** Tagesbilanzen, ältester Tag zuerst */
+  days: DayStats[];
+  worlds: WorldId[];
+  /** gefundene Schätze: id → Anzahl */
+  treasures: Record<string, number>;
+  /** Abenteuer: Etappe → Sterne */
+  adventure: Record<string, number>;
+  /** Bestwerte einzelner Modi, z. B. „zeit.60“ */
+  bests: Record<string, number>;
+  exams: ExamResult[];
+  bossWins: number;
+  duels: number;
+  chests: number;
+  /** schon gespielte Modi und Fächer (für Erfolge) */
+  modes: ModeId[];
+  subjects: SubjectId[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -135,7 +228,10 @@ export const DEFAULT_SETTINGS: Settings = {
   music: true,
   haptics: true,
   graphics: 'auto',
+  think: 7,
 };
+
+export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, questions: 15 };
 
 export function defaultProfile(): Profile {
   return {
@@ -161,5 +257,19 @@ export function defaultProfile(): Profile {
     combos: 0,
     bestDistance: 0,
     highscores: [],
+    xp: 0,
+    choice: { ...DEFAULT_CHOICE, topics: {}, materials: {} },
+    topics: {},
+    days: [],
+    worlds: ['stadt'],
+    treasures: {},
+    adventure: {},
+    bests: {},
+    exams: [],
+    bossWins: 0,
+    duels: 0,
+    chests: 0,
+    modes: [],
+    subjects: [],
   };
 }

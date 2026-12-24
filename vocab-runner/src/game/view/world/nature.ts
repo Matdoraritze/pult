@@ -2,13 +2,14 @@
 // zeigen – so nimmt die ganze Krone das Licht wie ein weicher Körper an, statt wie ein Kartenstapel zu wirken.
 // Das Laub der ersten Reihe ist in beiden Fassungen dasselbe, nur Stämme und Einfassungen werden einfacher. Hinter den
 // Häusern (k.plain) genügt ein Teil der Karten, dafür größer (siehe each).
+import type { LEAF } from '../atlas';
 import type { P3 } from '../mesh';
 import { part, type Kit } from './kit';
 
 const GREENS = [0xe6e8d4, 0xdde3c2, 0xd0dcb4, 0xe9e0bd];
 export const BLOSSOMS = [0xff8fa3, 0xffffff, 0xffc857, 0xe8587a, 0xd98be0, 0xff7a59];
 
-const norm = (x: number, y: number, z: number): P3 => {
+export const norm = (x: number, y: number, z: number): P3 => {
   const l = Math.hypot(x, y, z) || 1;
   return [x / l, y / l, z / l];
 };
@@ -16,7 +17,7 @@ const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const mul = (a: P3, s: number): P3 => [a[0] * s, a[1] * s, a[2] * s];
 
 /** Karte mit Blickrichtung f, um den Winkel roll gedreht. */
-function facing(k: Kit, part: 'lindeA' | 'lindeB' | 'efeu' | 'bluete' | 'farn', c: P3, f: P3, size: number, roll: number, n: P3, tint: number, ao: number | readonly number[], sway: number, through: number) {
+export function facing(k: Kit, part: keyof typeof LEAF, c: P3, f: P3, size: number, roll: number, n: P3, tint: number, ao: number | readonly number[], sway: number, through: number) {
   const up: P3 = Math.abs(f[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
   const x = cross(up, f);
   const l = Math.hypot(...x) || 1;
@@ -30,7 +31,7 @@ function facing(k: Kit, part: 'lindeA' | 'lindeB' | 'efeu' | 'bluete' | 'farn', 
 }
 
 /** n Karten setzen, jede mit eigenen Zufallszahlen. In der zweiten Reihe nur die Auswahl keep. */
-function each(k: Kit, n: number, keep: (i: number) => boolean, fn: (i: number) => void) {
+export function each(k: Kit, n: number, keep: (i: number) => boolean, fn: (i: number) => void) {
   for (let i = 0; i < n; i++) {
     if (k.plain && !keep(i)) k.rng();
     else k.own(() => fn(i));
@@ -54,7 +55,7 @@ export const crown = part((k: Kit, x: number, y: number, z: number, rx: number, 
     const f = norm(d[0] + k.r(-0.5, 0.5), d[1] * 0.7 + k.r(-0.4, 0.4), d[2] + k.r(-0.5, 0.5));
     const nn = norm(d[0] / rx, d[1] / ry + 0.22, d[2] / rz);
     const light = (inner ? 0.42 : 0.74) + 0.26 * d[1];
-    facing(k, i % 2 ? 'lindeA' : 'lindeB', c, f, size * k.r(0.86, 1.14) * (inner ? 1.1 : 1), k.r(-3.14, 3.14), nn, tint, Math.max(0.25, light), sway, 1);
+    facing(k, i % 2 ? 'lindeA' : k.second, c, f, size * k.r(0.86, 1.14) * (inner ? 1.1 : 1), k.r(-3.14, 3.14), nn, tint, Math.max(0.25, light), sway, 1);
   });
 });
 
@@ -116,7 +117,7 @@ export const bush = part((k: Kit, x: number, y: number, z: number, r: number, h:
     const q = Math.sqrt(1 - v * v * 0.7) * (k.plain ? 0.56 : 0.62);
     const d: P3 = [Math.cos(a) * q, v, Math.sin(a) * q];
     const n0 = norm(d[0], d[1] * 0.8 + 0.25, d[2]);
-    facing(k, i % 2 ? 'lindeA' : 'lindeB', [x + d[0] * r, y + h * (0.28 + v * 0.42), z + d[2] * r], norm(d[0] + k.r(-0.3, 0.3), 0.25 + k.r(-0.2, 0.3), d[2] + k.r(-0.3, 0.3)), r * (k.plain ? 0.8 : 0.66), k.r(-3, 3), n0, tint, 0.5 + v * 0.5, 0.18, 0.9);
+    facing(k, i % 2 ? 'lindeA' : k.second, [x + d[0] * r, y + h * (0.28 + v * 0.42), z + d[2] * r], norm(d[0] + k.r(-0.3, 0.3), 0.25 + k.r(-0.2, 0.3), d[2] + k.r(-0.3, 0.3)), r * (k.plain ? 0.8 : 0.66), k.r(-3, 3), n0, tint, 0.5 + v * 0.5, 0.18, 0.9);
   });
   if (blossom === undefined) return;
   each(k, 6, (i) => i % 3 !== 2, (i) => {
@@ -138,7 +139,7 @@ export const hedge = part((k: Kit, x: number, y: number, z0: number, z1: number,
     const j = i >> 1;
     const s = i % 2 ? 1 : -1;
     const z = a + ((j + 0.5) / n) * (b - a);
-    facing(k, j % 2 ? 'lindeA' : 'lindeB', [x + s * w * (k.plain ? 0.28 : 0.34), y + h - 0.02 + k.r(-0.03, 0.05), z + k.r(-0.1, 0.1)], norm(s * 0.5, 0.86, k.r(-0.2, 0.2)), k.plain ? 0.43 : 0.34, k.r(-3, 3), norm(s * 0.35, 1, 0), 0xffffff, 0.95, 0.06, 0.8);
+    facing(k, j % 2 ? 'lindeA' : k.second, [x + s * w * (k.plain ? 0.28 : 0.34), y + h - 0.02 + k.r(-0.03, 0.05), z + k.r(-0.1, 0.1)], norm(s * 0.5, 0.86, k.r(-0.2, 0.2)), k.plain ? 0.43 : 0.34, k.r(-3, 3), norm(s * 0.35, 1, 0), 0xffffff, 0.95, 0.06, 0.8);
   });
 });
 

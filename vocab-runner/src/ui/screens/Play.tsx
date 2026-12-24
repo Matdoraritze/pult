@@ -1,42 +1,35 @@
-// Spielbildschirm: HUD, Fragekarte über dem Spiel, Lernmoment, Pause und Rundenende.
+// Spielbildschirm: HUD, Fragekarte über dem Spiel, Lernmoment, Pause und Rundenende – für alle Spielmodi.
 // Die eigentlichen Antworttore stehen in der 3D-Welt (engine/gates) – hier ist nur die Anzeige oben.
 import type { JSX, SVGAttributes } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { CHARACTERS } from '../../game/characters';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { LIVES, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from '../../game/config';
 import type { Engine, HudState, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
-import { cardText, type Measure } from '../../game/view/board-text';
-import { softHyphens } from '../../game/view/silben';
+import type { QuestionMeta } from '../../lernen/quelle';
+import { topicName } from '../../lernen/runde';
+import { levelOf } from '../../lernen/stand';
+import { starsFor } from '../../modi/abenteuer';
+import { currentDuel, makePlan, setDuel, type Plan } from '../../modi/plan';
+import { evaluate } from '../../modi/pruefung';
+import { drawTreasure, duplicateCoins, treasureById, type TreasureDef } from '../../modi/schaetze';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
-import { activeList, finishRun, getState, grantAchievements, updateSettings, useStore } from '../../vocab/store';
-import type { RunSummary } from '../../vocab/types';
-import { IconArrow, IconBoost, IconCheck, IconDouble, IconFlame, IconInfo, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff, IconX } from '../icons';
+import { addExam, finishRun, getState, grantAchievements, updateSettings, useStore } from '../../vocab/store';
+import type { ExamResult, ModeResult, RunSummary } from '../../vocab/types';
+import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, IconFlame, IconInfo, IconKey, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff } from '../icons';
 import { Sheet, num } from '../kit';
+import { BossBar, Combo, Intro, clock, type Toast } from '../play/Anzeigen';
+import { ExamReport, Summary, type RunExtras } from '../play/Auswertung';
+import { isLongCard, QuestionCard, Think, type QView } from '../play/Karte';
 import { Badge } from '../parts/Badge';
-import { canPlay, createQuizProvider, type QuestionMeta, type QuizSession } from '../quiz-provider';
-import { back, go } from '../router';
+import { Treasure } from '../parts/Schatz';
+import { back, go, type PlayWhat, type Route } from '../router';
 import type { EngineState } from './Home';
 
-interface QView {
-  id: number;
-  caption: string;
-  prompt: string;
-  promptLang?: string;
-  labels: string[];
-  lang?: string;
-  full: string[];
-  correctIndex: number;
-  legend: boolean;
-  result: null | 'good' | 'bad';
-  chosen: number;
-  out: boolean;
-}
-
-const LANE_NAMES = ['Links', 'Mitte', 'Rechts'];
 /** So lange stehen Ergebnis und Bonus einer großen Serie (etwas länger als die Zeitlupe). */
 const MOMENT_MS = 2700;
-const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3 };
+/** Mindestdauer der Titelkarte */
+const INTRO_MS = 1900;
+const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3, lane: 1, hold: null, timeLeft: null, answered: 0, boss: null, keys: 0, chests: 0 };
 
 /** Beschreibungen bewusst kurz: Sie müssen auf dem Handy neben die Combo-Anzeige passen. */
 const POWER_META: Record<PowerKind, { name: string; desc: string; color: string; Icon: (p: SVGAttributes<SVGSVGElement>) => JSX.Element }> = {
@@ -46,9 +39,6 @@ const POWER_META: Record<PowerKind, { name: string; desc: string; color: string;
   boost: { name: 'Turbo', desc: 'Punkte ×2', color: '#bf5af2', Icon: IconBoost },
 };
 
-/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10, 4 (goldene Serie) ab 30 in Folge. */
-const comboLevel = (streak: number) => (streak >= 30 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0);
-
 /** Große Serien stehen als goldene Zahl in der Welt – in der Anzeige deshalb als Wort. */
 const SERIES: Record<number, string> = { 10: 'Zehn', 20: 'Zwanzig', 30: 'Dreißig', 50: 'Fünfzig', 100: 'Hundert' };
 
@@ -56,18 +46,24 @@ interface Banner extends ComboBonus {
   moment: StreakMoment | null;
 }
 
-interface Toast<T> {
-  id: number;
-  data: T;
+/** Meldung am unteren Rand: Erfolg oder Fundstück */
+type News = { kind: 'achievement'; def: AchievementDef } | { kind: 'treasure'; def: TreasureDef; again: boolean };
+
+interface Outcome {
+  summary: RunSummary;
+  extras: RunExtras;
+  exam?: { result: ExamResult; complete: boolean };
 }
 
-export function Play(props: { engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
-  const { engine, engineState, graphicsLost } = props;
+export function Play(props: { what: PlayWhat; engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
+  const { what, engine, engineState, graphicsLost } = props;
   const gamesPlayed = useStore((s) => s.profile.gamesPlayed);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [intro, setIntro] = useState<null | 'in' | 'out'>(null);
   const [hud, setHud] = useState<HudState>(EMPTY_HUD);
   const [q, setQ] = useState<QView | null>(null);
   const [paused, setPaused] = useState(false);
-  const [summary, setSummary] = useState<RunSummary | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [hint, setHint] = useState<null | 'in' | 'out'>(null);
   const [vignette, setVignette] = useState<{ kind: 'good' | 'bad'; on: boolean }>({ kind: 'good', on: false });
   const [floats, setFloats] = useState<{ id: number; text: string }[]>([]);
@@ -75,17 +71,20 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   const [fresh, setFresh] = useState<Partial<Record<PowerKind, { id: number; first: boolean }>>>({});
   const [banner, setBanner] = useState<Toast<Banner> | null>(null);
   const [lost, setLost] = useState<Toast<number> | null>(null);
-  const [ach, setAch] = useState<Toast<AchievementDef> | null>(null);
-  const [runUnlocks, setRunUnlocks] = useState<AchievementDef[]>([]);
+  const [news, setNews] = useState<Toast<News> | null>(null);
+  const [hit, setHit] = useState<Toast<{ damage: number; crit: boolean }> | null>(null);
+  const [penalty, setPenalty] = useState(0);
+  const [finish, setFinish] = useState<{ won: boolean; text: string } | null>(null);
 
-  const run = useRef<{ quiz: QuizSession; listId: string; finished: boolean } | null>(null);
+  const run = useRef<{ plan: Plan; finished: boolean; xp: number; level: number; worlds: number; unlocks: AchievementDef[]; treasures: string[] } | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
+  const starts = useRef(0);
   const floatId = useRef(0);
-  const achQueue = useRef<AchievementDef[]>([]);
+  const newsQueue = useRef<News[]>([]);
   const lastCheck = useRef(0);
-  const achBusy = useRef(false);
+  const newsBusy = useRef(false);
   const seenKinds = useRef(new Set<string>());
 
   const later = (fn: () => void, ms: number) => {
@@ -104,58 +103,89 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   };
 
   const nextId = () => ++floatId.current;
-
-  /** Erfolgsmeldungen nacheinander zeigen (am unteren Rand, verdeckt weder Frage noch Strecke vor der Figur). */
-  const pumpAch = () => {
-    if (achBusy.current || !mounted.current) return;
-    const next = achQueue.current.shift();
-    if (!next) return;
-    achBusy.current = true;
+  const say = (text: string, ms: number) => {
     const id = nextId();
-    setAch({ id, data: next });
-    engine?.sfx.achievement();
-    later(() => setAch((a) => (a?.id === id ? null : a)), 2800);
+    setLife({ id, text });
+    later(() => setLife((l) => (l?.id === id ? null : l)), ms);
+  };
+
+  /** Erfolge und Funde nacheinander zeigen (am unteren Rand, verdeckt weder Frage noch Strecke vor der Figur). */
+  const pumpNews = () => {
+    if (newsBusy.current || !mounted.current) return;
+    const next = newsQueue.current.shift();
+    if (!next) return;
+    newsBusy.current = true;
+    const id = nextId();
+    setNews({ id, data: next });
+    if (next.kind === 'achievement') engine?.sfx.achievement();
+    later(() => setNews((a) => (a?.id === id ? null : a)), 2800);
     later(() => {
-      achBusy.current = false;
-      pumpAch();
+      newsBusy.current = false;
+      pumpNews();
     }, 3100);
   };
 
   /** Erfolge sofort freischalten, sobald ihre Bedingung erfüllt ist (nicht erst am Rundenende). */
   const checkAchievements = () => {
-    if (!engine || !run.current || run.current.finished) return;
+    const cur = run.current;
+    // Während einer Prüfung soll nichts verraten, ob eine Antwort richtig war
+    if (!engine || !cur || cur.finished || cur.plan.rules.secret) return;
     const got = grantAchievements(engine.runProgress());
     if (!got.length) return;
-    setRunUnlocks((u) => [...u, ...got]);
-    achQueue.current.push(...got);
-    pumpAch();
+    cur.unlocks.push(...got);
+    newsQueue.current.push(...got.map((def) => ({ kind: 'achievement' as const, def })));
+    pumpNews();
+  };
+
+  const modeResult = (p: Plan, r: RunResult, treasures: string[]): ModeResult | undefined => {
+    if (p.stage) return { won: r.won, stage: p.stage.id, stars: starsFor(r.won, r.wrong), ...(treasures.length ? { treasures } : {}) };
+    if (p.mode === 'boss') return { won: r.won, bossLeft: Math.max(0, 1 - r.damage / (p.rules.boss ?? 1)) };
+    if (p.mode === 'schatz') return { won: r.won, treasures };
+    if (p.mode === 'zeit') return { won: r.won, seconds: p.rules.seconds, best: r.correct };
+    return { won: r.won };
   };
 
   /** Lauf speichern (Highscore, Münzen …). Mehrfachaufrufe werden ignoriert. */
-  const save = (r: RunResult): RunSummary | null => {
+  const save = (r: RunResult, complete: boolean): Outcome | null => {
     const cur = run.current;
     if (!cur || cur.finished) return null;
     cur.finished = true;
+    const p = cur.plan;
+    const records = p.session.records;
+    let exam: Outcome['exam'];
+    let coins = r.coins;
+    if (p.mode === 'pruefung' && records.length) {
+      const total = complete ? (p.rules.questions ?? records.length) : records.length;
+      const result = evaluate(p.content.subject, p.content.title, total, records, (id) => topicName(id)?.name ?? p.content.title, Date.now());
+      exam = { result, complete };
+      if (complete) coins += result.correct * 5 + ([0, 100, 60, 30][result.grade] ?? 0);
+    }
     const summary = finishRun({
       score: r.score,
-      coins: r.coins,
+      coins,
       distance: r.distance,
       correct: r.correct,
       wrong: r.wrong,
       bestStreak: r.bestStreak,
       durationSec: r.durationSec,
-      answers: cur.quiz.records,
-      listId: cur.listId,
+      answers: records,
+      listId: p.content.list?.id ?? '',
       endedAt: Date.now(),
       powerups: r.powerups,
       powerKinds: r.powerKinds,
       shieldSaves: r.shieldSaves,
       combos: r.combos,
       comboCoins: r.comboCoins,
+      mode: p.mode,
+      subject: p.content.subject,
+      world: p.world,
+      xp: getState().profile.xp - cur.xp,
+      levelBefore: cur.level,
+      result: modeResult(p, r, cur.treasures),
     });
-    const late = (summary.unlocked ?? []).map(achievementById).filter((a): a is AchievementDef => !!a);
-    if (late.length) setRunUnlocks((u) => [...u, ...late]);
-    return summary;
+    if (exam?.complete) addExam(exam.result);
+    cur.unlocks.push(...(summary.unlocked ?? []).map(achievementById).filter((a): a is AchievementDef => !!a));
+    return { summary, exam, extras: { plan: p, unlocks: cur.unlocks, xpBefore: cur.xp, newWorld: getState().profile.worlds.length > cur.worlds } };
   };
 
   const showQuestion = (g: GateSlot) => {
@@ -172,6 +202,8 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       lang: qs.lang,
       full: meta?.full ?? qs.answers,
       correctIndex: qs.correctIndex,
+      explain: meta?.explain,
+      pair: meta?.subject === 'vokabeln',
       legend: true,
       result: null,
       chosen: -1,
@@ -180,18 +212,22 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
   };
 
   const showAnswer = (g: GateSlot, info: { streak: number; multiplier: number; points: number }) => {
-    setQ((cur) => (cur && cur.id === g.id ? { ...cur, result: g.correct ? 'good' : 'bad', chosen: g.chosen, legend: false } : cur));
+    const p = run.current?.plan;
+    const secret = !!p?.rules.secret;
+    setQ((cur) => (cur && cur.id === g.id ? { ...cur, result: secret ? 'noted' : g.correct ? 'good' : 'bad', chosen: g.chosen, legend: false } : cur));
     // Große Serie: Der Moment gehört der Welt – kein grüner Rand und keine Punkte vor der goldenen Zahl
-    const big = g.correct && !!streakMoment(info.streak);
-    if (!big) {
+    const big = !secret && g.correct && !!streakMoment(info.streak);
+    if (!big && !secret) {
       setVignette({ kind: g.correct ? 'good' : 'bad', on: true });
       later(() => setVignette((v) => ({ ...v, on: false })), g.correct ? 520 : 1300);
     }
-    if (g.correct && !big) {
+    // Beim Wächter zählt der Schaden, nicht die Punkte
+    if (g.correct && !big && !secret && !p?.rules.boss) {
       const id = nextId();
       setFloats((f) => [...f, { id, text: `+${num(info.points)}` }]);
       later(() => setFloats((f) => f.filter((x) => x.id !== id)), 1150);
     }
+    if (!g.correct && p?.rules.penalty) setPenalty(nextId());
     checkAchievements();
     // Ergebnis stehen lassen, dann ausblenden (falsch: länger – kurzer Lernmoment)
     if (qTimer.current) clearTimeout(qTimer.current);
@@ -200,42 +236,77 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         setQ((cur) => (cur && cur.id === g.id ? { ...cur, out: true } : cur));
         qTimer.current = setTimeout(() => setQ((cur) => (cur && cur.id === g.id ? null : cur)), 320);
       },
-      big ? MOMENT_MS - 320 : g.correct ? 1500 : 3300,
+      // Beim Wächter macht die Karte schnell Platz, damit man den Treffer sieht
+      big ? MOMENT_MS - 320 : secret ? 1000 : g.correct ? (p?.rules.boss ? 450 : 1500) : 3300,
     );
   };
 
-  const start = () => {
+  /** Truhe offen: Fundstück ziehen und zeigen */
+  const openChest = () => {
+    const cur = run.current;
+    if (!cur) return;
+    const found = { ...getState().profile.treasures };
+    for (const id of cur.treasures) found[id] = (found[id] ?? 0) + 1;
+    const def = drawTreasure(cur.plan.world, found, Math.random);
+    newsQueue.current.push({ kind: 'treasure', def, again: !!found[def.id] });
+    cur.treasures.push(def.id);
+    pumpNews();
+  };
+
+  const finishText = (p: Plan, won: boolean): string => {
+    if (p.rules.boss) return won ? 'Besiegt!' : 'Geschlagen';
+    if (p.mode === 'pruefung') return 'Abgabe';
+    if (p.mode === 'duell') return 'Im Ziel';
+    if (p.rules.seconds && !(won && p.rules.goal)) return 'Zeit um';
+    return won ? 'Geschafft!' : 'Vorbei';
+  };
+
+  const start = async () => {
     if (!engine) return;
-    const list = activeList();
-    if (!list || !canPlay(list)) {
-      go({ name: 'home' }, true);
+    const turn = ++starts.current;
+    const stale = () => turn !== starts.current || !mounted.current;
+    clearTimers();
+    const p = await makePlan(what);
+    if (stale()) return;
+    if (!p) {
+      go(what.kind === 'stage' ? { name: 'adventure' } : what.kind === 'duel' ? { name: 'duel' } : { name: 'home' }, true);
       return;
     }
     // aktuelle Einstellungen direkt aus dem Speicher (nicht aus einem älteren Render)
-    const settings = getState().profile.settings;
-    clearTimers();
-    setHud(EMPTY_HUD);
+    const { settings, xp, powerKinds, worlds } = getState().profile;
+    run.current = { plan: p, finished: false, xp, level: levelOf(xp), worlds: worlds.length, unlocks: [], treasures: [] };
+    setPlan(p);
+    setHud({ ...EMPTY_HUD, lives: p.rules.lives ?? LIVES, timeLeft: p.rules.seconds ?? null, boss: p.rules.boss ? 1 : null });
     setQ(null);
     setPaused(false);
-    setSummary(null);
+    setOutcome(null);
     setFloats([]);
     setLife(null);
     setFresh({});
     setBanner(null);
     setLost(null);
-    setAch(null);
-    setRunUnlocks([]);
-    achQueue.current = [];
-    achBusy.current = false;
-    seenKinds.current = new Set(getState().profile.powerKinds);
+    setNews(null);
+    setHit(null);
+    setPenalty(0);
+    setFinish(null);
+    setHint(null);
+    newsQueue.current = [];
+    newsBusy.current = false;
+    seenKinds.current = new Set(powerKinds);
     lastCheck.current = 0;
-    const quiz = createQuizProvider(list.id, settings.direction);
-    run.current = { quiz, listId: list.id, finished: false };
-    if (gamesPlayed < 3) {
+
+    setIntro(p.intro ? 'in' : null);
+    await Promise.all([engine.travel(p.world, p.region, p.clearSky), p.intro ? new Promise((r) => setTimeout(r, INTRO_MS)) : null]);
+    if (stale()) return;
+    if (p.intro) {
+      setIntro('out');
+      later(() => setIntro((i) => (i === 'out' ? null : i)), 500);
+    }
+    if (gamesPlayed < 3 && !p.rules.quiet) {
       setHint('in');
       later(() => setHint((h) => (h === 'in' ? 'out' : h)), 7000);
       later(() => setHint((h) => (h === 'out' ? null : h)), 7500);
-    } else setHint(null);
+    }
 
     engine.cb = {
       onHud: (h) => {
@@ -250,10 +321,22 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       onBoardsReadable: (g) => setQ((cur) => (cur && cur.id === g.id && !cur.result ? { ...cur, legend: false } : cur)),
       onAnswer: showAnswer,
       onCrash: (left) => {
-        if (left <= 0) return;
+        if (left <= 0 || left === Infinity) return;
+        say(left === 1 ? 'Letztes Leben' : `Noch ${left} Leben`, 1700);
+      },
+      onKey: () => say('Schlüssel gefunden', 1400),
+      onChest: (open) => (open ? openChest() : say('Verschlossen – dir fehlt ein Schlüssel', 2000)),
+      onBossHit: (damage, _left, crit) => {
         const id = nextId();
-        setLife({ id, text: left === 1 ? 'Letztes Leben' : `Noch ${left} Leben` });
-        later(() => setLife((l) => (l?.id === id ? null : l)), 1700);
+        setHit({ id, data: { damage, crit } });
+        later(() => setHit((x) => (x?.id === id ? null : x)), 1300);
+      },
+      onBossStrike: (left) => {
+        if (left > 0) say(left === 1 ? 'Getroffen – letztes Leben' : `Getroffen – noch ${left} Leben`, 1900);
+      },
+      onFinish: (won) => {
+        setFinish({ won, text: finishText(p, won) });
+        setLife(null);
       },
       onPower: (kind) => {
         const id = nextId();
@@ -266,9 +349,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
       },
       onPowerEnd: (kind, used) => {
         if (kind === 'shield' && used) {
-          const id = nextId();
-          setLife({ id, text: 'Der Schild hat dich geschützt' });
-          later(() => setLife((l) => (l?.id === id ? null : l)), 1600);
+          say('Der Schild hat dich geschützt', 1600);
           checkAchievements();
         }
       },
@@ -285,35 +366,41 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         later(() => setLost((l) => (l?.id === id ? null : l)), 1300);
       },
       onOver: (r) => {
-        const s = save(r);
-        // kurz die Szene wirken lassen, dann die Auswertung
-        later(() => mounted.current && s && setSummary(s), 900);
+        const o = save(r, true);
+        if (!o) return;
+        if (p.duel) {
+          const d = currentDuel();
+          if (d) {
+            const runs: typeof d.runs = [...d.runs];
+            runs[d.turn] = { name: d.names[d.turn], correct: r.correct, score: Math.round(r.score), coins: r.coins, chosen: r.answers.map((a) => String(a.gate.chosen)).join('') };
+            setDuel({ ...d, runs, turn: d.turn === 0 ? 1 : d.turn });
+          }
+          go({ name: 'duel' }, true);
+          return;
+        }
+        // Ziel erreicht: Der Ruf stand schon beim Auslaufen da. Sturz: kurz die Szene wirken lassen
+        later(() => mounted.current && setOutcome(o), p.rules.questions || p.rules.goal || p.rules.seconds || p.rules.boss ? 250 : 900);
         // Rekord: Glocken, sobald der Schlussakkord verklungen ist
-        if (s?.newHighscore) later(() => engine.sfx.record(), 1900);
+        if (o.summary.newHighscore || o.summary.result?.newBest) later(() => engine.sfx.record(), 1900);
       },
-      onPauseChange: (p) => setPaused(p),
+      onPauseChange: (on) => setPaused(on),
       onFirstAction: () => {
         setHint((h) => (h === 'in' ? 'out' : h));
         later(() => setHint((h) => (h === 'out' ? null : h)), 450);
       },
     };
-    engine.startRun({
-      tempo: settings.tempo,
-      interval: settings.questionInterval,
-      quiz,
-      haptics: settings.haptics,
-    });
+    engine.startRun({ tempo: p.tempo, interval: p.interval, quiz: p.session, haptics: settings.haptics, think: p.think, rules: p.rules, seed: p.seed });
   };
 
   useEffect(() => {
     mounted.current = true;
     if (!engine || engineState !== 'ready') return;
-    start();
+    void start();
     return () => {
       mounted.current = false;
       clearTimers();
       // Verlassen über „Zurück“ mitten im Lauf: Fortschritt trotzdem sichern
-      if (run.current && !run.current.finished) save(engine.quit());
+      if (run.current && !run.current.finished && run.current.plan.session.records.length) save(engine.quit(), false);
       run.current = null;
       engine.cb = {};
       engine.startAttract();
@@ -332,50 +419,114 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
     engine.covered = box && box.left < innerWidth * 0.45 && box.right > innerWidth * 0.55 ? box.bottom + 6 : 0;
   }, [engine, banner]);
 
+  /** Unterkante der Fragekarte: Die Tafeln stehen beim Überlegen darunter, nicht dahinter. */
+  const setCard = (bottom: number, side: number) => {
+    if (!engine) return;
+    engine.cardBottom = bottom;
+    engine.cardSide = side;
+  };
+
   const resume = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     engine?.resume();
   };
   const restart = () => {
     if (!engine) return;
-    if (run.current && !run.current.finished) save(engine.quit());
-    start();
+    if (run.current && !run.current.finished) save(engine.quit(), false);
+    void start();
   };
+  /** Wohin es nach der Runde geht */
+  const parent: Route = what.kind === 'stage' ? { name: 'adventure' } : what.kind === 'duel' ? { name: 'duel' } : { name: 'home' };
   const quitRun = () => {
     if (!engine) return;
-    const s = save(engine.quit());
+    const o = save(engine.quit(), false);
     setPaused(false);
-    if (s) setSummary(s);
-    else back({ name: 'home' });
+    // Eine abgebrochene Prüfung ohne Antworten oder ein abgebrochenes Duell hat nichts auszuwerten
+    if (o && what.kind !== 'duel' && (o.summary.answers.length || !o.extras.plan.rules.secret)) setOutcome(o);
+    else back(parent);
   };
-  const done = () => back({ name: 'home' });
+  const done = () => back(parent);
 
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Die Steuerungshilfe der ersten Läufe macht Platz, solange dort Power-ups oder eine Erfolgsmeldung stehen
-  const showHint = hint && !ach && !hud.powers.length;
+  const showHint = hint && !news && !hud.powers.length && !hud.hold && !finish;
   const on = (kind: PowerKind) => hud.powers.some((p) => p.kind === kind);
+  const rules = plan?.rules ?? {};
+  const secret = !!rules.secret;
+  const total = rules.questions;
 
   return (
-    <div class={`play${ach ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}`} aria-label="Spiel">
+    <div class={`play${news ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}${hud.hold ? ' holding' : ''}${intro === 'in' ? ' waiting' : ''}${q && !finish && isLongCard(q) ? ' long-card' : ''}`} aria-label="Spiel">
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">
-            <span class={`hud-pill hud-points${on('boost') ? ' boosted' : ''}`} aria-label={`Punkte: ${hud.score}`}>
-              {num(hud.score)}
-              {on('boost') && <b class="times">×2</b>}
-            </span>
+            {rules.seconds ? (
+              <span class={`hud-pill hud-time${(hud.timeLeft ?? 99) <= 10 ? ' low' : ''}`} role="timer" aria-label={`Noch ${Math.ceil(hud.timeLeft ?? 0)} Sekunden`}>
+                <IconClock />
+                {clock(Math.ceil(hud.timeLeft ?? 0))}
+                {penalty > 0 && !!rules.penalty && (
+                  <i class="time-penalty" key={penalty}>
+                    −{rules.penalty} s
+                  </i>
+                )}
+              </span>
+            ) : null}
+            {rules.goal && !plan?.practice ? (
+              <span class="hud-pill hud-goal" aria-label={`${hudCorrect(hud, plan)} von ${rules.goal} richtigen Antworten`}>
+                <IconCheck />
+                {hudCorrect(hud, plan)}
+                <small>/{rules.goal}</small>
+              </span>
+            ) : plan?.practice ? (
+              <span class="hud-pill hud-goal" aria-label={`${hudCorrect(hud, plan)} von ${rules.goal} geübt`}>
+                <IconCheck />
+                {hudCorrect(hud, plan)}
+                <small>/{rules.goal}</small>
+              </span>
+            ) : rules.chests ? (
+              <>
+                <span class="hud-pill hud-goal" aria-label={`${hud.chests} von ${rules.chests} Truhen geöffnet`}>
+                  <IconChest />
+                  {hud.chests}
+                  <small>/{rules.chests}</small>
+                </span>
+                <span class={`hud-pill hud-keys${hud.keys ? ' have' : ''}`} key={hud.keys} aria-label={`Schlüssel: ${hud.keys}`}>
+                  <IconKey />
+                  {hud.keys}
+                </span>
+              </>
+            ) : total ? (
+              <span class="hud-pill hud-goal" aria-label={`Frage ${Math.min(total, hud.answered + 1)} von ${total}`}>
+                Frage {Math.min(total, hud.answered + 1)}
+                <small>/{total}</small>
+              </span>
+            ) : rules.seconds ? (
+              <span class="hud-pill hud-goal" aria-label={`${hudCorrect(hud, plan)} richtig`}>
+                <IconCheck />
+                {hudCorrect(hud, plan)}
+              </span>
+            ) : (
+              <span class={`hud-pill hud-points${on('boost') ? ' boosted' : ''}${floats.length ? ' gain' : ''}`} aria-label={`Punkte: ${hud.score}`}>
+                {num(hud.score)}
+                {on('boost') && <b class="times">×2</b>}
+              </span>
+            )}
           </div>
           <div class="hud-right">
-            <span class={`hud-pill${on('double') ? ' doubled' : ''}`} aria-label={`Münzen: ${hud.coins}`}>
-              <i class="coin" />
-              {num(hud.coins)}
-              {on('double') && <b class="times">×2</b>}
-            </span>
-            <span class="hud-pill hud-lives" aria-label={`Leben: ${hud.lives}`}>
-              {Array.from({ length: LIVES }, (_, i) => (
-                <i key={i} class={i < hud.lives ? '' : 'lost'} />
-              ))}
-            </span>
+            {!rules.quiet && (
+              <span class={`hud-pill${on('double') ? ' doubled' : ''}`} aria-label={`Münzen: ${hud.coins}`}>
+                <i class="coin" />
+                {num(hud.coins)}
+                {on('double') && <b class="times">×2</b>}
+              </span>
+            )}
+            {rules.lives !== Infinity && (
+              <span class="hud-pill hud-lives" aria-label={`Leben: ${hud.lives}`}>
+                {Array.from({ length: LIVES }, (_, i) => (
+                  <i key={i} class={i < hud.lives ? '' : 'lost'} />
+                ))}
+              </span>
+            )}
             <button class="hud-pill hud-pause" onClick={() => engine?.pause()} aria-label="Pause">
               <IconPause />
             </button>
@@ -384,7 +535,8 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
 
         {/* Karten untereinander am oberen Rand: Dort liegt nur Himmel, die Strecke bleibt frei */}
         <div class="hud-mid" ref={mid}>
-          {q && <QuestionCard q={q} />}
+          {hud.boss !== null && !intro && <BossBar name={plan?.guardian ?? 'Wächter'} left={hud.boss} hit={hit} />}
+          {q && !finish && <QuestionCard q={q} lane={hud.lane} onSize={setCard} />}
           {banner?.data.moment && (
             <div class={`moment-line stage-${banner.data.moment.stage}`} key={banner.id} role="status">
               <b>{SERIES[banner.data.streak] ?? banner.data.streak} in Folge</b>
@@ -394,7 +546,7 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
               </span>
             </div>
           )}
-          {banner && !banner.data.moment && (
+          {banner && !banner.data.moment && !finish && (
             <div class={`combo-banner level-${banner.data.level}`} key={banner.id} role="status">
               <span class="cb-title">
                 <IconFlame />
@@ -437,30 +589,25 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
               );
             })}
           </div>
-          <Combo hud={hud} lost={lost} />
+          {!secret && <Combo hud={hud} lost={lost} />}
         </div>
       </div>
 
+      {hud.hold && <Think left={hud.hold.left} total={hud.hold.total} touch={touch} teach={gamesPlayed < 6} />}
+      {intro && plan?.intro && <Intro plan={plan} out={intro === 'out'} />}
+
       <div class={`vignette ${vignette.kind}${vignette.on ? ' on' : ''}`} />
       {floats.map((f) => (
-        <div class="float-score" key={f.id}>
+        <div class={`float-score${rules.goal || rules.seconds ? '' : ' fly'}`} key={f.id}>
           {f.text}
         </div>
       ))}
-      {ach && (
-        <div class="ach-toast" key={ach.id} role="status">
-          <Badge a={ach.data} size={38} />
-          <span class="ach-text">
-            <small>Erfolg freigeschaltet</small>
-            <b>{ach.data.name}</b>
-          </span>
-          {ach.data.reward > 0 && (
-            <span class="ach-reward">
-              <i class="coin" />+{ach.data.reward}
-            </span>
-          )}
+      {finish && !outcome && (
+        <div class={`finish-call${finish.won ? ' won' : ''}`} role="status">
+          {finish.text}
         </div>
       )}
+      {news && <NewsCard key={news.id} news={news.data} />}
       {showHint && (
         <div class={`hint${hint === 'out' ? ' out' : ''}`} aria-hidden="true">
           <div>
@@ -482,10 +629,8 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
         </div>
       )}
 
-      <Sheet open={paused && !summary} onClose={resume} title="Pause" dismissible={!graphicsLost}>
-        <p class="sheet-text">
-          {num(hud.score)} Punkte · {num(hud.coins)} Münzen
-        </p>
+      <Sheet open={paused && !outcome} onClose={resume} title="Pause" dismissible={!graphicsLost}>
+        <p class="sheet-text">{secret && total ? `Frage ${Math.min(total, hud.answered + 1)} von ${total}` : `${num(hud.score)} Punkte · ${num(hud.coins)} Münzen`}</p>
         {graphicsLost && (
           <p class="notice pause-notice" role="status">
             <IconInfo />
@@ -503,14 +648,52 @@ export function Play(props: { engine: Engine | null; engineState: EngineState; g
             Neu starten
           </button>
           <button class="btn btn-plain btn-block" onClick={quitRun}>
-            Runde beenden
+            {secret ? 'Prüfung abbrechen' : 'Runde beenden'}
           </button>
         </div>
       </Sheet>
 
-      <Sheet open={!!summary} dismissible={false} class="summary-sheet">
-        {summary && <Summary s={summary} unlocks={runUnlocks} onAgain={restart} onDone={done} />}
+      <Sheet open={!!outcome} dismissible={false} class="summary-sheet">
+        {outcome?.exam ? (
+          <ExamReport exam={outcome.exam.result} complete={outcome.exam.complete} s={outcome.summary} extras={outcome.extras} onAgain={restart} onDone={done} />
+        ) : (
+          outcome && <Summary s={outcome.summary} extras={outcome.extras} onAgain={restart} onDone={done} />
+        )}
       </Sheet>
+    </div>
+  );
+}
+
+/** Bisher richtige Antworten: Die Serie allein reicht nicht, deshalb aus den gestellten Fragen gezählt. */
+const hudCorrect = (_hud: HudState, plan: Plan | null) => plan?.session.records.filter((r) => r.correct).length ?? 0;
+
+function NewsCard({ news }: { news: News }) {
+  if (news.kind === 'achievement')
+    return (
+      <div class="ach-toast" role="status">
+        <Badge a={news.def} size={38} />
+        <span class="ach-text">
+          <small>Erfolg freigeschaltet</small>
+          <b>{news.def.name}</b>
+        </span>
+        {news.def.reward > 0 && (
+          <span class="ach-reward">
+            <i class="coin" />+{news.def.reward}
+          </span>
+        )}
+      </div>
+    );
+  const def = treasureById(news.def.id) ?? news.def;
+  return (
+    <div class={`ach-toast treasure-toast${news.again ? '' : ' new'}`} role="status">
+      <Treasure of={def} size={44} />
+      <span class="ach-text">
+        <small>{news.again ? 'Schon bekannt' : def.rarity === 'legendär' ? 'Legendärer Fund' : 'Neuer Schatz'}</small>
+        <b>{def.name}</b>
+      </span>
+      <span class="ach-reward">
+        <i class="coin" />+{news.again ? duplicateCoins(def) : def.coins}
+      </span>
     </div>
   );
 }
@@ -535,238 +718,6 @@ function PauseSound({ engine }: { engine: Engine | null }) {
         <IconMusic />
         {sound && music ? 'Musik an' : 'Musik aus'}
       </button>
-    </div>
-  );
-}
-
-/** Combo-Anzeige unten rechts: Flamme, Anzahl in Folge, Multiplikator und Weg bis zur nächsten Combo-Stufe. */
-function Combo({ hud, lost }: { hud: HudState; lost: Toast<number> | null }) {
-  const showLost = !!lost && hud.streak === 0;
-  if (hud.streak === 0 && !showLost) return null;
-  const streak = showLost ? lost!.data : hud.streak;
-  const level = showLost ? 0 : comboLevel(streak);
-  const pct = showLost ? 0 : ((streak - hud.comboPrev) / Math.max(1, hud.comboNext - hud.comboPrev)) * 100;
-  const label = showLost ? 'Combo vorbei' : streak >= 3 ? 'Combo' : 'in Folge';
-  return (
-    <div class={`hud-combo level-${level}${showLost ? ' lost' : ''}`} key={showLost ? `lost-${lost!.id}` : 'combo'} aria-label={`${streak} richtig in Folge`}>
-      <IconFlame class="combo-flame" />
-      <span class="combo-count" key={streak}>
-        {streak}
-      </span>
-      <span class="combo-meta">
-        <span class="combo-label">
-          {label}
-          {!showLost && hud.multiplier > 1 && <b>×{hud.multiplier}</b>}
-        </span>
-        <span class="combo-bar">
-          <i style={`width:${pct.toFixed(1)}%`} />
-        </span>
-        {!showLost && <span class="combo-next">noch {hud.comboNext - streak} bis Combo {hud.comboNext}</span>}
-      </span>
-    </div>
-  );
-}
-
-let ruler: CanvasRenderingContext2D | null | undefined;
-/** Textbreite in der Schrift der Fragekarte. */
-const cardWidth: Measure = (text, size) => {
-  if (ruler === undefined) {
-    ruler = document.createElement('canvas').getContext('2d');
-    if (ruler) ruler.font = `650 100px ${getComputedStyle(document.body).fontFamily}`;
-  }
-  return ((ruler?.measureText(text).width ?? text.length * 60) * size) / 100;
-};
-
-function QuestionCard({ q }: { q: QView }) {
-  const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}`;
-  const question = !q.caption.trim().endsWith('?');
-  const answers = useMemo(() => q.labels.map((a) => cardText(cardWidth, a, q.lang)), [q.labels]);
-  const prompt = useMemo(() => {
-    const text = softHyphens(q.prompt, q.promptLang);
-    // breitestes Stück, das nicht umbrechen kann (in Vielfachen der Schriftgröße), samt Fragezeichen
-    const pieces = `${text}${question ? '?' : ''}`.replace(/\u00ad/g, '-').replace(/([-/])(?=\S)/g, '$1 ').split(/\s+/);
-    return { text, wide: Math.max(1, ...pieces.map((p) => cardWidth(p, 1))) };
-  }, [q.labels]);
-  const word = useRef<HTMLDivElement>(null);
-  const legend = useRef<HTMLDivElement>(null);
-  // Browser ohne cqi (vor Safari 16): Breiten selbst messen
-  useLayoutEffect(() => {
-    if (CSS.supports('width', '1cqi')) return;
-    const unit = (el: Element | null | undefined) => `${(el?.clientWidth ?? 300) / 100}px`;
-    word.current?.style.setProperty('--unit', unit(word.current));
-    legend.current?.style.setProperty('--unit', unit(legend.current.querySelector('span')));
-  }, [q.labels]);
-  if (q.result) {
-    const good = q.result === 'good';
-    const correct = q.full[q.correctIndex];
-    return (
-      <div class={cls} role="status" aria-live="polite">
-        <div class="q-result">
-          {good ? <IconCheck /> : <IconX />}
-          {good ? 'Richtig' : 'Nicht ganz'}
-        </div>
-        <div class="q-answer">
-          <span>{softHyphens(q.prompt, q.promptLang)}</span>
-          <span class="eq">=</span>
-          <span>{softHyphens(correct, q.lang)}</span>
-        </div>
-        {!good && q.chosen >= 0 && (
-          <div class="q-chosen">
-            Gewählt: <s>{q.full[q.chosen]}</s>
-          </div>
-        )}
-      </div>
-    );
-  }
-  return (
-    <div class={cls} role="status" aria-live="polite">
-      <div class="q-caption">{q.caption}</div>
-      <div class="q-word" ref={word}>
-        <div class="q-prompt" style={`--wide:${prompt.wide.toFixed(2)}`}>
-          {prompt.text}
-          {question && <span class="q-mark">?</span>}
-        </div>
-      </div>
-      <div ref={legend} class={`q-legend${q.legend ? '' : ' faded'}`} aria-label="Antworten">
-        {answers.map((a, i) => (
-          <div key={i}>
-            <small>{LANE_NAMES[i]}</small>
-            <span style={`--one:${a.one.toFixed(2)};--two:${a.two.toFixed(2)}`}>
-              <b>{a.text}</b>
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Summary({ s, unlocks, onAgain, onDone }: { s: RunSummary; unlocks: AchievementDef[]; onAgain: () => void; onDone: () => void }) {
-  const profile = useStore((st) => st.profile);
-  const mins = Math.floor(s.durationSec / 60);
-  const secs = String(s.durationSec % 60).padStart(2, '0');
-  const seen = new Set<string>();
-  const earned = unlocks.filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
-  const achCoins = earned.reduce((n, a) => n + a.reward, 0);
-  // nächste Figur, die man sich jetzt leisten kann
-  const affordable = CHARACTERS.find((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
-  return (
-    <div class="summary">
-      <div class="summary-head">
-        {s.newHighscore ? <span class="badge">Neuer Rekord</span> : <span class="summary-eyebrow">{s.rank && s.rank <= 3 ? `Platz ${s.rank} deiner Bestenliste` : 'Runde beendet'}</span>}
-        <div class="summary-score">{num(s.score)}</div>
-        <div class="muted">
-          Punkte · {num(s.distance)} m · {mins}:{secs} min
-        </div>
-      </div>
-      <div class="summary-stats">
-        <div>
-          <b>
-            <i class="coin" /> {num(s.coins)}
-          </b>
-          <span>Münzen</span>
-        </div>
-        <div>
-          <b class="ok">{s.correct}</b>
-          <span>Richtig</span>
-        </div>
-        <div>
-          <b class="no">{s.wrong}</b>
-          <span>Falsch</span>
-        </div>
-        <div>
-          <b>{s.bestStreak}</b>
-          <span>Beste Serie</span>
-        </div>
-        <div>
-          <b>{s.combos ?? 0}</b>
-          <span>Combos</span>
-        </div>
-        <div>
-          <b>{s.powerups ?? 0}</b>
-          <span>Power-ups</span>
-        </div>
-      </div>
-
-      {(earned.length > 0 || (s.comboCoins ?? 0) > 0 || affordable) && (
-        <>
-          <h3 class="section-title">Belohnungen</h3>
-          <div class="group reward-list">
-            {(s.comboCoins ?? 0) > 0 && (
-              <div class="row reward-row">
-                <span class="reward-icon combo">
-                  <IconFlame />
-                </span>
-                <span class="row-main">
-                  <span class="row-title">Combo-Bonus</span>
-                  <span class="row-sub">{s.combos === 1 ? '1 Combo-Stufe erreicht' : `${s.combos} Combo-Stufen erreicht`}</span>
-                </span>
-                <span class="reward-coins">
-                  <i class="coin" />+{s.comboCoins}
-                </span>
-              </div>
-            )}
-            {earned.map((a) => (
-              <div class="row reward-row" key={a.id}>
-                <Badge a={a} size={36} />
-                <span class="row-main">
-                  <span class="row-title">{a.name}</span>
-                  <span class="row-sub wrap">{a.desc}</span>
-                </span>
-                {a.reward > 0 && (
-                  <span class="reward-coins">
-                    <i class="coin" />+{a.reward}
-                  </span>
-                )}
-              </div>
-            ))}
-            {affordable && (
-              <button class="row reward-row" onClick={() => go({ name: 'characters' })}>
-                <span class="reward-icon unlock">
-                  <i class="coin" />
-                </span>
-                <span class="row-main">
-                  <span class="row-title">{affordable.name} freischalten</span>
-                  <span class="row-sub wrap">
-                    {num(profile.coins)} Münzen reichen für {affordable.name} ({num(affordable.price)})
-                  </span>
-                </span>
-                <span class="reward-go">Ansehen</span>
-              </button>
-            )}
-          </div>
-          {achCoins > 0 && <p class="footnote">Belohnungen für Erfolge sind schon in deinem Geldbeutel.</p>}
-        </>
-      )}
-
-      {s.answers.length > 0 ? (
-        <>
-          <h3 class="section-title">Diese Runde</h3>
-          <ul class="answer-list">
-            {s.answers.map((a, i) => (
-              <li key={i}>
-                {a.correct ? <IconCheck class="mark ok" /> : <IconX class="mark no" />}
-                <span class="pair">
-                  <span>
-                    {a.prompt} <span class="muted">=</span> {a.correctAnswer}
-                  </span>
-                  {!a.correct && <small>Gewählt: {a.chosen}</small>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p class="sheet-text center">Lauf beim nächsten Mal bis zum ersten Tor – dort wartet die erste Vokabel.</p>
-      )}
-      <div class="btn-row">
-        <button class="btn btn-secondary" onClick={onDone}>
-          Fertig
-        </button>
-        <button class="btn btn-primary" data-autofocus onClick={onAgain}>
-          Nochmal
-        </button>
-      </div>
     </div>
   );
 }

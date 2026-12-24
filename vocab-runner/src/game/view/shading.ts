@@ -8,6 +8,7 @@ import {
   FrontSide,
   Matrix4,
   ShaderMaterial,
+  Vector2,
   Vector3,
   Vector4,
   type CubeTexture,
@@ -33,6 +34,10 @@ export const U = {
   uFogP: { value: new Vector4(20, 0.0085, 0, 1) },
   /** zwei Tunnel: Einfahrt- und Ausfahrt-z (Einfahrt > Ausfahrt) */
   uTunnel: { value: new Vector4(-1e6, 1e6, -1e6, 1e6) },
+  /** Bauweise der Tunnel in dieser Welt: halbe Breite, Höhe (m) */
+  uBore: { value: new Vector2(4.8, 8.4) },
+  /** Farbe der Lampenreihen im Tunnel */
+  uTube: { value: new Color(1.0, 0.86, 0.66) },
   /** Tunnellampen, Straßenlampen, Fensterlicht, Nässe */
   uLamp: { value: new Vector4(1, 0, 0, 0) },
   uLampCol: { value: new Color(1, 0.78, 0.5) },
@@ -161,6 +166,7 @@ float steadyAdd() {
 export const FOG_GLSL = /* glsl */ `
 uniform vec3 uFogA, uFogB, uSunDir;
 uniform vec4 uFogP, uTunnel;
+uniform vec2 uBore;
 varying vec4 vFog;
 vec4 fogAt(vec3 p, vec3 w) {
   vec3 d = p - cameraPosition;
@@ -170,7 +176,7 @@ vec4 fogAt(vec3 p, vec3 w) {
   float in2 = max(0.0, min(c, uTunnel.z) - max(z, uTunnel.w));
   // Punkte über dem Tunnel sieht man durch die freie Luft
   vec2 q = step(uTunnel.yw, vec2(z)) * step(vec2(z), uTunnel.xz);
-  if (q.x + q.y > 0.0 && (abs(w.x) > 4.8 || w.y > 8.4)) in1 = in2 = 0.0;
+  if (q.x + q.y > 0.0 && (abs(w.x) > uBore.x || w.y > uBore.y)) in1 = in2 = 0.0;
   float outside = len * clamp(1.0 - (in1 + in2) / max(1.0, c - z), 0.0, 1.0);
   float f = 1.0 - exp(-pow(max(0.0, outside - uFogP.x) * uFogP.y, 1.6));
   f = min(f * exp(-max(0.0, p.y - 6.0) * uFogP.z), uFogP.w);
@@ -204,6 +210,8 @@ const float LAMP_X = ${STREET_LAMP.x.toFixed(2)};
 const float LAMP_Y = ${STREET_LAMP.y.toFixed(2)};
 uniform vec3 uSunDir, uSunCol, uSunSide, uAmbSky, uAmbGround, uAmbSun, uFogA, uFogB, uLampCol;
 uniform vec4 uFogP, uTunnel, uLamp;
+uniform vec2 uBore;
+uniform vec3 uTube;
 uniform float uTime;
 uniform samplerCube uEnv;
 ${FINISH_GLSL}
@@ -216,7 +224,7 @@ uniform vec4 uShadowP;
 /** > 0: so viele Meter im Tunnel, vom näheren Portal aus gemessen (Hang und Häuser darüber zählen nicht). */
 float tunnelDepth(vec3 w) {
   vec2 a = min(uTunnel.xz - w.z, w.z - uTunnel.yw);
-  return abs(w.x) < 4.8 && w.y < 8.4 ? max(a.x, a.y) : min(-1.0, max(a.x, a.y));
+  return abs(w.x) < uBore.x && w.y < uBore.y ? max(a.x, a.y) : min(-1.0, max(a.x, a.y));
 }
 /** Anteil des Tageslichts an dieser Stelle. */
 float daylight(float td) { return td > 0.0 ? exp(-td * 0.19) : 1.0; }
@@ -249,8 +257,6 @@ float shadowAt(vec3 w, vec3 n) {
 }
 #endif
 
-/** Farbe der Leuchtröhren im Tunnel – neutraler als die Straßenlaternen. */
-const vec3 TUBE = vec3(1.0, 0.86, 0.66);
 /** Licht der Tunnellampen (zwei Reihen an der Decke, alle 6 m) auf eine Fläche. */
 vec3 tunnelLamps(vec3 w, vec3 n) {
   float s = (fract(-w.z / 6.0) - 0.5) * 6.0;
@@ -262,7 +268,7 @@ vec3 tunnelLamps(vec3 w, vec3 n) {
   float da = dot(a, a), db = dot(b, b);
   float la = max(0.0, dot(n, a) / sqrt(da) * 0.8 + 0.2) / (da * 0.085 + 0.42);
   float lb = max(0.0, dot(n, b) / sqrt(db) * 0.8 + 0.2) / (db * 0.085 + 0.42);
-  return TUBE * ((la + lb) * 0.62 + 0.085 + 0.04 * n.y);
+  return uTube * ((la + lb) * 0.62 + 0.085 + 0.04 * n.y);
 }
 
 /** Straßenlampen: links bei 6 m, rechts bei 18 m jedes Abschnitts (24 m). */
@@ -352,7 +358,7 @@ vec3 shade(vec3 alb, vec3 n, float rough, float metal, float ao, vec3 w, vec3 v,
     float bl = 0.12 + rough * 1.6;
     float k = smoothstep(0.32 + bl + foot.x, 0.32 - bl * 0.4, abs(abs(hit.x) - 2.55)) / (1.0 + foot.x * 1.5);
     k *= mix(smoothstep(0.75 + bl, 0.75 - bl * 0.4, sz), 0.25, smoothstep(1.0, 4.5, foot.y));
-    env += TUBE * (k * 7.0 / (1.0 + rough * 14.0) + 0.05) * uLamp.x * L.inside;
+    env += uTube * (k * 7.0 / (1.0 + rough * 14.0) + 0.05) * uLamp.x * L.inside;
   }
   vec4 rr = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
   float a004 = min(rr.x * rr.x, exp2(-9.28 * ndv)) * rr.x + rr.y;

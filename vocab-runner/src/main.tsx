@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter';
 import { render } from 'preact';
 import './ui/styles.css';
+import './ui/plattform.css';
 import { preferHttps } from './https';
 import { App } from './ui/App';
 import { initStore } from './vocab/store';

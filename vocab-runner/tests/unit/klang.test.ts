@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Sfx } from '../../src/game/audio';
 import { autopilotStep } from '../../src/game/autopilot';
-import { PENTA, bankKeys, render, zone, type Instrument } from '../../src/game/klang/bank';
+import { LOOPS, PENTA, bankKeys, render, zone, type Instrument } from '../../src/game/klang/bank';
 import { SR, freq, loudness, midi, peak } from '../../src/game/klang/dsp';
 import { BAR, CYCLE, bar } from '../../src/game/klang/musik';
 import { cue } from '../../src/game/klang/regie';
@@ -41,7 +41,7 @@ describe('Klangbank', () => {
         }
         expect(bad, k).toBe(0);
         expect(Math.abs(sum / n), `${k} Gleichanteil`).toBeLessThan(0.004);
-        if (/^(wind|tunnel|room)/.test(k)) continue;
+        if (LOOPS.has(k) || k.startsWith('room')) continue;
         expect(Math.abs(c[0]), `${k} Anfang`).toBeLessThan(0.003);
         expect(Math.abs(c[n - 1]), `${k} Ende`).toBeLessThan(0.003);
       }
@@ -49,7 +49,7 @@ describe('Klangbank', () => {
   });
 
   it('Schleifen schließen nahtlos', () => {
-    for (const k of ['wind', 'tunnel'])
+    for (const k of LOOPS)
       for (const c of all.get(k)!.data) {
         // Sprung von hinten nach vorn nicht größer als sonst zwischen zwei Werten
         let step = 0;
@@ -75,7 +75,8 @@ describe('Klangbank', () => {
   it('bleibt klein im Speicher', () => {
     let bytes = 0;
     for (const { data } of all.values()) bytes += data.length * data[0].length * 4;
-    expect(bytes).toBeLessThan(24e6);
+    // zwei Spielwelten mit eigener Umgebung (gemessen: 24,2 MB)
+    expect(bytes).toBeLessThan(26e6);
   });
 
   it('trifft die Tonhöhe: Marimba A4 klingt mit 440 Hz', () => {
@@ -103,11 +104,11 @@ describe('Klangbank', () => {
 describe('Musik', () => {
   const D_MAJOR = new Set([2, 4, 6, 7, 9, 11, 1]);
 
-  it('spielt nur vorhandene Klänge, sauber im Takt und in D-Dur', () => {
+  it.each(['stadt', 'tempel'] as const)('%s: spielt nur vorhandene Klänge, sauber im Takt und in der Tonart (D-Dur, h-Moll)', (world) => {
     const keys = new Set(bankKeys());
     for (let power = 0; power <= 4; power++)
       for (let i = 0; i < CYCLE + 4; i++) {
-        const notes = bar(i, power, 7);
+        const notes = bar(i, power, 7, world);
         expect(notes.length, `Takt ${i}`).toBeGreaterThan(0);
         for (const n of notes) {
           expect(n.t).toBeGreaterThanOrEqual(0);
@@ -126,12 +127,18 @@ describe('Musik', () => {
       }
   });
 
-  it('wächst mit der Serie und klingt in jedem Lauf etwas anders', () => {
-    const count = (power: number) => Array.from({ length: CYCLE }, (_, i) => bar(i, power, 3).length).reduce((a, b) => a + b, 0);
+  it('jede Welt hat ihr eigenes Stück', () => {
+    const tune = (world: 'stadt' | 'tempel') => JSON.stringify(Array.from({ length: CYCLE }, (_, i) => bar(i, 2, 3, world)));
+    expect(tune('stadt')).not.toBe(tune('tempel'));
+    expect(bar(5, 2, 3)).toEqual(bar(5, 2, 3, 'stadt'));
+  });
+
+  it.each(['stadt', 'tempel'] as const)('%s: wächst mit der Serie und klingt in jedem Lauf etwas anders', (world) => {
+    const count = (power: number) => Array.from({ length: CYCLE }, (_, i) => bar(i, power, 3, world).length).reduce((a, b) => a + b, 0);
     expect(count(0)).toBeLessThan(count(1) * 0.35);
     for (let p = 1; p < 4; p++) expect(count(p + 1), `Stufe ${p + 1}`).toBeGreaterThan(count(p));
-    expect(bar(5, 2, 1)).toEqual(bar(5, 2, 1));
-    expect(bar(5, 2, 1)).not.toEqual(bar(5, 2, 2));
+    expect(bar(5, 2, 1, world)).toEqual(bar(5, 2, 1, world));
+    expect(bar(5, 2, 1, world)).not.toEqual(bar(5, 2, 2, world));
   });
 
   it('Münzen und Antworten liegen auf derselben Tonleiter wie die Musik', () => {

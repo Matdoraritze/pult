@@ -1,15 +1,16 @@
 // Die Spielwelt: Abschnitte zu je 24 m werden vor der Figur aufgestellt und hinter ihr wieder abgebaut. Jeder
 // Abschnitt liegt in zwei Fassungen vor: nah mit allen Einzelheiten, fern vereinfacht.
-import { Box3, Frustum, Group, Matrix4, Mesh, type Camera, type ShaderMaterial } from 'three';
+import { Box3, BufferGeometry, Frustum, Group, Matrix4, Mesh, type Camera, type ShaderMaterial } from 'three';
+import type { WorldId } from '../../modi/welten';
 import { CHUNK_LEN, VIEW_AHEAD } from '../config';
 import { smoothstep } from '../util';
 import { clearMaterial, glassMaterial, leafMaterial, signMaterial, waterMaterial } from './materials';
 import { solidMaterial } from './shading';
 import { CAST_FIXED, type Casters } from './shadows';
 import { ChunkFactory, type PartSet } from './world/factory';
-import { horizonMesh } from './world/horizon';
+import { horizonGeometry, horizonMesh } from './world/horizon';
 import { baseOf, keyOf, type PartName } from './world/names';
-import { VARIANTS, ZoneSequence, type ChunkInfo, type ChunkKind, type ZoneKind } from './world/sequence';
+import { VARIANTS, ZoneSequence, isCave, type ChunkInfo, type ChunkKind, type ZoneKind } from './world/sequence';
 import { signTexture } from './world/signs';
 import { EXIT_OPEN, PORTAL_FACE } from './world/tunnel';
 
@@ -20,8 +21,15 @@ const PARTS: readonly PartName[] = ['g', 'glass', 'clear', 'water', 'leaf', 'sig
 /** Diese Teile werfen Schatten: Körper und Laub */
 const SOLID = PARTS.indexOf('g');
 const LEAF = PARTS.indexOf('leaf');
+const EMPTY = new BufferGeometry();
 /** so weit reicht der Schatten – neue Netze dahinter ändern nichts daran */
 const SHADOW_REACH = 125;
+
+/** Platz für wachsende Antworttafeln, siehe signRoom (sonst 1,6) */
+const ROOM: Partial<Record<ZoneKind, number>> = { tunnel: 1.15, hoehle: 1.15, station: 1.18, bridge: 1.4 };
+
+/** Rauschen von Fluss und Wasserfällen */
+const WATER: Partial<Record<ZoneKind, number>> = { bridge: 0.45, hof: 0.15, pfad: 0.3, schlucht: 1, garten: 0.8, hoehle: 0.25 };
 
 /** Ein Tunnel auf der Strecke: Einfahrt und Ausfahrt (absolute Meter) und seine laufende Nummer. */
 export interface TunnelSpan {
@@ -86,8 +94,8 @@ class ChunkView {
 
 export class World {
   readonly root = new Group();
-  readonly horizon = horizonMesh();
-  readonly factory = new ChunkFactory();
+  readonly horizon: Mesh;
+  factory: ChunkFactory;
   /** die gerade gebauten Abschnitte (für bewegte Elemente wie Boote) – gleiche Reihenfolge wie live */
   readonly chunks: ChunkInfo[] = [];
   /** Tunnel in der Nähe, der Reihe nach */
@@ -106,17 +114,49 @@ export class World {
   private seq: ZoneSequence;
   private nextS = -6 * L;
   private tunnelCount = 0;
+  private quiet = true;
   private warm = new Group();
   private frustum = new Frustum();
   private box = new Box3();
   private m4 = new Matrix4();
 
-  constructor(seed: number, smoothLeaves: boolean) {
+  constructor(
+    private seed: number,
+    smoothLeaves: boolean,
+    public theme: WorldId = 'stadt',
+  ) {
     const sign = signMaterial(this.signs);
     this.mats = { g: solidMaterial(), glass: glassMaterial(), clear: clearMaterial(), water: waterMaterial(), leaf: leafMaterial(smoothLeaves), sign, signMirrored: sign };
-    this.seq = new ZoneSequence(seed);
+    this.seq = new ZoneSequence(seed, theme);
+    this.factory = new ChunkFactory(theme);
+    this.horizon = horizonMesh(theme);
     this.warm.position.y = -900;
     this.root.add(this.horizon, this.warm);
+  }
+
+  /**
+   * Andere Spielwelt oder Gegend aufbauen: Alles Stehende verschwindet, die Strecke beginnt mit dem Startplatz der Welt.
+   * @param favor diese Zone kommt gleich danach und kehrt oft wieder
+   * @param clearSky nur Gegenden ohne Dach über dem Weg
+   */
+  setTheme(theme: WorldId, favor: ZoneKind | null = null, clearSky = false) {
+    for (const v of this.live) this.release(v);
+    this.live.length = this.chunks.length = this.tunnels.length = 0;
+    this.tunnelCount = 0;
+    this.seq = new ZoneSequence(this.seed, theme, clearSky);
+    this.seq.calm = this.quiet;
+    this.seq.favor = favor;
+    this.changed = true;
+    if (theme === this.theme) return;
+    this.theme = theme;
+    const old = this.factory;
+    this.warm.clear();
+    // Die Netze hängen noch an den abgelegten Abschnitten – erst austauschen, dann freigeben
+    for (const v of this.free) for (const m of [...v.base, ...v.body]) m.geometry = EMPTY;
+    old.dispose();
+    this.factory = new ChunkFactory(theme);
+    this.horizon.geometry.dispose();
+    this.horizon.geometry = horizonGeometry(theme);
   }
 
   /** Alles, was am Anfang im Bild ist, bauen lassen (der Rest folgt im Hintergrund). */
@@ -199,7 +239,7 @@ export class World {
         }
       }
       // großzügig, weil sich die Strecke in der Ferne biegt
-      this.box.min.set(-90, -14, -i.s0 - L);
+      this.box.min.set(-90, -16, -i.s0 - L);
       this.box.max.set(90, 34, -i.s0 + 1);
       v.show(this.frustum.intersectsBox(this.box));
     }
@@ -230,8 +270,8 @@ export class World {
     this.root.add(v.group);
     this.live.push(v);
     this.chunks.push(info);
-    if (info.kind === 'tunnelIn') this.tunnels.push({ entry: info.s0 + PORTAL_FACE, exit: Infinity, index: this.tunnelCount++ });
-    if (info.kind === 'tunnelOut' && this.tunnels.length) this.tunnels[this.tunnels.length - 1].exit = info.s0 + L - EXIT_OPEN;
+    if (info.kind === 'tunnelIn' || info.kind === 'hoehleIn') this.tunnels.push({ entry: info.s0 + PORTAL_FACE, exit: Infinity, index: this.tunnelCount++ });
+    if ((info.kind === 'tunnelOut' || info.kind === 'hoehleOut') && this.tunnels.length) this.tunnels[this.tunnels.length - 1].exit = info.s0 + L - EXIT_OPEN;
     while (this.tunnels.length && this.tunnels[0].exit < this.nextS - VIEW_AHEAD - 3 * L) this.tunnels.shift();
     this.nextS += L;
   }
@@ -244,20 +284,31 @@ export class World {
 
   /** Ruhige Kulisse ohne neue Tunnel ein- oder ausschalten. */
   set calm(on: boolean) {
+    this.quiet = on;
     this.seq.calm = on;
+  }
+
+  /** Diese Zone soll bald kommen und oft wiederkehren (Abenteuer-Etappen). */
+  set favor(zone: ZoneKind | null) {
+    this.seq.favor = zone;
   }
 
   /** Ruhige Kulisse einschalten und die erste Stelle ab s liefern, ab der es keinen Tunnel mehr gibt. */
   openAir(s: number): number {
-    this.seq.calm = true;
+    this.calm = true;
     while (this.seq.inTunnel) this.append();
-    for (const l of this.live) if (l.info.zone === 'tunnel') s = Math.max(s, l.info.s0 + L + 30);
+    for (const l of this.live) if (isCave(l.info.zone)) s = Math.max(s, l.info.s0 + L + 30);
     return s;
   }
 
   /** Liegt bei s ein Tunnelabschnitt? */
   isTunnel(s: number): boolean {
-    return this.zoneAt(s)?.zone === 'tunnel';
+    return isCave(this.zoneAt(s)?.zone);
+  }
+
+  /** Wie viel Wasser hört man bei s? */
+  waterAt(s: number): number {
+    return WATER[this.zoneAt(s)?.zone ?? 'city'] ?? 0;
   }
 
   /** Welche Zone liegt bei s? */
@@ -269,15 +320,12 @@ export class World {
   /**
    * Wie stark dürfen die Antworttafeln eines Tores bei s in der Ferne wachsen, ohne in Wände, Dächer oder
    * Leuchten zu ragen? Tunnel: kaum (Leuchten ab 6,3 m), Bahnhof: wenig (Bahnsteigkanten und Uhren),
-   * Brücke: bis kurz vor das Fachwerk (±5,4 m), Stadt und Park: bis vor Laternen und Baumkronen.
+   * Brücke: bis kurz vor das Fachwerk (±5,4 m), sonst bis vor Laternen und Baumkronen.
    */
   signRoom(s: number): number {
-    const kinds = [this.zoneAt(s - 2)?.kind, this.zoneAt(s)?.kind, this.zoneAt(s + 2)?.kind];
-    if (kinds.some((k) => k === undefined)) return 1;
-    if (kinds.some((k) => k === 'tunnelIn' || k === 'tunnel' || k === 'tunnelOut')) return 1.15;
-    if (kinds.some((k) => k === 'stationStart' || k === 'station' || k === 'stationEnd')) return 1.18;
-    if (kinds.some((k) => k === 'bridgeIn' || k === 'bridge' || k === 'bridgeOut')) return 1.4;
-    return 1.6;
+    const zones = [this.zoneAt(s - 2)?.zone, this.zoneAt(s)?.zone, this.zoneAt(s + 2)?.zone];
+    if (zones.some((z) => z === undefined)) return 1;
+    return Math.min(...zones.map((z) => ROOM[z!] ?? 1.6));
   }
 
   /** Tunnel, in dem s liegt (mit etwas Spielraum davor). */

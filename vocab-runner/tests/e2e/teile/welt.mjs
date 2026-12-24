@@ -1,5 +1,5 @@
 // Spielwelt auf dem Handy, Bild für Bild: Die Prüfung taktet die Bilder selbst, unabhängig von der Rechenleistung.
-import { PHONE, assert, check, focus, info, shot, shotSettled, sleep, steadyWords, throughTunnels, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, info, leave, readable, shot, shotSettled, sleep, steadyWords, thinkTime, throughTunnels, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const world = await browser.newContext(PHONE);
@@ -20,7 +20,15 @@ export default async function ({ browser, BASE }) {
     return `${r.exits} Ausfahrten, ${r.frames} Bilder, höchster Anteil einer Farbe ${Math.round(r.plain * 100)} %, größter Helligkeitsschritt ${(r.step * 100).toFixed(1)} % (${r.at})`;
   });
 
-  await check('Antworten auf den Toren früh lesbar, Grafikspeicher bleibt gleich', async () => {
+  await check('Ohne Überlegungszeit: Antworten auf den Toren früh lesbar, Grafikspeicher bleibt gleich', async () => {
+    await leave(page);
+    await thinkTime(page, BASE, 'Aus');
+    await page.click('.play-btn');
+    await until(async () => (await info(page)).mode === 'run', 10000, 'Spiel läuft nicht');
+    await page.evaluate(() => {
+      window.__engine.setActive(false);
+      window.__engine.autopilot = 'correct';
+    });
     await steadyWords(page);
     const r = await page.evaluate(async () => {
       const e = window.__engine;
@@ -52,7 +60,7 @@ export default async function ({ browser, BASE }) {
             const t = (g.s - e.sim.P) / Math.max(1, e.sim.speed);
             // Höhe der Großbuchstaben der kleinsten Schrift in CSS-Pixeln
             const px = e.gates.screenTextPx(g, g.s - e.sim.P + e.rig.followDistance, e.rig.cam.fov, H);
-            const o = seen.get(g.id) ?? { t8: 0, t11: 0, done: false };
+            const o = seen.get(g.id) ?? { room: e.gates.find(g)?.room ?? 0, t8: 0, t11: 0, done: false };
             if (!o.t8 && px >= 8) o.t8 = t;
             if (!o.t11 && px >= 11) o.t11 = t;
             if (t < 0.3) o.done = true;
@@ -66,17 +74,14 @@ export default async function ({ browser, BASE }) {
       window.__draw(true);
       return out;
     });
-    const med = (gates, k) => gates.map((g) => g[k]).sort((a, b) => a - b)[Math.floor(gates.length / 2)];
-    const worst = (gates, k) => Math.min(...gates.map((g) => g[k]));
-    const notes = [];
-    for (const [i, p] of r.phases.entries()) {
+    const limits = [
+      [[3.4, 2.5], [3.1, 2.1], [2.5, 1.65]], // Tempo am Anfang der Runde
+      [[2.9, 2.0], [2.5, 1.65], [1.95, 1.25]], // nach zwei Minuten
+    ];
+    const notes = r.phases.map((p, i) => {
       assert(p.gates.length >= 4, `nur ${p.gates.length} Tore`);
-      const t8 = med(p.gates, 't8');
-      const t11 = med(p.gates, 't11');
-      notes.push(`${p.speed.toFixed(0)} m/s: ab ${t8.toFixed(2)} s lesbar (längstes Wort ${worst(p.gates, 't8').toFixed(2)} s), ab ${t11.toFixed(2)} s groß`);
-      // je Tempo nur wenige Tore auf zufälliger Strecke: etwas Spielraum unter den Medianen der großen Messung (QA.md)
-      assert(t8 >= (i ? 2.4 : 3) && t11 >= (i ? 1.65 : 2.2), `zu spät lesbar – ${notes.at(-1)}`);
-    }
+      return `${p.speed.toFixed(0)} m/s: ${readable(p.gates, limits[i])}`;
+    });
     assert(r.end.geo <= r.start.geo + 6 && r.end.tex <= r.start.tex + 2, `Grafikspeicher wächst: ${JSON.stringify([r.start, r.end])}`);
     // einfachste Grafikstufe (Handy ohne schnelle Grafik); gemessen auf vier Strecken über je 2,5 km: höchstens 244 000
     assert(r.calls < 110 && r.tris < 260000, `${r.calls} Draw Calls, ${r.tris} Dreiecke`);
@@ -84,9 +89,12 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Figur bleibt auch bei schnellen doppelten Spurwechseln im Bild', async () => {
-    const max = await page.evaluate(() => {
+    const measure = (think) => page.evaluate((think) => {
       const e = window.__engine;
       e.autopilot = null;
+      e.sim.lives = 3;
+      e.sim.think = think; // mit und ohne Halt vor den Toren
+      let holds = 0;
       const V = e.character.mesh.position.constructor;
       let worst = 0;
       let dir = 'left';
@@ -97,15 +105,19 @@ export default async function ({ browser, BASE }) {
         if (k === 0) dir = dir === 'left' ? 'right' : 'left';
         if (k === 0 || k === 3) e.sim.input(dir);
         e.frame(1 / 60);
+        if (e.sim.hold) holds++;
         e.rig.cam.updateMatrixWorld(true);
         const p = e.character.mesh.getWorldPosition(new V());
         for (const dx of [-0.42, 0.42]) worst = Math.max(worst, Math.abs(new V(p.x + dx, p.y + 1.1, p.z).project(e.rig.cam).x));
       }
       window.__draw(true);
-      return worst;
-    });
-    assert(max < 0.95, `Körperkante bei ${Math.round(max * 100)} % der halben Bildbreite`);
-    return `höchstens ${Math.round(max * 100)} % der halben Bildbreite`;
+      return { worst, holds };
+    }, think);
+    const free = await measure(0);
+    const held = await measure(7);
+    assert(held.holds > 300, `nur ${held.holds} Bilder im Stand`);
+    for (const [name, max] of [['im Lauf', free.worst], ['vor den Toren', held.worst]]) assert(max < 0.95, `${name}: Körperkante bei ${Math.round(max * 100)} % der halben Bildbreite`);
+    return `höchstens ${Math.round(free.worst * 100)} % der halben Bildbreite, beim Halten ${Math.round(held.worst * 100)} %`;
   });
 
   await check('Alter Zeitstempel nach einer Blockade wirft die Kamera nicht aus der Bahn', async () => {

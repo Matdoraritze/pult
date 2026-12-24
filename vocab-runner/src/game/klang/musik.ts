@@ -1,6 +1,7 @@
 // Die Musik: ein leichter, federnder Lauf-Groove in D-Dur, komponiert als Notenliste und live aus der Klangbank
 // gespielt. Sie wächst mit dem Lauf: im Menü nur Flächen und Glocken, im Spiel kommen Schlagzeug und Bass dazu, mit
 // jeder guten Serie weitere Stimmen. So klingt kein Durchgang wie der vorige, und Erfolg ist hörbar.
+import type { WorldId } from '../../modi/welten';
 import { makeRng, type Rng } from '../util';
 import type { Instrument } from './bank';
 import { midi } from './dsp';
@@ -70,9 +71,28 @@ const B: Section = {
 };
 /** Zwischenteil ohne Melodie: Hier darf das Ohr ausruhen */
 const C: Section = { chords: ['Bm', 'G', 'D', 'A', 'Bm', 'G', 'Em', 'A'], tune: [] };
-const FORM = [A, B, A, C];
+
+// Tempelstadt: h-Moll und Pentatonik, ruhiger geführt – Holz und Saiten über Trommeln statt Klatschen und Hi-Hat
+const TA: Section = {
+  chords: ['Bm', 'Bm', 'G', 'A6', 'Bm', 'Bm', 'Em', 'Fm'],
+  tune: [
+    [0, 'B4'], [3, 'D5'], [6, 'E5'], [8, 'F#5'], [14, 'E5'], [16, 'D5'], [20, 'B4'], [24, 'A4'], [28, 'B4'],
+    [32, 'D5'], [35, 'E5'], [38, 'D5'], [44, 'B4'], [48, 'C#5'], [54, 'A4'],
+    [64, 'F#5'], [67, 'E5'], [70, 'D5'], [72, 'E5'], [78, 'D5'], [80, 'B4'], [86, 'A4'], [88, 'F#4'],
+    [96, 'G4'], [99, 'B4'], [102, 'D5'], [104, 'E5'], [112, 'C#5'], [118, 'A4'], [122, 'F#4'],
+  ],
+};
+const TB: Section = {
+  chords: ['G', 'D', 'A6', 'Bm', 'G', 'D', 'Em', ['As', 'A']],
+  tune: [
+    [0, 'D5'], [6, 'B4'], [10, 'D5'], [14, 'E5'], [16, 'F#5'], [24, 'A5'], [32, 'E5'], [38, 'F#5'], [42, 'E5'], [44, 'C#5'], [48, 'B4'],
+    [64, 'B5'], [70, 'A5'], [74, 'F#5'], [80, 'A5'], [86, 'F#5'], [88, 'E5'], [90, 'D5'], [96, 'E5'], [102, 'G5'], [106, 'E5'], [112, 'E5'], [120, 'C#5'],
+  ],
+};
+const TC: Section = { chords: ['Bm', 'A6', 'G', 'G', 'Em', 'Bm', 'G', 'Fm'], tune: [] };
+const FORMS: Record<WorldId, readonly Section[]> = { stadt: [A, B, A, C], tempel: [TA, TB, TA, TC] };
 /** So viele Takte, bis die Form von vorn beginnt */
-export const CYCLE = FORM.length * 8;
+export const CYCLE = 4 * 8;
 
 const KEYS = [
   [0, 3, 6, 10, 13],
@@ -83,12 +103,14 @@ const ACCENT = [1, 0.62, 0.78, 0.66, 0.84, 0.6];
 
 /**
  * Ein Takt Musik.
- * @param index fortlaufende Taktnummer @param power 0 = Menü … 4 = große Serie oder Turbo @param seed Lauf (für Abwechslung)
+ * @param index fortlaufende Taktnummer @param power 0 = Menü … 4 = große Serie oder Turbo @param seed Lauf (für Abwechslung) @param world Spielwelt
  */
-export function bar(index: number, power: number, seed: number): Note[] {
+export function bar(index: number, power: number, seed: number, world: WorldId = 'stadt'): Note[] {
   const out: Note[] = [];
   const rng = makeRng(seed * 131 + index * 977 + 5);
-  const section = FORM[Math.floor(index / 8) % FORM.length];
+  const form = FORMS[world];
+  const section = form[Math.floor(index / 8) % form.length];
+  const temple = world === 'tempel';
   const round = Math.floor(index / 8);
   const k = index % 8;
   const slot = section.chords[k];
@@ -132,25 +154,28 @@ export function bar(index: number, power: number, seed: number): Note[] {
 
   // Schlagzeug
   const last = k === 7;
-  put(0, 'kick', 1, 0.4, 0, 0, 0);
-  put(8, 'kick', 1, 0.35, 0, 0, 0);
-  if (power > 1) put(k % 2 ? 7 : 6, 'kick', 1, 0.21, 0, 0, 0);
-  if (power > 2 && rng() < 0.5) put(14, 'kick', 1, 0.18, 0, 0, 0);
-  if (power > 1 || round > 0) for (const s of [4, 12]) put(s, 'snap', 1, power > 2 ? 0.52 : 0.42, 0.06, 0.22, 0.003);
-  for (let s = 0; s < 16; s++) {
-    const off = s % 4 === 2;
-    if (s % 2 === 1 && power < 3) continue;
-    put(s, off ? 'hat' : 'shaker', 0.96 + rng() * 0.08, off ? 0.95 : s % 2 ? 0.42 : 0.7, off ? 0.25 : -0.25, 0.04, 0.005);
-  }
-  if (power > 2 && k % 2 === 1) put(14, 'open', 1, 0.7, 0.25, 0.1);
-  if (last) {
-    // kleiner Übergang ans Ende jedes Abschnitts
-    [10, 12, 13, 14, 15].forEach((s, i) => rng() < 0.85 && put(s, 'tom', 1.3 - i * 0.11, 0.26 + i * 0.03, 0.35 - i * 0.17, 0.2));
+  if (temple) drums(put, rng, power, k, last);
+  else {
+    put(0, 'kick', 1, 0.4, 0, 0, 0);
+    put(8, 'kick', 1, 0.35, 0, 0, 0);
+    if (power > 1) put(k % 2 ? 7 : 6, 'kick', 1, 0.21, 0, 0, 0);
+    if (power > 2 && rng() < 0.5) put(14, 'kick', 1, 0.18, 0, 0, 0);
+    if (power > 1 || round > 0) for (const s of [4, 12]) put(s, 'snap', 1, power > 2 ? 0.52 : 0.42, 0.06, 0.22, 0.003);
+    for (let s = 0; s < 16; s++) {
+      const off = s % 4 === 2;
+      if (s % 2 === 1 && power < 3) continue;
+      put(s, off ? 'hat' : 'shaker', 0.96 + rng() * 0.08, off ? 0.95 : s % 2 ? 0.42 : 0.7, off ? 0.25 : -0.25, 0.04, 0.005);
+    }
+    if (power > 2 && k % 2 === 1) put(14, 'open', 1, 0.7, 0.25, 0.1);
+    if (last) {
+      // kleiner Übergang ans Ende jedes Abschnitts
+      [10, 12, 13, 14, 15].forEach((s, i) => rng() < 0.85 && put(s, 'tom', 1.3 - i * 0.11, 0.26 + i * 0.03, 0.35 - i * 0.17, 0.2));
+    }
   }
   if (k === 0 && round > 0) put(0, 'air', 1, 0.7, 0, 0.3);
 
   // Melodie: erst Marimba, in der Wiederholung Glocke; einzelne Töne bleiben mal weg
-  const lead: Instrument = round % 4 === 1 ? 'bell' : round % 4 === 2 && round > 3 ? 'pluck' : 'marimba';
+  const lead: Instrument = temple ? (round % 4 === 1 ? 'bell' : round % 2 ? 'marimba' : 'pluck') : round % 4 === 1 ? 'bell' : round % 4 === 2 && round > 3 ? 'pluck' : 'marimba';
   for (const [s, n] of section.tune) {
     if (Math.floor(s / 16) !== k) continue;
     if (power < 2 && s % 32 >= 16) continue;
@@ -172,8 +197,26 @@ export function bar(index: number, power: number, seed: number): Note[] {
   return out;
 }
 
+/** Tempeltrommeln: tiefe Fässer im Dialog, Rasseln durchgehend, darüber Holz */
+function drums(put: Put, rng: Rng, power: number, k: number, last: boolean) {
+  put(0, 'kick', 0.86, 0.42, 0, 0.06, 0);
+  put(10, 'kick', 0.86, 0.3, 0, 0.06, 0);
+  if (power > 1) put(k % 2 ? 3 : 13, 'kick', 0.9, 0.2, 0, 0.05, 0);
+  const toms: readonly (readonly [number, number, number])[] = k % 2 ? [[4, 0.92, 0.3], [6, 1.1, 0.2], [7, 0.92, 0.18], [12, 0.78, 0.32], [14, 1.1, 0.2]] : [[4, 0.92, 0.3], [7, 1.1, 0.18], [12, 0.92, 0.3], [15, 0.78, 0.2]];
+  for (const [s, n, g] of toms) if (power > 1 || s % 4 === 0) put(s, 'tom', n, g, n > 1 ? 0.35 : -0.25, 0.22, 0.005);
+  if (power > 2) for (const s of [2, 5, 9, 11]) if (rng() < 0.7) put(s, 'tom', 1.34, 0.13, 0.5, 0.25, 0.006);
+  for (let s = 0; s < 16; s++) {
+    if (s % 2 === 1 && power < 3) continue;
+    put(s, 'shaker', 0.82 + rng() * 0.08, s % 4 === 0 ? 0.8 : s % 2 ? 0.36 : 0.56, s % 4 === 2 ? 0.3 : -0.2, 0.06, 0.005);
+  }
+  if (power > 2) for (const s of [4, 12]) put(s, 'snap', 0.8, 0.3, 0.1, 0.35, 0.004);
+  if (last) [9, 10, 11, 12, 13, 14, 15].forEach((s, i) => rng() < 0.85 && put(s, 'tom', 0.74 + i * 0.09, 0.22 + i * 0.03, -0.4 + i * 0.13, 0.25));
+}
+
 /** Startbildschirm: ruhige Flächen, einzelne Glocken – leise genug, um dabei eine Liste auszusuchen. */
-function menu(put: (step: number, key: Note['key'], n: number, gain: number, pan?: number, room?: number, loose?: number) => void, rng: Rng, chordAt: (s: number) => Chord, section: Section, k: number, round: number) {
+type Put = (step: number, key: Note['key'], n: number, gain: number, pan?: number, room?: number, loose?: number) => void;
+
+function menu(put: Put, rng: Rng, chordAt: (s: number) => Chord, section: Section, k: number, round: number) {
   const c = chordAt(0);
   if (k % 2 === 0) for (const n of [0, 2]) put(0, 'pad', midi(c.keys[n]), 0.9, n ? 0.3 : -0.3, 0.3);
   put(0, 'bass', midi(c.bass), 0.17, 0, 0);

@@ -1,5 +1,5 @@
-"""Blattwerk mit Deckung: Laubbüschel, Nadelzweige, Efeu, Blüten, Gräser. Ergebnis: ../src/game/assets/blatt.c.webp (Farbe)
-und blatt.a.webp (Deckung), je 1024². Getrennt, weil Safari in Bildern mit Deckung die Farbe unter durchsichtigen Stellen
+"""Blattwerk mit Deckung: Laubbüschel, Nadelzweige, Efeu, Blüten, Gräser – und für die Tempelstadt Palmwedel, Riesenblätter,
+Lianen. Ergebnis: ../src/game/assets/blatt.c.webp (Farbe) und blatt.a.webp (Deckung) sowie dschungel.c/.a.webp, je 1024². Getrennt, weil Safari in Bildern mit Deckung die Farbe unter durchsichtigen Stellen
 verwirft: Ferne Bäume bekämen dunkle Ränder."""
 import sys
 from pathlib import Path
@@ -182,21 +182,102 @@ def fern(seed, n=256):
     return col, alp
 
 
-if __name__ == '__main__':
-    C, A = np.zeros((S, S, 3)), np.zeros((S, S))
+def palm(seed, n=512):
+    """Palmwedel von links (Stiel) nach rechts (Spitze): Rippe mit langen, schmalen Fiedern, die zur Spitze kürzer werden."""
+    r = rng(seed)
+    col, alp = tile(n)
+    pal = [hexrgb(c) for c in (0x3E7A32, 0x57923A, 0x79AE45, 0x9DC257, 0x4A8538)]
+    y0 = n * 0.5
+    rows = []
+    for q in range(46):
+        t = q / 45
+        for sgn in (-1, 1):
+            rows.append((t + r.random() * 0.12, n * (0.10 + 0.74 * t), sgn, n * (0.44 * np.sin(np.pi * (0.16 + 0.80 * t)) ** 0.8 + 0.05)))
+    rows.sort(reverse=True)
+    for k, (_, x, sgn, l) in enumerate(rows):
+        c = pal[int(r.random() * 5)]
+        t = (x / n - 0.10) / 0.74
+        a = sgn * (1.18 - 0.78 * t + 0.05 * r.normal())
+        leaf(col, alp, x, y0 + sgn * 2, a, l * (0.92 + 0.12 * r.random()), 10.5 - 3 * t, c[0], c[1], c[2], 0.1, 0.62 + 0.42 * k / len(rows) + 0.10 * r.random(), 0.3)
+    line(col, alp, 0, y0, n * 0.90, y0, 6.5, 1.4, 0.62, 0.66, 0.30)
+    return col, alp
 
-    def put(x, y, t):
+
+def broad(seed, n=512):
+    """Fächer aus breiten, eingeschnittenen Riesenblättern, unten verankert."""
+    r = rng(seed)
+    col, alp = tile(n)
+    pal = [hexrgb(c) for c in (0x2F6B33, 0x3F8040, 0x5B9A48, 0x74AE50)]
+    order = [0.0, 1.0, 0.16, 0.84, 0.33, 0.67, 0.5, 0.24, 0.76]
+    for q, f in enumerate(order):
+        a = -np.pi / 2 + (f - 0.5) * 2.3 + r.normal() * 0.04
+        stem = n * (0.16 + 0.10 * r.random()) * (1.15 if q < 7 else 0.6)
+        x0, y0 = n * 0.5, n * 0.97
+        x1, y1 = x0 + np.cos(a) * stem, y0 + np.sin(a) * stem
+        line(col, alp, x0, y0, x1, y1, 5, 3.4, 0.42, 0.52, 0.24)
+        c = pal[int(r.random() * 4)]
+        L, W = n * (0.33 + 0.09 * r.random()), n * (0.13 + 0.03 * r.random())
+        before = alp.copy(), col.copy()
+        leaf(col, alp, x1, y1, a, L, W, c[0], c[1], c[2], 0.95, 0.66 + 0.40 * q / len(order), 0.5)
+        # Einschnitte: keilförmige Lücken vom Rand zur Rippe
+        yy, xx = np.mgrid[0:n, 0:n] + 0.5
+        t = ((xx - x1) * np.cos(a) + (yy - y1) * np.sin(a)) / L
+        s = (-(xx - x1) * np.sin(a) + (yy - y1) * np.cos(a)) / W
+        cut = np.zeros((n, n), bool)
+        for i in range(5):
+            tc = 0.26 + i * 0.135
+            cut |= np.abs(t - tc - 0.16 * np.abs(s)) < 0.030 * np.clip((np.abs(s) - 0.34) / 0.4, 0, 1)
+        cut &= (t > 0) & (t < 1) & (np.abs(s) < 1.3)
+        alp[cut], col[cut] = before[0][cut], before[1][cut]
+    return col, alp
+
+
+def vine(seed, n=256):
+    """Hängende Liane: mehrere Ranken von oben nach unten mit Blattpaaren."""
+    r = rng(seed)
+    col, alp = tile(n)
+    pal = [hexrgb(c) for c in (0x3E7032, 0x55893C, 0x74A448, 0x93B954)]
+    for q in range(7):
+        x = n * (0.12 + 0.76 * (q + r.random() * 0.6) / 7)
+        end = n * (0.55 + 0.42 * r.random())
+        ph, am = r.random() * 6, n * 0.03
+        y, side = 0.0, 1
+        px, py = x, 0.0
+        while y < end:
+            y += 9 + 5 * r.random()
+            nx = x + am * np.sin(ph + y / n * 7)
+            line(col, alp, px, py, nx, y, 1.6, 1.4, 0.33, 0.30, 0.16)
+            px, py = nx, y
+            side = -side
+            c = pal[int(r.random() * 4)]
+            z = 1 - 0.35 * y / n
+            leaf(col, alp, nx, y, np.pi / 2 + side * (0.85 + 0.3 * r.random()), 27 * z, 11 * z, c[0], c[1], c[2], 0.8, 0.62 + 0.45 * r.random(), 0.25)
+    return col, alp
+
+
+def orchids(seed, n=256):
+    """Große helle Blüten über breitem Blattgrün – das Spiel färbt sie ein."""
+    r = rng(seed)
+    col, alp = tile(n)
+    g = [hexrgb(c) for c in (0x3F8040, 0x5B9A48, 0x2F6B33)]
+    for q in range(26):
+        c = g[int(r.random() * 3)]
+        leaf(col, alp, n * (0.3 + 0.4 * r.random()), n * 0.99, -np.pi / 2 + (q / 25 - 0.5) * 2.2, n * (0.35 + 0.3 * r.random()), 15, c[0], c[1], c[2], 0.4, 0.5 + 0.5 * q / 26, 0.3)
+    for q in range(9):
+        x, y = n * (0.18 + 0.64 * ((q * 0.38) % 1)), n * (0.17 + 0.42 * r.random())
+        R = n * (0.088 + 0.03 * r.random())
+        for k in range(5):
+            a = k / 5 * 2 * np.pi + q
+            leaf(col, alp, x, y, a, R * 1.35, R * 0.86, 0.98, 0.94, 0.95, 0.9, 0.84 + 0.18 * r.random(), -0.16)
+        leaf(col, alp, x, y, -np.pi / 2 + r.normal() * 0.6, R * 0.75, R * 0.22, 0.98, 0.76, 0.20, 0.5, 1.0, 0.0)
+    return col, alp
+
+
+def sheet(name, tiles, quality=70):
+    C, A = np.zeros((S, S, 3)), np.zeros((S, S))
+    for x, y, t in tiles:
         n = t[0].shape[0]
         C[y:y + n, x:x + n], A[y:y + n, x:x + n] = t
-
-    linden = (0x4C7A2C, 0x5F9135, 0x79A942, 0x8FBB50, 0x567F31)
-    put(0, 0, cluster(1, 250, 54, 27, linden))
-    put(512, 0, cluster(2, 170, 60, 30, linden, 0.9, 1.05))
-    put(0, 512, conifer(3))
-    put(512, 512, blossoms(4))
-    put(768, 512, tuft(5))
-    put(512, 768, ivy(6))
-    put(768, 768, fern(7))
     # Farbe unter die Ränder ziehen
     f = C * A[..., None]
     w = A.copy()
@@ -210,12 +291,38 @@ if __name__ == '__main__':
     col = np.where(A[..., None] > 0.5, C, np.clip(fill_c, 0, 1))
     img = np.concatenate([np.clip(col, 0, 1), np.clip(A, 0, 1)[..., None]], -1)
     im = Image.fromarray((img * 255 + 0.5).astype(np.uint8), 'RGBA')
-    im.convert('RGB').save(OUT / 'blatt.c.webp', quality=70, method=6)
+    im.convert('RGB').save(OUT / f'{name}.c.webp', quality=quality, method=6)
     # 16 Stufen genügen für weiche Ränder
     cover = Image.fromarray((np.round(np.clip(A, 0, 1) * 15) * 17).astype(np.uint8), 'L')
-    cover.save(OUT / 'blatt.a.webp', lossless=True, quality=100, method=6)
-    for name in ('blatt.c.webp', 'blatt.a.webp'):
-        print(name, (OUT / name).stat().st_size // 1024, 'kB')
+    cover.save(OUT / f'{name}.a.webp', lossless=True, quality=100, method=6)
+    for q in ('c', 'a'):
+        print(name, q, (OUT / f'{name}.{q}.webp').stat().st_size // 1024, 'kB')
     if '--bild' in sys.argv:
         bg = Image.new('RGBA', (S, S), (120, 150, 190, 255))
-        Image.alpha_composite(bg, im).convert('RGB').save(sys.argv[sys.argv.index('--bild') + 1])
+        Image.alpha_composite(bg, im).convert('RGB').save(f"{sys.argv[sys.argv.index('--bild') + 1]}-{name}.png")
+
+
+if __name__ == '__main__':
+    want = [a for a in sys.argv[1:] if a in ('blatt', 'dschungel')] or ['blatt', 'dschungel']
+    if 'blatt' in want:
+        linden = (0x4C7A2C, 0x5F9135, 0x79A942, 0x8FBB50, 0x567F31)
+        sheet('blatt', [
+            (0, 0, cluster(1, 250, 54, 27, linden)),
+            (512, 0, cluster(2, 170, 60, 30, linden, 0.9, 1.05)),
+            (0, 512, conifer(3)),
+            (512, 512, blossoms(4)),
+            (768, 512, tuft(5)),
+            (512, 768, ivy(6)),
+            (768, 768, fern(7)),
+        ])
+    if 'dschungel' in want:
+        canopy = (0x34702F, 0x4A8838, 0x66A043, 0x86B84E, 0x3F7A34)
+        sheet('dschungel', [
+            (0, 0, cluster(11, 190, 78, 25, canopy, 0.55, 1.02, 512, 10)),
+            (512, 0, broad(12)),
+            (0, 512, palm(13)),
+            (512, 512, orchids(14)),
+            (768, 512, tuft(15)),
+            (512, 768, vine(16)),
+            (768, 768, fern(17)),
+        ])

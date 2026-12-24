@@ -21,6 +21,49 @@ interface Split {
   hyphen: number;
 }
 
+/**
+ * Lange Antworten auf drei oder vier Zeilen: Wörter so verteilt, dass die längste Zeile möglichst kurz ist.
+ * Getrennt wird hier nur an Leerzeichen, Binde- und Schrägstrichen.
+ */
+function blocks(measure: Measure, t: string, rows: number): string[] | null {
+  const parts = t.split(/(?: |([^ ]*?[-/])(?=[^ ]))/).filter(Boolean);
+  const words: { text: string; glue: string }[] = [];
+  let rest = t;
+  for (const w of parts) {
+    const at = rest.indexOf(w);
+    words.push({ text: w, glue: at > 0 ? ' ' : '' });
+    rest = rest.slice(at + w.length);
+  }
+  const n = words.length;
+  if (n < rows) return null;
+  const line = (a: number, b: number) => words.slice(a, b).reduce((s, w, i) => s + (i ? w.glue : '') + w.text, '');
+  const width = new Map<number, number>();
+  const wide = (a: number, b: number) => {
+    const k = a * 100 + b;
+    let v = width.get(k);
+    if (v === undefined) width.set(k, (v = measure(line(a, b), 100)));
+    return v;
+  };
+  let best: { cut: number[]; w: number } | null = null;
+  const go = (from: number, left: number, cut: number[], w: number) => {
+    if (best && w >= best.w) return;
+    if (left === 1) {
+      const all = Math.max(w, wide(from, n));
+      if (!best || all < best.w) best = { cut: [...cut, n], w: all };
+      return;
+    }
+    for (let i = from + 1; i <= n - left + 1; i++) go(i, left - 1, [...cut, i], Math.max(w, wide(from, i)));
+  };
+  go(0, rows, [], 0);
+  if (!best) return null;
+  let a = 0;
+  return (best as { cut: number[] }).cut.map((b) => {
+    const s = line(a, b);
+    a = b;
+    return s;
+  });
+}
+
 /** Alle Möglichkeiten für zwei Zeilen: an Leerzeichen, nach Binde- und Schrägstrichen, in langen Wörtern an einer Silbe. */
 function splits(t: string, lang?: string): Split[] {
   const out: Split[] = [];
@@ -50,11 +93,20 @@ export interface LayoutOptions {
 
 const DEFAULTS: LayoutOptions = { maxSize: Infinity, minSx: 0.8, lineHeight: 1.02 };
 
-/** Größte Schrift, mit der der Text auf die Fläche maxW × maxH passt (eine oder zwei Zeilen). */
+/** Größte Schrift, mit der der Text auf die Fläche maxW × maxH passt (eine oder zwei Zeilen, lange Antworten bis vier). */
 export function layoutBoardText(measure: Measure, text: string, maxW: number, maxH: number, o: Partial<LayoutOptions> = {}): BoardLayout {
   const opt = { ...DEFAULTS, ...o };
   const t = text.trim().replace(/\s+/g, ' ');
   const candidates: { lines: string[]; hyphen: number }[] = [{ lines: [t], hyphen: 0 }, ...splits(t, opt.lang)];
+  // ab hier lohnen sich mehr als zwei Zeilen (kurze Antworten bleiben ruhig in einer oder zwei stehen)
+  if (t.length > 18) {
+    for (const rows of [3, 4]) {
+      const lines = blocks(measure, t, rows);
+      if (lines) candidates.push({ lines, hyphen: 0 });
+    }
+  }
+  // Formeln und Rechnungen gehören in eine Zeile, solange sie nicht zu lang sind
+  const whole = t.length < 16 && /[=·+]/.test(t) ? 0.6 : 1;
   let best: BoardLayout | null = null;
   let bestScore = -1;
   for (const { lines, hyphen } of candidates) {
@@ -66,7 +118,7 @@ export function layoutBoardText(measure: Measure, text: string, maxW: number, ma
     const sx = Math.min(1, maxW / (unit * size));
     // Schmaler gesetzte Schrift und zwei Zeilen lesen sich etwas schlechter als eine normale Zeile. Mehrere Wörter
     // bleiben ganz, solange sie dadurch nicht viel kleiner werden
-    const score = size * (1 - 0.5 * (1 - sx)) * (lines.length === 1 ? 1.12 : hyphen && t.includes(' ') ? 0.7 : 1);
+    const score = size * (1 - 0.5 * (1 - sx)) * (lines.length === 1 ? 1.12 : hyphen && t.includes(' ') ? 0.7 : lines.length > 2 ? 0.96 : whole);
     if (score > bestScore) {
       bestScore = score;
       best = { lines, size, sx };

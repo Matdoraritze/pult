@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { canPlay, createQuizProvider, labelsFor } from '../../src/ui/quiz-provider';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../../src/game/characters';
+import { dayKey } from '../../src/lernen/stand';
+import { STAGES } from '../../src/modi/abenteuer';
+import { MODES } from '../../src/modi/modi';
+import { TREASURES } from '../../src/modi/schaetze';
 import { ACHIEVEMENTS, achievementById, fraction, newlyReached, progressOf, type RunProgress } from '../../src/vocab/achievements';
 import { memoryKv, type KV } from '../../src/vocab/kv';
 import {
@@ -202,7 +206,7 @@ describe('Spielstände aus Version 1', () => {
     const p = profile();
     for (const k of ['highscore', 'coins', 'coinsCollected', 'gamesPlayed', 'correct', 'wrong', 'bestStreak', 'totalDistance', 'onboarded'] as const) expect(p[k], k).toEqual(V1[k]);
     // Einstellungen bleiben, wie sie waren; was es damals noch nicht gab, hat den Standardwert
-    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto' });
+    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto', think: 7 });
     expect(p.characters).toEqual([DEFAULT_CHARACTER]);
     expect(p.character).toBe(DEFAULT_CHARACTER);
     expect(p.achievements).toEqual({});
@@ -227,7 +231,7 @@ describe('Spielstände aus Version 1', () => {
     expect(p.highscores[1]).toEqual({ score: 5, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
     expect([p.combos, p.powerups]).toEqual([0, 0]);
     await open({ ...V1, settings: { questionInterval: 'oft', direction: 'quer', tempo: 'fast', sound: false, volume: 7, music: 'ja', graphics: 'ultra', fremd: 1 } });
-    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto' });
+    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto', think: 7 });
     await open({ ...V1, settings: null });
     expect(profile().settings).toEqual(DEFAULT_SETTINGS);
     await open(null);
@@ -282,9 +286,13 @@ describe('Erfolge', () => {
       ...defaultProfile(),
       correct: 9999, coinsCollected: 99999, gamesPlayed: 999, bestStreak: 99, highscore: 999999, bestDistance: 99999, totalDistance: 999999,
       powerups: 99, powerKinds: ['magnet', 'shield', 'double', 'boost'], shieldSaves: 9, combos: 99, characters: ['juna', 'ben'],
+      xp: 999999, subjects: ['vokabeln', 'geschichte', 'mathe', 'chemie', 'bio', 'geo'], bossWins: 99, chests: 99, duels: 9, worlds: ['stadt', 'tempel'], modes: MODES.map((m) => m.id),
+      treasures: Object.fromEntries(TREASURES.map((t) => [t.id, 1])), adventure: Object.fromEntries(STAGES.map((s) => [s.id, 3])), bests: { 'zeit.60': 12 },
+      exams: [{ at: 1, subject: 'mathe', title: 'Alle Themen', total: 15, correct: 15, grade: 1, topics: [] }],
+      days: Array.from({ length: 9 }, (_, i) => ({ day: dayKey(Date.now() - (8 - i) * 864e5), correct: 3, wrong: 1, xp: 30, runs: 1 })),
     };
     const fresh = progressOf(defaultProfile());
-    const done = progressOf(champion);
+    const done = progressOf(champion, undefined, 1);
     for (const a of ACHIEVEMENTS) {
       expect(a.name.length, a.id).toBeGreaterThan(2);
       expect(a.desc.length, a.id).toBeGreaterThan(8);

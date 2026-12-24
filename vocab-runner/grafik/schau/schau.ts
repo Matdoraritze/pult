@@ -3,7 +3,11 @@ import '@fontsource-variable/inter';
 // Aufruf: /grafik/schau/index.html?was=probe&stimmung=0&kam=x,y,z&ziel=x,y,z&fov=50
 import { Color, Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer } from 'three';
 import { Geo } from '../../src/game/view/mesh';
-import { MOODS } from '../../src/game/view/moods';
+import { moodsOf } from '../../src/game/view/moods';
+import { buildKit } from '../../src/game/view/world/parts';
+import { baseOf, keyOf } from '../../src/game/view/world/names';
+import type { ChunkKind } from '../../src/game/view/world/sequence';
+import type { WorldId } from '../../src/modi/welten';
 import { Pipeline, defaultLook, hdrSupported } from '../../src/game/view/pipeline';
 import { U, setFeatures, solidMaterial } from '../../src/game/view/shading';
 import { Sky } from '../../src/game/view/sky';
@@ -19,6 +23,10 @@ import { Kit } from '../../src/game/view/world/kit';
 import { goldMaterial } from '../../src/game/view/materials';
 import { coinGeo } from '../../src/game/view/models/coin';
 import { buildBarrier, buildCart, buildOverhead, buildTarp } from '../../src/game/view/models/obstacles';
+import { SERPENTS, buildBlock, buildDrum, buildLintel, buildSerpent, buildTempleGate, buildTemplePanels, buildTrunk } from '../../src/game/view/models/tempel';
+import { mat4 } from '../../src/game/view/mesh';
+import { CHEST_HINGE, buildChest, buildKey, buildLid } from '../../src/game/view/models/schatz';
+import { buildFist, buildGuardian } from '../../src/game/view/models/waechter';
 import { LIVERIES, buildTram } from '../../src/game/view/models/tram';
 import { signTexture } from '../../src/game/view/world/signs';
 import { SkinnedMesh } from 'three';
@@ -138,7 +146,7 @@ function zone(scene: Scene) {
 function modelle(scene: Scene) {
   const far = q.has('fern');
   const g = new Kit(1, false);
-  g.g.use('pflaster').quad([-30, 0, 20], [30, 0, 20], [30, 0, -40], [-30, 0, -40]);
+  g.g.use(q.get('welt') === 'tempel' ? 'tempelboden' : 'pflaster').quad([-30, 0, 20], [30, 0, 20], [30, 0, -40], [-30, 0, -40]);
   place(scene, g, 0);
   const list = (q.get('modell') ?? 'bahn0').split(',');
   const gap = Number(q.get('abstand') ?? 2.9);
@@ -151,6 +159,39 @@ function modelle(scene: Scene) {
     if (n === 'wagen') buildCart(k);
     if (n === 'balken') buildOverhead(k);
     if (n === 'plane') buildTarp(k);
+    if (n === 'block') buildBlock(k);
+    if (n === 'trommel') buildDrum(k);
+    if (n === 'sturz') buildLintel(k);
+    if (n === 'stamm') buildTrunk(k);
+    if (n === 'schlange') buildSerpent(k, SERPENTS[v]);
+    if (n === 'waechter') {
+      const w = v ? 'tempel' : 'stadt';
+      k.push(mat4.move(0, 3.6, 0));
+      buildGuardian(k, w);
+      for (const s of [-1, 1]) {
+        k.push(mat4.move(s * 2.8, -1.3, 0.8));
+        buildFist(k, w, s);
+        k.pop();
+      }
+      k.pop();
+    }
+    if (n === 'schluessel') {
+      k.push(mat4.move(0, 0.8, 0).multiply(mat4.rotY(v)));
+      buildKey(k);
+      k.pop();
+    }
+    if (n === 'truhe') {
+      buildChest(k);
+      k.push(mat4.move(0, CHEST_HINGE.y, CHEST_HINGE.z).multiply(mat4.rotX(v * -1.95)));
+      buildLid(k);
+      k.pop();
+    }
+    if (n === 'tempeltor') {
+      buildTempleGate(k);
+      k.push(mat4.move(0, 3.84, 0));
+      buildTemplePanels(k, [-2.5, 0, 2.5], 2.42, 1.42);
+      k.pop();
+    }
     console.log(name, 'fest', k.g.triangles, 'Glas', k.glass.triangles, 'Schilder', k.sign.triangles);
     const x = (i - (list.length - 1) / 2) * gap;
     if (n === 'muenze') {
@@ -328,7 +369,32 @@ async function portraet(scene: Scene) {
   scene.add(back);
 }
 
-const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, modelle, figur, bewegung, portraet };
+/** Abschnitte mit ihren Namen aus sequence.ts: ?was=strecke&welt=tempel&folge=hof0,hof1m,pfadIn,pfad2,hoehleIn */
+function strecke(scene: Scene) {
+  const nah = Number(q.get('nah') ?? 3);
+  const T = { entry: -1e6, exit: 1e6 };
+  (q.get('folge') ?? 'hof0').split(',').forEach((s, i) => {
+    const mirror = /\dm$/.test(s);
+    const kind = s.replace(/\d+m?$/, '') as ChunkKind;
+    const v = Number(/(\d+)m?$/.exec(s)?.[1] ?? 0);
+    const far = i >= nah;
+    const k = buildKit(keyOf(kind, v, far));
+    const b = baseOf(kind);
+    let n = k.triangles;
+    if (b) {
+      const base = buildKit(keyOf(b, 0, far));
+      n += base.triangles;
+      place(scene, base, -i * 24);
+    }
+    place(scene, k, -i * 24, mirror);
+    if (kind === 'hoehleIn' || kind === 'tunnelIn') T.entry = -(i * 24 + 8);
+    if (kind === 'hoehleOut' || kind === 'tunnelOut') T.exit = -(i * 24 + 16);
+    console.log(s, far ? 'fern' : 'nah', 'zusammen', n, 'fest', k.g.triangles, 'Laub', k.leaf.triangles, 'Wasser', k.water.triangles, 'klar', k.clear.triangles);
+  });
+  if (T.entry > -1e5 || T.exit < 1e5) U.uTunnel.value.set(T.entry > -1e5 ? T.entry : 1e6, T.exit < 1e5 ? T.exit : -1e6, -1e6, 1e6);
+}
+
+const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, strecke, modelle, figur, bewegung, portraet };
 
 async function main() {
   const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -343,13 +409,18 @@ async function main() {
   const hdr = hdrSupported(renderer) && !low;
   setFeatures({ shadow: low ? 0 : 5, normalMaps: !low, direct: !hdr, lite: low });
   const scene = new Scene();
-  const surf = new Surfaces(renderer, low ? 256 : 512, !low, 8);
+  const welt = (q.get('welt') ?? 'stadt') as WorldId;
+  if (welt === 'tempel') {
+    U.uBore.value.set(8.6, 12.4);
+    U.uTube.value.setRGB(0.36, 0.94, 1.0);
+  }
+  const surf = new Surfaces(renderer, low ? 256 : 512, !low, 8, welt);
   const sky = new Sky(hdr);
-  await Promise.all([surf.fetch().then((x) => surf.upload(x)), sky.load(), loadLeaves(renderer), document.fonts.load('700 40px "Inter Variable"')]);
+  await Promise.all([surf.fetch().then((x) => surf.upload(x)), sky.load(), loadLeaves(renderer, welt), document.fonts.load('700 40px "Inter Variable"')]);
   const signs = { value: signTexture() };
   mats = { solid: solidMaterial(), glass: glassMaterial(), leaf: leafMaterial(hdr), sign: signMaterial(signs), clear: clearMaterial(), water: waterMaterial() };
   scene.add(sky.mesh);
-  const mood = MOODS[Number(q.get('stimmung') ?? 0)];
+  const mood = moodsOf(welt)[Number(q.get('stimmung') ?? 0)];
   U.uSunDir.value.copy(mood.sunDir);
   U.uSunSide.value.set(mood.sunDir.x, 0.25, mood.sunDir.z).normalize();
   U.uSunCol.value.copy(mood.sunCol);
@@ -363,7 +434,7 @@ async function main() {
   sky.apply(mood, 0);
   sky.capture(renderer);
   await (SCENES[q.get('was') ?? 'probe'] ?? probe)(scene);
-  if (!['probe', 'portraet'].includes(q.get('was') ?? 'probe')) scene.add(horizonMesh());
+  if (!['probe', 'portraet'].includes(q.get('was') ?? 'probe')) scene.add(horizonMesh(welt));
   const cam = new PerspectiveCamera(Number(q.get('fov') ?? 64), W / H, 0.1, 1200);
   cam.position.set(...vec(q.get('kam'), [0, 6, 9]));
   cam.lookAt(new Vector3(...vec(q.get('ziel'), [0, 1.4, -12])));
@@ -376,6 +447,7 @@ async function main() {
   const shadow = low ? null : new SunShadow(1280, 2560, 105, LEAF_TEX);
   const pipe = hdr ? new Pipeline(renderer, { samples: 4, bloom: true, shafts: true }) : null;
   pipe?.setSize(W * pr, H * pr);
+  U.uTime.value = Number(q.get('zeit') ?? 3);
   const t0 = performance.now();
   renderer.info.reset();
   scene.updateMatrixWorld();

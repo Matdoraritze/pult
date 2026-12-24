@@ -1,16 +1,25 @@
-// Startbildschirm: Die Figur joggt im Hintergrund durch die Stadt, unten liegt die Karte zum Loslegen.
+// Startbildschirm: Die Figur joggt im Hintergrund durch die gewählte Welt, unten liegt die Karte mit Fach, Modus und Start.
 import { useRef, useState } from 'preact/hooks';
 import type { Engine } from '../../game/engine';
+import { dayStreak, levelInfo } from '../../lernen/stand';
+import { subject } from '../../lernen/faecher';
+import { totalStars, STAGES } from '../../modi/abenteuer';
+import { mode } from '../../modi/modi';
+import { TREASURES } from '../../modi/schaetze';
+import { worldDef } from '../../modi/welten';
 import { lang } from '../../vocab/languages';
-import { flush, setActiveList, useStore } from '../../vocab/store';
+import { flush, useStore } from '../../vocab/store';
 import type { VocabList } from '../../vocab/types';
 import { CHARACTERS } from '../../game/characters';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
-import { IconBook, IconChart, IconCheck, IconChevron, IconCrown, IconGear, IconInfo, IconPerson, IconPlay, IconPlus, IconTrophy } from '../icons';
-import { LangTag, Sheet, num, plural } from '../kit';
-import { canPlay } from '../quiz-provider';
+import { IconChart, IconChest, IconChevron, IconFlame, IconGear, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
+import { Sheet, num, plural } from '../kit';
+import { LevelRing } from '../parts/Level';
+import { WorldPicker } from '../parts/Orte';
+import { StartButton, useContent } from '../parts/Start';
 import { go } from '../router';
 import { useStageSlot } from '../stage';
+import { ModeTile, SubjectTile } from '../symbole';
 
 /** failed: Gerät kann keine 3D-Grafik · broken: Dateien fehlen (meist Netz weg), Neuladen hilft */
 export type EngineState = 'loading' | 'ready' | 'failed' | 'broken';
@@ -27,31 +36,48 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
   const card = useRef<HTMLDivElement>(null);
   useStageSlot(props.engine, card, bar);
   const profile = useStore((s) => s.profile);
-  const lists = useStore((s) => s.lists);
-  const [picker, setPicker] = useState(false);
-  const list = lists.find((l) => l.id === profile.activeListId) ?? lists[0] ?? null;
-  const playable = canPlay(list);
+  const content = useContent();
+  const [worlds, setWorlds] = useState(false);
   const loading = props.engineState === 'loading';
   const failed = props.engineState === 'failed';
   const broken = props.engineState === 'broken';
   const lost = props.graphicsLost && !failed && !broken;
   const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
+  const found = TREASURES.filter((t) => profile.treasures[t.id]).length;
+  const level = levelInfo(profile.xp);
+  const days = dayStreak(profile.days, Date.now());
   // Hinweis-Punkt: eine neue Figur ist bezahlbar
   const canUnlock = CHARACTERS.some((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
+  const m = mode(profile.choice.mode);
+  const modeSub =
+    m.id === 'abenteuer'
+      ? `${totalStars(profile.adventure)} von ${STAGES.length * 3} Sternen`
+      : m.id === 'zeit'
+        ? `${profile.choice.seconds} Sekunden${profile.bests[`zeit.${profile.choice.seconds}`] ? ` · Bestwert ${profile.bests[`zeit.${profile.choice.seconds}`]}` : ''}`
+        : m.id === 'pruefung'
+          ? `${profile.choice.questions} Fragen mit Note`
+          : m.id === 'lauf' && profile.highscore
+            ? `Rekord ${num(profile.highscore)} Punkte`
+            : m.tagline;
 
   return (
     <main class="home" aria-label="Start">
       <div class="home-top" ref={bar}>
         <div class="home-stats">
-          <span class="pill-stat" title="Rekord">
-            <IconCrown class="pill-icon" />
-            <span class="tabular">{num(profile.highscore)}</span>
-            <small>Rekord</small>
-          </span>
+          <button class="level-pill" onClick={() => go({ name: 'stats' })} aria-label={`Level ${level.level}, ${level.title}. Fortschritt ansehen`}>
+            <LevelRing xp={profile.xp} size={36} />
+            <span class="level-name">{level.title}</span>
+          </button>
           <span class="pill-stat" title="Münzen">
             <i class="coin" />
             <span class="tabular">{num(profile.coins)}</span>
           </span>
+          {days > 1 && (
+            <span class="pill-stat day-streak" title={`${days} Tage in Folge gelernt`}>
+              <IconFlame class="pill-icon" />
+              <span class="tabular">{days}</span>
+            </span>
+          )}
         </div>
         <button class="round-btn light" onClick={() => go({ name: 'settings' })} aria-label="Einstellungen">
           <IconGear />
@@ -60,39 +86,40 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
 
       <div class="home-bottom">
         <div class="home-card" ref={card}>
-          <h1 class="wordmark">
-            Vocab<span>Runner</span>
-          </h1>
-          <p class="tagline">Vokabeln lernen. Im Vorbeilaufen.</p>
+          <div class="home-head">
+            <h1 class="wordmark">
+              Vocab<span>Runner</span>
+            </h1>
+            <button class="place-pill" onClick={() => setWorlds(true)} aria-label={`Spielwelt: ${worldDef(profile.choice.world).name}. Ändern`}>
+              <IconPin />
+              <span>{worldDef(profile.choice.world).short}</span>
+            </button>
+          </div>
 
-          {list ? (
-            <button class="list-picker" onClick={() => setPicker(true)} aria-label={`Vokabelliste: ${list.name}. Ändern`}>
-              <LangTag code={lang(list.sourceLang).short} />
+          <div class="choice" role="group" aria-label="Was möchtest du spielen?">
+            <button class="choice-row" onClick={() => go({ name: 'learn', subject: content.subject })} aria-label={`Fach: ${subject(content.subject).name}, ${content.title}. Ändern`}>
+              <SubjectTile id={content.subject} />
               <span class="row-main">
-                <span class="row-title">{list.name}</span>
-                <span class="row-sub sum-long">{listSummary(list)}</span>
-                <span class="row-sub sum-short">{listSummaryShort(list)}</span>
+                <span class="row-title">{subject(content.subject).name}</span>
+                <span class="row-sub">{content.title}</span>
               </span>
               <IconChevron />
             </button>
-          ) : (
-            <button class="list-picker" onClick={() => go({ name: 'lists' })}>
-              <span class="lang-tag">
-                <IconPlus />
-              </span>
+            <button class="choice-row" onClick={() => go({ name: 'modes' })} aria-label={`Spielmodus: ${m.name}. Ändern`}>
+              <ModeTile id={m.id} />
               <span class="row-main">
-                <span class="row-title">Erste Liste anlegen</span>
-                <span class="row-sub">Foto, Bild oder eintippen</span>
+                <span class="row-title">{m.name}</span>
+                <span class="row-sub">{modeSub}</span>
               </span>
               <IconChevron />
             </button>
-          )}
+          </div>
 
           {failed && (
             <p class="notice home-notice">
               <IconInfo />
               <span>
-                <b>3D-Grafik nicht verfügbar.</b> Dieser Browser unterstützt kein WebGL. Die Vokabelverwaltung funktioniert trotzdem.
+                <b>3D-Grafik nicht verfügbar.</b> Dieser Browser unterstützt kein WebGL. Listen, Material und Fortschritt funktionieren trotzdem.
               </span>
             </p>
           )}
@@ -108,16 +135,14 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
             <p class="notice home-notice" role="status">
               <IconInfo />
               <span>
-                <b>Die Spielwelt konnte nicht geladen werden.</b> Prüfe die Internetverbindung und lade die Seite neu. Deine Vokabeln sind da.
+                <b>Die Spielwelt konnte nicht geladen werden.</b> Prüfe die Internetverbindung und lade die Seite neu. Deine Daten sind da.
               </span>
             </p>
           )}
-          {!failed && !broken && !lost && list && !playable && (
+          {!failed && !broken && !lost && !content.ready && (
             <p class="notice home-notice">
               <IconInfo />
-              <span>
-                Für eine Runde braucht die Liste <b>mindestens drei Vokabeln</b> mit verschiedenen Bedeutungen.
-              </span>
+              <span>{missingText(content)}</span>
             </p>
           )}
 
@@ -125,33 +150,22 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
             <button class="btn btn-primary btn-lg btn-block" onClick={() => void flush().finally(() => location.reload())}>
               Neu laden
             </button>
-          ) : !failed && list && !playable ? (
-            <button class="btn btn-primary btn-lg btn-block" onClick={() => go({ name: 'list', id: list.id })}>
-              <IconPlus />
-              Vokabeln hinzufügen
-            </button>
           ) : (
-            <button class="btn btn-primary btn-lg btn-block play-btn" disabled={!playable || loading || failed} onClick={() => go({ name: 'play' })}>
-              {loading ? (
-                'Wird geladen …'
-              ) : (
-                <>
-                  <IconPlay />
-                  Spielen
-                </>
-              )}
-            </button>
+            <StartButton loading={loading} disabled={failed} />
           )}
 
           <nav class="home-nav" aria-label="Bereiche">
-            <button onClick={() => go({ name: 'lists' })}>
-              <IconBook />
-              Vokabeln
-            </button>
             <button onClick={() => go({ name: 'characters' })} aria-label={canUnlock ? 'Figuren – neue Figur verfügbar' : 'Figuren'}>
               <IconPerson />
               Figuren
               {canUnlock && <i class="nav-dot" aria-hidden="true" />}
+            </button>
+            <button onClick={() => go({ name: 'treasures' })} aria-label={`Schätze – ${found} von ${TREASURES.length}`}>
+              <IconChest />
+              Schätze
+              <small class="nav-count">
+                {found}/{TREASURES.length}
+              </small>
             </button>
             <button onClick={() => go({ name: 'trophies' })} aria-label={`Erfolge – ${trophies} von ${ACHIEVEMENTS.length}`}>
               <IconTrophy />
@@ -162,44 +176,39 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
             </button>
             <button onClick={() => go({ name: 'stats' })}>
               <IconChart />
-              Statistik
+              Fortschritt
             </button>
           </nav>
         </div>
       </div>
 
-      <Sheet open={picker} onClose={() => setPicker(false)} title="Liste wählen">
-        <div class="group picker-group">
-          {lists.map((l) => (
-            <button
-              key={l.id}
-              class="row"
-              onClick={() => {
-                setActiveList(l.id);
-                setPicker(false);
-              }}
-              aria-pressed={l.id === list?.id ? 'true' : 'false'}
-            >
-              <LangTag code={lang(l.sourceLang).short} />
-              <span class="row-main">
-                <span class="row-title">{l.name}</span>
-                <span class="row-sub sum-long">{listSummary(l)}</span>
-                <span class="row-sub sum-short">{listSummaryShort(l)}</span>
-              </span>
-              {l.id === list?.id && <IconCheck class="row-check" />}
-            </button>
-          ))}
-        </div>
-        <button
-          class="btn btn-secondary btn-block sheet-foot"
-          onClick={() => {
-            setPicker(false);
-            go({ name: 'lists' });
-          }}
-        >
-          Listen verwalten
-        </button>
+      <Sheet open={worlds} onClose={() => setWorlds(false)} title="Spielwelt">
+        <WorldPicker onPick={() => setTimeout(() => setWorlds(false), 260)} />
       </Sheet>
     </main>
+  );
+}
+
+function missingText(c: ReturnType<typeof useContent>) {
+  if (c.subject === 'vokabeln')
+    return c.list ? (
+      <>
+        Für eine Runde braucht die Liste <b>mindestens drei Vokabeln</b> mit verschiedenen Bedeutungen.
+      </>
+    ) : (
+      <>
+        <b>Noch keine Vokabelliste.</b> Leg eine an – per Foto, Bild oder Tastatur.
+      </>
+    );
+  if (c.material)
+    return (
+      <>
+        „{c.material.name}“ braucht <b>mindestens drei Fragen</b> mit je zwei falschen Antworten.
+      </>
+    );
+  return (
+    <>
+      <b>{subject(c.subject).name} spielst du mit deinen eigenen Seiten.</b> Fotos, Scans und PDFs werden nur auf diesem Gerät gelesen.
+    </>
   );
 }

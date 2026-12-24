@@ -152,6 +152,8 @@ const SOUNDS = {
             partial(b, 0.026, f * 4.01, 0.26, 0.17 + v * 0.02);
             partial(b, 0.026, f * (5.45 + v * 0.13), 0.15, 0.1);
             partial(b, 0.026, f * (8.3 - v * 0.2), 0.06, 0.05);
+            // etwas Körper unter dem Glanz
+            partial(b, 0.026, f, 0.16, 0.09, { attack: 0.002 });
             noise(b, 0.024, 0.006, 0.12, makeRng(v), { kind: 'high', f: 6000, env: swell(0.2, 1) });
           }),
         -26,
@@ -180,6 +182,9 @@ const SOUNDS = {
               noise(b, 0, 0.3, 1, r, { kind: 'band', f: (u) => 480 + 1500 * Math.sin(Math.min(1, u * 1.5) * Math.PI * 0.62) + v * 90, q: 1.2, env: swell(0.22, 1.8) });
               noise(b, 0, 0.05, 0.5, r, { kind: 'high', f: 3200, env: swell(0.15, 2) });
               partial(b, 0, 190 + v * 9, 0.75, 0.2, { to: 390 + v * 18, glide: 0.055, attack: 0.008 });
+              // Abstoß der Sohle, dann schlägt der Stoff im Wind
+              noise(b, 0, 0.022, 0.7, r, { kind: 'band', f: 1500 + v * 200, q: 1, env: swell(0.08, 2) });
+              grains([b], r, { from: 0.06, dur: 0.2, count: 12, f: [700, 2200], t60: [0.012, 0.035], amp: 0.2, early: 1.2 });
             }),
           -27,
         ] as Entry,
@@ -227,6 +232,8 @@ const SOUNDS = {
               b[i] *= m;
             }
             filter(b, 'low', 5200);
+            // Aufsetzen der Hüfte
+            partial(b, 0.012, 132 - v * 10, 0.5, 0.13, { to: 70, glide: 0.03, attack: 0.003 });
             grains([b], r, { from: 0.03, dur: 0.6, count: 26, f: [1800, 5600], t60: [0.006, 0.02], amp: 0.22 });
           }),
         -28,
@@ -535,6 +542,44 @@ const SOUNDS = {
       ),
     -30,
   ],
+  // Wasser: Rauschen des Falls, darüber Plätschern
+  water: [
+    () =>
+      loop(
+        wide(7, 361, (b, r, side) => {
+          noise(b, 0, 7, 0.8, r, { kind: 'band', f: (u) => 900 + 120 * Math.sin(u * 13 + side), q: 0.4, env: (u) => 0.85 + 0.15 * Math.sin(u * 29) });
+          noise(b, 0, 7, 0.5, r, { kind: 'band', f: (u) => 2600 + 300 * Math.sin(u * 37), q: 0.6, env: (u) => 0.7 + 0.3 * Math.sin(u * 53 + side) });
+          for (let t = 0.05; t < 6.8; t += 0.03 + r() * 0.12) {
+            const f = 500 + r() * 1100;
+            partial(b, t, f, 0.1 + 0.16 * r(), 0.05 + r() * 0.05, { to: f * (1.3 + r() * 0.5), glide: 0.03, attack: 0.004 });
+          }
+        }),
+        1,
+      ),
+    -30,
+  ],
+  // Grillen und Frösche der Dschungelnacht
+  crickets: [
+    () =>
+      loop(
+        wide(7, 371, (b, r) => {
+          for (const [f, every, amp] of [[4300, 0.62, 0.35], [3650, 0.87, 0.28], [5100, 1.13, 0.2]] as const)
+            for (let t = r() * 0.4; t < 6.7; t += every * (0.92 + r() * 0.16)) for (let i = 0; i < 4; i++) partial(b, t + i * 0.036, f * (0.995 + r() * 0.01), amp, 0.05, { attack: 0.008 });
+          for (let t = 0.8; t < 6.4; t += 1.3 + r() * 1.4) for (let i = 0; i < 2; i++) partial(b, t + i * 0.13, 420 + r() * 60, 0.35, 0.1, { to: 330, glide: 0.05, attack: 0.012 });
+        }),
+        1,
+      ),
+    -37,
+  ],
+  // Tropfen in der Kristallhöhle
+  drip: [
+    () =>
+      mono(0.5, (b) => {
+        partial(b, 0, 880, 0.7, 0.12, { to: 1480, glide: 0.03, attack: 0.002 });
+        partial(b, 0.055, 1320, 0.4, 0.3, { to: 1720, glide: 0.04, attack: 0.002 });
+      }),
+    -32,
+  ],
   ...Object.fromEntries(
     [0, 1, 2, 3].map((v) => [
       `bird${v}`,
@@ -568,7 +613,7 @@ export const ROOMS = {
 /** Klänge, die nur die Musik braucht: Ist sie aus, werden sie gar nicht erst berechnet. */
 const MUSIC = /^(kick|snap|hat|shaker|open|tom|pad:|bass:|pluck:)/;
 /** Kommt zuletzt dran: Umgebung und Seltenes */
-const LATE = /^(bird|firework|wind|tunnel|glass|crash|powerdown)/;
+const LATE = /^(bird|firework|wind|tunnel|water|crickets|drip|glass|crash|powerdown)/;
 
 /** Alle Klänge in der Reihenfolge, in der sie gebraucht werden: Bewegung und Antworten, Räume, Musik, Umgebung. */
 export function bankKeys(music = true): string[] {
@@ -577,6 +622,9 @@ export function bankKeys(music = true): string[] {
   const all = [...own.filter((k) => !LATE.test(k) && !MUSIC.test(k)), ...tones.filter((k) => !MUSIC.test(k)), 'room:street', 'room:tube', ...own.filter((k) => LATE.test(k))];
   return music ? [...all, ...own.filter((k) => MUSIC.test(k)), ...tones.filter((k) => MUSIC.test(k))] : all;
 }
+
+/** Umgebung in Schleife */
+export const LOOPS = new Set(['wind', 'tunnel', 'water', 'crickets']);
 
 export interface Rendered {
   data: Sound;
@@ -597,6 +645,6 @@ export function render(key: string): Rendered {
   if (!e) throw new Error(`Unbekannter Klang: ${key}`);
   const s = level(e[0](), e[1]);
   // Schleifen müssen Anfang und Ende behalten
-  if (name === 'wind' || name === 'tunnel') return { data: halve(s), rate: SR / 2 };
+  if (LOOPS.has(name)) return { data: halve(s), rate: SR / 2 };
   return { data: trim(s), rate: SR };
 }

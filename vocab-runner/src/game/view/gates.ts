@@ -19,11 +19,13 @@ import {
   type Texture,
 } from 'three';
 import { KEEP_BEHIND, LANE_X, VIEW_AHEAD } from '../config';
+import type { WorldId } from '../../modi/welten';
 import type { GateSlot } from '../quiz';
 import { damp, smoothstep } from '../util';
 import { layoutBoardText } from './board-text';
 import { roundedRect } from './canvas';
 import { buildGate, buildPanels } from './models/gate';
+import { buildTempleGate, buildTemplePanels } from './models/tempel';
 import { BEND_GLSL, BIAS_GLSL, LIGHT_GLSL, register, shared, solidMaterial } from './shading';
 import { CAST_MOVING } from './shadows';
 import { Kit } from './world/kit';
@@ -449,14 +451,29 @@ export class Gates {
   constructor(
     private font: string,
     private anisotropy: number,
+    private world: WorldId = 'stadt',
   ) {
-    const k = new Kit(5, false);
-    buildGate(k);
-    this.frameGeo = k.g.build();
-    const p = new Kit(5, false);
-    buildPanels(p, LANE_X, BOARD_W, BOARD_H);
-    this.panelGeo = p.g.build();
+    [this.frameGeo, this.panelGeo] = this.build();
     this.idle = idleTexture(anisotropy);
+  }
+
+  /** Gestell und Tafelrahmen im Stil der Welt */
+  private build(): [BufferGeometry, BufferGeometry] {
+    const temple = this.world === 'tempel';
+    const k = new Kit(5, false);
+    (temple ? buildTempleGate : buildGate)(k);
+    const p = new Kit(5, false);
+    (temple ? buildTemplePanels : buildPanels)(p, LANE_X, BOARD_W, BOARD_H);
+    return [k.g.build(), p.g.build()];
+  }
+
+  setWorld(world: WorldId) {
+    if (world === this.world) return;
+    this.world = world;
+    const old = [this.frameGeo, this.panelGeo];
+    [this.frameGeo, this.panelGeo] = this.build();
+    for (const i of this.pool) for (const [n, m] of i.solids.entries()) m.geometry = n ? this.panelGeo : this.frameGeo;
+    for (const g of old) g.dispose();
   }
 
   private make(): Instance {
@@ -532,6 +549,19 @@ export class Gates {
     }
   }
 
+  /** Prüfung: Antwort abgegeben. Das gewählte Tor leuchtet neutral auf, nichts verrät, ob sie stimmt. */
+  accept(g: GateSlot) {
+    const inst = this.find(g);
+    if (!inst || !g.question) return;
+    inst.resolvedAt = this.time;
+    inst.resolvedReal = this.real;
+    inst.quick = true;
+    inst.boards.forEach((b, i) => {
+      if (i === g.chosen) (b.u.uFlash.value as Vector3).set(0.5, 0.8, 1.3);
+      else b.u.uDim.value = DIM;
+    });
+  }
+
   /** Durchgelaufen: gewähltes Tor grün oder rot, das richtige zusätzlich grün. @param quick Tor rasch ausblenden */
   resolve(g: GateSlot, quick = false) {
     const inst = this.find(g);
@@ -589,8 +619,9 @@ export class Gates {
    *                 damit sie nach dem Durchlaufen nicht die Figur verdecken.
    * @param realDt   Echtzeit – für das Ausblenden nach dem Durchlaufen
    * @param playerX  Lage der Figur quer zur Strecke: Ihre Spur leuchtet heller
+   * @param framed   0–1: Die Kamera zeigt gerade alle drei Tafeln (Überlegungsphase) – dann stehen sie in Originalgröße
    */
-  update(dt: number, playerS: number, cameraS = playerS - 9, realDt = dt, playerX = 0) {
+  update(dt: number, playerS: number, cameraS = playerS - 9, realDt = dt, playerX = 0, framed = 0) {
     this.time += dt;
     this.real += realDt;
     for (const inst of this.pool) {
@@ -617,7 +648,7 @@ export class Gates {
       if (!inst.group.visible) continue;
       inst.solids[0].material.transparent = fade < 0.995;
       inst.solids[1].material.transparent = fade * far < 0.995;
-      inst.k = damp(inst.k, this.wantScale(inst, depth), 6, realDt);
+      inst.k = damp(inst.k, 1 + (this.wantScale(inst, depth) - 1) * (1 - framed), 6 + 6 * framed, realDt);
       inst.boardGroup.scale.setScalar(inst.k);
       inst.bias.value = DEPTH_BIAS + Math.max(0, depth) * (1 - 1 / inst.k);
       if (inst.askedAt >= 0 && inst.resolvedAt < 0) this.turn(inst);

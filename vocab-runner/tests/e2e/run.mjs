@@ -8,6 +8,9 @@
 // Teil hat einen eigenen Browser mit leerem Speicher und läuft unabhängig von den anderen:
 //   steuerung  Startseite, Spurwechsel/Springen/Rutschen per Tastatur und Wischen, Fragen, Tore, Pause
 //   belohnung  Power-ups, Schild, Combos, Zeitlupe bei zehn richtigen, Kollision, Auswertung, Erfolge, Bestenliste
+//   modi       alle Fächer und Spielmodi über die Oberfläche bis zur Auswertung, Überlegungsphase, Duell am selben Gerät und
+//              über einen Link
+//   lernen     Foto und PDF hochladen, echte Texterkennung, Fragen prüfen und ändern, Lauf damit, alles auch ohne Netz
 //   vokabeln   anlegen/ändern/löschen, Foto-Import mit echter Texterkennung, Einstellungen, Figuren freischalten und
 //              wechseln, Start ohne Netz, neue Version, Wechsel auf https://
 //   welt       Tunnel ohne einfarbige Bilder und Helligkeitssprünge, Lesbarkeit der Tore, gleichbleibender Speicher,
@@ -15,7 +18,8 @@
 //   tunnel     dieselben Übergänge in der höchsten Grafikstufe
 //   klang      Ton erst nach Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an/aus
 //   bild       Grafikstufen umschalten, alle Figuren, Welt ohne Hintergrund-Worker
-//   groessen   vom kleinen Handy bis zum Computer, hoch und quer: Figur frei, nichts verdeckt
+//   groessen   vom kleinen Handy bis zum Computer, hoch und quer: Figur frei, nichts verdeckt oder abgeschnitten, beim
+//              Überlegen alle drei Tafeln groß im Bild
 //   desktop    Tastatur und dunkle Darstellung
 // Bildschirmfotos landen in test-results/e2e/.
 import { fork } from 'node:child_process';
@@ -28,7 +32,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'vokabeln', 'welt', 'tunnel', 'steuerung', 'klang', 'bild', 'groessen', 'desktop'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 

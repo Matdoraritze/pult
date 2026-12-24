@@ -1,18 +1,25 @@
 // Die Bühne: Licht, Himmel, Schatten, Oberflächen und Bildausgabe an einem Ort. Spiel und Schaufenster benutzen sie
 // gemeinsam – was hier eingestellt wird, gilt für alles im Bild.
 import { Color, Vector3, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import type { WorldId } from '../../modi/welten';
 import { clamp, damp, smoothstep } from '../util';
-import { LEAF_TEX, loadLeaves } from './materials';
-import { MOODS, cloneMood, mixMood, type Mood } from './moods';
+import { LEAF_TEX, leafUrls, loadLeaves } from './materials';
+import { cloneMood, mixMood, moodsOf, type Mood } from './moods';
 import { Pipeline, defaultLook, hdrSupported, type Look } from './pipeline';
 import { QUALITY, type Quality, type QualityName } from './quality';
 import { U, setFeatures } from './shading';
 import { SunShadow, type Casters } from './shadows';
 import { Sky } from './sky';
-import { Surfaces } from './surfaces';
+import { Surfaces, surfaceUrls } from './surfaces';
 import type { TunnelSpan } from './world';
 
 const _v = new Vector3();
+
+/** Höhle bzw. Tunnel je Welt: halbe Breite und Höhe des dunklen Raums, Farbe seines Lichts. */
+const BORE: Record<WorldId, { w: number; h: number; light: readonly [number, number, number] }> = {
+  stadt: { w: 4.8, h: 8.4, light: [1.0, 0.86, 0.66] },
+  tempel: { w: 8.6, h: 12.4, light: [0.36, 0.94, 1.0] },
+};
 
 export interface StageFrame {
   dt: number;
@@ -27,12 +34,19 @@ export interface StageFrame {
 
 export class Stage {
   readonly look: Look = defaultLook();
+  /** 0–1: Farben kurz zurücknehmen (falsche Antwort) */
+  drain = 0;
   readonly sky: Sky;
   readonly hdr: boolean;
   /** Grafikstufe, die gerade gezeichnet wird … */
   quality: Quality;
   /** … und die gewünschte: Ihre Bilder laden vielleicht noch */
   private wanted: Quality;
+  /** Spielwelt, die gerade gezeichnet wird, und die gewünschte */
+  world: WorldId;
+  private wantedWorld: WorldId;
+  private leavesOf: WorldId | null = null;
+  private moods: readonly Mood[];
   /** aktuelle Stimmung (gemischt) */
   readonly mood: Mood;
   private from = 0;
@@ -63,6 +77,7 @@ export class Stage {
     private renderer: WebGLRenderer,
     private scene: Scene,
     q: QualityName,
+    world: WorldId = 'stadt',
   ) {
     renderer.info.autoReset = false;
     // Weltmatrizen einmal je Bild berechnen (in render), nicht in jedem Durchgang
@@ -70,9 +85,12 @@ export class Stage {
     this.quality = this.wanted = QUALITY[q];
     this.hdr = hdrSupported(renderer);
     this.sky = new Sky(this.hdr);
-    this.mood = cloneMood(MOODS[0]);
+    this.world = this.wantedWorld = world;
+    this.moods = moodsOf(world);
+    this.mood = cloneMood(this.moods[0]);
     scene.add(this.sky.mesh);
     this.build();
+    this.applyWorld();
     this.applyMood();
   }
 
@@ -92,8 +110,55 @@ export class Stage {
 
   /** Bilder laden: Oberflächen, Wolken, Blattwerk. */
   async load() {
-    await Promise.all([this.fitSurfaces(), this.sky.load(), loadLeaves(this.renderer)]);
+    this.leavesOf = null;
+    await Promise.all([this.fitSurfaces(), this.sky.load(), this.fitLeaves()]);
     this.applied = '';
+  }
+
+  private async fitLeaves() {
+    const w = this.wantedWorld;
+    if (this.leavesOf === w) return;
+    await loadLeaves(this.renderer, w);
+    this.leavesOf = w;
+  }
+
+  /** Bilder einer anderen Welt schon holen. Danach liegen sie im Zwischenspeicher, und setWorld ist schnell. */
+  async warm(world: WorldId) {
+    await Promise.all(
+      [...surfaceUrls(world, this.wanted.relief), ...leafUrls(world)].map(async (url) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Grafik nicht geladen: ${url.slice(0, 80)} (${res.status})`);
+        await res.blob();
+      }),
+    );
+  }
+
+  /**
+   * Spielwelt wechseln: Oberflächen und Blattwerk laden, dann Licht und Himmel umstellen. Bis dahin zeichnet die
+   * bisherige Welt weiter – der Aufrufer blendet dazwischen ab.
+   */
+  async setWorld(world: WorldId, mood = 0) {
+    this.wantedWorld = world;
+    try {
+      await Promise.all([this.fitSurfaces(), this.fitLeaves()]);
+    } catch (err) {
+      this.wantedWorld = this.world; // Bilder nicht erreichbar: bei der bisherigen bleiben
+      await Promise.all([this.fitSurfaces(), this.fitLeaves()]).catch(() => {});
+      throw err;
+    }
+    if (this.wantedWorld !== world) return;
+    this.world = world;
+    this.moods = moodsOf(world);
+    this.from = this.to = mood % this.moods.length;
+    this.mix = 1;
+    this.applied = '';
+    this.applyWorld();
+  }
+
+  private applyWorld() {
+    const b = BORE[this.world];
+    U.uBore.value.set(b.w, b.h);
+    U.uTube.value.setRGB(...b.light);
   }
 
   /** Oberflächen zur gewünschten Grafikstufe laden – nie zwei Fassungen zugleich, sonst gälte die, die zufällig später fertig ist. */
@@ -104,11 +169,12 @@ export class Stage {
   private async fit() {
     for (;;) {
       const q = this.wanted;
-      if (this.surfaces?.fits(q.tex, q.relief)) return this.surfaces.sharpen(q.aniso);
-      const s = new Surfaces(this.renderer, q.tex, q.relief, q.aniso);
+      const w = this.wantedWorld;
+      if (this.surfaces?.fits(q.tex, q.relief, w)) return this.surfaces.sharpen(q.aniso);
+      const s = new Surfaces(this.renderer, q.tex, q.relief, q.aniso, w);
       const images = await s.fetch();
       const lost = this.renderer.getContext().isContextLost();
-      if (lost || q !== this.wanted) {
+      if (lost || q !== this.wanted || w !== this.wantedWorld) {
         for (const x of [...images.colors, ...images.heights]) x.close();
         if (lost) return; // restore() fängt von vorn an
         continue; // inzwischen weitergeschaltet
@@ -152,7 +218,7 @@ export class Stage {
 
   /** Stimmung sofort oder über eine Zeit wechseln (Menü, neuer Lauf). */
   setMood(i: number) {
-    i = ((i % MOODS.length) + MOODS.length) % MOODS.length;
+    i = ((i % this.moods.length) + this.moods.length) % this.moods.length;
     if (this.to === i) return;
     this.from = this.to;
     this.to = i;
@@ -212,7 +278,7 @@ export class Stage {
     // hinter jedem Tunnel wartet eine andere Tageszeit – der Wechsel geschieht tief im Berg
     if (inside) {
       const len = Number.isFinite(inside.exit) ? inside.exit - inside.entry : 160;
-      const goal = (inside.index + 1) % MOODS.length;
+      const goal = (inside.index + 1) % this.moods.length;
       const k = clamp((camS - inside.entry - 12) / Math.min(32, len * 0.32), 0, 1);
       if (k > 0) {
         if (this.to !== goal) {
@@ -230,7 +296,7 @@ export class Stage {
     const fresh = key !== this.applied;
     if (fresh) {
       this.applied = key;
-      mixMood(this.mood, MOODS[this.from], MOODS[this.to], step);
+      mixMood(this.mood, this.moods[this.from], this.moods[this.to], step);
       this.applyMood();
     }
     this.sky.apply(this.mood, this.drift);
@@ -281,7 +347,7 @@ export class Stage {
     cam.getWorldDirection(_v);
     this.scene.updateMatrixWorld();
     this.shadow?.render(this.renderer, this.casters, this.movers, cam.position.z, _v.z > 0.15 ? 1 : -1);
-    this.pipe.render(this.scene, cam, this.look, !this.frugal);
+    this.pipe.render(this.scene, cam, this.look, !this.frugal, this.drain);
   }
 
   /** wie oft die Schattenkarte der festen Welt neu entstand, davon ohne Verteilung auf mehrere Bilder */

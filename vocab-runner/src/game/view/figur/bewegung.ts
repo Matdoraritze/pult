@@ -5,7 +5,7 @@
 // abgebaut (Trägheitsübergang). So springt nichts, und jede Bewegung fließt in die nächste. Zuletzt setzt eine
 // Beinrechnung die Füße auf den Boden, und Rucksack, Kapuze, Zopf oder Schweif schwingen nach.
 import { Quaternion, Vector3 } from 'three';
-import { MOVE } from '../../config';
+import { LANE_X, MOVE } from '../../config';
 import { JUMP_VELOCITY } from '../../runner';
 import { clamp, damp, lerp, smoothstep } from '../../util';
 import { BONE_INDEX, type Rig } from './skelett';
@@ -45,7 +45,12 @@ export interface MotionInput {
   relaxed: boolean;
   /** Schub 0–1 */
   boost: number;
+  /** steht nachdenkend vor den Toren */
+  wait?: boolean;
 }
+
+/** Quer zur Strecke: Mitten der drei Tore, die beim Nachdenken angeschaut werden, und ihr Abstand (m) */
+const LOOK_AT = { x: LANE_X as readonly number[], far: 9.5 };
 
 type State = 'run' | 'air' | 'slide' | 'crash';
 
@@ -112,9 +117,10 @@ const JOG = {
 const TAU = Math.PI * 2;
 const wave = (u: number) => Math.cos(TAU * u);
 
-// Sprung: Anteil der Flugzeit
+// Sprung: Anteil der Flugzeit. Drei Arten wechseln sich ab, damit nicht jeder Sprung gleich aussieht: über die Hürde,
+// mit angezogenen Knien und als weiter Schritt.
 const JT = [0, 0.14, 0.4, 0.7, 1];
-const JUMP = {
+const HURDLE = {
   y: [0, 0.02, 0.0, -0.01, -0.03],
   pitch: [8, 2, 13, 17, 12],
   // zur Landung leicht gebeugt: Ein gestrecktes Bein könnte den Aufprall nicht abfedern
@@ -132,6 +138,42 @@ const JUMP = {
   armBackOut: [14, 30, 58, 56, 24],
   armBackElbow: [84, 52, 34, 40, 80],
 };
+const TUCK: typeof HURDLE = {
+  y: [0, 0.02, 0.05, 0.02, -0.03],
+  pitch: [8, 0, 17, 13, 12],
+  leadHip: [52, 82, 112, 74, 44],
+  leadKnee: [72, 92, 122, 66, 34],
+  leadAnkle: [0, 0, -10, 6, 4],
+  trailHip: [-22, 6, 102, 62, 4],
+  trailKnee: [12, 78, 126, 82, 44],
+  trailAbd: [0, 6, 12, 8, 2],
+  trailAnkle: [-36, -26, -12, 2, 0],
+  armUpSh: [36, 122, 74, 38, 26],
+  armUpOut: [12, 20, 66, 60, 26],
+  armUpElbow: [92, 40, 26, 40, 78],
+  armBackSh: [-44, 24, 62, 20, -40],
+  armBackOut: [14, 38, 68, 60, 24],
+  armBackElbow: [84, 58, 26, 42, 80],
+};
+const STRIDE: typeof HURDLE = {
+  y: [0, 0.02, 0.01, -0.01, -0.03],
+  pitch: [8, 4, 6, 11, 12],
+  leadHip: [52, 88, 84, 62, 44],
+  leadKnee: [72, 50, 18, 22, 34],
+  leadAnkle: [0, 4, -8, 6, 4],
+  trailHip: [-22, -42, -50, -14, 2],
+  trailKnee: [12, 28, 44, 66, 44],
+  trailAbd: [0, 2, 4, 5, 2],
+  trailAnkle: [-36, -42, -40, -16, 0],
+  armUpSh: [36, 120, 104, 56, 26],
+  armUpOut: [12, 18, 30, 44, 26],
+  armUpElbow: [92, 34, 18, 36, 78],
+  armBackSh: [-44, -68, -62, -36, -40],
+  armBackOut: [14, 24, 36, 42, 24],
+  armBackElbow: [84, 32, 20, 38, 80],
+};
+/** Reihenfolge der Sprungarten (nie zweimal dieselbe) */
+const JUMPS = [HURDLE, STRIDE, TUCK, HURDLE, TUCK, STRIDE];
 // Sturz: Aufprall, nach hinten auf den Hosenboden, benommen sitzen, wieder hoch
 const CT = [0, 0.09, 0.26, 0.46, 0.8, 1.02, 1.25];
 const CRASH = {
@@ -227,6 +269,7 @@ export class Motion {
   phase = 0.2;
   private stateT = 0;
   private lead: typeof L | typeof R = R;
+  private jumpNo = -1;
   private lastSpeed = 0;
   private accel = 0;
   private lastVy = 0;
@@ -241,6 +284,11 @@ export class Motion {
   private bump = { t: 9, dir: 0 };
   private reach = { l: 0, r: 0, wait: 0 };
   private hop = 0;
+  /** Nachdenken 0–1, Blick von Tor zu Tor und Drehung beim Seitwärtslaufen */
+  private still = 0;
+  private stillT = 0;
+  private scan = 0;
+  private side = 0;
   private gesture: { name: Gesture; t: number; len: number } | null = null;
   private time = 0;
   private waveIn = 2.2;
@@ -342,6 +390,7 @@ export class Motion {
     this.restT = 9;
     this.landT = this.bump.t = 9;
     this.bank = this.bankV = this.turn = this.turnV = this.accel = 0;
+    this.still = this.stillT = this.side = 0;
     this.press[0] = this.press[1] = 0;
     this.lastSpeed = -1;
     for (const d of this.dangle) d.ready = false;
@@ -396,47 +445,125 @@ export class Motion {
     }
   }
 
+  /**
+   * Vor den Toren stehen und überlegen: Gewicht auf einem Bein, eine Hand am Kinn, der Blick wandert von Tafel zu Tafel.
+   * Wechselt sie die Spur, dreht sie sich zur Seite und läuft hinüber.
+   */
+  private ponder(o: Float32Array, p: MotionInput, dt: number) {
+    this.still = damp(this.still, p.wait ? 1 : 0, p.wait ? 5.5 : 13, dt);
+    this.stillT = p.wait ? this.stillT + dt : 0;
+    this.side = damp(this.side, p.wait ? clamp(-p.vx * 9, -72, 72) : 0, 15, dt);
+    if (this.still < 0.002) return;
+    const t = this.stillT;
+    // beim Seitwärtslaufen fällt die Haltung ab
+    const go = smoothstep(0.8, 3.5, Math.abs(p.vx));
+    const k = this.still * (1 - go);
+    const chin = k * smoothstep(0.35, 0.85, t);
+    // Blickziel: die eigene Tafel zuerst, dann der Reihe nach
+    const turn = Math.floor(Math.max(0, t - 0.3) / 1.15) % 4;
+    const near = LOOK_AT.x.reduce((b, x, i) => (Math.abs(x - p.x) < Math.abs(LOOK_AT.x[b] - p.x) ? i : b), 0);
+    const at = LOOK_AT.x[turn === 0 ? near : turn - 1];
+    this.scan = damp(this.scan, (Math.atan2(p.x - at, LOOK_AT.far) * 180) / Math.PI, 7, dt);
+    const breath = Math.sin(this.time * 2.1);
+    const sway = Math.sin(this.time * 0.9);
+    const mix = (i: number, v: number, w = k) => void (o[i] = lerp(o[i], v, w));
+    mix(Y, -0.022 + 0.004 * breath);
+    mix(X, -0.035 + 0.01 * sway);
+    mix(PITCH, 0);
+    mix(YAW, -5);
+    mix(ROLL, -3.5 - sway);
+    mix(S_PITCH, 1);
+    mix(S_YAW, 3);
+    mix(S_ROLL, 3 + 0.6 * sway);
+    mix(C_PITCH, -2 + 1.6 * breath);
+    mix(C_YAW, 3 + this.scan * 0.2);
+    mix(C_ROLL, 1.5);
+    mix(N_PITCH, -5);
+    mix(H_PITCH, -12 + 1.5 * Math.sin(this.time * 1.3));
+    mix(H_YAW, this.scan);
+    mix(H_ROLL, 5 * chin + this.scan * 0.12);
+    // Standbein links, rechts locker angewinkelt
+    mix(L + HIP, 2);
+    mix(L + ABD, 5);
+    mix(L + TURN, 7);
+    mix(L + KNEE, 5);
+    mix(L + ANKLE, 1);
+    mix(L + TOE, 0);
+    mix(R + HIP, 15);
+    mix(R + ABD, 8);
+    mix(R + TURN, 16);
+    mix(R + KNEE, 25);
+    mix(R + ANKLE, 8);
+    mix(R + TOE, 0);
+    for (const s of [L, R]) {
+      mix(s + PLANT, 1);
+      mix(s + WRIST, 0);
+      mix(s + CLAV, 1.5 + breath);
+    }
+    // linker Arm quer vor dem Bauch, rechte Hand am Kinn
+    mix(L + SH, 4);
+    mix(L + OUT, 12);
+    mix(L + TWIST, 8);
+    mix(L + ELBOW, 22);
+    mix(R + SH, 4);
+    mix(R + OUT, 12);
+    mix(R + TWIST, 8);
+    mix(R + ELBOW, 22);
+    mix(L + SH, 24, chin);
+    mix(L + OUT, 5, chin);
+    mix(L + TWIST, 62, chin);
+    mix(L + ELBOW, 88, chin);
+    mix(R + SH, 44 + 2 * breath, chin);
+    mix(R + OUT, -2, chin);
+    mix(R + TWIST, 26, chin);
+    mix(R + ELBOW, 134 + 4 * Math.sin(this.time * 3.1), chin);
+    mix(R + WRIST, 14, chin);
+    o[YAW] += this.side * this.still;
+    o[H_YAW] -= this.side * this.still * 0.45;
+  }
+
   private air(o: Float32Array, p: MotionInput) {
     const u = clamp(p.airTime / MOVE.jumpTime, 0, 1);
     const a = this.lead;
     const b = a === R ? L : R;
     const m = a === R ? 1 : -1; // Drehsinn: Führungsbein vorn
     const J = (c: readonly number[]) => keys(JT, c, u);
+    const A = JUMPS[Math.max(0, this.jumpNo) % JUMPS.length];
     const f = p.fastFall ? smoothstep(-6, -16, p.vy) : 0;
-    o[Y] = J(JUMP.y);
+    o[Y] = J(A.y);
     o[X] = o[Z] = 0;
-    o[PITCH] = J(JUMP.pitch) + 8 * f;
+    o[PITCH] = J(A.pitch) + 8 * f;
     o[YAW] = m * 9 * (1 - u * 0.6);
     o[ROLL] = m * 3;
-    o[S_PITCH] = J(JUMP.pitch) * 0.4 + 6 * f;
+    o[S_PITCH] = J(A.pitch) * 0.4 + 6 * f;
     o[S_YAW] = -m * 8;
     o[S_ROLL] = -m * 3;
-    o[C_PITCH] = J(JUMP.pitch) * 0.3;
+    o[C_PITCH] = J(A.pitch) * 0.3;
     o[C_YAW] = -m * 10;
     o[C_ROLL] = 0;
     o[N_PITCH] = -6;
-    o[H_PITCH] = -J(JUMP.pitch) * 0.9 + 14 * smoothstep(0.35, 0.8, u);
+    o[H_PITCH] = -J(A.pitch) * 0.9 + 14 * smoothstep(0.35, 0.8, u);
     o[H_YAW] = m * 8;
     o[H_ROLL] = 0;
-    o[a + HIP] = J(JUMP.leadHip) * (1 - f) + 74 * f;
+    o[a + HIP] = J(A.leadHip) * (1 - f) + 74 * f;
     o[a + ABD] = 4;
     o[a + TURN] = 4;
-    o[a + KNEE] = J(JUMP.leadKnee) * (1 - f) + 62 * f;
-    o[a + ANKLE] = J(JUMP.leadAnkle);
+    o[a + KNEE] = J(A.leadKnee) * (1 - f) + 62 * f;
+    o[a + ANKLE] = J(A.leadAnkle);
     o[a + TOE] = 0;
-    o[b + HIP] = J(JUMP.trailHip) * (1 - f) + 56 * f;
-    o[b + ABD] = J(JUMP.trailAbd);
+    o[b + HIP] = J(A.trailHip) * (1 - f) + 56 * f;
+    o[b + ABD] = J(A.trailAbd);
     o[b + TURN] = 8;
-    o[b + KNEE] = J(JUMP.trailKnee) * (1 - f) + 96 * f;
-    o[b + ANKLE] = J(JUMP.trailAnkle);
+    o[b + KNEE] = J(A.trailKnee) * (1 - f) + 96 * f;
+    o[b + ANKLE] = J(A.trailAnkle);
     o[b + TOE] = 0;
     // Der Arm gegenüber dem Führungsbein geht hoch
-    o[b + SH] = J(JUMP.armUpSh);
-    o[b + OUT] = J(JUMP.armUpOut) + 14 * f;
-    o[b + ELBOW] = J(JUMP.armUpElbow);
-    o[a + SH] = J(JUMP.armBackSh);
-    o[a + OUT] = J(JUMP.armBackOut) + 10 * f;
-    o[a + ELBOW] = J(JUMP.armBackElbow);
+    o[b + SH] = J(A.armUpSh);
+    o[b + OUT] = J(A.armUpOut) + 14 * f;
+    o[b + ELBOW] = J(A.armUpElbow);
+    o[a + SH] = J(A.armBackSh);
+    o[a + OUT] = J(A.armBackOut) + 10 * f;
+    o[a + ELBOW] = J(A.armBackElbow);
     for (const s of [L, R]) {
       o[s + TWIST] = 10;
       o[s + WRIST] = -8;
@@ -561,6 +688,7 @@ export class Motion {
       const from = this.state;
       const f = this.phase - Math.floor(this.phase);
       if (want === 'air') {
+        this.jumpNo++;
         // das Bein, das gerade nach vorn schwingt, führt
         if (from === 'air') this.lead = this.lead === R ? L : R;
         else this.lead = f > 0.28 && f < 0.86 ? R : L;
@@ -599,6 +727,7 @@ export class Motion {
     // hängt: Wer gleich nach der Landung rutscht, kommt aus der Hocke und nicht aus dem Stand.
     const g = this.target;
     this[this.state](g, p);
+    if (this.state === 'run') this.ponder(g, p, dt);
     this.layers(g, p, dt);
     const o = this.pose;
     if (this.fresh) {

@@ -88,8 +88,13 @@ export async function until(fn, ms, msg) {
     if (last) return last;
     await sleep(80);
   }
-  throw new Error(`${msg} (nach ${ms / 1000} s)`);
+  throw new Error(`${typeof msg === 'function' ? await msg() : msg} (nach ${ms / 1000} s)`);
 }
+/**
+ * So lange darf eine Bewegung der Figur höchstens brauchen (ms). Unter Last vergeht hier nur ein Viertel der Spielzeit,
+ * ein Sprung dauert dann drei Sekunden. Wie schnell Eingaben wirken, prüft der Teil „steuerung“ im Takt des Spiels.
+ */
+export const MOVE = 12000;
 
 export const shot = (page, name) => page.screenshot({ path: join(OUT, `${name}.png`) });
 /** Bildschirmfoto einer Seite, sobald sie fertig eingeblendet ist. */
@@ -126,6 +131,65 @@ export const steadyWords = (page) =>
       return { ...q, answers, correctIndex: n++ % 3 };
     };
   });
+
+/**
+ * Prüft, wie früh jedes Tor lesbar ist (t8) und groß dasteht (t11), in Sekunden vorher. Das hängt vom Platz ab: In Tunnel
+ * und Bahnhof dürfen die Tafeln in der Ferne kaum wachsen, auf der Brücke etwas, im Freien am meisten (World.signRoom).
+ * Darum gilt für jedes Tor die Grenze seiner Stelle. Die Grenzen liegen knapp unter dem kleinsten Wert aus je zwölf
+ * Strecken. limits: [im Freien, Brücke, Tunnel und Bahnhof], je [t8, t11].
+ */
+export function readable(gates, limits) {
+  const places = [['im Freien', 1.6, 9], ['Brücke', 1.4, 1.6], ['Tunnel und Bahnhof', 1.1, 1.4]];
+  assert(gates.every((g) => g.room >= 1.1), 'Tor ohne Platzangabe');
+  const parts = [];
+  for (const [i, [place, from, to]] of places.entries()) {
+    const here = gates.filter((g) => g.room >= from && g.room < to);
+    if (!here.length) continue;
+    const [t8, t11] = ['t8', 't11'].map((k) => Math.min(...here.map((g) => g[k])));
+    parts.push(`${place} ${t8.toFixed(2)} s (groß ${t11.toFixed(2)} s)`);
+    assert(t8 >= limits[i][0] && t11 >= limits[i][1], `zu spät lesbar – ${parts.at(-1)}`);
+  }
+  return parts.join(', ');
+}
+
+/** Überlegungszeit in den Einstellungen wählen („7 Sekunden“, „12 Sekunden“, „Aus“), danach steht der Startbildschirm bereit. */
+export async function thinkTime(page, base, label) {
+  await page.goto(`${base}#/einstellungen`);
+  const b = page.getByRole('group', { name: 'Überlegungszeit' }).getByRole('button', { name: label, exact: true });
+  await b.click();
+  assert((await b.getAttribute('aria-pressed')) === 'true', `Überlegungszeit „${label}“ nicht gewählt`);
+  await page.goto(`${base}#/`);
+  await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+}
+
+/** Laufende Runde über das Pausenmenü beenden und zurück zum Start. */
+export async function leave(page) {
+  await page.evaluate(() => {
+    window.__draw(true);
+    window.__engine.autopilot = null;
+    window.__engine.setActive(true);
+    window.__engine.pause();
+  });
+  await page.getByRole('button', { name: 'Runde beenden' }).click();
+  await page.locator('.summary-sheet').getByRole('button', { name: 'Fertig' }).click();
+  await page.waitForSelector('.play-btn:not([disabled])', { timeout: 10000 });
+}
+
+/** Wie eine ungeduldige Person: tippt weiter, sobald die Figur vor den Toren stehen bleibt. */
+export const hurry = (page) => page.evaluate(() => void (window.__hurry ??= setInterval(() => window.__engine.sim.hold && window.__engine.tap(), 60)));
+
+/** Straßenbahn in die eigene Spur stellen – erst auf freier Strecke, denn vor den Toren steht im Spiel nie ein Hindernis. */
+export const wall = (page, ahead = 16) =>
+  page.evaluate(async (ahead) => {
+    clearInterval(window.__free);
+    const { sim } = window.__engine;
+    const clear = () => sim.state === 'running' && !sim.hold && !sim.plan.gates.some((g) => g.s > sim.P - 2 && g.s < sim.P + ahead + 30);
+    for (const end = performance.now() + 40000; !clear(); ) {
+      if (performance.now() > end) throw new Error('keine freie Strecke');
+      await new Promise((ok) => setTimeout(ok, 30));
+    }
+    sim.spawner.obstacles.push({ id: 2e6 + Math.random(), kind: 'tram', lane: sim.runner.lane, s: sim.P + ahead, len: 10.6, k: 0, variant: 0, hit: false });
+  }, ahead);
 
 /** Power-up direkt vor die Figur legen (von selbst kommen sie nur alle 240–420 m). */
 export const drop = (page, kind, ahead = 9) =>

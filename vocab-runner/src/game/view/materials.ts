@@ -1,7 +1,10 @@
 // Besondere Materialien der Welt: Fensterglas mit echten Räumen dahinter, Laub, Schilder, Wasser.
 import { DoubleSide, LinearFilter, LinearMipmapLinearFilter, NearestFilter, SRGBColorSpace, ShaderMaterial, Texture, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import type { WorldId } from '../../modi/welten';
 import leafCover from '../assets/blatt.a.webp?url';
 import leafColor from '../assets/blatt.c.webp?url';
+import jungleCover from '../assets/dschungel.a.webp?url';
+import jungleColor from '../assets/dschungel.c.webp?url';
 import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, PACKED_VERTEX, register, shared } from './shading';
 import { PAINT_VERTEX, loadBitmap, paint } from './surfaces';
 
@@ -9,12 +12,14 @@ export const LEAF_TEX = { value: null as Texture | null };
 
 let leaves: WebGLRenderTarget | null = null;
 
+export const leafUrls = (world: WorldId) => (world === 'tempel' ? [jungleColor, jungleCover] : [leafColor, leafCover]);
+
 /**
  * Blattwerk laden. Farbe und Deckung sind zwei Bilder und kommen erst auf der Grafikkarte zusammen: In einem Bild mit
  * Deckung verwirft Safari die Farbe unter den durchsichtigen Stellen, und ferne Bäume bekämen dunkle Ränder.
  */
-export async function loadLeaves(renderer: WebGLRenderer) {
-  const images = await Promise.all([loadBitmap(leafColor), loadBitmap(leafCover)]);
+export async function loadLeaves(renderer: WebGLRenderer, world: WorldId = 'stadt') {
+  const images = await Promise.all(leafUrls(world).map((x) => loadBitmap(x)));
   const [color, cover] = images.map((img) => {
     const t = new Texture(img);
     t.flipY = false;
@@ -345,7 +350,10 @@ void main() {
   );
 }
 
-/** Durchsichtiges Glas: leicht getönt, spiegelt den Himmel, fängt die Sonne. */
+/**
+ * Durchsichtiges Glas: leicht getönt, spiegelt den Himmel, fängt die Sonne. aMat.x 9 und 10 sind Feuer und Gischt der
+ * Tempelstadt: bewegte Bilder auf gekreuzten Flächen.
+ */
 export function clearMaterial(): ShaderMaterial {
   return register(
     new ShaderMaterial({
@@ -358,6 +366,8 @@ ${BEND_GLSL}
 ${FOG_GLSL}
 ${PACKED_VERTEX}
 varying vec3 vW, vP, vN, vTint;
+varying vec2 vUv;
+flat varying vec2 vKind;
 void main() {
   mat4 m = objectMatrix();
   vec4 w = m * vec4(position.xyz, 1.0);
@@ -366,13 +376,52 @@ void main() {
   vFog = fogAt(vP, vW);
   vN = mat3(m) * normalize(aNrm.xyz);
   vTint = aTint.rgb * aTint.rgb * 1.6;
+  vUv = aUv * 32.0;
+  vKind = vec2(floor(aMat.x * 255.0 + 0.5), aMat.y);
   gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
 varying vec4 vFog;
 varying vec3 vW, vP, vN, vTint;
+varying vec2 vUv;
+flat varying vec2 vKind;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float soft(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+/** Feuer: Zungen, die nach oben schmaler werden und züngeln. */
+void flame() {
+  float y = vUv.y, seed = vKind.y * 91.0, t = uTime * 1.7 + seed;
+  float sway = (soft(vec2(y * 1.7 - t * 1.6, seed)) - 0.5) * 0.9 * y;
+  float x = vUv.x + sway;
+  float lick = soft(vec2(x * 2.6 + seed, y * 2.1 - t * 2.4)) * 0.65 + soft(vec2(x * 5.5, y * 4.6 - t * 3.9 + seed)) * 0.35;
+  float body = 1.0 - smoothstep(0.0, 1.0, abs(x) / (0.80 * pow(max(1.0 - y, 0.0), 0.62) * smoothstep(-0.10, 0.22, y) + 0.02));
+  float k = body * 1.35 - (1.0 - lick) * (0.25 + 0.95 * y);
+  float a = smoothstep(0.04, 0.34, k) * smoothstep(1.0, 0.8, abs(vUv.x)) * smoothstep(1.0, 0.85, y);
+  if (a < 0.01) discard;
+  vec3 c = mix(vec3(1.0, 0.10, 0.01) * 1.1, vec3(1.0, 0.30, 0.03) * 1.7, smoothstep(0.08, 0.45, k));
+  c = mix(c, vec3(1.0, 0.60, 0.16) * 2.3, smoothstep(0.45, 1.0, k) * smoothstep(0.75, 0.15, y));
+  gl_FragColor = finish(mix(c * steady(), vFog.rgb, vFog.a * 0.7));
+  gl_FragColor.a = a;
+}
+/** Gischt am Fuß eines Wasserfalls: weiche Schwaden, die aufsteigen. */
+void spray() {
+  float seed = vKind.y * 57.0, t = uTime * 0.55 + seed;
+  vec2 q = vec2(vUv.x * 1.6, vUv.y * 1.8);
+  float n = soft(q * 1.5 + vec2(seed, -t * 1.3)) * 0.6 + soft(q * 3.4 + vec2(-t * 0.6, -t * 2.1 + seed)) * 0.4;
+  float a = smoothstep(0.30, 0.85, n + 0.28 * (1.0 - vUv.y)) * smoothstep(1.0, 0.35, abs(vUv.x)) * smoothstep(1.0, 0.15, vUv.y) * smoothstep(0.0, 0.10, vUv.y);
+  vec3 n0 = vec3(0.0, 1.0, 0.0);
+  Light L = lightAt(vW, n0);
+  vec3 c = vTint * (ambientAt(n0) * L.open + uSunCol * 0.16 * L.sun + uTube * 0.35 * L.inside);
+  gl_FragColor = finish(mix(c, vFog.rgb, vFog.a));
+  gl_FragColor.a = a * 0.62;
+}
 void main() {
+  if (vKind.x > 9.5) { spray(); return; }
+  if (vKind.x > 8.5) { flame(); return; }
   vec3 v = normalize(cameraPosition - vP);
   vec3 n = normalize(vN);
   if (dot(n, v) < 0.0) n = -n;
@@ -392,7 +441,10 @@ void main() {
   );
 }
 
-/** Wasser: gekräuselte Fläche mit Himmelsspiegelung, Sonnenglitzern und Tiefe. */
+/**
+ * Wasser: gekräuselte Fläche mit Himmelsspiegelung, Sonnenglitzern und Tiefe. aMat.y > 0: Wasserfall – das Wasser stürzt
+ * an der Fläche herab (Höhe über dem Fuß in aMat.z, 0–1), mit Strähnen, Gischt und durchscheinendem Licht.
+ */
 export function waterMaterial(): ShaderMaterial {
   return register(
     new ShaderMaterial({
@@ -401,7 +453,8 @@ export function waterMaterial(): ShaderMaterial {
 ${BEND_GLSL}
 ${FOG_GLSL}
 ${PACKED_VERTEX}
-varying vec3 vW, vP, vTint;
+varying vec3 vW, vP, vTint, vN;
+varying vec4 vFall;
 varying float vAo;
 void main() {
   mat4 m = objectMatrix();
@@ -411,18 +464,48 @@ void main() {
   vFog = fogAt(vP, vW);
   vTint = aTint.rgb * aTint.rgb * 1.6;
   vAo = aTint.a;
+  vN = mat3(m) * normalize(aNrm.xyz);
+  vFall = vec4(aUv * 32.0, aMat.yz);
   gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT_GLSL}
 varying vec4 vFog;
-varying vec3 vW, vP, vTint;
+varying vec3 vW, vP, vTint, vN;
+varying vec4 vFall;
 varying float vAo;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float soft(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+/** Wasserfall: Strähnen, die nach unten schneller werden und unten in Gischt zerfallen. */
+vec3 fallColor() {
+  float x = vFall.x, up = vFall.w;
+  float y = vFall.y - uTime * 5.2;
+  float sheet = soft(vec2(x * 1.3 + 0.35 * sin(vFall.y * 0.8), y * 0.16));
+  float strand = soft(vec2(x * 5.2, y * 0.42)) * 0.6 + soft(vec2(x * 13.0, y * 0.95 + 7.0)) * 0.4;
+  float foam = clamp(smoothstep(0.42, 0.86, strand * 0.72 + sheet * 0.42) + smoothstep(0.30, 0.0, up) * 0.85 + smoothstep(0.95, 1.0, up) * 0.35, 0.0, 1.0);
+  vec3 n = normalize(vN);
+  Light L = lightAt(vW, n);
+  float td = L.open;
+  vec3 v = normalize(cameraPosition - vP);
+  vec3 lit = ambientAt(normalize(n + vec3(0.0, 0.6, 0.0))) * td + uSunCol * ((0.34 * max(0.0, dot(n, uSunDir)) + 0.20 * pow(max(0.0, dot(-v, uSunDir)), 4.0) + 0.05) * L.sun);
+  if (L.inside > 0.0) lit += tunnelLamps(vW, n) * (uLamp.x * L.inside);
+  if (uLamp.y > 0.0) lit += uLampCol * uLamp.y * 0.06;
+  vec3 deep = vTint * (0.55 + 0.6 * sheet);
+  return mix(deep, vec3(0.90, 0.97, 1.0), foam) * lit * (0.72 + 0.4 * strand) * vAo;
+}
 vec2 wave(vec2 p, vec2 d, float k, float s, float a) {
   float f = dot(p, d) * k + uTime * s;
   return d * cos(f + 1.4 * sin(dot(p, d.yx) * k * 0.37 + uTime * 0.3)) * a;
 }
 void main() {
+  if (vFall.z > 0.5) {
+    gl_FragColor = finish(mix(fallColor(), vFog.rgb, vFog.a));
+    return;
+  }
   vec2 p = vW.xz;
   float dist = length(cameraPosition - vP);
   float fade = 1.0 / (1.0 + dist * 0.012);
@@ -444,6 +527,13 @@ void main() {
   float s = pow(max(dot(n, h), 0.0), 420.0) * 34.0 + pow(max(dot(n, h), 0.0), 60.0) * 0.35;
   col += uSunCol * s * L.sun * min(1.0, F * 4.0 + 0.1);
   if (uLamp.y > 0.01) col += lampStreaks(vW + vec3(0.0, 5.1 + vW.y, 0.0) * 0.0, r) * (F * uLamp.y);
+  // in der Höhle spiegeln sich die leuchtenden Kristalle
+  if (L.inside > 0.0) {
+    vec2 hit = vW.xz + r.xz * ((6.3 - vW.y) / max(r.y, 0.05));
+    float sz = abs(fract(-hit.y / 6.0) - 0.5) * 6.0;
+    float k = smoothstep(1.1, 0.1, abs(abs(hit.x) - 2.55)) * smoothstep(2.0, 0.3, sz);
+    col += uTube * ((0.07 + k * 2.4 * F) * uLamp.x * L.inside) * (vec3(0.3) + vTint);
+  }
   col *= vAo;
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,

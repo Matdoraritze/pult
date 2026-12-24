@@ -1,4 +1,4 @@
-// Foto einer Vokabelseite → erkannte Vokabelpaare. Alles läuft auf dem Gerät.
+// Foto einer Seite → Vokabelpaare (Vokabelseite) oder Fließtext (Buchseite, Arbeitsblatt). Alles läuft auf dem Gerät.
 // Bildaufbereitung und Texterkennung stammen unverändert aus Handschrift (siehe handschrift/HERKUNFT.md):
 // Blatt finden, Perspektive entzerren, gerade drehen → PaddleOCR (PP-OCRv6), Ersatzweg Tesseract.
 import { tesseractLangs } from '../vocab/languages';
@@ -6,7 +6,9 @@ import type { LangCode } from '../vocab/types';
 import { detectBoard, loadPhoto, processBoard } from './handschrift/board-image.js';
 import { PADDLE_UNSURE_BELOW, readBoard } from './handschrift/board-ocr.js';
 import { straighten } from './handschrift/sheet-prep.js';
-import { extractVocab, type Extracted, type OcrLine } from './vocab-extract';
+import { readingOrder } from './lesen';
+import { spaceOut, unhyphen } from './nachbessern';
+import { extractVocab, segmentsOf, type Extracted, type OcrLine } from './vocab-extract';
 
 export type Point = [number, number];
 /** Ecken oben links, oben rechts, unten rechts, unten links (in Foto-Pixeln). */
@@ -96,14 +98,15 @@ export interface ScanResult {
   fallback?: string;
 }
 
-/**
- * Entzerren, gerade drehen, Text lesen, in Paare zerlegen.
- * @param photo  geladenes Foto (openPhoto)
- */
-export async function scanVocab(
-  photo: Photo,
-  o: { source: LangCode; target: LangCode; onProgress?: (p: ScanProgress) => void; signal?: AbortSignal; engine?: 'auto' | 'paddle' | 'tesseract' },
-): Promise<ScanResult> {
+type Engine = 'paddle' | 'tesseract';
+interface ReadOptions {
+  onProgress?: (p: ScanProgress) => void;
+  signal?: AbortSignal;
+  engine?: 'auto' | Engine;
+}
+
+/** Entzerren, gerade drehen, Text lesen. */
+async function readLines(photo: Photo, langs: string[], o: ReadOptions): Promise<{ lines: OcrLine[]; engine: Engine; fallback?: string }> {
   const report = o.onProgress ?? (() => {});
   report({ stage: 'prepare', progress: null });
   await frame();
@@ -122,16 +125,40 @@ export async function scanVocab(
   const r = (await readBoard(proc, {
     signal: o.signal,
     engine: o.engine ?? 'auto',
-    langs: tesseractLangs(o.source, o.target),
-    onProgress: (p: { engine: 'paddle' | 'tesseract'; phase: 'load' | 'init' | 'read'; loaded?: number; total?: number; cached?: boolean; progress?: number }) => {
+    langs,
+    onProgress: (p: { engine: Engine; phase: 'load' | 'init' | 'read'; loaded?: number; total?: number; cached?: boolean; progress?: number }) => {
       if (p.phase === 'load') report({ stage: 'download', engine: p.engine, progress: p.total ? (p.loaded ?? 0) / p.total : (p.progress ?? null) });
       else if (p.phase === 'init') report({ stage: 'init', engine: p.engine, progress: null });
       else report({ stage: 'read', engine: p.engine, progress: typeof p.progress === 'number' ? p.progress : null });
     },
-  })) as { lines: OcrLine[]; info: { engine: 'paddle' | 'tesseract'; fallback?: string } };
-  const lines = r.lines || [];
-  const extracted = extractVocab(lines, { source: o.source, target: o.target, unsureBelow: r.info.engine === 'paddle' ? PADDLE_UNSURE_BELOW : 70 });
-  return { extracted, lines, text: lines.map((l) => l.text).join('\n'), engine: r.info.engine, fallback: r.info.fallback };
+  })) as { lines: OcrLine[]; info: { engine: Engine; fallback?: string } };
+  return { lines: r.lines || [], engine: r.info.engine, fallback: r.info.fallback };
+}
+
+/** Darunter gilt eine Zeile als unsicher gelesen (0–100) */
+const unsureBelow = (engine: Engine) => (engine === 'paddle' ? PADDLE_UNSURE_BELOW : 70);
+
+/** Foto einer Vokabelseite → Vokabelpaare. */
+export async function scanVocab(photo: Photo, o: ReadOptions & { source: LangCode; target: LangCode }): Promise<ScanResult> {
+  const { lines, engine, fallback } = await readLines(photo, tesseractLangs(o.source, o.target), o);
+  const extracted = extractVocab(lines, { source: o.source, target: o.target, unsureBelow: unsureBelow(engine) });
+  return { extracted, lines, text: lines.map((l) => l.text).join('\n'), engine, fallback };
+}
+
+export interface PageResult {
+  /** Fließtext in Lesereihenfolge */
+  text: string;
+  /** Anteil unsicher gelesener Zeilen, 0–1 */
+  unsure: number;
+  engine: Engine;
+}
+
+/** Foto einer Buchseite oder eines Arbeitsblatts → Fließtext. */
+export async function scanPage(photo: Photo, o: ReadOptions = {}): Promise<PageResult> {
+  const { lines, engine } = await readLines(photo, tesseractLangs('de', 'de'), o);
+  const real = lines.filter((l) => /\p{L}{2}/u.test(l.text));
+  const low = real.filter((l) => l.conf < unsureBelow(engine)).length;
+  return { text: spaceOut(unhyphen(readingOrder(segmentsOf(lines, 1.6)))), unsure: real.length ? low / real.length : 0, engine };
 }
 
 const aborted = () => Object.assign(new Error('abgebrochen'), { code: 'aborted' });

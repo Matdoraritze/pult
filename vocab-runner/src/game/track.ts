@@ -52,6 +52,15 @@ export interface PowerUp {
   taken: boolean;
 }
 
+/** Schlüssel der Schatzsuche: genau einer je Abschnitt zwischen zwei Toren. */
+export interface KeyItem {
+  id: number;
+  s: number;
+  lane: number;
+  y: number;
+  taken: boolean;
+}
+
 export const POWER_Y = 1.15;
 
 export interface PathPoint {
@@ -79,6 +88,9 @@ export class Spawner {
   obstacles: Obstacle[] = [];
   coins: Coin[] = [];
   powerups: PowerUp[] = [];
+  keys: KeyItem[] = [];
+  /** Liegt im laufenden Abschnitt schon ein Schlüssel? */
+  private keyDone = false;
   /** Der garantierte Weg (nur für Tests und Fehlersuche). */
   path: PathPoint[] = [];
   frontier: number;
@@ -94,15 +106,17 @@ export class Spawner {
   private nextPowerS: number;
   readonly keepPath: boolean;
   readonly withPowers: boolean;
+  readonly withKeys: boolean;
 
   constructor(
     private rng: Rng,
     private ctx: SpawnContext,
-    opts: { start?: number; keepPath?: boolean; powerups?: boolean } = {},
+    opts: { start?: number; keepPath?: boolean; powerups?: boolean; keys?: boolean } = {},
   ) {
     this.frontier = opts.start ?? START_CLEAR;
     this.keepPath = !!opts.keepPath;
     this.withPowers = opts.powerups !== false;
+    this.withKeys = !!opts.keys;
     this.nextPowerS = this.frontier + POWER_SPAWN.first;
   }
 
@@ -117,6 +131,7 @@ export class Spawner {
     this.obstacles = this.obstacles.filter((o) => nearEdge(o, playerS) + o.len > limit);
     this.coins = this.coins.filter((c) => c.s > limit && !(c.taken && c.s < playerS - 2));
     this.powerups = this.powerups.filter((p) => p.s > limit && !(p.taken && p.s < playerS - 2));
+    this.keys = this.keys.filter((p) => p.s > limit && !(p.taken && p.s < playerS - 2));
     if (this.keepPath) return;
     while (this.path.length > 64) this.path.shift();
   }
@@ -173,7 +188,11 @@ export class Spawner {
     if (zone) {
       // Torbereich: frei lassen. Danach kann die Figur in jeder Spur sein → erste Reihe sanft.
       this.frontier = Math.max(zone.s1, s0 + 1);
+      // Liegen die Tore so dicht, dass keine Reihe dazwischen passt, kommt der Schlüssel in die freie Lücke
+      const ks = Math.max(s0 + 3, this.blockedUntil[this.pathLane] + 2);
+      if (this.withKeys && !this.keyDone && ks < zone.s0 - 1) this.keys.push({ id: this.nextId++, s: ks, lane: this.pathLane, y: POWER_Y, taken: false });
       this.gentle = true;
+      this.keyDone = false;
       return;
     }
 
@@ -246,6 +265,13 @@ export class Spawner {
       this.powerups.push({ id: this.nextId++, kind, s: ps, lane, y: POWER_Y, taken: false });
       this.nextPowerS = s + lerp(POWER_SPAWN.gapMin, POWER_SPAWN.gapMax, rng());
       trailFrom = ps + 2.2;
+    }
+    // Schlüssel: der erste passende Platz im Abschnitt, ebenfalls sicher auf dem Pfad
+    if (this.withKeys && !this.keyDone && trailTo - trailFrom > 4.5) {
+      const ks = trailFrom + 1.2;
+      this.keys.push({ id: this.nextId++, s: ks, lane, y: POWER_Y, taken: false });
+      this.keyDone = true;
+      trailFrom = ks + 2.2;
     }
     // Münzen entlang des Pfads, über Sprunghindernisse im Bogen, unter Rutschhindernissen tief
     if (rng() < lerp(0.8, 0.55, d)) this.trail(lane, trailFrom, trailTo);

@@ -32,6 +32,8 @@ export class Kit {
   rng: Rng;
   /** Stehen die Seitenwände des nächsten Hauses frei? [x = 0, x = Breite] – dann sind sie ausgearbeitet. */
   open: readonly [boolean, boolean] = [true, true];
+  /** zweites Laubbild neben lindeA – im Dschungelbild liegen dort die Riesenblätter, Kronen nehmen dann nur das erste */
+  second: 'lindeA' | 'lindeB' = 'lindeB';
   /** zweite Reihe: Häuser, die man nie aus der Nähe sieht – in beiden Fassungen des Abschnitts gleich schlicht */
   plain = false;
 
@@ -137,6 +139,24 @@ export class Kit {
   /** Durchsichtiges Viereck a-b-c-d (gegen den Uhrzeigersinn), von beiden Seiten sichtbar. */
   sheet(a: P3, b: P3, c: P3, d: P3, tint = 0xcfe0e0): this {
     this.clear.raw(5, 0.5, 0, 0, tint).quad(a, b, c, d);
+    return this;
+  }
+
+  /**
+   * Flamme oder Gischt: zwei gekreuzte Flächen (Unterkante bei y, Breite w, Höhe h), deren Bild der Shader bewegt.
+   * tint färbt die Gischt; das Feuer bringt seine Farben mit.
+   */
+  puff(kind: 'flamme' | 'gischt', x: number, y: number, z: number, w: number, h: number, tint = 0xffffff): this {
+    const g = this.clear;
+    g.raw(kind === 'flamme' ? 9 : 10, this.rng(), 0, 0, tint);
+    for (const [ax, az] of kind === 'flamme' ? ([[1, 0], [0, 1]] as const) : ([[1, 0]] as const)) {
+      const p = (s: number, t: number) => g.vert(x + ax * s * w * 0.5, y + t * h, z + az * s * w * 0.5, az, 0, ax, ax, 0, -az, s, t, 1);
+      const a = p(-1, 0);
+      const b = p(1, 0);
+      const c = p(1, 1);
+      const d = p(-1, 1);
+      g.tri(a, b, c).tri(a, c, d);
+    }
     return this;
   }
 

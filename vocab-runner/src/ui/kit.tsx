@@ -16,12 +16,13 @@ export function Screen(props: {
   large?: boolean;
   children: ComponentChildren;
   id?: string;
+  class?: string;
 }) {
   const [scrolled, setScrolled] = useState(false);
   const large = props.large !== false;
   return (
     <div
-      class="screen"
+      class={`screen${props.class ? ` ${props.class}` : ''}`}
       id={props.id}
       onScroll={(e) => {
         const y = (e.currentTarget as HTMLElement).scrollTop;

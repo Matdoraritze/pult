@@ -78,7 +78,7 @@ void main() {
   float f = pow(1.0 - ndv, 2.6);
   Light L = lightAt(vW, n);
   vec3 r = reflect(-v, n);
-  vec3 env = textureLod(uEnv, r, 1.2).rgb * L.open + TUBE * (0.25 * L.inside);
+  vec3 env = textureLod(uEnv, r, 1.2).rgb * L.open + uTube * (0.25 * L.inside);
   // schimmernde Bänder wandern unter der Oberfläche
   float b = 0.5 + 0.5 * sin(vL.y * 9.0 + 2.6 * sin(atan(vL.z, vL.x) * 2.0 + uTime * 1.1) - uTime * 1.6);
   vec3 h = normalize(uSunDir + v);

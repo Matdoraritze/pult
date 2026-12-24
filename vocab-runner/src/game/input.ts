@@ -4,11 +4,16 @@ import type { Action } from './runner';
 
 export interface InputOptions {
   onAction(a: Action): void;
+  /** Tippen oder Klicken ohne Wischen, Eingabetaste */
+  onTap(): void;
   onPause(): void;
 }
 
+/** Länger gehalten gilt nicht mehr als Tippen */
+const TAP_MS = 700;
+
 export class Controls {
-  private start: { id: number; x: number; y: number; fired: Set<Action> } | null = null;
+  private start: { id: number; x: number; y: number; at: number; fired: Set<Action> } | null = null;
   private off: (() => void)[] = [];
   enabled = true;
 
@@ -20,7 +25,7 @@ export class Controls {
     on(el, 'pointerdown', (e: PointerEvent) => this.down(e), { passive: false });
     on(el, 'pointermove', (e: PointerEvent) => this.move(e), { passive: false });
     on(el, 'pointerup', (e: PointerEvent) => this.up(e));
-    on(el, 'pointercancel', (e: PointerEvent) => this.up(e));
+    on(el, 'pointercancel', (e: PointerEvent) => this.up(e, true));
     // iOS: Scrollen/Zoomen im Spiel sicher verhindern
     on(el, 'touchmove', (e: TouchEvent) => e.preventDefault(), { passive: false });
     on(el, 'touchstart', (e: TouchEvent) => {
@@ -44,7 +49,7 @@ export class Controls {
     } catch {
       /* egal */
     }
-    this.start = { id: e.pointerId, x: e.clientX, y: e.clientY, fired: new Set() };
+    this.start = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), fired: new Set() };
   }
 
   private move(e: PointerEvent) {
@@ -65,8 +70,12 @@ export class Controls {
     s.y = e.clientY;
   }
 
-  private up(e: PointerEvent) {
-    if (this.start?.id === e.pointerId) this.start = null;
+  private up(e: PointerEvent, cancelled = false) {
+    const s = this.start;
+    if (s?.id !== e.pointerId) return;
+    this.start = null;
+    // Tippen: kurz berührt und nicht gewischt. Wer den Finger lange liegen lässt, ruht nur aus.
+    if (!cancelled && this.enabled && !s.fired.size && performance.now() - s.at < TAP_MS) this.opts.onTap();
   }
 
   private key(e: KeyboardEvent) {
@@ -81,6 +90,13 @@ export class Controls {
       return;
     }
     if (!this.enabled) return;
+    if (k === 'Enter') {
+      // Knöpfe der Oberfläche behalten ihre Eingabetaste
+      if (t?.closest?.('button, a')) return;
+      e.preventDefault();
+      this.opts.onTap();
+      return;
+    }
     const map: Record<string, Action> = {
       ArrowLeft: 'left',
       a: 'left',

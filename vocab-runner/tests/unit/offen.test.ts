@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { CameraRig } from '../../src/game/view/camera';
 import { baseOf, keyOf } from '../../src/game/view/world/names';
 import { buildKit } from '../../src/game/view/world/parts';
-import { VARIANTS, ZoneSequence } from '../../src/game/view/world/sequence';
+import { VARIANTS, ZoneSequence, kindsOf } from '../../src/game/view/world/sequence';
 
 /** Länge eines Abschnitts, Wechsel auf die genaue Fassung in der niedrigen Stufe, Sichtweite (m) */
 const L = 24;
@@ -98,16 +98,16 @@ function draw(m: Matrix4, net: Net, s0: number, mirror: boolean) {
   }
 }
 
-it('kein Bauteil steht offen: überall ist die Vorderseite zu sehen', () => {
+it.each(['stadt', 'tempel'] as const)('%s: kein Bauteil steht offen, überall ist die Vorderseite zu sehen', (world) => {
   const rig = new CameraRig();
   rig.setView(W / H, 844);
   rig.attract = rig.attractTarget = 0;
-  const route = new ZoneSequence(1);
+  const route = new ZoneSequence(1, world);
   route.calm = false; // sonst kommen keine Tunnel vor
   const chunks: ReturnType<ZoneSequence['next']>[] = [];
   const more = () => chunks.push(route.next(chunks.length * L));
   while (chunks.length < 9) more();
-  const all = Object.values(VARIANTS).reduce((a, b) => a + b);
+  const all = kindsOf(world).reduce((n, k) => n + VARIANTS[k], 0);
   const seen = new Set<string>();
   let sum = 0;
   let views = 0;
@@ -144,5 +144,6 @@ it('kein Bauteil steht offen: überall ist die Vorderseite zu sehen', () => {
       views++;
     }
   }
-  expect(sum / views, 'offene Bildpunkte im Mittel').toBeLessThan(5);
+  // Ranken, Stufen und Zinnen der Tempelstadt haben viel mehr Umriss (gemessen: Viertel 2, Tempelstadt 8)
+  expect(sum / views, 'offene Bildpunkte im Mittel').toBeLessThan(world === 'stadt' ? 5 : 10);
 }, 60_000);
