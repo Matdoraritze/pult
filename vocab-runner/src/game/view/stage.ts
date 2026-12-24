@@ -3,14 +3,14 @@
 import { Color, Vector3, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { WorldId } from '../../modi/welten';
 import { clamp, damp, smoothstep } from '../util';
-import { LEAF_TEX, loadLeaves } from './materials';
+import { LEAF_TEX, leafUrls, loadLeaves } from './materials';
 import { cloneMood, mixMood, moodsOf, type Mood } from './moods';
 import { Pipeline, defaultLook, hdrSupported, type Look } from './pipeline';
 import { QUALITY, type Quality, type QualityName } from './quality';
 import { U, setFeatures } from './shading';
 import { SunShadow, type Casters } from './shadows';
 import { Sky } from './sky';
-import { Surfaces } from './surfaces';
+import { Surfaces, surfaceUrls } from './surfaces';
 import type { TunnelSpan } from './world';
 
 const _v = new Vector3();
@@ -120,6 +120,17 @@ export class Stage {
     if (this.leavesOf === w) return;
     await loadLeaves(this.renderer, w);
     this.leavesOf = w;
+  }
+
+  /** Bilder einer anderen Welt schon holen. Danach liegen sie im Zwischenspeicher, und setWorld ist schnell. */
+  async warm(world: WorldId) {
+    await Promise.all(
+      [...surfaceUrls(world, this.wanted.relief), ...leafUrls(world)].map(async (url) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Grafik nicht geladen: ${url.slice(0, 80)} (${res.status})`);
+        await res.blob();
+      }),
+    );
   }
 
   /**

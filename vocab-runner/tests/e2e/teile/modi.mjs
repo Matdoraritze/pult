@@ -365,6 +365,57 @@ export default async function ({ browser, BASE }) {
     return zones.join(', ');
   });
 
+  await check('Weltwechsel bei langsamem Netz: Das Bild bleibt stehen, bis die neue Welt da ist', async () => {
+    const page = await (await browser.newContext({ ...PHONE, serviceWorkers: 'block' })).newPage();
+    watch(page, problems);
+    await page.goto(BASE);
+    await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+    let waiting = 0;
+    await page.route('**/*.webp', async (route) => {
+      waiting++;
+      await sleep(2500);
+      waiting--;
+      await route.continue();
+    });
+    await page.evaluate(() => {
+      const e = window.__engine;
+      window.__trip = e.travel('tempel').then((ok) => ok && e.place);
+      // Bei jedem Bild nachsehen: Steht immer etwas da – die Zeichenfläche oder die Kopie des letzten Bilds?
+      const canvas = e.renderer.domElement;
+      const seen = (window.__seen = { empty: 0, copies: 0, colours: 0 });
+      const look = () => {
+        const still = document.querySelector('.still:not(.out)');
+        if (still && !seen.copies++) {
+          const px = still.getContext('2d').getImageData(0, 0, still.width, still.height).data;
+          const set = new Set();
+          for (let k = 0; k < px.length; k += 404) set.add(((px[k] >> 3) << 10) | ((px[k + 1] >> 3) << 5) | (px[k + 2] >> 3));
+          seen.colours = set.size;
+        }
+        if (Number(getComputedStyle(canvas).opacity) < 1 || (e.moving && !still)) seen.empty++;
+        if (e.moving || e.place === 'stadt') requestAnimationFrame(look);
+      };
+      look();
+    });
+    await until(async () => waiting > 5, 5000, 'lädt nichts');
+    await sleep(900);
+    const shown = await page.evaluate(() => ({ place: window.__engine.place, clear: Number(getComputedStyle(window.__engine.renderer.domElement).opacity) }));
+    assert(waiting > 5 && shown.place === 'stadt' && shown.clear === 1, `während des Ladens: ${JSON.stringify(shown)}, ${waiting} Bilder unterwegs`);
+    assert((await page.evaluate(() => window.__trip)) === 'tempel', 'nicht angekommen');
+    const seen = await page.evaluate(() => window.__seen);
+    assert(seen.empty === 0 && seen.copies > 0 && seen.colours > 200, `beim Umbau: ${JSON.stringify(seen)}`);
+    await until(async () => !(await page.locator('.still').count()), 5000, 'Kopie bleibt liegen');
+    // Bilder nicht erreichbar: Die bisherige Welt läuft weiter
+    await page.unroute('**/*.webp');
+    await page.route('**/*.webp', (route) => route.abort());
+    const back = await page.evaluate(() => {
+      const before = window.fetch;
+      window.fetch = () => Promise.reject(new TypeError('kein Netz'));
+      return window.__engine.travel('stadt').then((ok) => ((window.fetch = before), { ok, place: window.__engine.place }));
+    });
+    assert(back.ok === false && back.place === 'tempel', `ohne Netz: ${JSON.stringify(back)}`);
+    await page.context().close();
+  });
+
   await check('Spielmodi: keine Fehler in der Konsole, keine fehlenden Dateien', async () => {
     assert(!problems.length, problems.slice(0, 5).join(' | '));
   });

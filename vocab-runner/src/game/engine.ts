@@ -168,10 +168,10 @@ function openCanvas(pick: (gl: WebGL2RenderingContext) => QualityName) {
   return { ...open(true), quality };
 }
 
-/** Zeichenfläche ein- oder ausblenden */
-function canvasIn(canvas: HTMLCanvasElement, to = 1, ms = 420) {
-  canvas.style.transition = `opacity ${ms}ms ease`;
-  canvas.style.opacity = String(to);
+/** Zeichenfläche beim ersten Bild einblenden */
+function canvasIn(canvas: HTMLCanvasElement) {
+  canvas.style.transition = 'opacity 420ms ease';
+  canvas.style.opacity = '1';
 }
 
 export class Engine {
@@ -424,7 +424,8 @@ export class Engine {
   }
 
   /**
-   * In eine andere Welt oder Gegend reisen: Das Bild blendet ab, die Strecke wird neu gebaut, das Bild blendet auf.
+   * In eine andere Welt oder Gegend reisen: Das letzte Bild bleibt stehen, bis die Strecke neu gebaut ist, und blendet
+   * dann in das neue über.
    * @param clearSky nur Gegenden ohne Dach (der Wächter braucht Platz über dem Weg)
    * Ergebnis: Hat es geklappt? (Ohne Netz fehlen Bilder einer Welt, die auf diesem Gerät noch nie zu sehen war.)
    */
@@ -436,42 +437,68 @@ export class Engine {
 
   private async move(world: WorldId, region: Region | null, clearSky: boolean): Promise<boolean> {
     if (world === this.world.theme && region === this.region && clearSky === this.clearSky) return true;
-    const canvas = this.renderer.domElement;
-    const fade = (to: number, ms: number) => {
-      canvasIn(canvas, to, ms);
-      return new Promise((r) => setTimeout(r, this.active ? ms + 20 : 0));
-    };
-    await fade(0, 260);
+    if (world !== this.world.theme) {
+      // Erst laden, dann umbauen: Bei langsamem Netz läuft die bisherige Welt so lange weiter
+      try {
+        await this.stage.warm(world);
+      } catch (err) {
+        console.warn('Spielwelt nicht erreichbar, die bisherige bleibt:', err);
+        return false;
+      }
+    }
+    const reveal = this.still();
     this.moving = true;
     let ok = true;
     try {
-      if (world !== this.world.theme) await this.stage.setWorld(world);
-    } catch (err) {
-      console.warn('Spielwelt nicht erreichbar, die bisherige bleibt:', err);
-      ok = false;
-    }
-    if (ok) {
-      this.region = region;
-      this.clearSky = clearSky;
-      this.stage.setMood(0);
-      this.world.setTheme(world, region && ZONE_OF[region], clearSky);
-      this.props.setWorld(world);
-      this.gates.setWorld(world);
-      this.ambient.setWorld(world);
-      this.boss.setWorld(world);
-      this.sfx.setWorld(world);
-      await this.world.prepare(this.offset + this.sim.P);
-      if (!this.lost) {
-        this.world.update(this.offset + this.sim.P, this.rig.cam);
-        this.world.uploadAll();
-        this.upload();
+      try {
+        if (world !== this.world.theme) await this.stage.setWorld(world);
+      } catch (err) {
+        console.warn('Spielwelt nicht erreichbar, die bisherige bleibt:', err);
+        ok = false;
       }
+      if (ok) await this.rebuild(world, region, clearSky);
+    } finally {
+      this.moving = false;
+      this.last = performance.now();
+      if (!this.lost) this.frame(0);
+      reveal();
     }
-    this.moving = false;
-    this.last = performance.now();
-    if (!this.lost) this.frame(0);
-    void fade(1, 420);
     return ok;
+  }
+
+  private async rebuild(world: WorldId, region: Region | null, clearSky: boolean) {
+    this.region = region;
+    this.clearSky = clearSky;
+    this.stage.setMood(0);
+    this.world.setTheme(world, region && ZONE_OF[region], clearSky);
+    this.props.setWorld(world);
+    this.gates.setWorld(world);
+    this.ambient.setWorld(world);
+    this.boss.setWorld(world);
+    this.sfx.setWorld(world);
+    await this.world.prepare(this.offset + this.sim.P);
+    if (!this.lost) {
+      this.world.update(this.offset + this.sim.P, this.rig.cam);
+      this.world.uploadAll();
+      this.upload();
+    }
+  }
+
+  /** Das jetzige Bild als stehende Kopie über die Zeichenfläche legen. Das Ergebnis blendet die Kopie wieder aus. */
+  private still(): () => void {
+    if (!this.active || this.lost) return () => {};
+    const canvas = this.renderer.domElement;
+    const copy = document.createElement('canvas');
+    copy.className = 'still';
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    this.stage.render(this.rig.cam); // im selben Takt, sonst ist die Zeichenfläche schon wieder leer
+    copy.getContext('2d')!.drawImage(canvas, 0, 0);
+    canvas.after(copy);
+    return () => {
+      copy.classList.add('out');
+      setTimeout(() => copy.remove(), 520);
+    };
   }
 
   private attractSim() {

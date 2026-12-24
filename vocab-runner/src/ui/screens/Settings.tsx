@@ -64,7 +64,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
       <h2 class="section-title">Spiel</h2>
       <div class="group">
         <div class="row row-stack">
-          <span class="row-title">Überlegungszeit vor den Toren</span>
+          <span class="row-title">Überlegungszeit</span>
           <Segmented<ThinkTime>
             label="Überlegungszeit"
             value={settings.think}

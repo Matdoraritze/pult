@@ -1,6 +1,7 @@
 // Fortschritt: Level, Entwicklung über die Zeit, Themen mit Übungsbedarf, Prüfungen, Bestenliste und Zahlen.
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { characterById } from '../../game/characters';
+import { softHyphens } from '../../game/view/silben';
 import { SUBJECTS } from '../../lernen/faecher';
 import { chooseTopic, topicName } from '../../lernen/runde';
 import { dayStreak, levelInfo, recentRate, spans, weakTopics, type TopicStats } from '../../lernen/stand';
@@ -232,7 +233,7 @@ function WeakTopics() {
         <div class="row" key={id}>
           <SubjectTile id={t.subject} size={34} />
           <span class="row-main">
-            <span class="row-title">{t.name}</span>
+            <span class="row-title">{softHyphens(t.name, 'de')}</span>
             <span class="row-sub">{`${t.sub} · zuletzt ${percent(recentRate(stats))} richtig`}</span>
           </span>
           <button class="btn btn-secondary btn-sm" onClick={() => practise(id)} aria-label={`${t.name} üben`}>

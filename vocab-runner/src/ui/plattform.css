@@ -2418,7 +2418,8 @@ textarea.page-text {
   margin-top: 5px;
 }
 
-.skill-line {
+.skill-line,
+.row-main > .skill-line {
   display: flex;
   width: 100%;
   align-items: baseline;

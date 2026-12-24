@@ -87,6 +87,12 @@ void main() {
 }`,
 };
 
+/** Adressen aller Oberflächen einer Welt */
+export const surfaceUrls = (world: WorldId, relief: boolean) =>
+  layersOf(world)
+    .filter((x) => x !== 'glatt')
+    .flatMap((x) => (relief ? [urlOf(x, 'c'), urlOf(x, 'h')] : [urlOf(x, 'c')]));
+
 /** Bilder aller Schichten: Farben und (falls gebraucht) Höhen */
 type Images = { colors: ImageBitmap[]; heights: ImageBitmap[] };
 

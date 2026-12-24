@@ -12,12 +12,14 @@ export const LEAF_TEX = { value: null as Texture | null };
 
 let leaves: WebGLRenderTarget | null = null;
 
+export const leafUrls = (world: WorldId) => (world === 'tempel' ? [jungleColor, jungleCover] : [leafColor, leafCover]);
+
 /**
  * Blattwerk laden. Farbe und Deckung sind zwei Bilder und kommen erst auf der Grafikkarte zusammen: In einem Bild mit
  * Deckung verwirft Safari die Farbe unter den durchsichtigen Stellen, und ferne Bäume bekämen dunkle Ränder.
  */
 export async function loadLeaves(renderer: WebGLRenderer, world: WorldId = 'stadt') {
-  const images = await Promise.all((world === 'tempel' ? [jungleColor, jungleCover] : [leafColor, leafCover]).map((x) => loadBitmap(x)));
+  const images = await Promise.all(leafUrls(world).map((x) => loadBitmap(x)));
   const [color, cover] = images.map((img) => {
     const t = new Texture(img);
     t.flipY = false;

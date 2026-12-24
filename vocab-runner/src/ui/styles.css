@@ -135,6 +135,20 @@ button {
   height: 100%;
 }
 
+/* letztes Bild der alten Spielwelt, solange die neue entsteht (engine.ts) */
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.still.out {
+  opacity: 0;
+}
+
 /* ------------------------------------------------------------------ Seiten */
 
 .screen {
@@ -188,6 +202,15 @@ button {
   background: var(--bg-veil);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* Auf breiten Bildschirmen reicht die Leiste über die Textspalte hinaus bis an beide Ränder */
+@media (min-width: 720px) {
+  .nav {
+    margin: 0 calc(340px - 50vw);
+    padding-left: calc(50vw - 340px - 8px);
+    padding-right: calc(50vw - 340px - 8px);
+  }
 }
 
 .nav-title {
@@ -548,6 +571,13 @@ textarea.field {
   font-weight: 500;
   color: var(--text);
   transition: background 0.2s var(--ease), box-shadow 0.2s;
+}
+
+@media (max-width: 340px) {
+  .segmented button {
+    padding: 0 2px;
+    font-size: 13px;
+  }
 }
 
 .segmented button[aria-pressed='true'] {
@@ -1887,6 +1917,16 @@ textarea.field {
   /* sehr viel Text: breiter, dafür rückt das Bild zur Seite (camera.ts) */
   .long-card .hud-mid {
     width: min(max(40vw, 248px), 320px);
+  }
+
+  /* Das Bild rückt neben die lange Karte. Rechts unten steht dann die Figur – die Serie wartet bis nach der Antwort. */
+  .hud-combo {
+    transition: opacity 0.2s, visibility 0.2s;
+  }
+
+  .long-card .hud-combo {
+    opacity: 0;
+    visibility: hidden;
   }
 }
 
