@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { autopilotStep } from '../../src/game/autopilot';
 import { CHARACTERS, characterById, DEFAULT_CHARACTER } from '../../src/game/characters';
-import { comboBonus, LIVES, MAGNET_RANGE, nextComboAt, POWER, POWER_FACTOR, POWER_KINDS, POWER_SPAWN, prevComboAt, SCORE, type PowerKind } from '../../src/game/config';
+import { comboBonus, FOCUS, LIVES, MAGNET_RANGE, nextComboAt, POWER, POWER_FACTOR, POWER_KINDS, POWER_SPAWN, prevComboAt, SCORE, type PowerKind } from '../../src/game/config';
 import type { Question, QuizProvider } from '../../src/game/quiz';
 import { GameSim, type SimEvent } from '../../src/game/sim';
 import { SPEC, type Obstacle } from '../../src/game/track';
@@ -164,12 +164,11 @@ describe('Power-ups', () => {
 });
 
 describe('Combos', () => {
-  it('Stufen bei 3, 5 und 10, danach alle 5', () => {
+  it('Stufen bei 2, 5, 10 und 15, danach alle 5', () => {
     const at = Array.from({ length: 31 }, (_, i) => i).filter((n) => comboBonus(n));
-    expect(at).toEqual([3, 5, 10, 15, 20, 25, 30]);
-    expect([3, 5, 10].map((n) => comboBonus(n)!.level)).toEqual([1, 2, 3]);
-    expect(comboBonus(5)!.points).toBeGreaterThan(comboBonus(3)!.points);
-    expect(comboBonus(10)!.points).toBeGreaterThan(comboBonus(5)!.points);
+    expect(at).toEqual([2, 5, 10, 15, 20, 25, 30]);
+    expect([2, 5, 10, 15].map((n) => comboBonus(n)!.level)).toEqual([1, 2, 3, 4]);
+    for (const [a, b] of [[2, 5], [5, 10], [10, 15]]) expect(comboBonus(b)!.points).toBeGreaterThan(comboBonus(a)!.points);
   });
 
   it('Fortschrittsanzeige liegt immer zwischen zwei Stufen', () => {
@@ -177,7 +176,7 @@ describe('Combos', () => {
       expect(prevComboAt(n), `${n}`).toBeLessThanOrEqual(n);
       expect(nextComboAt(n), `${n}`).toBeGreaterThan(n);
       expect(comboBonus(nextComboAt(n)), `${n}`).not.toBeNull();
-      if (n >= 3) expect(comboBonus(prevComboAt(n)), `${n}`).not.toBeNull();
+      if (n >= 2) expect(comboBonus(prevComboAt(n)), `${n}`).not.toBeNull();
     }
   });
 
@@ -198,10 +197,10 @@ describe('Combos', () => {
       }
     };
     until(() => sim.correct === 5);
-    expect(bonuses).toEqual([3, 5]);
+    expect(bonuses).toEqual([2, 5]);
     expect(sim.streak).toBe(5);
     expect(sim.combos).toBe(2);
-    expect(sim.comboCoins).toBe(comboBonus(3)!.coins + comboBonus(5)!.coins);
+    expect(sim.comboCoins).toBe(comboBonus(2)!.coins + comboBonus(5)!.coins);
     expect(sim.multiplier).toBeGreaterThan(1);
 
     lane = 0; // jetzt absichtlich falsch
@@ -214,13 +213,13 @@ describe('Combos', () => {
     lane = 1;
     until(() => sim.correct === 8);
     expect(sim.streak).toBe(3);
-    expect(bonuses).toEqual([3, 5, 3]);
+    expect(bonuses).toEqual([2, 5, 2]);
 
-    // kurze Serien (unter 3) melden keinen Verlust
+    // eine einzelne richtige Antwort ist noch keine Serie und meldet keinen Verlust
     lane = 0;
     until(() => sim.wrong === 2);
     lane = 1;
-    until(() => sim.correct === 10);
+    until(() => sim.correct === 9);
     lost = [];
     lane = 0;
     until(() => sim.wrong === 3);
@@ -234,6 +233,100 @@ describe('Combos', () => {
     const ev = advance(sim, 1);
     expect(count(ev, 'crash')).toBe(1);
     expect(sim.streak).toBe(4);
+  });
+});
+
+describe('Fokus-Modus, Goldregen und zweite Chance', () => {
+  /** Läuft bis zur Bedingung; `lane` bestimmt die Antwort (1 = richtig) */
+  const drive = (sim: GameSim, lane: () => number, done: () => boolean) => {
+    const events: SimEvent[] = [];
+    for (let i = 0; i < 60 * 400 && !done(); i++) {
+      sim.runner.reset(lane());
+      sim.step(DT);
+      events.push(...sim.events);
+      sim.events.length = 0;
+    }
+    return events;
+  };
+
+  it('fünf richtige Antworten füllen den Fokus; er macht die Bahn frei und verdoppelt die Punkte', () => {
+    const sim = new GameSim({ tempo: 'normal', interval: 10, seed: 5, quiz: quiz(), keepPath: true, lives: 99 });
+    const events: SimEvent[] = [];
+    for (let i = 0; i < 60 * 300 && !sim.power.focus; i++) {
+      autopilotStep(sim, (q) => q.correctIndex);
+      sim.step(DT);
+      events.push(...sim.events);
+      sim.events.length = 0;
+    }
+    expect(sim.correct).toBe(FOCUS.need);
+    expect(count(events, 'focus')).toBe(1);
+    expect(sim.focusRuns).toBe(1);
+    expect(sim.focus).toBe(0);
+    expect(sim.boost).toBe(POWER_FACTOR.focus * (sim.power.boost > 0 ? POWER_FACTOR.boost : 1));
+    // Bis zum Ende bleibt die Strecke voraus frei von Hindernissen
+    const low: number[] = [];
+    while (sim.power.focus > 0.05) {
+      autopilotStep(sim, (q) => q.correctIndex);
+      sim.step(DT);
+      for (const e of sim.events) if (e.type === 'power-low' && e.kind === 'focus') low.push(e.left);
+      sim.events.length = 0;
+      expect(sim.spawner.obstacles.filter((o) => !o.hit && o.s > sim.P + 2)).toEqual([]);
+    }
+    expect(low).toEqual([3, 2, 1]);
+    // danach geht es normal weiter
+    const ahead = drive(sim, () => 1, () => !sim.power.focus);
+    expect(ahead.filter((e) => e.type === 'power-end').map((e) => (e as { kind: string }).kind)).toContain('focus');
+    expect(sim.spawner.calm).toBe(false);
+  });
+
+  it('eine falsche Antwort kostet nur ein Feld, die zweite Chance zählt doppelt', () => {
+    const sim = open(true, 99);
+    let lane = 1;
+    drive(sim, () => lane, () => sim.correct === 3);
+    expect(sim.focus).toBe(3);
+    lane = 0;
+    drive(sim, () => lane, () => sim.wrong === 1);
+    expect(sim.focus).toBe(2);
+    drive(sim, () => lane, () => sim.wrong === 5);
+    expect(sim.focus).toBe(0);
+  });
+
+  it('15 in Folge: Münzen auf allen Spuren, ohne Hindernis dazwischen und vor dem nächsten Tor zu Ende', () => {
+    const sim = open(true, 99);
+    const events = drive(sim, () => 1, () => sim.correct === 15);
+    const rain = events.find((e) => e.type === 'gold-rain') as Extract<SimEvent, { type: 'gold-rain' }>;
+    expect(rain).toBeTruthy();
+    const coins = sim.spawner.coins.filter((c) => c.s >= rain.from && c.s <= rain.to);
+    expect(new Set(coins.map((c) => c.lane)).size).toBe(3);
+    expect(coins.length).toBeGreaterThan(30);
+    expect(sim.spawner.obstacles.filter((o) => o.s + o.len > rain.from && o.s < rain.to)).toEqual([]);
+    const next = sim.plan.gates.find((x) => x.s > rain.from);
+    if (next) expect(rain.to).toBeLessThan(next.s);
+    expect(count(events, 'gold-rain')).toBe(1);
+  });
+
+  /** Fragen in fester Reihenfolge; `again` markiert die zweite Chance */
+  const planned = (again: number[]): QuizProvider => {
+    let n = 0;
+    return { next: (): Question => ({ caption: '', prompt: `w${++n}`, answers: ['a', 'b', 'c'], correctIndex: 1, meta: null, ...(again.includes(n) ? { again: true } : {}) }), answered() {} };
+  };
+
+  it('die zweite Chance bringt die Serie zurück, die Bestleistung zählt nur Antworten am Stück', () => {
+    const sim = new GameSim({ tempo: 'normal', interval: 10, seed: 3, quiz: planned([8]), obstacles: false, lives: 99 });
+    // 4 richtig, 1 falsch, 2 richtig, zweite Chance richtig
+    const events = drive(sim, () => (sim.correct === 4 && !sim.wrong ? 0 : 1), () => sim.correct === 7);
+    expect(events.filter((e) => e.type === 'comeback')).toEqual([{ type: 'comeback', streak: 7, saved: 4 }]);
+    expect(sim.streak).toBe(7);
+    expect(sim.bestStreak).toBe(4);
+    expect(sim.saved).toBe(0);
+  });
+
+  it('wird auch die zweite Chance vertan, ist die alte Serie vorbei – mehr passiert nicht', () => {
+    const sim = new GameSim({ tempo: 'normal', interval: 10, seed: 3, quiz: planned([8]), obstacles: false, lives: 99 });
+    drive(sim, () => ((sim.correct === 4 && !sim.wrong) || (sim.correct === 6 && sim.wrong === 1) ? 0 : 1), () => sim.correct === 8);
+    expect(sim.wrong).toBe(2);
+    expect(sim.streak).toBe(2);
+    expect(sim.saved).toBe(0);
   });
 });
 

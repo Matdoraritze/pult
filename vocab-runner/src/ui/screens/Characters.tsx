@@ -1,16 +1,27 @@
-// Figurenauswahl: Die Figur steht groß auf der 3D-Bühne (live), unten die Auswahl mit Preis und Freischalten.
+// Figuren und Laufspuren: Beides ist live auf der 3D-Bühne zu sehen, unten steht die Auswahl. Figuren kosten Münzen,
+// Laufspuren verdient man sich mit Lernzielen.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS, characterById } from '../../game/characters';
 import type { Engine } from '../../game/engine';
-import { buyCharacter, getState, selectCharacter, useStore } from '../../vocab/store';
+import { TRAILS, trailById, type TrailId } from '../../game/spuren';
+import { buyCharacter, chooseTrail, getState, selectCharacter, useStore } from '../../vocab/store';
 import { IconBack, IconCheck, IconLock } from '../icons';
-import { num } from '../kit';
+import { Segmented, num } from '../kit';
 import { Avatar } from '../parts/Avatar';
+import { TrailIcon } from '../parts/Spur';
 import { back } from '../router';
 import { useStageSlot } from '../stage';
 
-export function Characters({ engine }: { engine: Engine | null }) {
+type Tab = 'figures' | 'trails';
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'figures', label: 'Figuren' },
+  { value: 'trails', label: 'Laufspuren' },
+];
+
+export function Characters({ engine, tab: first }: { engine: Engine | null; tab?: 'trails' }) {
   const profile = useStore((s) => s.profile);
+  const [tab, setTab] = useState<Tab>(first ?? 'figures');
+  const [spur, setSpur] = useState<TrailId>(profile.trail);
   const [shown, setShown] = useState(profile.character);
   /** gerade freigeschaltete Figur (für die Bestätigung unter dem Knopf) */
   const [fresh, setFresh] = useState<string | null>(null);
@@ -58,6 +69,11 @@ export function Characters({ engine }: { engine: Engine | null }) {
     [engine],
   );
 
+  // Laufspur vorführen; die Figurenauswahl zeigt die gewählte
+  useEffect(() => {
+    if (engine) engine.trail = tab === 'trails' ? spur : profile.trail;
+  }, [engine, tab, spur, profile.trail]);
+
   const act = () => {
     if (owned) {
       selectCharacter(def.id);
@@ -86,6 +102,11 @@ export function Characters({ engine }: { engine: Engine | null }) {
       </header>
 
       <section class="chars-panel" ref={panel}>
+        <Segmented label="Ansicht" value={tab} options={TABS} onChange={setTab} />
+        {tab === 'trails' ? (
+          <Trails shown={spur} onShow={(id) => (engine?.sfx.tap(), setSpur(id))} />
+        ) : (
+          <>
         <div class="chars-info">
           <h2>{def.name}</h2>
           <div class="chars-preview" role="group" aria-label="Bewegung vorführen">
@@ -167,7 +188,71 @@ export function Characters({ engine }: { engine: Engine | null }) {
               ? `${def.name} ist freigeschaltet und läuft ab jetzt für dich.`
               : 'Münzen sammelst du beim Laufen, mit Combos und für Erfolge.'}
         </p>
+          </>
+        )}
       </section>
     </div>
+  );
+}
+
+
+/** Laufspuren: Die Bedingung steht immer dabei, samt Stand. Zu kaufen gibt es sie nicht. */
+function Trails({ shown, onShow }: { shown: TrailId; onShow: (id: TrailId) => void }) {
+  const profile = useStore((s) => s.profile);
+  const def = trailById(shown)!;
+  const owned = profile.trails.includes(def.id);
+  const have = Math.min(def.goal, def.have(profile));
+  const strip = useRef<HTMLDivElement>(null);
+  // Die gewählte Spur steht beim Öffnen im Blick
+  useEffect(() => {
+    const card = strip.current?.querySelector<HTMLElement>('.shown');
+    if (card) strip.current!.scrollLeft = card.offsetLeft - (strip.current!.clientWidth - card.offsetWidth) / 2;
+  }, []);
+  return (
+    <>
+      <div class="chars-info">
+        <h2>{def.name}</h2>
+        <p>{def.id === 'keine' ? 'Laufen ohne Spur.' : owned ? `Verdient: ${def.how}.` : `Dafür: ${def.how}.`}</p>
+      </div>
+      <div class="chars-strip trails-strip" ref={strip} role="listbox" aria-label="Laufspur ansehen">
+        {TRAILS.map((t) => {
+          const has = profile.trails.includes(t.id);
+          return (
+            <button key={t.id} role="option" aria-selected={t.id === shown ? 'true' : 'false'} class={`char-card${t.id === shown ? ' shown' : ''}${has ? '' : ' locked'}`} onClick={() => onShow(t.id)}>
+              <span class="char-avatar">
+                <TrailIcon id={t.id} />
+                {t.id === profile.trail && (
+                  <span class="char-active" aria-label="ausgewählt">
+                    <IconCheck />
+                  </span>
+                )}
+                {!has && (
+                  <span class="char-lock">
+                    <IconLock />
+                  </span>
+                )}
+              </span>
+              <span class="char-name">{t.name}</span>
+              <span class="char-price">{t.id === profile.trail ? 'Aktiv' : has ? 'Deine' : `${Math.min(t.goal, t.have(profile))}/${t.goal}`}</span>
+            </button>
+          );
+        })}
+      </div>
+      {profile.trail === def.id ? (
+        <button class="btn btn-secondary btn-lg btn-block" disabled>
+          <IconCheck />
+          Ausgewählt
+        </button>
+      ) : owned ? (
+        <button class="btn btn-primary btn-lg btn-block" onClick={() => chooseTrail(def.id)}>
+          Auswählen
+        </button>
+      ) : (
+        <button class="btn btn-secondary btn-lg btn-block trail-progress" style={`--p:${((have / def.goal) * 100).toFixed(1)}%`} disabled>
+          {`${have} von ${def.goal}`}
+        </button>
+      )}
+      <p class="chars-note">Laufspuren verdienst du dir beim Lernen. Sie laufen nicht ab.</p>
+    </>
   );
 }

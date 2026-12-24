@@ -4,7 +4,8 @@ import type { Question } from '../../src/game/quiz';
 import { makeCards, topicsOf } from '../../src/lernen/fragen';
 import type { QuestionMeta } from '../../src/lernen/quelle';
 import { chooseTopic, contentOf, drawQuestions, drawTest, testSize, topicPractice, practiceSession, topicName } from '../../src/lernen/runde';
-import { dayKey, dayStreak, levelOf, spans, xpNeeded, type DayStats } from '../../src/lernen/stand';
+import { restHint } from '../../src/lernen/pause';
+import { dayKey, goalsBetween, lastWeek, latestRate, learnDays, levelOf, nextGoal, spans, updateTopic, xpNeeded, type DayStats, type TopicStats } from '../../src/lernen/stand';
 import { CHAPTERS, STAGES, isOpen, nextStage, reached, starsFor } from '../../src/modi/abenteuer';
 import { decodeDuel, encodeDuel, winner, type Duel } from '../../src/modi/duell';
 import { MODES } from '../../src/modi/modi';
@@ -275,7 +276,8 @@ describe('Entwicklung', () => {
     expect(w.map((s) => s.correct)).toEqual([9, 4, 14]);
     expect(new Date(w[2].from).getDay()).toBe(1);
     expect(new Date(w[2].to).getDay()).toBe(0);
-    expect(dayStreak(days, now)).toBe(3);
+    expect(learnDays(days)).toBe(5);
+    expect(lastWeek(days, now)).toEqual([false, false, false, false, true, true, true]);
   });
 
   it('Umstellung auf Sommerzeit verschiebt keinen Tag', () => {
@@ -283,6 +285,65 @@ describe('Entwicklung', () => {
     const keys = spans([], spring, 'day', 14).map((s) => dayKey(s.from));
     expect(new Set(keys).size).toBe(14);
     expect(keys[13]).toBe('2027-04-02');
+  });
+
+  it('Lernziele: üben, sicher werden, meistern – und einmal erreicht bleiben sie', () => {
+    const day = 864e5;
+    let t: TopicStats | undefined;
+    const answer = (correct: boolean, at: number) => (t = updateTopic(t, correct, 2, at));
+    for (let i = 0; i < 7; i++) answer(false, now);
+    expect(t!.goal).toBeUndefined();
+    expect(nextGoal(t!)).toMatchObject({ goal: { name: 'Geübt' }, left: 'noch 1 Frage' });
+    answer(false, now);
+    expect(t!.goal).toBe(1); // Üben zählt auch mit Fehlern
+    for (let i = 0; i < 8; i++) answer(true, now);
+    expect(t!.goal).toBe(1);
+    expect(nextGoal(t!)!.left).toBe('zuletzt 4 von 12 falsch, höchstens 3 dürfen es sein');
+    answer(true, now);
+    expect(t!.goal).toBe(2);
+    for (let i = 0; i < 10; i++) answer(true, now);
+    expect(t!.goal).toBe(2); // 24 Fragen und alles richtig, aber nur an einem Tag
+    expect(nextGoal(t!)!.left).toBe('an einem anderen Tag noch einmal üben');
+    answer(true, now + day);
+    expect(t!.days).toBe(2);
+    expect(t!.goal).toBe(3);
+    expect(nextGoal(t!)).toBeNull();
+    for (let i = 0; i < 12; i++) answer(false, now + day);
+    expect(t!.goal).toBe(3);
+    expect(latestRate(t!)).toBe(0);
+  });
+
+  it('Fortschritt zum nächsten Lernziel liegt immer zwischen 0 und 1', () => {
+    let t: TopicStats | undefined;
+    for (let i = 0; i < 60; i++) {
+      t = updateTopic(t, i % 3 !== 0, 1, now);
+      const n = nextGoal(t);
+      if (n) {
+        expect(n.fraction).toBeGreaterThanOrEqual(0);
+        expect(n.fraction).toBeLessThan(1);
+        expect(n.left.length).toBeGreaterThan(5);
+      }
+    }
+  });
+
+  it('neu erreichte Ziele samt Münzen', () => {
+    const t = (goal?: 1 | 2 | 3): TopicStats => ({ seen: 30, correct: 20, skill: 0.6, recent: '1', last: now, ...(goal ? { goal } : {}) });
+    expect(goalsBetween({ a: t(1), b: t(2) }, { a: t(3), b: t(2), c: t(1), d: t() }).map((g) => [g.id, g.goal.name, g.coins])).toEqual([
+      ['a', 'Gemeistert', 150],
+      ['c', 'Geübt', 20],
+    ]);
+  });
+
+  it('Pausenhinweis erst nach langer Zeit am Stück und danach nicht gleich wieder', () => {
+    const min = 60_000;
+    let at = now;
+    const play = (sec: number, pause = 0) => restHint(sec, (at += sec * 1000 + pause));
+    expect(play(600)).toBe(0);
+    expect(play(590, min)).toBe(0);
+    expect(play(120, min)).toBe(22);
+    expect(play(300, min)).toBe(0);
+    // Nach einer längeren Pause fängt die Zählung neu an
+    expect(play(1000, 30 * min)).toBe(0);
   });
 
   it('Level steigen gleichmäßig an', () => {

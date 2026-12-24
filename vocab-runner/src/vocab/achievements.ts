@@ -1,6 +1,6 @@
 // Erfolge: Bedingung (Wert ≥ Ziel), Belohnung in Münzen, eigenes Symbol. Rein rechnerisch – gespeichert wird
 // in store.ts (profile.achievements: id → Zeitpunkt der Freischaltung).
-import { dayStreak, levelOf } from '../lernen/stand';
+import { learnDays, levelOf } from '../lernen/stand';
 import { STAGES, totalStars } from '../modi/abenteuer';
 import { MODES } from '../modi/modi';
 import { TREASURES } from '../modi/schaetze';
@@ -45,7 +45,14 @@ export type BadgeIcon =
   | 'helm'
   | 'key'
   | 'stars'
-  | 'dice';
+  | 'dice'
+  | 'repair'
+  | 'peak'
+  | 'lens'
+  | 'check'
+  | 'laurel'
+  | 'coinrain'
+  | 'nut';
 
 /** Gesamtstand, gegen den die Erfolge geprüft werden. */
 export interface Progress {
@@ -71,8 +78,14 @@ export interface Progress {
   bestGrade: number;
   duels: number;
   stars: number;
-  /** Lerntage in Folge */
+  /** Lerntage insgesamt (Pausen zählen nicht dagegen) */
   days: number;
+  /** früher falsche Fragen, die jetzt sitzen; schwere Fragen; Fokus-Modus erreicht; Themen „Sicher“ und „Gemeistert“ */
+  fixed: number;
+  hard: number;
+  focus: number;
+  safe: number;
+  mastered: number;
   worlds: number;
   modes: number;
   bestTimed: number;
@@ -90,6 +103,7 @@ export interface RunProgress {
   powerKinds: string[];
   shieldSaves: number;
   combos: number;
+  focusRuns: number;
 }
 
 export interface AchievementDef {
@@ -109,9 +123,16 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'correct-50', name: 'Wissen wächst', desc: '50 Fragen richtig beantwortet', icon: 'books', tier: 'silver', reward: 75, goal: 50, value: (p) => p.correct },
   { id: 'correct-100', name: 'Hundert Treffer', desc: '100 Fragen richtig beantwortet', icon: 'hundred', tier: 'silver', reward: 150, goal: 100, value: (p) => p.correct },
   { id: 'correct-500', name: 'Wissensprofi', desc: '500 Fragen richtig beantwortet', icon: 'cap', tier: 'gold', reward: 400, goal: 500, value: (p) => p.correct },
-  { id: 'streak-3', name: 'Erste Combo', desc: '3 richtige Antworten in Folge', icon: 'flame', tier: 'bronze', reward: 20, goal: 3, value: (p) => p.bestStreak },
+  { id: 'streak-3', name: 'Dreierserie', desc: '3 richtige Antworten in Folge', icon: 'flame', tier: 'bronze', reward: 20, goal: 3, value: (p) => p.bestStreak },
   { id: 'streak-10', name: 'In Serie', desc: '10 richtige Antworten in Folge', icon: 'flames', tier: 'silver', reward: 150, goal: 10, value: (p) => p.bestStreak },
   { id: 'streak-20', name: 'Unaufhaltsam', desc: '20 richtige Antworten in Folge', icon: 'rocket', tier: 'gold', reward: 300, goal: 20, value: (p) => p.bestStreak },
+  { id: 'streak-15', name: 'Goldregen', desc: '15 richtige Antworten in Folge', icon: 'coinrain', tier: 'silver', reward: 200, goal: 15, value: (p) => p.bestStreak },
+  { id: 'fixed-10', name: 'Aus Fehlern gelernt', desc: '10 früher falsche Fragen richtig beantwortet', icon: 'repair', tier: 'silver', reward: 100, goal: 10, value: (p) => p.fixed },
+  { id: 'fixed-50', name: 'Umgelernt', desc: '50 früher falsche Fragen richtig beantwortet', icon: 'peak', tier: 'gold', reward: 300, goal: 50, value: (p) => p.fixed },
+  { id: 'hard-25', name: 'Harte Nüsse', desc: '25 schwere Fragen richtig beantwortet', icon: 'nut', tier: 'silver', reward: 150, goal: 25, value: (p) => p.hard },
+  { id: 'focus-1', name: 'Ganz bei der Sache', desc: 'Den Fokus-Modus erreicht', icon: 'lens', tier: 'bronze', reward: 50, goal: 1, value: (p) => p.focus },
+  { id: 'safe-1', name: 'Das sitzt', desc: 'Ein Thema bis „Sicher“ gelernt', icon: 'check', tier: 'silver', reward: 75, goal: 1, value: (p) => p.safe },
+  { id: 'mastered-3', name: 'Meisterklasse', desc: '3 Themen gemeistert', icon: 'laurel', tier: 'gold', reward: 400, goal: 3, value: (p) => p.mastered },
   { id: 'coins-1000', name: 'Münzsammler', desc: 'Insgesamt 1.000 Münzen gesammelt', icon: 'coins', tier: 'silver', reward: 100, goal: 1000, value: (p) => p.coinsCollected },
   { id: 'coins-10000', name: 'Schatzmeister', desc: 'Insgesamt 10.000 Münzen gesammelt', icon: 'chest', tier: 'gold', reward: 500, goal: 10000, value: (p) => p.coinsCollected },
   { id: 'power-1', name: 'Aufgeladen', desc: 'Das erste Power-up eingesammelt', icon: 'bolt', tier: 'bronze', reward: 25, goal: 1, value: (p) => p.powerups },
@@ -127,8 +148,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'subjects-3', name: 'Vielseitig', desc: 'Fragen aus 3 Fächern beantwortet', icon: 'compass', tier: 'bronze', reward: 50, goal: 3, value: (p) => p.subjects },
   { id: 'subjects-6', name: 'Rundum gebildet', desc: 'Fragen aus allen 6 Fächern beantwortet', icon: 'globe', tier: 'gold', reward: 250, goal: 6, value: (p) => p.subjects },
   { id: 'material-1', name: 'Eigener Stoff', desc: 'Aus eigenen Seiten Fragen gemacht', icon: 'page', tier: 'silver', reward: 100, goal: 1, value: (p) => p.materials },
-  { id: 'days-3', name: 'Dranbleiben', desc: 'An 3 Tagen in Folge gelernt', icon: 'sun', tier: 'bronze', reward: 60, goal: 3, value: (p) => p.days },
-  { id: 'days-7', name: 'Eine ganze Woche', desc: 'An 7 Tagen in Folge gelernt', icon: 'week', tier: 'gold', reward: 250, goal: 7, value: (p) => p.days },
+  { id: 'days-3', name: 'Dranbleiben', desc: 'An 3 Tagen gelernt – egal, wann', icon: 'sun', tier: 'bronze', reward: 60, goal: 3, value: (p) => p.days },
+  { id: 'days-7', name: 'Sieben Lerntage', desc: 'An 7 Tagen gelernt – Pausen sind erlaubt', icon: 'week', tier: 'gold', reward: 250, goal: 7, value: (p) => p.days },
   { id: 'level-5', name: 'Aufsteiger', desc: 'Level 5 erreicht', icon: 'level', tier: 'silver', reward: 100, goal: 5, value: (p) => p.level },
   { id: 'level-10', name: 'Zweistellig', desc: 'Level 10 erreicht', icon: 'crown', tier: 'gold', reward: 250, goal: 10, value: (p) => p.level },
   { id: 'exam-1', name: 'Prüfling', desc: 'Eine Prüfung bis zum Ende geschrieben', icon: 'exam', tier: 'bronze', reward: 50, goal: 1, value: (p) => p.exams },
@@ -175,7 +196,12 @@ export function progressOf(p: Profile, run?: RunProgress, materials = 0): Progre
     bestGrade: p.exams.reduce((n, e) => Math.min(n, e.grade), 6),
     duels: p.duels,
     stars: totalStars(p.adventure),
-    days: dayStreak(p.days, Date.now()),
+    days: learnDays(p.days),
+    fixed: p.fixed,
+    hard: p.hard,
+    focus: p.focusRuns + (run?.focusRuns ?? 0),
+    safe: Object.values(p.topics).filter((t) => (t.goal ?? 0) >= 2).length,
+    mastered: Object.values(p.topics).filter((t) => t.goal === 3).length,
     worlds: p.worlds.length,
     modes: p.modes.length,
     bestTimed: Object.entries(p.bests).reduce((n, [k, v]) => (k.startsWith('zeit.') ? Math.max(n, v) : n), 0),

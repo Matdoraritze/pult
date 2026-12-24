@@ -125,8 +125,18 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 
 - [x] Drei Seiten auf einmal hochladen, ein Foto und eine PDF: Die App liest beides wirklich, ohne nachgestellte
   Ergebnisse (e2e).
-- [x] Jede Frage lässt sich auf einen Satz des hochgeladenen Textes zurückführen. Der Satz steht beim Bearbeiten dabei
+- [x] Jede Frage lässt sich auf eine Stelle des hochgeladenen Textes zurückführen. Sie steht beim Bearbeiten dabei
   (Unit-Tests und e2e).
+- [x] Gliederung, Definitionen, Daten, Ursachen, Abläufe, Vergleiche, Aufzählungen, Merkpaare und Tabellen werden erkannt
+  (Unit-Tests mit acht Texten aus Geschichte, Biologie, Chemie und Geografie).
+- [x] Jede Frage hat drei verschiedene Antworten, genau eine richtige und zwei plausible aus demselben Stoff. Fragen, die ihre
+  Lösung verraten oder doppelt sind, fallen weg (Unit-Tests über alle erzeugten Fragen).
+- [x] Die richtige Antwort liegt zufällig und gleich oft links, in der Mitte und rechts, nie nach festem Muster (Unit-Test).
+- [x] Abdeckung: Jedes Thema zeigt gefundene und abgefragte Inhalte und nennt die fehlenden. Schlecht lesbare Stellen stehen
+  dabei (Unit-Tests und e2e).
+- [x] Test zusammenstellen: vier Längen, vier Schwierigkeiten, Themen, Vorschau und Änderungen vor dem Start (Unit-Tests und
+  e2e).
+- [x] Auswertung nach dem Test: Stärken, Lücken, Übungsvorschläge und je Thema das Ergebnis (e2e).
 - [x] Fragen ändern, abwählen und eigene ergänzen. Alles bleibt nach dem Neuladen (e2e).
 - [x] Lauf, Prüfung und alle anderen Modi mit eigenem Material (Unit-Tests, Lauf auch e2e).
 - [x] Nichts wird übertragen: Der Test zeichnet jede Netzanfrage auf, während Seiten gelesen werden. Es gibt keine, die
@@ -134,8 +144,9 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 - [x] Ohne Netz: Seite neu laden, Foto und PDF lesen (e2e, nachdem die Modelle einmal geladen waren).
 - [x] Zeittafeln, Glossare, Lebensdaten, Abkürzungen und Silbentrennung am Zeilenende werden verstanden. Arbeitsaufträge
   und Bruchstücke ergeben keine Fragen (Unit-Tests).
-- [ ] Grenze: Die Fragen entstehen nach Regeln, nicht durch Verstehen. Verschachtelte Sätze, Tabellen und Stichpunkte
-  ergeben wenige oder schiefe Fragen. Deshalb steht die Durchsicht vor dem Spielen.
+- [ ] Grenze: Die Fragen entstehen nach Regeln, nicht durch Verstehen. Verschachtelte Sätze und lose Stichpunkte ergeben
+  wenige oder schiefe Fragen, Bilder und Diagramme gar keine. Deshalb steht die Durchsicht vor dem Spielen.
+- [ ] Grenze: Die Abdeckung misst nur, was die App im Text gefunden hat. Überlesene Inhalte kann sie nicht melden.
 - [ ] Offen: echte Schulbuchseiten mit der Handykamera. Geprüft wurde mit selbst erzeugten Seiten.
 
 ## Spielmodi
@@ -227,10 +238,19 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
   genauso viel Zeit zum Lesen wie sonst (Unit-Tests).
 - [x] Power-ups liegen regelmäßig auf dem freien Weg, nie hinter einem Hindernis (Unit-Test).
 
-### Combos und Zeitlupe
+### Fokus-Modus
 
-- [x] Bonus bei 3, 5 und 10 richtigen Antworten in Folge, danach alle 5 (Unit-Test, erste Stufe auch e2e).
-- [x] Eine falsche Antwort setzt die Serie zurück, ein Sturz nicht (Unit-Tests, Rücksetzen auch e2e).
+- [x] Fünf richtige Antworten füllen ihn, eine falsche kostet nur ein Feld, eine genutzte zweite Chance bringt zwei
+  (Unit-Tests, Anzeige auch e2e).
+- [x] Solange er läuft, liegt kein Hindernis voraus, Punkte zählen doppelt, die Restzeit steht da (Unit-Test und e2e).
+- [x] Fragen, Antworten und Zeit zum Lesen bleiben dieselben (Unit-Tests).
+
+### Combos, zweite Chance und Zeitlupe
+
+- [x] Bonus bei 2, 5, 10 und 15 richtigen Antworten in Folge, danach alle 5 (Unit-Test, erste Stufe auch e2e).
+- [x] Goldregen bei 15: Münzen auf allen Spuren, kein Hindernis dazwischen, vor dem nächsten Tor zu Ende (Unit-Test).
+- [x] Eine falsche Antwort unterbricht die Serie, ein Sturz nicht. Die Frage kommt nach zwei bis drei anderen genau einmal
+  wieder, richtig beantwortet bringt sie die Serie zurück (Unit-Tests und e2e).
 - [x] Zeitlupe bei 10, 20 und 30 in Folge, danach nur noch alle 50. Jede Stufe ist größer als die vorige (Unit-Tests).
 - [x] In der Zeitlupe lässt sich normal steuern: Ein Spurwechsel dauert 0,18 s statt 0,13 s. Danach läuft das Spiel im
   normalen Tempo weiter, und die nächste Frage zählt richtig (e2e und Unit-Tests).
@@ -239,9 +259,12 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 
 - [x] Freischalten mit Münzen: zu teure Figuren bleiben gesperrt, der Preis wird abgezogen (e2e).
 - [x] Die gewählte Figur läuft, springt und rutscht im Spiel und ist nach dem Neuladen noch gewählt (e2e).
+- [x] Lernziele: Bedingungen, fehlende Schritte, einmalige Münzen, bleiben erhalten (Unit-Tests).
+- [x] Laufspuren: Bedingung und Stand sichtbar, nur verdiente lassen sich wählen, die Wahl bleibt (Unit-Tests und e2e).
+- [x] Pausenhinweis erst nach 20 Minuten am Stück (Unit-Test).
 - [x] Level, Lerntage, Entwicklung über Tage und Wochen und schwierige Themen stimmen, auch über die Umstellung auf
   Sommerzeit hinweg (Unit-Tests).
-- [x] 38 Erfolge: Name, Beschreibung, eigenes Symbol, Bedingung und Belohnung sind vollständig, alle sind erreichbar
+- [x] 45 Erfolge: Name, Beschreibung, eigenes Symbol, Bedingung und Belohnung sind vollständig, alle sind erreichbar
   (Unit-Test).
 - [x] Erfolge werden schon während der Runde freigeschaltet, genau einmal belohnt und sind nach dem Neuladen noch da
   (Unit-Test und e2e).
@@ -290,7 +313,7 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Start und Figurenauswahl bei 320 × 568, 390 × 844, 768 × 1024, 844 × 390 und 1280 × 720: Die Figur steht ganz im
   freien Teil des Bildes, auch beim Springen. Alle Knöpfe sind erreichbar (e2e).
 - [x] Meldungen im Spiel verdecken weder einander noch die Figur, auch wenn alles gleichzeitig erscheint: vier
-  Power-ups, Combo, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
+  Power-ups und Fokus-Modus, Combo, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
 - [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 17 Seiten in drei Größen, Startseite in allen
   Spielmodi).
 - [x] Helle und dunkle Darstellung (e2e).
@@ -364,6 +387,13 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 5 gefundene und behobene Fehler
+
+- Falsch beantwortete Fragen konnten schon nach einer einzigen anderen wiederkommen, und dasselbe Wort danach gleich noch
+  einmal. Jetzt liegen immer zwei bis drei andere dazwischen, solange es genug Fragen gibt.
+- Tabellen in PDFs und auf Fotos wurden zeilenweise zu Sätzen zusammengezogen und ergaben unsinnige Fragen.
+- Themen aus eigenem Material ließen sich in der Statistik nur mit dem ganzen Material üben, nicht einzeln.
 
 ## In Version 4.2 gefundene und behobene Fehler
 

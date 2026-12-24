@@ -5,6 +5,55 @@ import type { AchievementDef, BadgeIcon } from '../../vocab/achievements';
 const S = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } as const;
 
 const GLYPHS: Record<BadgeIcon, JSX.Element> = {
+  // Kreis, der sich mit einem Haken schließt
+  repair: (
+    <g {...S}>
+      <path d="M19.6 9.2A8.2 8.2 0 1 0 20 13.6" />
+      <path d="M20.2 4.6v4.8h-4.8" />
+      <path d="m8.6 12.4 2.4 2.4 4.4-4.8" />
+    </g>
+  ),
+  peak: (
+    <g {...S}>
+      <path d="M2.8 19.4 9 9.2l3.4 5 2.4-3.4 6.4 8.6H2.8Z" />
+      <path d="M9 9.2V3.6l4.2 1.7L9 7" />
+    </g>
+  ),
+  lens: (
+    <g {...S}>
+      <circle cx="12" cy="12" r="3.2" />
+      <circle cx="12" cy="12" r="7.4" />
+      <path d="M12 2.4v3M12 18.6v3M2.4 12h3M18.6 12h3" />
+    </g>
+  ),
+  check: (
+    <g {...S}>
+      <path d="M12 3.2 14.3 5l2.9-.2.9 2.8 2.4 1.7-1 2.7 1 2.7-2.4 1.7-.9 2.8-2.9-.2L12 20.8 9.7 19l-2.9.2-.9-2.8-2.4-1.7 1-2.7-1-2.7 2.4-1.7.9-2.8 2.9.2L12 3.2Z" />
+      <path d="m8.6 12.2 2.4 2.4 4.4-4.8" />
+    </g>
+  ),
+  laurel: (
+    <g {...S}>
+      <path d="M8 4.4C4.6 6.6 3.4 11 5 14.8c1 2.4 3.2 4.2 6 4.9M16 4.4c3.4 2.2 4.6 6.6 3 10.4-1 2.4-3.2 4.2-6 4.9" />
+      <path d="M4.3 9.6 7 10.7M4.9 14.6l2.9-.5M8 18.4l1.4-2.5M19.7 9.6 17 10.7M19.1 14.6l-2.9-.5M16 18.4l-1.4-2.5" />
+      <path d="m12 7.6.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3.9-1.9Z" />
+    </g>
+  ),
+  coinrain: (
+    <g {...S}>
+      <circle cx="7" cy="8.6" r="3.1" />
+      <circle cx="16.4" cy="6.6" r="3.1" />
+      <circle cx="13" cy="16.4" r="3.6" />
+      <path d="M7 2.6v1M16.4 1.4v.6M13 10v1.2M5.4 14.4v3M20 12.4v3" />
+    </g>
+  ),
+  nut: (
+    <g {...S}>
+      <path d="M5.2 10.4c0-3.2 3-5.4 6.8-5.4s6.8 2.2 6.8 5.4H5.2Z" />
+      <path d="M6.6 10.4c0 5 2.2 8.8 5.4 10.4 3.2-1.6 5.4-5.4 5.4-10.4" />
+      <path d="M12 5V2.6M9 7.6l1.6 2.8M13.6 7.2l1.6 3.2" />
+    </g>
+  ),
   target: (
     <g {...S}>
       <circle cx="12" cy="12" r="8" />

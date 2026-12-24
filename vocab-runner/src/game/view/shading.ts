@@ -47,6 +47,9 @@ export const U = {
   uSnow: { value: new Vector2(0, 0) },
   /** Überdachter Abschnitt (Bahnhofshalle): dort liegt kein Schnee. z-Anfang (vorn), z-Ende, halbe Breite, Höhe */
   uRoof: { value: new Vector4(-1e6, -1e6, 0, 0) },
+  /** Lichtwelle bei großen Combos: z der Front, Stärke (0 = aus), Länge des Schweifs */
+  uPulse: { value: new Vector3(0, 0, 14) },
+  uPulseCol: { value: new Color(1, 0.7, 0.25) },
   uShadow: { value: null as DepthTexture | null },
   uShadowM: { value: new Matrix4() },
   /** Schattenkarte: Texel u, Texel v, Stärke, Reichweite (z-Ende in der Welt) */
@@ -215,7 +218,7 @@ const float LAMP_Y = ${STREET_LAMP.y.toFixed(2)};
 uniform vec3 uSunDir, uSunCol, uSunSide, uAmbSky, uAmbGround, uAmbSun, uFogA, uFogB, uLampCol;
 uniform vec4 uFogP, uTunnel, uLamp, uRoof;
 uniform vec2 uBore, uSnow;
-uniform vec3 uTube;
+uniform vec3 uTube, uPulse, uPulseCol;
 uniform float uTime;
 uniform samplerCube uEnv;
 ${FINISH_GLSL}
@@ -371,6 +374,11 @@ vec3 shade(vec3 alb, vec3 n, float rough, float metal, float ao, vec3 w, vec3 v,
   vec3 lamp = vec3(0.0);
   if (L.inside > 0.0) lamp += tunnelLamps(w, n) * (uLamp.x * L.inside);
   if (uLamp.y > 0.0) lamp += streetLamps(w, n) * (uLamp.y * (1.0 - L.inside));
+  // Lichtwelle: steile Front, weicher Schweif, oben an den Häusern schwächer
+  if (uPulse.y > 0.0) {
+    float q = w.z - uPulse.x;
+    lamp += uPulseCol * (uPulse.y * exp(q < 0.0 ? q * 0.7 : -q / uPulse.z) * (0.45 + 0.55 * max(0.0, n.y * 0.5 + n.z * 0.8)) * exp(-w.y * 0.035 - max(0.0, abs(w.x) - 6.0) * 0.03));
+  }
   vec3 col = dif * (amb + lamp) * ao;
 
   // Spiegelung: Himmel aus der Umgebungskarte, im Tunnel die Lampenreihen

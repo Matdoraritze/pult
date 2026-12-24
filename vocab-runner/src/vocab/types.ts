@@ -1,3 +1,4 @@
+import type { TrailId } from '../game/spuren';
 import type { DayStats, TopicStats } from '../lernen/stand';
 import type { Level, LevelChoice, SubjectId } from '../lernen/typen';
 import type { TestLength, TestLevel } from '../lernen/testarten';
@@ -113,6 +114,19 @@ export interface AnswerRecord {
   source?: string;
   where?: string;
   level?: Level;
+  /** zweite Chance: dieselbe Frage zum zweiten Mal in dieser Runde */
+  again?: boolean;
+  /** beim letzten Mal falsch, jetzt richtig */
+  fixed?: boolean;
+}
+
+/** Kurznotiz zu einer gespielten Runde (für die Entwicklung) */
+export interface RunNote {
+  at: number;
+  mode: ModeId;
+  subject: SubjectId;
+  correct: number;
+  wrong: number;
 }
 
 /** Ergebnis, das nur ein bestimmter Spielmodus kennt. */
@@ -180,6 +194,10 @@ export interface RunSummary {
   /** Erfahrung dieser Runde und Level davor */
   xp?: number;
   levelBefore?: number;
+  /** davon fürs Dranbleiben */
+  stay?: number;
+  /** Fokus-Modus: so oft erreicht */
+  focusRuns?: number;
   result?: ModeResult;
 }
 
@@ -241,6 +259,15 @@ export interface Profile {
   /** schon gespielte Modi und Fächer (für Erfolge) */
   modes: ModeId[];
   subjects: SubjectId[];
+  /** früher falsche Fragen, die inzwischen richtig waren, und schwere Fragen, die richtig waren */
+  fixed: number;
+  hard: number;
+  focusRuns: number;
+  /** freigeschaltete Laufspuren und die gewählte */
+  trails: TrailId[];
+  trail: TrailId;
+  /** die letzten Runden, neueste zuletzt */
+  runs: RunNote[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -301,5 +328,11 @@ export function defaultProfile(): Profile {
     chests: 0,
     modes: [],
     subjects: [],
+    fixed: 0,
+    hard: 0,
+    focusRuns: 0,
+    trails: ['keine'],
+    trail: 'keine',
+    runs: [],
   };
 }

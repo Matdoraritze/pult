@@ -6,7 +6,7 @@ import { findList, findMaterial, getState, recordAnswer, setActiveList, setChoic
 import type { AnswerRecord, Choice, VocabList, Direction } from '../vocab/types';
 import { loadTasks, subject as subjectDef, topicById } from './faecher';
 import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type Card, type Material } from './material';
-import { createPicker, recordOf, toQuestion, type QuestionMeta, type QuizSession } from './quelle';
+import { createPicker, recordOf, toQuestion, withRetry, type QuestionMeta, type QuizSession } from './quelle';
 import { composeTest, orderTest, placeAt, slotMachine, spread } from './test';
 import { FIXED_SIZES, levelPlan, materialSizes, type TestLength, type TestLevel } from './testarten';
 import type { Level, LevelChoice, SubjectId, Task, TaskSource } from './typen';
@@ -137,27 +137,16 @@ export async function createSession(c: Content, level: LevelChoice, rng: () => n
   startAnswers();
   // Die richtige Antwort steht auf jedem Platz gleich oft – ohne Muster, das man lernen könnte
   const slot = slotMachine(rng);
-  if (c.list) {
-    const s = createQuizProvider(c.list.id, askDirection(c.list), rng);
-    return {
-      get records() {
-        return s.records;
-      },
-      next: () => {
-        const q = s.next();
-        return q && placeAt(q, slot());
-      },
-      answered: (q, chosen, correct) => s.answered(q, chosen, correct),
-    };
-  }
+  const place = (q: Question) => placeAt(q, slot());
+  if (c.list) return withRetry(createQuizProvider(c.list.id, askDirection(c.list), rng), place);
   const picker = createPicker({ subject: c.subject, sources: await sourcesOf(c), topics: c.topics, level, rng, ...lookups });
   const records: AnswerRecord[] = [];
   let index = 0;
-  return {
+  const session: QuizSession = {
     records,
     next() {
       const t = picker.next();
-      return t && placeAt(toQuestion(t, c.subject, index++, rng, getState().tasks[t.id]?.confusions, boardLabels), slot());
+      return t && toQuestion(t, c.subject, index++, rng, getState().tasks[t.id]?.confusions, boardLabels);
     },
     answered(q, chosen, correct) {
       const rec = recordOf(q, chosen, correct, Date.now());
@@ -166,6 +155,7 @@ export async function createSession(c: Content, level: LevelChoice, rng: () => n
       recordAnswer(rec);
     },
   };
+  return withRetry(session, place);
 }
 
 /** Feste Zahl verschiedener Fragen im Voraus (Prüfung, Duell). */

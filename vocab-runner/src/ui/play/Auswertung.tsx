@@ -2,9 +2,10 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { CHARACTERS } from '../../game/characters';
+import type { TrailDef } from '../../game/spuren';
 import { subject } from '../../lernen/faecher';
-import { topicPractice } from '../../lernen/runde';
-import { recentRate, levelInfo, levelOf, levelReward } from '../../lernen/stand';
+import { topicName, topicPractice } from '../../lernen/runde';
+import { GOALS, XP_BY_LEVEL, XP_FIXED, goalsBetween, levelInfo, levelOf, levelReward, nextGoal, recentRate } from '../../lernen/stand';
 import { testLength } from '../../lernen/testarten';
 import { STAGES, isOpen, starReward, stageById } from '../../modi/abenteuer';
 import { setPractice, type Plan } from '../../modi/plan';
@@ -14,18 +15,25 @@ import { worldDef } from '../../modi/welten';
 import type { AchievementDef } from '../../vocab/achievements';
 import { setChoice, useStore } from '../../vocab/store';
 import type { AnswerRecord, ExamResult, RunSummary } from '../../vocab/types';
-import { IconCheck, IconFlame, IconStar, IconX } from '../icons';
+import { IconBulb, IconCheck, IconClock, IconFlame, IconFocus, IconRetry, IconStar, IconX } from '../icons';
 import { num, plural } from '../kit';
 import { Badge } from '../parts/Badge';
+import { GoalMark } from '../parts/Lernziel';
 import { LevelRing } from '../parts/Level';
 import { PlacePicture } from '../parts/Orte';
 import { Treasure } from '../parts/Schatz';
+import { TrailIcon } from '../parts/Spur';
 import { back, go } from '../router';
 
 export interface RunExtras {
   plan: Plan;
   unlocks: AchievementDef[];
   xpBefore: number;
+  /** neu erreichte Lernziele und Laufspuren */
+  goals: ReturnType<typeof goalsBetween>;
+  trails: TrailDef[];
+  /** So viele Minuten am Stück gelernt: Zeit für einen Pausenhinweis (0 = keiner) */
+  rest: number;
   /** In dieser Runde hat sich eine neue Welt geöffnet */
   newWorld: boolean;
 }
@@ -103,6 +111,7 @@ export function Summary({ s, extras, onAgain, onDone }: Props) {
         </div>
       )}
       <Experience s={s} extras={extras} />
+      <Learned s={s} extras={extras} />
       <Rewards s={s} extras={extras} />
 
       {s.answers.length > 0 ? (
@@ -224,6 +233,75 @@ function Experience({ s, extras }: { s: RunSummary; extras: RunExtras }) {
   );
 }
 
+/** Was in dieser Runde beim Lernen vorangegangen ist: Umgelerntes, Schweres, Ausdauer und das nächste Lernziel. */
+function Learned({ s, extras }: { s: RunSummary; extras: RunExtras }) {
+  const topics = useStore((st) => st.profile.topics);
+  const fixed = s.answers.filter((a) => a.fixed).length;
+  const hard = s.answers.filter((a) => a.correct && a.level === 3).length;
+  const focus = s.focusRuns ?? 0;
+  // Das Lernziel, das von den gerade geübten Themen am nächsten ist
+  const near = [...new Set(s.answers.map((a) => a.topic ?? ''))]
+    .flatMap((id) => {
+      const t = topics[id];
+      const next = t && nextGoal(t);
+      const name = next && topicName(id)?.name;
+      return next && name ? [{ id, name, stage: t.goal ?? 0, next }] : [];
+    })
+    .sort((a, b) => b.next.fraction - a.next.fraction)[0];
+  const Row = ({ icon, kind, title, sub, xp }: { icon: ComponentChildren; kind: string; title: string; sub: string; xp?: number }) => (
+    <div class="row reward-row">
+      <span class={`reward-icon ${kind}`}>{icon}</span>
+      <span class="row-main">
+        <span class="row-title">{title}</span>
+        <span class="row-sub wrap">{sub}</span>
+      </span>
+      {!!xp && <span class="reward-xp">+{xp} EP</span>}
+    </div>
+  );
+  if (!(fixed || hard || focus || s.stay || near || extras.goals.length || extras.rest)) return null;
+  return (
+    <>
+      <h3 class="section-title">Dein Lernen</h3>
+      <div class="group reward-list">
+        {extras.goals.map((g) => (
+          <div class="row reward-row" key={g.id}>
+            <GoalMark stage={g.goal.stage} size={38} />
+            <span class="row-main">
+              <span class="row-title">{topicName(g.id)?.name}</span>
+              <span class="row-sub">{`Lernziel „${g.goal.name}“ erreicht`}</span>
+            </span>
+            <Coins n={g.coins} />
+          </div>
+        ))}
+        {fixed > 0 && <Row icon={<IconRetry />} kind="fixed" title={fixed === 1 ? 'Eine Frage umgelernt' : `${fixed} Fragen umgelernt`} sub="Früher falsch, jetzt gewusst" xp={fixed * XP_FIXED} />}
+        {hard > 0 && <Row icon={<IconBulb />} kind="hard" title={plural(hard, 'schwere Frage', 'schwere Fragen')} sub="Schweres bringt mehr Erfahrung" xp={hard * (XP_BY_LEVEL[3] - XP_BY_LEVEL[1])} />}
+        {focus > 0 && <Row icon={<IconFocus />} kind="focus" title={focus === 1 ? 'Fokus-Modus erreicht' : `${focus}-mal im Fokus-Modus`} sub="Mit richtigen Antworten gefüllt" />}
+        {!!s.stay && <Row icon={<IconCheck />} kind="stay" title="Drangeblieben" sub={`${s.answers.length} Fragen in einer Runde, egal ob richtig oder falsch`} xp={s.stay} />}
+        {near && (
+          <div class="row reward-row">
+            <GoalMark stage={near.stage} size={38} />
+            <span class="row-main">
+              <span class="row-title">{near.name}</span>
+              <span class="goal-bar" aria-hidden="true">
+                <i style={`width:${Math.max(4, near.next.fraction * 100).toFixed(0)}%`} />
+              </span>
+              <span class="row-sub wrap">{`Bis „${GOALS[near.next.goal.stage - 1].name}“: ${near.next.left}`}</span>
+            </span>
+          </div>
+        )}
+      </div>
+      {extras.rest > 0 && (
+        <p class="notice rest-hint">
+          <IconClock />
+          <span>
+            <b>{`${extras.rest} Minuten am Stück gelernt.`}</b> Jetzt hilft eine Pause: Verteilt bleibt mehr hängen. Alles ist gespeichert, du verpasst nichts.
+          </span>
+        </p>
+      )}
+    </>
+  );
+}
+
 function Rewards({ s, extras }: { s: RunSummary; extras: RunExtras }) {
   const profile = useStore((st) => st.profile);
   const seen = new Set<string>();
@@ -246,7 +324,7 @@ function Rewards({ s, extras }: { s: RunSummary; extras: RunExtras }) {
   const affordable = CHARACTERS.find((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
   const world = worldDef('tempel');
   const combo = s.comboCoins ?? 0;
-  if (!(earned.length || combo || affordable || levels.length || starCoins || shown.length || extras.newWorld)) return null;
+  if (!(earned.length || combo || affordable || levels.length || starCoins || shown.length || extras.newWorld || extras.trails.length)) return null;
   return (
     <>
       <h3 class="section-title">Belohnungen</h3>
@@ -323,6 +401,16 @@ function Rewards({ s, extras }: { s: RunSummary; extras: RunExtras }) {
             </span>
             {a.reward > 0 && <Coins n={a.reward} />}
           </div>
+        ))}
+        {extras.trails.map((t) => (
+          <button class="row reward-row" key={t.id} onClick={() => go({ name: 'characters', tab: 'trails' })}>
+            <TrailIcon id={t.id} size={36} />
+            <span class="row-main">
+              <span class="row-title">{`Laufspur „${t.name}“`}</span>
+              <span class="row-sub wrap">{t.how}</span>
+            </span>
+            <span class="reward-go">Ansehen</span>
+          </button>
         ))}
         {affordable && (
           <button class="row reward-row" onClick={() => go({ name: 'characters' })}>
@@ -494,6 +582,7 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
       )}
 
       <Experience s={s} extras={extras} />
+      <Learned s={s} extras={extras} />
       <Rewards s={s} extras={extras} />
 
       <div class="btn-row">

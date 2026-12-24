@@ -1,7 +1,7 @@
 // Anzeigen im Spiel: Combo, Lebenskraft des Wächters, Titelkarte vor dem Start und Ergebnisruf am Ziel.
 import type { HudState } from '../../game/engine';
 import type { Plan } from '../../modi/plan';
-import { IconFlame } from '../icons';
+import { IconFlame, IconFocus } from '../icons';
 import { MODE_COLORS, ModeTile } from '../symbole';
 
 export interface Toast<T> {
@@ -9,17 +9,36 @@ export interface Toast<T> {
   data: T;
 }
 
-/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10, 4 (goldene Serie) ab 30 in Folge. */
-const comboLevel = (streak: number) => (streak >= 30 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0);
+/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 2, 1 ab 2, 2 ab 5, 3 ab 10, 4 (goldene Serie) ab 30 in Folge. */
+const comboLevel = (streak: number) => (streak >= 30 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 2 ? 1 : 0);
 
 /** Combo-Anzeige unten rechts: Flamme, Anzahl in Folge, Multiplikator und Weg bis zur nächsten Combo-Stufe. */
-export function Combo({ hud, lost }: { hud: HudState; lost: Toast<number> | null }) {
+export function Combo({ hud, lost, retry }: { hud: HudState; lost: Toast<number> | null; retry: boolean }) {
   const showLost = !!lost && hud.streak === 0;
-  if (hud.streak === 0 && !showLost) return null;
+  // Die unterbrochene Serie ist nicht weg: Sie wartet auf die zweite Chance
+  const waiting = retry ? hud.saved : 0;
+  if (hud.streak === 0 && waiting && !showLost)
+    return (
+      <div class="hud-combo waiting" key="waiting" aria-label={`Serie von ${waiting} wartet auf die zweite Chance`}>
+        <IconFlame class="combo-flame" />
+        <span class="combo-count">{waiting}</span>
+        <span class="combo-meta">
+          <span class="combo-label">wartet</span>
+          <span class="combo-next">auf die zweite Chance</span>
+          <FocusMeter focus={hud.focus} />
+        </span>
+      </div>
+    );
+  if (hud.streak === 0 && !showLost)
+    return hud.focus?.filled && hud.focus.filled < hud.focus.need ? (
+      <div class="hud-combo only-focus" key="focus">
+        <FocusMeter focus={hud.focus} />
+      </div>
+    ) : null;
   const streak = showLost ? lost!.data : hud.streak;
   const level = showLost ? 0 : comboLevel(streak);
   const pct = showLost ? 0 : ((streak - hud.comboPrev) / Math.max(1, hud.comboNext - hud.comboPrev)) * 100;
-  const label = showLost ? 'Combo vorbei' : streak >= 3 ? 'Combo' : 'in Folge';
+  const label = showLost ? (retry ? 'Serie pausiert' : 'Serie zu Ende') : streak >= 2 ? 'Combo' : 'richtig';
   return (
     <div class={`hud-combo level-${level}${showLost ? ' lost' : ''}`} key={showLost ? `lost-${lost!.id}` : 'combo'} aria-label={`${streak} richtig in Folge`}>
       <IconFlame class="combo-flame" />
@@ -34,9 +53,23 @@ export function Combo({ hud, lost }: { hud: HudState; lost: Toast<number> | null
         <span class="combo-bar">
           <i style={`width:${pct.toFixed(1)}%`} />
         </span>
-        {!showLost && <span class="combo-next">noch {hud.comboNext - streak} bis Combo {hud.comboNext}</span>}
+        {!showLost && <span class="combo-next">{waiting ? `+${waiting} mit zweiter Chance` : `noch ${hud.comboNext - streak} bis Combo ${hud.comboNext}`}</span>}
+        <FocusMeter focus={hud.focus} />
       </span>
     </div>
+  );
+}
+
+/** Weg zum Fokus-Modus: ein Feld je richtiger Antwort. Erscheint, sobald das erste gefüllt ist. */
+function FocusMeter({ focus }: { focus: HudState['focus'] }) {
+  if (!focus?.filled || focus.filled >= focus.need) return null;
+  return (
+    <span class={`hud-focus${focus.need - focus.filled === 1 ? ' close' : ''}`} role="img" aria-label={`Fokus-Modus: ${focus.filled} von ${focus.need} richtigen Antworten`}>
+      <IconFocus />
+      {Array.from({ length: focus.need }, (_, i) => (
+        <i key={i} class={i < focus.filled ? 'on' : ''} />
+      ))}
+    </span>
   );
 }
 

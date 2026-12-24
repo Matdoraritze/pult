@@ -104,6 +104,8 @@ export class Spawner {
   private nextId = 1;
   /** Ab hier darf das nächste Power-up liegen. */
   private nextPowerS: number;
+  /** Fokus-Modus: Neue Reihen bestehen nur aus Münzen */
+  calm = false;
   readonly keepPath: boolean;
   readonly withPowers: boolean;
   readonly withKeys: boolean;
@@ -159,6 +161,15 @@ export class Spawner {
     return out;
   }
 
+  /** Goldregen: Münzen in Wellen auf allen drei Spuren. Der Abschnitt wird frei geräumt (Ergebnis: entfernte Hindernisse). */
+  goldRain(s0: number, s1: number, playerS: number, spacing: number): Obstacle[] {
+    const gone = this.clear(s0 - 2, s1 + 4, playerS);
+    this.coins = this.coins.filter((c) => c.taken || c.s < s0 - 1 || c.s > s1 + 1);
+    for (let i = 0; s0 + i * spacing <= s1; i++)
+      for (const lane of [0, 1, 2]) this.coins.push({ id: this.nextId++, s: s0 + i * spacing, lane, y: COIN_Y + 0.28 * (1 + Math.sin(i * 0.75 + lane * 1.4)), taken: false, bonus: true });
+    return gone;
+  }
+
   private place(kind: ObstacleKind, lane: number, s: number, len = SPEC[kind].len, k = 0): Obstacle {
     const o: Obstacle = { id: this.nextId++, kind, lane, s, len, k, variant: Math.floor(this.rng() * 4), hit: false };
     this.obstacles.push(o);
@@ -193,6 +204,17 @@ export class Spawner {
       if (this.withKeys && !this.keyDone && ks < zone.s0 - 1) this.keys.push({ id: this.nextId++, s: ks, lane: this.pathLane, y: POWER_Y, taken: false });
       this.gentle = true;
       this.keyDone = false;
+      return;
+    }
+
+    if (this.calm) {
+      // freie Bahn: Münzen in wechselnden Spuren, sonst nichts
+      const lane = Math.min(2, Math.max(0, this.pathLane + Math.floor(rng() * 3) - 1));
+      if (this.blockedUntil[lane] < s0 && this.keepClearUntil[lane] < s0) this.trail(lane, s0 + 2.5, s - 1);
+      this.path.push({ s, lane, action: 'none' });
+      this.pathLane = lane;
+      this.gentle = true;
+      this.frontier = s;
       return;
     }
 

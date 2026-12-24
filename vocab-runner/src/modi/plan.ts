@@ -59,6 +59,7 @@ export const bossStrength = (wins: number) => 120 + 20 * Math.min(8, wins);
 /** Merkt sich nebenbei, welche Fragen gestellt wurden. */
 function remember(session: QuizSession, asked: Question[]): QuizSession {
   return {
+    retry: session.retry,
     get records() {
       return session.records;
     },

@@ -2,7 +2,7 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Engine } from '../../game/engine';
 import { testSize } from '../../lernen/runde';
-import { dayStreak, levelInfo } from '../../lernen/stand';
+import { lastWeek, levelInfo } from '../../lernen/stand';
 import { testLength } from '../../lernen/testarten';
 import { subject } from '../../lernen/faecher';
 import { totalStars, STAGES } from '../../modi/abenteuer';
@@ -14,7 +14,7 @@ import { flush, useStore } from '../../vocab/store';
 import type { VocabList } from '../../vocab/types';
 import { CHARACTERS } from '../../game/characters';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
-import { IconChart, IconChest, IconChevron, IconFlame, IconGear, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
+import { IconChart, IconChest, IconChevron, IconGear, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
 import { Sheet, num, plural } from '../kit';
 import { LevelRing } from '../parts/Level';
 import { WorldPicker } from '../parts/Orte';
@@ -48,7 +48,8 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
   const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
   const found = TREASURES.filter((t) => profile.treasures[t.id]).length;
   const level = levelInfo(profile.xp);
-  const days = dayStreak(profile.days, Date.now());
+  const week = lastWeek(profile.days, Date.now());
+  const learned = week.filter(Boolean).length;
   // Hinweis-Punkt: eine neue Figur ist bezahlbar
   const canUnlock = CHARACTERS.some((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
   const m = mode(profile.choice.mode);
@@ -75,10 +76,11 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
             <i class="coin" />
             <span class="tabular">{num(profile.coins)}</span>
           </span>
-          {days > 1 && (
-            <span class="pill-stat day-streak" title={`${days} Tage in Folge gelernt`}>
-              <IconFlame class="pill-icon" />
-              <span class="tabular">{days}</span>
+          {learned > 0 && (
+            <span class="pill-stat week-dots" role="img" aria-label={`In den letzten 7 Tagen an ${learned} ${learned === 1 ? 'Tag' : 'Tagen'} gelernt`} title={`An ${learned} der letzten 7 Tage gelernt`}>
+              {week.map((on, i) => (
+                <i key={i} class={on ? 'on' : ''} />
+              ))}
             </span>
           )}
         </div>

@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { cardText, type Measure } from '../../game/view/board-text';
 import { softHyphens } from '../../game/view/silben';
-import { IconCheck, IconSound, IconX } from '../icons';
+import { IconCheck, IconRetry, IconSound, IconX } from '../icons';
 
 export interface QView {
   id: number;
@@ -24,6 +24,12 @@ export interface QView {
   pair: boolean;
   /** Hörmodus: Das Wort wird vorgelesen und erst auf Wunsch (oder wenn nichts zu hören ist) gezeigt */
   listen?: boolean;
+  /** zweite Chance: Diese Frage ging vorhin daneben */
+  again?: boolean;
+  /** Nach einer falschen Antwort kommt die Frage in dieser Runde noch einmal */
+  retry?: boolean;
+  /** Erfahrung für diese Antwort */
+  xp?: number;
 }
 
 /** Zustand des Vorlesens zur aktuellen Frage. */
@@ -79,7 +85,7 @@ export const isLongCard = (q: QView) => !q.result && q.full.some((a) => a.length
 export function QuestionCard({ q, lane, hear, onSize }: { q: QView; lane: number; hear?: Hearing; onSize: (bottom: number, side: number) => void }) {
   const rows = q.full.some((a) => a.length > LONG_ANSWER);
   const size = q.prompt.length > 84 ? ' tiny' : q.prompt.length > 40 ? ' small' : '';
-  const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}${rows ? ' rows' : ''}${size}`;
+  const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}${q.again && !q.result ? ' again' : ''}${rows ? ' rows' : ''}${size}`;
   const question = !q.caption.trim().endsWith('?') && !/[?.!:…]$/.test(q.prompt.trim());
   // Gekürzt wird nur auf der Tafel, hier steht jede Antwort ganz
   const answers = useMemo(() => q.full.map((a) => cardText(cardWidth, a, q.lang)), [q.labels]);
@@ -122,7 +128,8 @@ export function QuestionCard({ q, lane, hear, onSize }: { q: QView; lane: number
       <div class={cls} role="status" aria-live="polite">
         <div class="q-result">
           {good ? <IconCheck /> : <IconX />}
-          {good ? 'Richtig' : 'Nicht ganz'}
+          {good ? (q.again ? 'Jetzt sitzt es' : 'Richtig') : q.again ? 'Noch nicht ganz' : 'Nicht ganz'}
+          {!!q.xp && <span class="q-xp">+{q.xp} EP</span>}
         </div>
         <div class="q-answer">
           {q.pair ? (
@@ -141,11 +148,23 @@ export function QuestionCard({ q, lane, hear, onSize }: { q: QView; lane: number
           </div>
         )}
         {!good && q.explain && <div class="q-explain">{q.explain}</div>}
+        {!good && q.retry && (
+          <div class="q-retry">
+            <IconRetry />
+            Kommt gleich noch einmal
+          </div>
+        )}
       </div>
     );
   }
   return (
     <div class={cls} role="status" aria-live="polite" ref={card}>
+      {q.again && (
+        <span class="q-again">
+          <IconRetry />
+          Zweite Chance
+        </span>
+      )}
       <div class="q-caption">{q.caption}</div>
       {(!hear || hear.shown) && (
         <div class="q-word" ref={word}>

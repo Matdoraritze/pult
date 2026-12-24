@@ -2,9 +2,10 @@
 // Alles bleibt lokal im Browser (IndexedDB, notfalls localStorage). Kein Konto, kein Server.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../game/characters';
+import { TRAIL_IDS, newTrails, type TrailDef, type TrailId } from '../game/spuren';
 import { SUBJECTS, topicById } from '../lernen/faecher';
 import { KIND_NAMES, type Card, type CardKind, type Material, type MaterialTopic, type Page } from '../lernen/material';
-import { addToDay, levelOf, levelReward, updateTopic, xpForAnswer, xpFromHistory, type DayStats, type TopicStats } from '../lernen/stand';
+import { XP_FIXED, addToDay, goalCoins, levelOf, levelReward, stayXp, updateTopic, xpForAnswer, xpFromHistory, type DayStats, type TopicStats } from '../lernen/stand';
 import { TEST_LENGTHS, TEST_LEVELS } from '../lernen/testarten';
 import type { LevelChoice, SubjectId } from '../lernen/typen';
 import { isOpen, reached, stageById, starReward } from '../modi/abenteuer';
@@ -17,7 +18,7 @@ import { sampleList } from './sample';
 import { applyAnswer } from './srs';
 import { tidy, uid } from './text';
 import { DEFAULT_CHOICE, DEFAULT_SETTINGS, defaultProfile } from './types';
-import type { AnswerRecord, Choice, ExamResult, HighscoreEntry, LangCode, ModeResult, Profile, RunSummary, Settings, VocabEntry, VocabList, WordStats } from './types';
+import type { AnswerRecord, Choice, ExamResult, HighscoreEntry, LangCode, ModeResult, Profile, RunNote, RunSummary, Settings, VocabEntry, VocabList, WordStats } from './types';
 
 export interface State {
   ready: boolean;
@@ -33,6 +34,7 @@ const MAX_TEXT = 160;
 const MAX_MISTAKES = 150;
 const MAX_HIGHSCORES = 10;
 const MAX_EXAMS = 30;
+const MAX_RUNS = 30;
 /** Mehr Aufgaben behält der Lernstand nicht (die am längsten nicht gesehenen fallen heraus). */
 const MAX_TASKS = 3000;
 
@@ -185,7 +187,7 @@ function cleanTopics(v: unknown): Record<string, TopicStats> {
   for (const [id, x] of record(v)) {
     const t = x as Partial<TopicStats> | null;
     if (!t || !num0(t.seen)) continue;
-    out[id] = { seen: num0(t.seen), correct: num0(t.correct), skill: Math.min(1, num0(t.skill)), recent: String(t.recent ?? '').replace(/[^01]/g, '').slice(-30), last: num0(t.last) };
+    out[id] = { seen: num0(t.seen), correct: num0(t.correct), skill: Math.min(1, num0(t.skill)), recent: String(t.recent ?? '').replace(/[^01]/g, '').slice(-30), last: num0(t.last), ...(num0(t.days) ? { days: num0(t.days) } : {}), ...(t.goal === 1 || t.goal === 2 || t.goal === 3 ? { goal: t.goal } : {}) };
   }
   return out;
 }
@@ -212,6 +214,12 @@ const cleanExams = (v: unknown): ExamResult[] =>
     }))
     .slice(0, MAX_EXAMS);
 
+const cleanRuns = (v: unknown): RunNote[] =>
+  (Array.isArray(v) ? (v as (Partial<RunNote> | null)[]) : [])
+    .filter((r): r is Partial<RunNote> => !!r && num0(r.correct) + num0(r.wrong) > 0)
+    .map((r) => ({ at: num0(r.at), mode: oneOf(r.mode, MODE_IDS, 'lauf'), subject: oneOf(r.subject, SUBJECT_IDS, 'vokabeln'), correct: num0(r.correct), wrong: num0(r.wrong) }))
+    .slice(-MAX_RUNS);
+
 /** Gespeichertes Profil mit den Standardwerten auffüllen – ältere Spielstände bleiben gültig. */
 function mergeProfile(p: Partial<Profile> | undefined): Profile {
   const d = defaultProfile();
@@ -230,9 +238,16 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
   const top = num0(p.highscore);
   if (!highscores.length && top) highscores.push({ score: top, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
   const worlds = WORLD_IDS.filter((w) => w === 'stadt' || strings(p.worlds).includes(w));
+  const trails: TrailId[] = ['keine', ...TRAIL_IDS.filter((t) => t !== 'keine' && strings(p.trails).includes(t))];
   return {
     ...d,
     ...p,
+    fixed: num0(p.fixed),
+    hard: num0(p.hard),
+    focusRuns: num0(p.focusRuns),
+    trails,
+    trail: oneOf(p.trail, trails, 'keine'),
+    runs: cleanRuns(p.runs),
     // Ältere Spielstände kannten keine Erfahrung: Sie ergibt sich aus dem, was schon geschafft ist
     xp: typeof p.xp === 'number' && Number.isFinite(p.xp) ? Math.max(0, p.xp) : xpFromHistory({ correct: num0(p.correct), wrong: num0(p.wrong), gamesPlayed: num0(p.gamesPlayed) }),
     choice: cleanChoice(p.choice, worlds),
@@ -479,18 +494,25 @@ export function recordAnswer(rec: AnswerRecord): number {
   const entry = l?.entries.find((e) => e.id === rec.entryId);
   const level = rec.level ?? wordLevel(entry?.stats);
   answerStreak = rec.correct ? answerStreak + 1 : 0;
-  const xp = xpForAnswer(rec.correct, level, answerStreak);
   const subject = rec.subject ?? 'vokabeln';
   const topic = rec.topic ?? (rec.listId ? `liste.${rec.listId}` : '');
+  const known = entry ? entry.stats : state.tasks[rec.entryId];
+  // Box 0 mit Fehlern heißt: Beim letzten Mal war es falsch
+  const fixed = rec.correct && !!known && known.wrong > 0 && known.box === 0;
+  if (fixed) rec.fixed = true;
+  const xp = xpForAnswer(rec.correct, level, answerStreak) + (fixed ? XP_FIXED : 0);
   const at = rec.at || Date.now();
+  const stats = topic ? updateTopic(p.topics[topic], rec.correct, level, at) : null;
   const profile: Profile = {
     ...p,
     correct: p.correct + (rec.correct ? 1 : 0),
     wrong: p.wrong + (rec.correct ? 0 : 1),
     mistakes: rec.correct ? p.mistakes : [rec, ...p.mistakes].slice(0, MAX_MISTAKES),
+    fixed: p.fixed + (fixed ? 1 : 0),
+    hard: p.hard + (rec.correct && level === 3 ? 1 : 0),
     xp: p.xp + xp,
     days: addToDay(p.days, at, { correct: rec.correct ? 1 : 0, wrong: rec.correct ? 0 : 1, xp }),
-    ...(topic ? { topics: { ...p.topics, [topic]: updateTopic(p.topics[topic], rec.correct, level, at) } } : {}),
+    ...(topic ? { topics: { ...p.topics, [topic]: stats! }, coins: p.coins + goalCoins(p.topics[topic]?.goal ?? 0, stats!.goal ?? 0) } : {}),
     ...(p.subjects.includes(subject) ? {} : { subjects: [...p.subjects, subject] }),
   };
   if (l) {
@@ -527,6 +549,19 @@ export function grantAchievements(run?: RunProgress): AchievementDef[] {
   }
   commit({ profile: { ...p, achievements, coins: p.coins + coins } }, ['profile']);
   return reached;
+}
+
+/** Laufspuren freischalten, deren Bedingung jetzt erfüllt ist. bestStreak: Serie der laufenden Runde */
+export function grantTrails(bestStreak = 0): TrailDef[] {
+  const p = state.profile;
+  const got = newTrails(bestStreak > p.bestStreak ? { ...p, bestStreak } : p);
+  if (got.length) commit({ profile: { ...p, trails: [...p.trails, ...got.map((t) => t.id)] } }, ['profile']);
+  return got;
+}
+
+export function chooseTrail(id: TrailId) {
+  const p = state.profile;
+  if (p.trails.includes(id)) commit({ profile: { ...p, trail: id } }, ['profile']);
 }
 
 /** Ergebnis eines Spielmodus verbuchen: Schätze, Sterne, Bestwerte. Gibt die Ergänzungen fürs Profil und Münzen zurück. */
@@ -585,7 +620,9 @@ function levelUps(p: Profile, before: number, stars: Profile['adventure']): { co
 
 /** Ende eines Laufs: Highscore, Münzen, Zähler, Bestenliste, Erfolge. */
 export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'rank'>): RunSummary {
-  const p = state.profile;
+  const stay = stayXp(run.answers.length);
+  const p = { ...state.profile, xp: state.profile.xp + stay };
+  const at = run.endedAt || Date.now();
   const mode = run.mode ?? 'lauf';
   // Punkte vergleichen lassen sich nur Läufe mit denselben Regeln: In die Bestenliste kommt der freie Lauf
   const ranked = mode === 'lauf';
@@ -599,7 +636,7 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'r
   }
   const kinds = new Set([...p.powerKinds, ...(run.powerKinds ?? [])]);
   const { patch, coins, result } = bookResult(p, mode, run.result);
-  const levelBefore = run.levelBefore ?? levelOf(p.xp);
+  const levelBefore = run.levelBefore ?? levelOf(state.profile.xp);
   const up = levelUps(p, levelBefore, patch.adventure ?? p.adventure);
   commit(
     {
@@ -618,7 +655,9 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'r
         powerKinds: [...kinds],
         shieldSaves: p.shieldSaves + (run.shieldSaves ?? 0),
         combos: p.combos + (run.combos ?? 0),
-        days: addToDay(p.days, run.endedAt || Date.now(), { runs: 1 }),
+        focusRuns: p.focusRuns + (run.focusRuns ?? 0),
+        days: addToDay(p.days, at, { runs: 1, xp: stay }),
+        runs: run.correct + run.wrong ? [...p.runs, { at, mode, subject: run.subject ?? 'vokabeln', correct: run.correct, wrong: run.wrong }].slice(-MAX_RUNS) : p.runs,
         modes: p.modes.includes(mode) ? p.modes : [...p.modes, mode],
         highscores,
         onboarded: true,
@@ -626,8 +665,9 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'r
     },
     ['profile'],
   );
+  grantTrails();
   const unlocked = grantAchievements().map((a) => a.id);
-  const summary: RunSummary = { ...run, newHighscore, unlocked, rank, levelBefore, ...(result ? { result } : {}) };
+  const summary: RunSummary = { ...run, ...(stay ? { stay, xp: (run.xp ?? 0) + stay } : {}), newHighscore, unlocked, rank, levelBefore, ...(result ? { result } : {}) };
   commit({ profile: { ...state.profile, lastRun: { ...summary, answers: summary.answers.slice(0, 60) } } }, ['profile']);
   void flush();
   return summary;
@@ -742,6 +782,8 @@ export function resetStats() {
         adventure: p.adventure,
         modes: p.modes,
         subjects: p.subjects,
+        trails: p.trails,
+        trail: p.trail,
       },
       tasks: {},
       lists: state.lists.map((l) => ({ ...l, entries: l.entries.map(({ stats: _s, ...e }) => e) })),
