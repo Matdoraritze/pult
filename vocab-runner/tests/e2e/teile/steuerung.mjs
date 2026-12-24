@@ -1,5 +1,5 @@
 // Handy: Start, Steuerung mit Tasten und Wischen, Fragen und Tore, Pause.
-import { PHONE, assert, check, clearTrack, focus, info, record, recorded, shot, sleep, swipe, until, watch } from '../lib.mjs';
+import { MOVE, PHONE, assert, check, clearTrack, focus, info, record, recorded, shot, sleep, swipe, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const phone = await browser.newContext(PHONE);
@@ -60,7 +60,7 @@ export default async function ({ browser, BASE }) {
       const r = await recorded(page);
       return r.airAt > 0 && r.maxY > 0.4 && r;
     }, 1200, 'kein Sprung');
-    await until(async () => !(await info(page)).airborne, 2500, 'keine Landung');
+    await until(async () => !(await info(page)).airborne, MOVE, 'keine Landung');
     await record(page);
     await page.keyboard.press('ArrowDown');
     await until(async () => (await recorded(page)).slideAt > 0, 1200, 'kein Rutschen');
@@ -86,7 +86,7 @@ export default async function ({ browser, BASE }) {
       return r.airAt > 0 && r;
     }, 1200, 'Wischen nach oben springt nicht');
     assert(up.airAt < upEnd, 'Sprung erst beim Loslassen statt während des Wischens');
-    await until(async () => !(await info(page)).airborne, 2500, 'keine Landung');
+    await until(async () => !(await info(page)).airborne, MOVE, 'keine Landung');
     await record(page);
     const downEnd = await swipe(cdp, 0, 120);
     const down = await until(async () => {
@@ -143,7 +143,7 @@ export default async function ({ browser, BASE }) {
     assert((await info(page)).P === p0, 'läuft in der Pause weiter');
     await shot(page, '05-pause');
     await page.getByRole('button', { name: 'Weiter' }).click();
-    await until(async () => (await info(page)).P > p0 + 1, 3000, 'läuft nach der Pause nicht weiter');
+    await until(async () => (await info(page)).P > p0 + 1, MOVE, 'läuft nach der Pause nicht weiter');
   });
 
   await check('Steuerung: keine Fehler in der Konsole, keine fehlenden Dateien', async () => {

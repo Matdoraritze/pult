@@ -199,7 +199,7 @@ export default async function ({ browser, BASE }) {
     assert(n >= 4, `nur ${n} Erfolge`);
     await page.getByRole('button', { name: /^Erfolge/ }).click();
     const done = page.locator('.trophy:not(.locked)');
-    await until(async () => (await done.count()) === n, 4000, `${await done.count()} statt ${n} Abzeichen`);
+    await until(async () => (await done.count()) === n, 4000, async () => `${await done.count()} statt ${n} Abzeichen`);
     await shotSettled(page, '16-erfolge');
     await page.getByRole('button', { name: /^Erste Combo/ }).click();
     await page.getByText(/^Freigeschaltet am/).waitFor({ timeout: 3000 });

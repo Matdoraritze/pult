@@ -88,8 +88,13 @@ export async function until(fn, ms, msg) {
     if (last) return last;
     await sleep(80);
   }
-  throw new Error(`${msg} (nach ${ms / 1000} s)`);
+  throw new Error(`${typeof msg === 'function' ? await msg() : msg} (nach ${ms / 1000} s)`);
 }
+/**
+ * So lange darf eine Bewegung der Figur höchstens brauchen (ms). Unter Last vergeht hier nur ein Viertel der Spielzeit,
+ * ein Sprung dauert dann drei Sekunden. Wie schnell Eingaben wirken, prüft der Teil „steuerung“ im Takt des Spiels.
+ */
+export const MOVE = 12000;
 
 export const shot = (page, name) => page.screenshot({ path: join(OUT, `${name}.png`) });
 /** Bildschirmfoto einer Seite, sobald sie fertig eingeblendet ist. */

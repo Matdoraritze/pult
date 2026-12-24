@@ -77,7 +77,7 @@ export default async function ({ browser, BASE }) {
       await until(async () => {
         got.push(...(await played()));
         return keys.every((k) => got.some((x) => k.test(x)));
-      }, 12000, `${name} klingt nicht (gehört: ${[...new Set(got)].join(', ') || 'nichts'})`);
+      }, 20000, () => `${name} klingt nicht (gehört: ${[...new Set(got)].join(', ') || 'nichts'})`);
       all.push(name);
     };
     const e = (fn, arg) => page.evaluate(fn, arg);
@@ -86,7 +86,10 @@ export default async function ({ browser, BASE }) {
       window.__free = setInterval(() => (window.__engine.sim.spawner.obstacles.length = 0), 20);
     });
     await hurry(page);
-    await heard('Spurwechsel', [/^lane/], () => page.keyboard.press('ArrowRight'));
+    await heard('Spurwechsel', [/^lane/], async () => {
+      // Die Figur läuft auf der Spur los, auf der sie am Startbildschirm war – das kann auch die rechte sein
+      await page.keyboard.press((await info(page)).lane === 2 ? 'ArrowLeft' : 'ArrowRight');
+    });
     await heard('Sprung und Landung', [/^jump/, /^land/], () => page.keyboard.press('ArrowUp'));
     await heard('Rutschen', [/^slide/], () => page.keyboard.press('ArrowDown'));
     await heard('Schritte', [/^step/], () => sleep(1));

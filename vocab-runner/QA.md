@@ -233,8 +233,10 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 
 - [x] Die reichere Welt kostet keine Lesezeit. Auf dem Handy im Hochformat sind die Tore eher etwas früher lesbar als in
   Version 2, im Querformat praktisch gleich früh.
-- [x] Der Browser-Test misst das dauerhaft mit festen Wörtern, je nach Strecke: bei 16 m/s 3,2 bis 3,6 s vorher lesbar,
-  bei 19 m/s 2,7 bis 3,2 s, im Querformat 2,9 bis 3,1 s.
+- [x] Der Browser-Test misst das dauerhaft und prüft jedes Tor einzeln. Wie früh es lesbar ist, hängt vom Platz ab: In
+  Tunnel und Bahnhof können die Tafeln in der Ferne kaum größer werden, ohne in Wände und Leuchten zu ragen. Kleinste
+  Werte aus zwölf Strecken mit 132 Toren: im Freien 3,6 s vorher bei 16 m/s und 3,1 s bei 19 m/s, auf der Brücke 3,3 s
+  und 2,7 s, in Tunnel und Bahnhof 2,6 s und 2,1 s.
 - [x] Antworttafeln liegen vor Laternen und Masten (Bildschirmfotos geprüft). Die Fragekarte verdeckt sie weder im
   Hoch- noch im Querformat (e2e: höchstens 10 % einer Tafel erlaubt).
 - [x] Die Schrift passt immer auf die Tafel. Lange Wörter werden an der Fuge oder zwischen zwei Silben getrennt

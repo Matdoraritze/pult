@@ -60,7 +60,7 @@ export default async function ({ browser, BASE }) {
             const t = (g.s - e.sim.P) / Math.max(1, e.sim.speed);
             // Höhe der Großbuchstaben der kleinsten Schrift in CSS-Pixeln
             const px = e.gates.screenTextPx(g, g.s - e.sim.P + e.rig.followDistance, e.rig.cam.fov, H);
-            const o = seen.get(g.id) ?? { t8: 0, t11: 0, done: false };
+            const o = seen.get(g.id) ?? { room: e.gates.find(g)?.room ?? 0, t8: 0, t11: 0, done: false };
             if (!o.t8 && px >= 8) o.t8 = t;
             if (!o.t11 && px >= 11) o.t11 = t;
             if (t < 0.3) o.done = true;
@@ -74,16 +74,27 @@ export default async function ({ browser, BASE }) {
       window.__draw(true);
       return out;
     });
-    const med = (gates, k) => gates.map((g) => g[k]).sort((a, b) => a - b)[Math.floor(gates.length / 2)];
-    const worst = (gates, k) => Math.min(...gates.map((g) => g[k]));
+    // Wie früh ein Tor lesbar ist, hängt vom Platz ab: In Tunnel und Bahnhof dürfen die Tafeln in der Ferne kaum wachsen,
+    // auf der Brücke etwas, im Freien am meisten (World.signRoom). Darum gilt für jedes Tor die Grenze seiner Stelle,
+    // knapp unter dem kleinsten Wert aus zwölf Strecken mit 132 Toren. Je Zeile: ab hier lesbar, ab hier groß (s vorher).
+    const LIMITS = [
+      { place: 'im Freien', room: 1.6, t8: [3.4, 2.9], t11: [2.5, 2.0] },
+      { place: 'Brücke', room: 1.4, t8: [3.1, 2.5], t11: [2.1, 1.65] },
+      { place: 'Tunnel und Bahnhof', room: 1.1, t8: [2.5, 1.95], t11: [1.65, 1.25] },
+    ];
     const notes = [];
     for (const [i, p] of r.phases.entries()) {
       assert(p.gates.length >= 4, `nur ${p.gates.length} Tore`);
-      const t8 = med(p.gates, 't8');
-      const t11 = med(p.gates, 't11');
-      notes.push(`${p.speed.toFixed(0)} m/s: ab ${t8.toFixed(2)} s lesbar (längstes Wort ${worst(p.gates, 't8').toFixed(2)} s), ab ${t11.toFixed(2)} s groß`);
-      // je Tempo nur wenige Tore auf zufälliger Strecke: etwas Spielraum unter den Medianen der großen Messung (QA.md)
-      assert(t8 >= (i ? 2.4 : 3) && t11 >= (i ? 1.65 : 2.2), `zu spät lesbar – ${notes.at(-1)}`);
+      const parts = [];
+      for (const [n, l] of LIMITS.entries()) {
+        const gates = p.gates.filter((g) => g.room >= l.room && (!n || g.room < LIMITS[n - 1].room));
+        if (!gates.length) continue;
+        const [t8, t11] = ['t8', 't11'].map((k) => Math.min(...gates.map((g) => g[k])));
+        parts.push(`${l.place} ${t8.toFixed(2)} s (groß ${t11.toFixed(2)} s)`);
+        assert(t8 >= l.t8[i] && t11 >= l.t11[i], `zu spät lesbar bei ${p.speed.toFixed(0)} m/s – ${parts.at(-1)}`);
+      }
+      assert(p.gates.every((g) => g.room >= 1.1), 'Tor ohne Platzangabe');
+      notes.push(`${p.speed.toFixed(0)} m/s: ${parts.join(', ')}`);
     }
     assert(r.end.geo <= r.start.geo + 6 && r.end.tex <= r.start.tex + 2, `Grafikspeicher wächst: ${JSON.stringify([r.start, r.end])}`);
     // einfachste Grafikstufe (Handy ohne schnelle Grafik); gemessen auf vier Strecken über je 2,5 km: höchstens 244 000
