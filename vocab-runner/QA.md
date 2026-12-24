@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 24.12.2026, Version 4.2.0
+**Stand:** 24.12.2026, Version 5.0.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 27 Dateien) | 451 von 451 bestanden |
-| Build (`npm run build`) | bestanden: JS 1,43 MB (457 kB gzip), CSS 83 kB (19 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | alle 87 Prüfungen in 13 Teilen bestanden, auf zufälligen Strecken |
+| Unit-Tests (`npm test`, 30 Dateien) | 522 von 522 bestanden |
+| Build (`npm run build`) | bestanden: JS 1,63 MB (531 kB gzip), CSS 90 kB (20 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | alle 91 Prüfungen in 13 Teilen bestanden, auf zufälligen Strecken |
 
 ## Grafik
 
@@ -59,6 +59,8 @@ Tageszeit.
   mit langsamem Netz und ohne Netz).
 - [x] Entzieht das Gerät die 3D-Grafik (knapper Speicher, App im Hintergrund), pausiert der Lauf mit einer Meldung. Das
   Bild kommt von selbst zurück, Punkte und Münzen bleiben (e2e).
+- [x] Auch die Lichtwelle einer großen Combo blitzt im dunklen Tunnel nicht auf: Der Browser-Test löst sie kurz vor jeder
+  Ausfahrt absichtlich aus, die Helligkeit ändert sich von Bild zu Bild um höchstens 2,1 %.
 - [x] Endet eine Runde im Tunnel, steht die Figur auf dem Startbildschirm wieder im Freien (e2e).
 
 ### Bewegungen
@@ -88,6 +90,9 @@ Das erste Bild steht nach 4,2 bis 4,6 s (Niedrig) und 5,7 s (Hoch). Version 3 br
 4,1 s und 5,0 s: Fächer und Spielmodi bringen rund 100 kB mehr mit.
 
 Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
+
+Version 5 im direkten Vergleich mit 4.2 (dieselbe Strecke, gleichzeitig gemessen, Stufe Hoch): 3,53 statt 3,54 ms je Bild,
+91 statt 89 Zeichenaufrufe. Lichtwellen, Ballons, Laternen und Laufspuren kosten also praktisch nichts.
 
 - [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 2,5 km gemessen).
 - [x] Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Lichtschein und Lichtstrahlen, zuletzt gilt die
@@ -131,6 +136,8 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
   (Unit-Tests mit acht Texten aus Geschichte, Biologie, Chemie und Geografie).
 - [x] Jede Frage hat drei verschiedene Antworten, genau eine richtige und zwei plausible aus demselben Stoff. Fragen, die ihre
   Lösung verraten oder doppelt sind, fallen weg (Unit-Tests über alle erzeugten Fragen).
+- [x] Falsche Antworten kommen zuerst aus dem Material. Reicht es nicht, ergänzt die App Begriffe aus dem Fach, zu dem der
+  Text gehört, auch wenn ein anderes gewählt ist (Unit-Tests).
 - [x] Die richtige Antwort liegt zufällig und gleich oft links, in der Mitte und rechts, nie nach festem Muster (Unit-Test).
 - [x] Abdeckung: Jedes Thema zeigt gefundene und abgefragte Inhalte und nennt die fehlenden. Schlecht lesbare Stellen stehen
   dabei (Unit-Tests und e2e).
@@ -333,6 +340,9 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Änderungen werden sofort gespeichert, nicht erst nach einer Wartezeit.
 - [x] Spielstände aus Version 1, 2 und 3 bleiben vollständig erhalten. Beschädigte Werte führen nie zu einem kaputten Profil
   (Unit-Tests).
+- [x] Umstieg von der veröffentlichten 4.2.0 auf 5.0.0 mit einem dort erspielten Stand samt eigenem Material: Alle
+  gespeicherten Felder sind gleich, das alte Material lässt sich weiter spielen (mit beiden fertigen Versionen im Browser
+  geprüft).
 - [x] Umstieg von 3.0.0 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
   Einstellungen sind Feld für Feld gleich. Die neue Version erscheint schon beim ersten Öffnen (mit beiden fertigen
   Versionen im Browser geprüft).
@@ -372,14 +382,14 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 ## Plattform und Veröffentlichung
 
 - [x] Die App läuft unter einem Unterpfad (`/pult/vocab-runner/`), alle Pfade sind relativ (e2e).
-- [x] Start ohne Netz über den Service Worker (e2e). Beim ersten Besuch werden 4,9 MB für beide Welten vorgeladen,
+- [x] Start ohne Netz über den Service Worker (e2e). Beim ersten Besuch werden 5,1 MB für beide Welten vorgeladen,
   weitere Figuren und PDF.js erst, wenn man sie braucht.
 - [x] Eine neue Version erscheint beim nächsten Öffnen, und die App tauscht ihre gespeicherten Dateien sofort aus (e2e).
 - [x] Über `http://` geöffnet: Beim ersten Besuch wechselt die App auf `https://`, wenn es dort erreichbar ist.
   Vorhandene Spielstände bleiben, wo sie sind (e2e).
 - [x] Die ganze Website (Pult und Vocab Runner) lokal unter ihrem echten Namen nachgestellt: Beide Apps öffnen sich,
   alle Dateien sind da, Spielstände bleiben, und keine App stört die Daten der anderen.
-- [x] Ältere Browser: im echten Chromium 93 von 2021 gespielt (Version 4 in niedriger Grafikstufe). Start, Lauf, Fragen, Tore
+- [x] Ältere Browser: im echten Chromium 93 von 2021 gespielt (Version 5 in niedriger Grafikstufe, mit Text einfügen, Test und Auswertung). Start, Lauf, Fragen, Tore
   und alle neuen Seiten funktionieren ohne Fehler. Dort fehlen ähnlich viele neuere Funktionen wie auf einem iPhone mit
   iOS 15.
 - [x] Damit das so bleibt, läuft das Spiel im Browser-Test ohne Hintergrund-Worker und ohne neuere Funktionen (e2e). Ein
@@ -392,6 +402,10 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 
 - Falsch beantwortete Fragen konnten schon nach einer einzigen anderen wiederkommen, und dasselbe Wort danach gleich noch
   einmal. Jetzt liegen immer zwei bis drei andere dazwischen, solange es genug Fragen gibt.
+- Lag ein Text unter dem falschen Fach, kamen falsche Antworten aus diesem: „Antikörper“ in einem Klimatext.
+- Die neue Lichtwelle ließ das Bild im Tunnel von einem Bild zum nächsten um bis zu 15 % heller werden. Gefunden vom
+  Tunneltest, bevor es veröffentlicht war.
+- Material mit Kopfzeile („Name: ____ Datum: ____“) hieß nach dem Datum statt nach seiner Überschrift.
 - Tabellen in PDFs und auf Fotos wurden zeilenweise zu Sätzen zusammengezogen und ergaben unsinnige Fragen.
 - Themen aus eigenem Material ließen sich in der Statistik nur mit dem ganzen Material üben, nicht einzeln.
 

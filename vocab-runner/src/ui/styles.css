@@ -1559,6 +1559,7 @@ textarea.field {
 }
 
 .chars-note {
+  text-wrap: balance;
   margin: 10px 0 0;
   text-align: center;
   font-size: 12px;
