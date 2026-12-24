@@ -21,7 +21,7 @@ export type Route =
   | { name: 'import'; id: string }
   | { name: 'stats' }
   | { name: 'settings' }
-  | { name: 'characters' }
+  | { name: 'characters'; tab?: 'trails' }
   | { name: 'trophies' };
 
 const isSubject = (id: string | undefined): id is SubjectId => SUBJECTS.some((s) => s.id === id);
@@ -69,7 +69,7 @@ export function parse(hash: string): Route {
     case 'einstellungen':
       return { name: 'settings' };
     case 'figuren':
-      return { name: 'characters' };
+      return { name: 'characters', ...(parts[1] === 'spuren' ? { tab: 'trails' as const } : {}) };
     case 'erfolge':
       return { name: 'trophies' };
     default:
@@ -111,7 +111,7 @@ export function href(r: Route): string {
     case 'settings':
       return '#/einstellungen';
     case 'characters':
-      return '#/figuren';
+      return r.tab ? '#/figuren/spuren' : '#/figuren';
     case 'trophies':
       return '#/erfolge';
   }

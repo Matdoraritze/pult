@@ -107,6 +107,20 @@ export const IconDouble = (p: P) =>
   );
 export const IconBoost = (p: P) =>
   base(<path d="M13.6 2.6 5.4 13.2h5.3l-1.3 8.2 8.2-10.6h-5.3l1.3-8.2Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" />, p);
+/** Fokus: Lichtpunkt in zwei Ringen, die sich um ihn schließen */
+export const IconFocus = (p: P) =>
+  base(
+    [
+      <circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none" />,
+      <path d="M12 5.2a6.8 6.8 0 0 1 6.8 6.8M12 18.8A6.8 6.8 0 0 1 5.2 12" stroke-width="2.4" />,
+      <path d="M21.5 12A9.5 9.5 0 0 1 12 21.5M2.5 12A9.5 9.5 0 0 1 12 2.5" stroke-width="1.8" opacity="0.6" />,
+    ],
+    p,
+  );
+/** Schwere Frage: Glühbirne */
+export const IconBulb = (p: P) => base([<path d="M9.2 17.2c0-2-2.9-3.3-2.9-6.9a5.7 5.7 0 0 1 11.4 0c0 3.6-2.9 4.9-2.9 6.9H9.2Z" />, <path d="M9.8 20.6h4.4" />], p);
+/** Zweite Chance: Pfeil im Kreis */
+export const IconRetry = (p: P) => base([<path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5" stroke-width="2.2" />, <path d="M19.8 3v4.6h-4.6" stroke-width="2.2" />], p);
 export const IconFlame = (p: P) =>
   base(
     [

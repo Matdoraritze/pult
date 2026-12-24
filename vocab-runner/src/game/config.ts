@@ -145,6 +145,9 @@ export function multiplierFor(streak: number): number {
 
 export type PowerKind = 'magnet' | 'shield' | 'double' | 'boost';
 export const POWER_KINDS: readonly PowerKind[] = ['magnet', 'shield', 'double', 'boost'];
+/** Alles, was eine Restzeit hat: Power-ups von der Strecke und der Fokus-Modus, den man sich mit richtigen Antworten verdient */
+export type EffectKind = PowerKind | 'focus';
+export const EFFECT_KINDS: readonly EffectKind[] = [...POWER_KINDS, 'focus'];
 
 export const POWER: Record<PowerKind, { duration: number; weight: number }> = {
   /** Zieht Münzen aus allen Spuren in der Nähe an. */
@@ -176,27 +179,38 @@ export const BOOST = {
 export const POWER_SPAWN = { first: 150, gapMin: 240, gapMax: 420 };
 /** Reichweite des Magneten: so weit vor bzw. hinter der Figur, in allen Spuren. */
 export const MAGNET_RANGE = { ahead: 8, behind: 1 };
-export const POWER_FACTOR = { double: 2, boost: 2 };
+export const POWER_FACTOR = { double: 2, boost: 2, focus: 2 };
 /** Nach einem abgefangenen Aufprall kurz keine Treffer (sonst gleich das nächste Hindernis). */
 export const SHIELD_GRACE = 0.8;
+
+/**
+ * Fokus-Modus: Jede richtige Antwort füllt ein Feld, eine falsche leert nur eines – niemand fängt von vorn an. Sind alle
+ * voll, ist die Bahn eine Weile frei von Hindernissen und Punkte zählen doppelt. Auf Fragen und Überlegungszeit hat er
+ * keinen Einfluss; die Uhr steht, solange die Figur vor den Toren wartet.
+ */
+export const FOCUS = { need: 5, duration: 18, retry: 2 };
+
+/** Goldregen nach 15 in Folge: so weit hinter dem Tor beginnt er, so lang ist er (m) */
+export const GOLD_RAIN = { after: 6, length: 62, spacing: 2.4 };
 
 // ---------------------------------------------------------------- Combos
 
 export interface ComboBonus {
   /** Richtige Antworten in Folge. */
   streak: number;
-  /** Stufe 1–3 (für die Stärke der Effekte). */
-  level: 1 | 2 | 3;
+  /** Stufe 1–4 (für die Stärke der Effekte): Start, besonders, spektakulär, Goldregen */
+  level: 1 | 2 | 3 | 4;
   points: number;
   coins: number;
 }
 
-/** Bonus bei 3, 5 und 10 richtigen Antworten in Folge – danach alle 5 weiteren. */
+/** Bonus bei 2, 5, 10 und 15 richtigen Antworten in Folge – danach alle 5 weiteren. */
 export function comboBonus(streak: number): ComboBonus | null {
-  if (streak === 3) return { streak, level: 1, points: 300, coins: 5 };
+  if (streak === 2) return { streak, level: 1, points: 150, coins: 3 };
   if (streak === 5) return { streak, level: 2, points: 600, coins: 10 };
   if (streak === 10) return { streak, level: 3, points: 1500, coins: 25 };
-  if (streak > 10 && streak % 5 === 0) return { streak, level: 3, points: 1000, coins: 15 };
+  if (streak === 15) return { streak, level: 4, points: 2000, coins: 40 };
+  if (streak > 15 && streak % 5 === 0) return { streak, level: 3, points: 1000, coins: 15 };
   return null;
 }
 
@@ -224,16 +238,14 @@ export const SLOWMO = { delay: 0.22, ease: 0.22, back: 0.7, steer: 0.72 };
 
 /** Nächste Combo-Stufe (für die Fortschrittsanzeige). */
 export function nextComboAt(streak: number): number {
-  if (streak < 3) return 3;
+  if (streak < 2) return 2;
   if (streak < 5) return 5;
-  if (streak < 10) return 10;
   return (Math.floor(streak / 5) + 1) * 5;
 }
 
 /** Vorige Combo-Stufe (Startpunkt der Fortschrittsanzeige). */
 export function prevComboAt(streak: number): number {
-  if (streak < 3) return 0;
-  if (streak < 5) return 3;
-  if (streak < 10) return 5;
+  if (streak < 2) return 0;
+  if (streak < 5) return 2;
   return Math.floor(streak / 5) * 5;
 }

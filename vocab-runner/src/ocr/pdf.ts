@@ -1,7 +1,7 @@
 // PDF-Dateien auf dem Gerät lesen (PDF.js von Mozilla, Apache-2.0). Die Bibliothek wird erst geladen, wenn sie gebraucht
 // wird. Enthält eine Seite Text, wird er direkt übernommen; eingescannte Seiten werden als Bild gezeichnet und
 // laufen durch dieselbe Texterkennung wie Fotos.
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { readingOrder, type Piece } from './lesen';
 import { unhyphen } from './nachbessern';
 
@@ -40,8 +40,8 @@ function load(): Promise<Lib> {
 
 export interface Pdf {
   pages: number;
-  /** Text der Seite (ab 1) in Lesereihenfolge; leer, wenn die Seite ein Scan ist */
-  text(n: number): Promise<string>;
+  /** Text der Seite (ab 1) in Lesereihenfolge und Zahl der Abbildungen; leer, wenn die Seite ein Scan ist */
+  text(n: number): Promise<{ text: string; pictures: number }>;
   /** Seite als Bild, lange Kante höchstens `edge` Pixel */
   picture(n: number, edge: number): Promise<HTMLCanvasElement>;
   close(): void;
@@ -91,9 +91,11 @@ export async function openPdf(file: Blob): Promise<Pdf> {
           pieces.push(piece);
         }
       }
-      page.cleanup();
       const text = unhyphen(readingOrder(pieces));
-      return legible(text) ? text : '';
+      const ok = legible(text);
+      const pictures = ok ? await countPictures(page, pdf.OPS) : 0;
+      page.cleanup();
+      return { text: ok ? text : '', pictures };
     },
     async picture(n, edge) {
       const page = await doc.getPage(n);
@@ -109,6 +111,21 @@ export async function openPdf(file: Blob): Promise<Pdf> {
     },
     close: () => void doc.destroy(),
   };
+}
+
+/** Abbildungen ab Daumennagelgröße; Logos, Linien und Schmuck zählen nicht. Ihr Inhalt wird nicht ausgewertet. */
+async function countPictures(page: PDFPageProxy, OPS: Lib['OPS']): Promise<number> {
+  try {
+    const list = await page.getOperatorList();
+    const seen = new Set<string>();
+    list.fnArray.forEach((fn, i) => {
+      const [id, w, h] = (list.argsArray[i] ?? []) as [unknown, number, number];
+      if (fn === OPS.paintImageXObject && w >= 140 && h >= 100) seen.add(String(id));
+    });
+    return seen.size;
+  } catch {
+    return 0;
+  }
 }
 
 /** Genug echter Text? Scans haben keinen, manche Dateien nur Zeichensalat (Schriften ohne Zuordnung). */

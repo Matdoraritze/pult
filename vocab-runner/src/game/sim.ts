@@ -3,7 +3,10 @@ import {
   BOOST,
   BOSS,
   CHEST,
+  EFFECT_KINDS,
   FINISH_TIME,
+  FOCUS,
+  GOLD_RAIN,
   INVULNERABLE_TIME,
   KEEP_BEHIND,
   LANE_X,
@@ -11,7 +14,6 @@ import {
   MAGNET_RANGE,
   POWER,
   POWER_FACTOR,
-  POWER_KINDS,
   QUIZ,
   SCORE,
   SHIELD_GRACE,
@@ -27,6 +29,7 @@ import {
   speedAt,
   streakMoment,
   type ComboBonus,
+  type EffectKind,
   type PowerKind,
   type RunRules,
   type StreakMoment,
@@ -42,7 +45,15 @@ export type SimEvent =
   /** value: so viele Münzen zählt sie (2 mit Münz-Multiplikator); magnet: vom Magneten herangezogen. */
   | { type: 'coin'; coin: Coin; value: number; magnet: boolean }
   | { type: 'power'; kind: PowerKind; p: PowerUp }
-  | { type: 'power-end'; kind: PowerKind; used: boolean }
+  | { type: 'power-end'; kind: EffectKind; used: boolean }
+  /** läuft gleich ab: noch 3, 2, 1 Sekunden */
+  | { type: 'power-low'; kind: EffectKind; left: number }
+  /** Fokus-Modus beginnt; die Hindernisse voraus lösen sich auf */
+  | { type: 'focus'; cleared: Obstacle[] }
+  /** Zweite Chance genutzt: Die verlorene Serie ist wieder da (streak = neue Serie) */
+  | { type: 'comeback'; streak: number; saved: number }
+  /** 15 in Folge: Münzen auf allen Spuren */
+  | { type: 'gold-rain'; from: number; to: number; cleared: Obstacle[] }
   /** Der Schild hat einen Aufprall abgefangen (das Hindernis ist weg). */
   | { type: 'shield-hit'; o: Obstacle }
   | { type: 'combo'; bonus: ComboBonus }
@@ -165,7 +176,14 @@ export class GameSim {
   momentK = 0;
   moment: StreakMoment | null = null;
   /** Restzeit der Power-ups (Sekunden Spielzeit, 0 = aus). */
-  readonly power: Record<PowerKind, number> = { magnet: 0, shield: 0, double: 0, boost: 0 };
+  readonly power: Record<EffectKind, number> = { magnet: 0, shield: 0, double: 0, boost: 0, focus: 0 };
+  /** gefüllte Felder bis zum Fokus-Modus */
+  focus = 0;
+  focusRuns = 0;
+  /** Serie, die eine falsche Antwort unterbrochen hat – die zweite Chance bringt sie zurück */
+  saved = 0;
+  /** Antworten ohne Unterbrechung (für die beste Serie: Dort zählt die zweite Chance nicht) */
+  private pure = 0;
   powerupsCollected = 0;
   shieldSaves = 0;
   /** Erreichte Combo-Stufen und die dadurch gewonnenen Münzen. */
@@ -208,9 +226,9 @@ export class GameSim {
     return multiplierFor(this.streak);
   }
 
-  /** Punktefaktor durch den Punkte-Booster. */
+  /** Punktefaktor durch Punkte-Booster und Fokus-Modus. */
   get boost() {
-    return this.power.boost > 0 ? POWER_FACTOR.boost : 1;
+    return (this.power.boost > 0 ? POWER_FACTOR.boost : 1) * (this.power.focus > 0 ? POWER_FACTOR.focus : 1);
   }
 
   /** Münzen pro eingesammelter Münze (Münz-Multiplikator). */
@@ -440,10 +458,17 @@ export class GameSim {
   }
 
   private tickPowers(h: number) {
-    for (const k of POWER_KINDS) {
+    for (const k of EFFECT_KINDS) {
       if (this.power[k] <= 0) continue;
-      this.power[k] = Math.max(0, this.power[k] - h);
-      if (this.power[k] === 0) this.events.push({ type: 'power-end', kind: k, used: false });
+      const was = this.power[k];
+      this.power[k] = Math.max(0, was - h);
+      if (this.power[k] > 0) {
+        // noch drei, zwei, eins
+        if (was <= 3 + h && Math.ceil(was) !== Math.ceil(this.power[k])) this.events.push({ type: 'power-low', kind: k, left: Math.ceil(this.power[k]) });
+        continue;
+      }
+      if (k === 'focus') this.spawner.calm = false;
+      this.events.push({ type: 'power-end', kind: k, used: false });
     }
   }
 
@@ -573,11 +598,18 @@ export class GameSim {
         let moment: StreakMoment | null = null;
         if (g.correct) {
           this.streak += 1;
+          this.pure += 1;
           this.correct += 1;
-          this.bestStreak = Math.max(this.bestStreak, this.streak);
+          this.bestStreak = Math.max(this.bestStreak, this.pure);
+          const saved = g.question.again && !this.rules.secret ? this.saved : 0;
+          this.streak += saved;
           // wer schneller sicher ist, bekommt etwas mehr
           this.score += SCORE.correct * this.multiplier * this.boost * (1 + 0.5 * g.quick);
           if (!this.rules.quiet) this.spawner.bonusTrail(g.chosen, g.s + 3.2, 7);
+          if (saved) {
+            this.saved = 0;
+            this.events.push({ type: 'comeback', streak: this.streak, saved });
+          }
           combo = this.rules.secret ? null : comboBonus(this.streak);
           if (combo) {
             this.combos++;
@@ -591,8 +623,13 @@ export class GameSim {
             this.slowmo = { t: 0, delay: SLOWMO.delay, ease: SLOWMO.ease, hold: moment.hold, back: SLOWMO.back, scale: moment.slow };
           }
         } else {
-          if (this.streak >= 3 && !this.rules.secret) this.events.push({ type: 'combo-lost', streak: this.streak });
+          if (this.streak >= 2) {
+            this.saved = g.question.again ? 0 : Math.max(this.saved, this.streak);
+            if (!this.rules.secret) this.events.push({ type: 'combo-lost', streak: this.streak });
+          }
+          if (g.question.again) this.saved = 0;
           this.streak = 0;
+          this.pure = 0;
           this.wrong += 1;
           if (!this.rules.secret) this.slowmo = { t: 0, delay: 0, ease: 0.18, hold: QUIZ.learnHold, back: 0.6, scale: QUIZ.learnSlow };
           if (this.timeLeft !== null && this.rules.penalty) this.timeLeft = Math.max(0.01, this.timeLeft - this.rules.penalty);
@@ -601,11 +638,34 @@ export class GameSim {
         q.answered(g.question, g.chosen, g.correct);
         this.events.push({ type: 'answer', gate: g });
         if (combo) this.events.push({ type: 'combo', bonus: combo });
+        if (combo?.level === 4) this.goldRain(g.s);
+        this.fillFocus(g);
         if (moment) this.events.push({ type: 'moment', moment });
         this.applyRules(g);
       }
       if (g.state === 'asked') this.asked = true;
     }
+  }
+
+  /** 15 in Folge: Hinter dem Tor liegt die ganze Strecke voller Münzen. */
+  private goldRain(gate: number) {
+    if (this.rules.quiet) return;
+    const next = this.plan.gates.find((x) => x.s > gate + 1);
+    const from = gate + GOLD_RAIN.after;
+    const to = Math.min(from + GOLD_RAIN.length, next ? next.s - next.v * 1.1 : Infinity);
+    if (to - from < 12) return;
+    this.events.push({ type: 'gold-rain', from, to, cleared: this.spawner.goldRain(from, to, this.P, GOLD_RAIN.spacing) });
+  }
+
+  private fillFocus(g: GateSlot) {
+    if (this.rules.quiet || this.power.focus > 0) return;
+    this.focus = clamp(this.focus + (!g.correct ? -1 : g.question!.again ? FOCUS.retry : 1), 0, FOCUS.need);
+    if (this.focus < FOCUS.need) return;
+    this.focus = 0;
+    this.focusRuns++;
+    this.power.focus = FOCUS.duration;
+    this.spawner.calm = true;
+    this.events.push({ type: 'focus', cleared: this.spawner.clear(this.P + 2, Infinity, this.P) });
   }
 
   /** Folgen einer Antwort in den besonderen Spielmodi und Ende der Runde. */

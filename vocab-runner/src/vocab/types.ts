@@ -1,5 +1,7 @@
+import type { TrailId } from '../game/spuren';
 import type { DayStats, TopicStats } from '../lernen/stand';
 import type { Level, LevelChoice, SubjectId } from '../lernen/typen';
+import type { TestLength, TestLevel } from '../lernen/testarten';
 import type { ModeId } from '../modi/modi';
 import type { WorldId } from '../modi/welten';
 
@@ -88,8 +90,9 @@ export interface Choice {
   world: WorldId;
   /** Zeitrennen: Dauer in Sekunden */
   seconds: number;
-  /** Prüfung: Zahl der Fragen */
-  questions: number;
+  /** Prüfung: Länge und Schwierigkeit des Tests */
+  test: TestLength;
+  testLevel: TestLevel;
 }
 
 export interface AnswerRecord {
@@ -107,7 +110,23 @@ export interface AnswerRecord {
   topic?: string;
   caption?: string;
   explain?: string;
+  /** eigenes Material: Satz im Text (falls er nicht schon die Erklärung ist) und Fundstelle */
+  source?: string;
+  where?: string;
   level?: Level;
+  /** zweite Chance: dieselbe Frage zum zweiten Mal in dieser Runde */
+  again?: boolean;
+  /** beim letzten Mal falsch, jetzt richtig */
+  fixed?: boolean;
+}
+
+/** Kurznotiz zu einer gespielten Runde (für die Entwicklung) */
+export interface RunNote {
+  at: number;
+  mode: ModeId;
+  subject: SubjectId;
+  correct: number;
+  wrong: number;
 }
 
 /** Ergebnis, das nur ein bestimmter Spielmodus kennt. */
@@ -140,6 +159,11 @@ export interface ExamResult {
   grade: number;
   /** je Thema: gefragt und richtig */
   topics: { id: string; name: string; total: number; correct: number }[];
+  /** Prüfungssimulation: erreichte und mögliche Punkte (danach richtet sich die Note) */
+  points?: number;
+  maxPoints?: number;
+  /** Länge des Tests (ältere Prüfungen: fehlt) */
+  length?: TestLength;
 }
 
 export interface RunSummary {
@@ -170,6 +194,10 @@ export interface RunSummary {
   /** Erfahrung dieser Runde und Level davor */
   xp?: number;
   levelBefore?: number;
+  /** davon fürs Dranbleiben */
+  stay?: number;
+  /** Fokus-Modus: so oft erreicht */
+  focusRuns?: number;
   result?: ModeResult;
 }
 
@@ -231,6 +259,15 @@ export interface Profile {
   /** schon gespielte Modi und Fächer (für Erfolge) */
   modes: ModeId[];
   subjects: SubjectId[];
+  /** früher falsche Fragen, die inzwischen richtig waren, und schwere Fragen, die richtig waren */
+  fixed: number;
+  hard: number;
+  focusRuns: number;
+  /** freigeschaltete Laufspuren und die gewählte */
+  trails: TrailId[];
+  trail: TrailId;
+  /** die letzten Runden, neueste zuletzt */
+  runs: RunNote[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -251,7 +288,7 @@ export const DEFAULT_SETTINGS: Settings = {
   season: 'auto',
 };
 
-export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, questions: 15 };
+export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, test: 'normal', testLevel: 'gemischt' };
 
 export function defaultProfile(): Profile {
   return {
@@ -291,5 +328,11 @@ export function defaultProfile(): Profile {
     chests: 0,
     modes: [],
     subjects: [],
+    fixed: 0,
+    hard: 0,
+    focusRuns: 0,
+    trails: ['keine'],
+    trail: 'keine',
+    runs: [],
   };
 }

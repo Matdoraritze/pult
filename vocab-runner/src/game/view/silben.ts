@@ -211,8 +211,9 @@ export function hyphenPoint(word: string, lang = 'de'): number {
 }
 
 /** Text mit weichen Trennstrichen in sehr langen Wörtern (Listen auf schmalen Handys). */
-export const softHyphens = (text: string, lang?: string) =>
-  text.replace(/\S{15,}/g, (w) => {
+export const softHyphens = (text: string, lang?: string, from = 15) =>
+  text.replace(/\S+/g, (w) => {
+    if (w.length < from) return w;
     const i = hyphenPoint(w, lang);
     return i < 0 ? w : `${w.slice(0, i)}\u00ad${w.slice(i)}`;
   });

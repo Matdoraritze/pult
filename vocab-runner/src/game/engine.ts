@@ -2,7 +2,7 @@
 import { Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMapping, Scene, SkinnedMesh, Texture, Vector3, WebGLRenderer, type ShaderMaterial } from 'three';
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
-import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, THINK, brakeDistance, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type RunRules, type StreakMoment } from './config';
+import { BOOST, EFFECT_KINDS, FOCUS, LANE_X, POWER, SCORE, TEMPO, THINK, brakeDistance, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type EffectKind, type PowerKind, type RunRules, type StreakMoment } from './config';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
@@ -21,6 +21,9 @@ import { Fx } from './view/fx';
 import { Gates, READ_PX } from './view/gates';
 import { Halos } from './view/halos';
 import { moodFor, snowFor } from './view/moods';
+import { FocusPath } from './view/fokus';
+import { U } from './view/shading';
+import type { TrailId } from './spuren';
 import { MomentShow } from './view/moment';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
@@ -32,7 +35,7 @@ import type { RunProgress } from '../vocab/achievements';
 import type { Daytime, Season, Tempo } from '../vocab/types';
 
 export interface ActivePower {
-  kind: PowerKind;
+  kind: EffectKind;
   /** Restzeit in Sekunden. */
   left: number;
   /** Gesamtdauer in Sekunden. */
@@ -51,6 +54,10 @@ export interface HudState {
   /** Combo-Fortschritt: von prev bis next richtige Antworten in Folge. */
   comboPrev: number;
   comboNext: number;
+  /** Fokus-Modus: gefüllte Felder (null = gibt es in dieser Runde nicht) */
+  focus: { filled: number; need: number } | null;
+  /** unterbrochene Serie, die die zweite Chance zurückbringt */
+  saved: number;
   /** Spur, in der die Figur gerade läuft oder steht */
   lane: number;
   /** Überlegungsphase: Die Figur steht, so viele Sekunden bleiben noch */
@@ -81,6 +88,7 @@ export interface RunResult {
   /** Erreichte Combo-Stufen und die Bonus-Münzen daraus. */
   combos: number;
   comboCoins: number;
+  focusRuns: number;
   magnetCoins: number;
   /** Ziel der Runde erreicht (Etappe, Boss, Schatzsuche …) */
   won: boolean;
@@ -97,9 +105,11 @@ export interface EngineCallbacks {
   onBoardsReadable?(g: GateSlot, readable: boolean): void;
   onAnswer?(g: GateSlot, info: { streak: number; multiplier: number; points: number }): void;
   /** Power-up eingesammelt (total: Laufzeit in Sekunden). */
-  onPower?(kind: PowerKind, total: number): void;
+  onPower?(kind: EffectKind, total: number): void;
   /** Power-up abgelaufen oder (Schild) verbraucht. */
-  onPowerEnd?(kind: PowerKind, used: boolean): void;
+  onPowerEnd?(kind: EffectKind, used: boolean): void;
+  /** Zweite Chance genutzt: Die unterbrochene Serie ist wieder da. */
+  onComeback?(streak: number): void;
   /** Combo-Stufe erreicht. moment: große Serie (10, 20, 30 …), sie wird mit einer Zeitlupe gefeiert. */
   onCombo?(bonus: ComboBonus, moment: StreakMoment | null): void;
   /** Falsche Antwort hat eine Combo beendet. */
@@ -188,6 +198,7 @@ export class Engine {
   readonly fx: Fx;
   readonly powerItems: PowerItems;
   readonly powerAura: PowerAura;
+  readonly focusPath: FocusPath;
   readonly thinkRing = new ThinkRing();
   readonly halos = new Halos(140);
   readonly moments: MomentShow;
@@ -222,7 +233,11 @@ export class Engine {
   private season: Season = 'none';
   private powerKinds: PowerKind[] = [];
   /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
-  private powerOrder: readonly PowerKind[] = POWER_KINDS;
+  private powerOrder: readonly EffectKind[] = EFFECT_KINDS;
+  /** gewählte Laufspur */
+  trail: TrailId = 'keine';
+  /** Lichtwelle entlang der Strecke: Weg der Front (m), Stärke und Anschwellen (0–1) */
+  private pulse = { s: 0, k: 0, rise: 0 };
   private fxT = 0;
   /** Zeitlupe hat ihren langsamsten Punkt erreicht */
   private peak = false;
@@ -278,6 +293,7 @@ export class Engine {
     this.fx = new Fx();
     this.powerItems = new PowerItems(mats, this.halos);
     this.powerAura = new PowerAura(mats.gold, this.halos);
+    this.focusPath = new FocusPath(this.halos);
     this.moments = new MomentShow(this.fx, this.halos);
     this.moments.onBurst = (side) => this.sfx.firework(side);
     this.ambient = new Ambient(mats);
@@ -291,7 +307,7 @@ export class Engine {
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
     this.shadow.frustumCulled = false;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.treasure.group, this.boss.group, this.moments.group, this.fx.group, this.halos.mesh);
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.focusPath.group, this.treasure.group, this.boss.group, this.moments.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
     this.stage.casters = this.world.casters;
     this.stage.movers = [this.simRoot];
@@ -569,7 +585,7 @@ export class Engine {
     this.hidden.clear();
     this.readableSent.clear();
     this.powerKinds = [];
-    this.powerOrder = POWER_KINDS;
+    this.powerOrder = EFFECT_KINDS;
     this.firstActionSent = false;
     this.mode = 'run';
     this.rig.attractTarget = 0;
@@ -710,6 +726,7 @@ export class Engine {
       shieldSaves: s.shieldSaves,
       combos: s.combos,
       comboCoins: s.comboCoins,
+      focusRuns: s.focusRuns,
       magnetCoins: s.magnetCoins,
       won: s.won,
       chests: s.chestsOpened,
@@ -778,7 +795,8 @@ export class Engine {
     this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, r, this.stage.mood.lamps);
     this.powerItems.update(sdt, P, s.spawner.powerups, r);
     for (let i = 0; i < 4; i++) this.character.point(i, this.heads[i]);
-    this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0, moment: s.moment ? s.momentK : 0 });
+    this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0, ribbon: this.trail === 'band' && s.state === 'running', moment: s.moment ? s.momentK : 0 });
+    this.focusPath.update(sdt, r.x, up, -P, this.mode === 'attract' || s.state !== 'running' ? 0 : s.power.focus);
     this.treasure.update(sdt, P, s.spawner.keys, s.chests, { x: r.x, y: up });
     if (this.boss.active) this.boss.update({ dt: this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, x: r.x, y: up, P, gate: s.plan.gates.some((g) => g.state === 'asked'), think: this.rig.think, health: s.bossMax ? s.bossHp / s.bossMax : 0 });
     this.trailFx(sdt);
@@ -800,6 +818,8 @@ export class Engine {
     // Boost: weiter Blick, Schleier zum Bildrand hin und ein Hauch Violett
     this.rig.rush = this.mode === 'attract' ? 0 : clamp((s.pace - 1) / (BOOST.pace - 1), 0, 1.25);
     if (look.edge.w < 0.08 * this.rig.rush) look.edge.set(0.2, 0.05, 0.5, 0.08 * this.rig.rush);
+    if (s.power.focus > 0 && look.edge.w < 0.07) look.edge.set(0.03, 0.3, 0.26, 0.07 * smoothstep(0, 0.8, s.power.focus));
+    this.runPulse(sdt);
     // Große Serie: Die Kamera fährt zurück, sobald die Zeit wieder anläuft
     if (s.momentK > 0.99) this.peak = true;
     if (!s.moment || (this.peak && s.momentK < 0.97)) this.rig.endMoment();
@@ -958,7 +978,7 @@ export class Engine {
   private emitHud() {
     const s = this.sim;
     const powers: ActivePower[] = [];
-    for (const k of this.powerOrder) if (s.power[k] > 0) powers.push({ kind: k, left: s.power[k], total: POWER[k].duration });
+    for (const k of this.powerOrder) if (s.power[k] > 0) powers.push({ kind: k, left: s.power[k], total: k === 'focus' ? FOCUS.duration : POWER[k].duration });
     this.cb.onHud?.({
       score: Math.round(s.score),
       coins: s.coins,
@@ -969,6 +989,8 @@ export class Engine {
       powers,
       comboPrev: prevComboAt(s.streak),
       comboNext: nextComboAt(s.streak),
+      saved: s.saved,
+      focus: s.rules.quiet ? null : { filled: s.power.focus > 0 ? FOCUS.need : s.focus, need: FOCUS.need },
       lane: s.runner.lane,
       hold: s.hold && { left: s.hold.left, total: s.think },
       timeLeft: s.timeLeft,
@@ -995,6 +1017,7 @@ export class Engine {
       if (s.power.boost > 0 && Math.random() < 0.7) this.fx.streaks(r.x, r.y, -s.P, s.speed);
       if (this.character.shine > 0.5 && Math.random() < 0.5) this.fx.gild(r.x, r.y, -s.P);
       if (this.cheer > 0) this.fx.afterglow(r.x, r.y + (r.sliding ? -0.4 : 0), -s.P, this.cheer, s.speed);
+      if (this.trail !== 'keine' && !s.hold) this.fx.trail(this.trail, r.x, r.y, -s.P);
       if (r.sliding && r.slideLeft > 0.12) this.fx.slide(r.x, -s.P);
     }
     const step = this.character.motion?.step ?? 0;
@@ -1003,6 +1026,29 @@ export class Engine {
       this.fx.step(f.x, f.z, 1 + this.rig.rush * 0.6);
       if (this.mode === 'run') this.sfx.step(step);
     }
+  }
+
+  /**
+   * Lichtwelle starten: Sie läuft von der Figur aus die Strecke entlang, über Gleise, Häuser und Bäume. Sie schwillt an,
+   * statt aufzublitzen – im dunklen Tunnel würde das Bild sonst von einem Bild zum nächsten springen.
+   */
+  private sendPulse(r: number, g: number, b: number, strength: number) {
+    const at = this.offset + this.sim.P;
+    const k = strength * (1 - 0.55 * this.world.tunnelFactor(at));
+    // läuft noch eine, geht die neue von der Helligkeit aus, die deren Schweif bei der Figur noch hat
+    const p = this.pulse;
+    const left = p.k * p.rise * Math.exp(-Math.max(0, p.s - at) / 15);
+    this.pulse = { s: at, k, rise: Math.min(1, left / k) };
+    U.uPulseCol.value.setRGB(r, g, b);
+  }
+  private runPulse(dt: number) {
+    const p = this.pulse;
+    if (p.k > 0) {
+      p.s += dt * 74;
+      p.k = Math.max(0, p.k - dt * 0.75);
+      p.rise = Math.min(1, p.rise + dt * 3.2);
+    }
+    U.uPulse.value.set(-p.s, p.k * p.rise * p.rise * (3 - 2 * p.rise), 15);
   }
 
   /** 10, 20, 30 … richtige Antworten in Folge: Kamerafahrt, goldene Zahl, Freudensprung. */
@@ -1014,6 +1060,8 @@ export class Engine {
     this.fx.streak(s.runner.x, -s.P, m.stage);
     this.character.play(m.stage === 1 ? 'both' : m.stage === 2 ? 'leap' : 'spin');
     this.character.glow(...MOMENT_GLOW[m.stage], 1.3);
+    this.sendPulse(...MOMENT_GLOW[m.stage], 2.6);
+    this.ambient.startle(this.world.isTunnel(this.offset + s.P + 30));
     if (this.haptics) haptic([20, 40, 20, 40, 20, 40, 60]);
   }
 
@@ -1047,6 +1095,27 @@ export class Engine {
           this.emitHud();
           break;
         }
+        case 'focus':
+          this.props.sink(e.cleared, s.P);
+          this.fx.focus(s.runner.x, -s.P);
+          this.sendPulse(0.15, 1.0, 0.8, 2.2);
+          this.character.play('both');
+          this.character.glow(0.2, 1.0, 0.85, 1.1);
+          this.rig.fovKick(1.1);
+          if (this.haptics) haptic([14, 40, 14, 40, 30]);
+          this.powerOrder = ['focus', ...this.powerOrder.filter((k) => k !== 'focus')];
+          this.cb.onPower?.('focus', FOCUS.duration);
+          this.emitHud();
+          break;
+        case 'comeback':
+          this.fx.comeback(s.runner.x, -s.P);
+          this.character.glow(0.25, 0.8, 1.0, 1.0);
+          this.cb.onComeback?.(e.streak);
+          break;
+        case 'gold-rain':
+          this.props.sink(e.cleared, s.P);
+          this.fx.goldRain(s.runner.x, -e.from, e.to - e.from);
+          break;
         case 'power-end':
           this.cb.onPowerEnd?.(e.kind, e.used);
           this.emitHud();
@@ -1064,7 +1133,9 @@ export class Engine {
           this.emitHud();
           if (big) break; // wird größer gefeiert
           this.fx.combo(s.runner.x, -s.P, e.bonus.level);
-          this.character.play(e.bonus.level > 1 ? 'both' : 'fist');
+          if (e.bonus.level > 1) this.sendPulse(1.0, 0.62, 0.2, e.bonus.level > 2 ? 2.6 : 1.8);
+          if (e.bonus.level > 3) this.ambient.startle(this.world.isTunnel(this.offset + s.P + 30));
+          this.character.play(e.bonus.level > 3 ? 'leap' : e.bonus.level > 1 ? 'both' : 'fist');
           this.rig.fovKick(1 + e.bonus.level * 0.3);
           if (this.haptics) haptic([12, 24, 12, 24, 30]);
           break;
@@ -1291,6 +1362,7 @@ export class Engine {
       powerKinds: [...this.powerKinds],
       shieldSaves: s.shieldSaves,
       combos: s.combos,
+      focusRuns: s.focusRuns,
     };
   }
 

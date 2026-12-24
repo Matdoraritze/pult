@@ -13,6 +13,7 @@ läuft:
 
 - **Richtig:** grünes Leuchten, Konfetti, Bonuspunkte und eine Münzspur.
 - **Falsch:** rotes Signal. Die richtige Antwort bleibt kurz stehen, bei den Sachfächern mit einer kurzen Begründung.
+  Nach zwei bis drei anderen Fragen kommt dieselbe noch einmal, als zweite Chance.
 
 Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und keine kostenpflichtigen Dienste.
 
@@ -31,12 +32,19 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 
 - Themen lassen sich einzeln wählen, die Stufe ist leicht, mittel, schwer oder automatisch nach Können.
 - **Eigenes Lernmaterial** (Geschichte, Chemie, Biologie, Geografie): Fotos, Scans, PDFs oder Text hinzufügen, mehrere
-  Seiten auf einmal. Die App liest den Text auf dem Gerät und macht daraus Fragen nach Jahreszahlen, Personen, Orten,
-  Begriffen, Zahlen und Zusammenhängen.
-  - Vor dem Spielen stehen alle Fragen in einer Liste. Dort lassen sie sich ändern, abwählen, löschen und durch eigene
-    ergänzen. Unsichere sind markiert.
-  - Die Fragen entstehen nach festen Regeln, ohne KI. Das klappt gut bei Sachtexten mit ganzen Sätzen und weniger gut bei
-    Stichpunkten, Tabellen und Handschrift. Ein Blick in die Liste lohnt sich deshalb immer.
+  Seiten auf einmal. Die App liest den Text auf dem Gerät, ordnet ihn nach Überschriften und sucht darin Lerninhalte:
+  Definitionen, Daten, Personen, Orte, Zahlen, Ursachen und Folgen, Abläufe, Vergleiche, Aufzählungen und Tabellen.
+  - **Fragen:** Wissen, Begriffe in beide Richtungen, Ursache und Folge, Reihenfolge, Vergleich, „Welche Aussage
+    stimmt?“, Anwendung und Verneinung. Jede hat genau eine richtige Antwort und zwei plausible falsche aus demselben Text.
+  - **Qualitätskontrolle:** Mehrdeutige, unbelegte und doppelte Fragen fallen weg. Unsichere sind markiert, schlecht
+    lesbare Stellen werden genannt.
+  - **Abdeckung:** Je Thema steht da, wie viele der gefundenen Inhalte abgefragt werden und welche fehlen. Gemessen wird
+    nur an dem, was die App im Text gefunden hat. Ob das wirklich alles ist, kann sie nicht wissen.
+  - **Test zusammenstellen:** kurz, normal, umfangreich oder Prüfungssimulation, dazu Schwierigkeit und Themen. Vor dem
+    Start lässt sich jede Frage ansehen, ändern, abwählen oder durch eigene ergänzen.
+  - Die Fragen entstehen nach festen Regeln, ohne KI. Das klappt gut bei Sachtexten mit ganzen Sätzen, Stichpunkten mit
+    Doppelpunkt und einfachen Tabellen, weniger gut bei Handschrift und losen Notizen. Ein Blick in die Liste lohnt sich
+    deshalb immer.
 
 ### Spielmodi
 
@@ -48,7 +56,7 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 | Schatzsuche | Schlüssel sammeln, richtig antworten, Truhe öffnen: zwölf Schätze für die Sammlung |
 | Zeitrennen | 60, 120 oder 180 Sekunden, eine falsche Antwort kostet fünf |
 | Duell | zwei Personen, dieselben zehn Fragen und dieselbe Strecke: am selben Gerät oder über einen Link |
-| Prüfung | 10 bis 30 Fragen ohne Lösungen unterwegs, danach Note, Ergebnis je Thema und die Fehler zum Üben |
+| Prüfung | Test in vier Längen ohne Lösungen unterwegs, danach Note, Stärken, Lücken, Ergebnis je Thema und die Fehler zum Üben |
 
 Ein Duell über einen Link braucht keinen Server: Fragen, Strecke und Ergebnis stecken im Link selbst. Deshalb läuft man
 nacheinander, nicht gleichzeitig.
@@ -87,16 +95,24 @@ nacheinander, nicht gleichzeitig.
   | Münzen ×2 | jede Münze zählt doppelt | 15 s |
   | Turbo | die Figur rennt schneller, und Punkte zählen doppelt | 12 s |
 
-- **Combos:** Bonus nach 3, 5 und 10 richtigen Antworten in Folge, danach nach jeweils 5 weiteren. Eine falsche
-  Antwort setzt die Serie zurück.
+- **Fokus-Modus:** Fünf richtige Antworten füllen die Leiste in der Combo-Anzeige. Dann ist die Bahn 18 Sekunden lang frei
+  von Hindernissen, und Punkte zählen doppelt. Eine falsche Antwort kostet ein Feld, eine genutzte zweite Chance bringt
+  zwei.
+- **Combos:** Bonus nach 2, 5, 10 und 15 richtigen Antworten in Folge, danach nach jeweils 5 weiteren.
 
-  | In Folge | Punkte | Münzen |
-  | --- | --- | --- |
-  | 3 | 300 | 5 |
-  | 5 | 600 | 10 |
-  | 10 | 1.500 | 25 |
-  | 15, 20, 25 … | 1.000 | 15 |
+  | In Folge | Was passiert | Punkte | Münzen |
+  | --- | --- | --- | --- |
+  | 2 | Combo gestartet | 150 | 3 |
+  | 5 | Lichtwelle über die Strecke | 600 | 10 |
+  | 10 | Zeitlupe, goldene Zahl | 1.500 | 25 |
+  | 15 | Goldregen: Münzen auf allen Spuren | 2.000 | 40 |
+  | 20, 25, 30 … | Lichtwelle, bei 20 und 30 Zeitlupe | 1.000 | 15 |
 
+  Eine falsche Antwort unterbricht die Serie nur. Wer die Frage in der zweiten Chance richtig hat, macht dort weiter, wo die
+  Serie stand. Als Bestleistung zählen nur Antworten ohne Unterbrechung.
+
+- **Lebendige Welt:** Vögel fliegen bei großen Serien auf, über der Stadt fahren tagsüber Heißluftballons, abends steigen
+  Himmelslaternen.
 - **Zeitlupe:** Bei 10, 20 und 30 richtigen Antworten in Folge läuft das Spiel einen Moment langsamer: Die Kamera geht
   nah heran, die Zahl erscheint in Gold, und die Figur springt vor Freude. Jede Stufe ist größer als die vorige.
   Steuern lässt sich dabei wie sonst.
@@ -119,14 +135,21 @@ nacheinander, nicht gleichzeitig.
 
 ### Fortschritt
 
-- **Level:** Erfahrungspunkte gibt es für jede richtige Antwort, dazu kommen Lerntage in Folge.
+- **Level:** Erfahrungspunkte gibt es für jede Antwort, mehr für schwere Fragen, für Umgelerntes (früher falsch, jetzt
+  richtig) und fürs Dranbleiben ab zehn Fragen in einer Runde.
+- **Lernziele je Thema:** Geübt, Sicher, Gemeistert. Die Bedingung und was noch fehlt steht dabei. Erreichte Ziele bleiben.
+- **Laufspuren:** Blätterwirbel, Funken, Goldspur, Sternenstaub und Lichtband. Sie kosten nichts, man verdient sie sich mit
+  Lernzielen, Umgelerntem, schweren Fragen und Serien.
 - **Figuren:** acht Läuferinnen und Läufer mit eigenem Aussehen. Juna ist von Anfang an dabei, die anderen
   schaltest du mit Münzen frei: Ben (250), Lia (500), Kenji (800), Zoe (1.200), Flinn (2.000), Robo R7 (3.500) und
   Nova (5.000).
-- **Erfolge:** 38 Abzeichen in Bronze, Silber und Gold, jeweils mit Münzen als Belohnung. Die Übersicht zeigt
+- **Erfolge:** 45 Abzeichen in Bronze, Silber und Gold, jeweils mit Münzen als Belohnung. Die Übersicht zeigt
   Bedingung und Fortschritt.
-- **Statistik:** Entwicklung über die letzten Wochen, Trefferquote je Fach, starke und schwierige Themen, Prüfungen mit
-  Note, häufige Fehler und die zehn besten Läufe. Schwierige Themen lassen sich von dort direkt üben.
+- **Statistik:** Entwicklung über Tage, Wochen und die letzten Runden, richtig und falsch je Fach, Lernziele je Thema,
+  schwierige Themen, Prüfungen mit Note, häufige Fehler und die zehn besten Läufe. Jedes Thema lässt sich von dort direkt
+  üben.
+- **Ohne Druck:** keine Tagesserien, keine Zufallsbelohnungen, nichts läuft ab, keine Push-Nachrichten. Nach etwa 20 Minuten
+  am Stück gibt es einen Hinweis auf eine Pause. Die Begründungen mit Quellen stehen in [docs/LERNDESIGN.md](docs/LERNDESIGN.md).
 
 ### Vokabeln
 
@@ -177,10 +200,11 @@ npm run test:e2e -- --teil=welt   # nur ein Teil davon
 Der Browser-Test spielt die App wirklich durch:
 
 - Steuerung, Fragen und Tore (richtig und falsch), Kollision, Pause und Auswertung
-- Power-ups, Schild, Combos, Zeitlupe, Figuren, Erfolge und Bestenliste
+- Power-ups, Schild, Combos, zweite Chance, Fokus-Modus, Zeitlupe, Figuren, Laufspuren, Erfolge und Bestenliste
 - Tunnel hinein und hinaus Bild für Bild, in niedrigster und höchster Grafikstufe
 - Alle Fächer und Spielmodi bis zur Auswertung, Überlegungszeit, Duell am selben Gerät und über einen Link
-- Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Fragen ändern, damit spielen, auch ohne Netz
+- Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Abdeckung, Fragen ändern, Test zusammenstellen, damit spielen, auch
+  ohne Netz
 - Hörmodus: Ton der eingebauten Stimme am Ausgang gemessen, Gerätestimme, ohne Netz, ganz ohne Stimme, kleine Bildschirme
 - Licht nach Uhrzeit und Winter
 - Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
@@ -224,7 +248,7 @@ Inhalt von `dist/` hochzuladen.
 | Ordner | Inhalt |
 | --- | --- |
 | `src/game/` | Spiel: Simulation ohne Grafik (`sim.ts`, `runner.ts`, `track.ts`, `quiz.ts`), Figuren (`characters.ts`), Werte zum Einstellen (`config.ts`), Darstellung mit Three.js (`engine.ts`, `view/`) und Ton (`audio.ts`, `klang/`) |
-| `src/lernen/` | Fächer, Themen und Aufgaben, Auswahl nach Lernstand, eigenes Material: Text → Fragen (`satz.ts`, `fragen.ts`) |
+| `src/lernen/` | Fächer, Themen und Aufgaben, Auswahl nach Lernstand, eigenes Material: Text → Gliederung und Lerninhalte (`gliederung.ts`, `inhalte.ts`) → Fragen (`fragen.ts`, `formen.ts`, `ablenker.ts`) → Prüfung und Abdeckung (`guete.ts`, `abdeckung.ts`) → Test (`test.ts`) |
 | `src/modi/` | Spielmodi: Regeln je Runde (`plan.ts`), Prüfung, Duell, Abenteuer, Schätze, Welten |
 | `src/vocab/` | Vokabellisten, Speicher, Erfolge, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
 | `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare), `lesen.ts` (Zeilen → Fließtext), `pdf.ts` |
@@ -232,6 +256,7 @@ Inhalt von `dist/` hochzuladen.
 | `scripts/` | `prepare-ocr-assets.mjs`: Erkennungsmodelle bereitstellen |
 | `stimme/` | Werkstatt: hat die Aufnahmen der eingebauten Stimme erzeugt (nur für die Entwicklung) |
 | `grafik/` | Werkstatt: erzeugt Texturen, Figuren und Porträts (nur für die Entwicklung) |
+| `docs/` | `LERNDESIGN.md`: Forschung und Designentscheidungen |
 | `tests/` | `unit/` (Vitest), `e2e/` (Playwright), `fixtures/` (echte Ausgaben der Texterkennung) |
 
 ## Lizenzen

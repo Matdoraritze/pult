@@ -13,6 +13,8 @@ export interface Question {
   /** Sprache der Antworten und des gefragten Wortes, z. B. „de“ (für die Worttrennung). */
   lang?: string;
   promptLang?: string;
+  /** Zweite Chance: Diese Frage ging in derselben Runde schon einmal daneben */
+  again?: boolean;
   /** Beliebige Zusatzdaten des Anbieters (Listen-/Eintrags-ID …). */
   meta?: unknown;
 }

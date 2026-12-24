@@ -12,12 +12,13 @@ export const FIRST_NAMES = new Set(
     'Christoph Christopher Vasco Ferdinand Hernán Hernando Francisco Amerigo Marco Galileo Nikolaus Isaac Leonardo Michelangelo Johannes Erasmus Ulrich Thomas Katharina Elisabeth Isabella Victoria Viktoria Sophie Anna Anne Hildegard Bertha Käthe ' +
     'Wladimir Lenin Josef Stalin Leo Leon Michail Boris Nikita Grigori Nikolai Peter Iwan Katharina Zar ' +
     'Benito Mussolini Hitler Bismarck Francisco Joseph Hermann Rudolf Erich Ernst Claus Hans Sophie Anne Oskar Kurt Erwin Dietrich Walter Erich Egon Martin Nelson Mahatma Mao Che Fidel Rosa Harry Richard Ronald Jimmy Bill Barack Margaret Ho Kemal Mustafa ' +
-    'Gregor Charles Alfred Robert Louis Edward Rosalind James Francis Marie Pierre Dmitri Lothar Antoine Justus Fritz Otto Lise Alexander Carl Friedrich Ernest Niels Max Werner Wilhelm Emil Luther Kolumbus Amalie Ada Alan Konrad'
+    'Gregor Charles Alfred Robert Louis Edward Rosalind James Francis Marie Pierre Dmitri Lothar Antoine Justus Fritz Otto Lise Alexander Carl Friedrich Ernest Niels Max Werner Wilhelm Emil Luther Kolumbus Amalie Ada Alan Konrad ' +
+    'Albrecht Jan Jakob Berndt Berthold Bernhard Roland Niccolò Girolamo Arthur Hugo Gottfried Rainer Andreas Michael Stefan Klaus Günther Herbert Dieter Wolfgang Jürgen Sigmund Immanuel Edmund Leopold Axel Hjalmar Reinhard Joachim Emma Hannah Dorothea Luise Louise Johanna Florence Barbara Jane Mary Emily Emmeline Golda Indira Benjamin Samuel Daniel David Adam Andrew Henry Oliver Frederick Harold Lyndon Gerald Dwight Neil Juri Michael Huldrych Jörg Balthasar Götz Lucas Lukas Felix Moritz Richard Engelbert Gebhard Theodosius Marc Tiberius Gustave Eugène Alessandro Guglielmo Enrico Ludwig Rudolph Lew Leonid Anwar Yassir'
   ).split(' '),
 );
 
 const PLACE_LIST =
-  'Deutschland Frankreich Preußen Österreich Ungarn Russland England Großbritannien Schottland Irland Italien Spanien Portugal Polen Belgien Niederlande Holland Schweiz Serbien Bosnien Griechenland Türkei Bulgarien Rumänien Dänemark Schweden Norwegen Finnland Tschechoslowakei Jugoslawien Sowjetunion Europa Amerika Afrika Asien Australien Indien China Japan Korea Vietnam Kuba Ägypten Mesopotamien Persien Karthago Gallien Germanien Nordamerika Südamerika Lateinamerika Kanada Mexiko Peru Brasilien Bayern Sachsen Hannover Hessen Baden Württemberg Schlesien Pommern Ostpreußen Rheinland Ruhrgebiet Elsass Lothringen Elsass-Lothringen ' +
+  'Zürich Bern Basel Konstanz Straßburg Ulm Bremen Lübeck Hannover Stuttgart Düsseldorf Halle Deutschland Frankreich Preußen Österreich Ungarn Russland England Großbritannien Schottland Irland Italien Spanien Portugal Polen Belgien Niederlande Holland Schweiz Serbien Bosnien Griechenland Türkei Bulgarien Rumänien Dänemark Schweden Norwegen Finnland Tschechoslowakei Jugoslawien Sowjetunion Europa Amerika Afrika Asien Australien Indien China Japan Korea Vietnam Kuba Ägypten Mesopotamien Persien Karthago Gallien Germanien Nordamerika Südamerika Lateinamerika Kanada Mexiko Peru Brasilien Bayern Sachsen Hannover Hessen Baden Württemberg Schlesien Pommern Ostpreußen Rheinland Ruhrgebiet Elsass Lothringen Elsass-Lothringen ' +
   'Paris Versailles Berlin Wien Weimar Frankfurt Hamburg München Leipzig Dresden Köln Nürnberg Potsdam Königsberg Danzig Warschau Prag Budapest Sarajevo Belgrad Moskau Petersburg Stalingrad Leningrad London Rom Venedig Florenz Mailand Genua Madrid Lissabon Sevilla Athen Sparta Troja Konstantinopel Byzanz Istanbul Jerusalem Kairo Alexandria Karthago Babylon Washington Philadelphia Boston Dallas Hiroshima Nagasaki Tokio Peking Verdun Waterloo Jena Auerstedt Austerlitz Moskau Elba Korsika Ajaccio Compiègne Wittenberg Worms Augsburg Münster Osnabrück Aachen Magdeburg Mainz Trier Speyer Erfurt Jalta Teheran Casablanca Normandie Auschwitz Dachau Buchenwald Theresienstadt Genf Brüssel Ypern Tannenberg Sedan Eisenach Bonn Marathon Salamis Helena Kreta Sizilien Reims Avignon Varennes Orléans Marseille Lyon Toulon Trafalgar Borodino Leipzig Kiel Wilhelmshaven Amiens Somme Marne';
 export const PLACES = new Set(PLACE_LIST.split(' '));
 
@@ -33,46 +34,4 @@ export const PERSON_ROLES = [
   'ein Maler der Renaissance',
   'ein Papst im Mittelalter',
   'ein Kaufmann aus Venedig',
-];
-export const ROLE_POOL = [
-  'ein Seefahrer und Entdecker',
-  'ein bekannter Erfinder',
-  'eine Hafenstadt am Mittelmeer',
-  'ein Friedensvertrag',
-  'ein Bündnis mehrerer Staaten',
-  'eine Handelsroute',
-  'ein Gesetzbuch',
-  'ein Philosoph der Antike',
-  'eine Schlacht im Mittelalter',
-  'eine Zeitung des Bürgertums',
-];
-export const TERM_POOL = ['Monarchie', 'Republik', 'Feudalismus', 'Absolutismus', 'Imperialismus', 'Verfassung', 'Reformation', 'Industrialisierung', 'Kolonie', 'Parlament', 'Aufklärung', 'Zunft'];
-export const CAUSE_POOL = [
-  'Weil eine lange Friedenszeit begann',
-  'Weil es keine Steuern mehr gab',
-  'Weil alle Staaten einverstanden waren',
-  'Weil die Bevölkerung auswanderte',
-  'Wegen eines Erdbebens',
-  'Wegen einer neuen Handelsroute',
-  'Wegen guter Ernten',
-  'Um neue Straßen zu bauen',
-  'Um den Handel zu verbieten',
-  'Um einen Feiertag einzuführen',
-  'Ein friedlicher Vertrag',
-  'Überfluss an Nahrung',
-  'Gleiche Rechte für alle',
-  'Ein milder Winter',
-];
-export const EFFECT_POOL = [
-  'Zu einem langen Stillstand',
-  'Zu sinkenden Preisen für alle',
-  'Zur Gründung einer neuen Hauptstadt',
-  'Zu einem Verbot des Handels',
-  'Dass sich nichts veränderte',
-  'Dass alle Grenzen verschwanden',
-  'Dass die Steuern abgeschafft wurden',
-  'Eine lange Zeit ohne Veränderungen',
-  'Den Bau vieler Schlösser',
-  'Eine große Auswanderung nach Asien',
-  'Die Abschaffung aller Schulen',
 ];

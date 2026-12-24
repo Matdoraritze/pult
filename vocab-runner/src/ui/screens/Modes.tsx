@@ -1,6 +1,7 @@
 // Spielmodus und Welt wählen. Der gewählte Modus klappt auf und zeigt, wie er funktioniert und was sich einstellen lässt.
+import { contentOf } from '../../lernen/runde';
 import { STAGES, nextStage, totalStars } from '../../modi/abenteuer';
-import { EXAM_CHOICES, MODES, TIME_CHOICES, type ModeId } from '../../modi/modi';
+import { MODES, TIME_CHOICES, type ModeId } from '../../modi/modi';
 import { bossStrength } from '../../modi/plan';
 import { GRADE_NAMES } from '../../modi/pruefung';
 import { TREASURES } from '../../modi/schaetze';
@@ -9,6 +10,7 @@ import type { Profile } from '../../vocab/types';
 import { Screen, Segmented, num, plural } from '../kit';
 import { WorldPicker } from '../parts/Orte';
 import { StartBar } from '../parts/Start';
+import { TestOptions } from '../parts/Test';
 import { back } from '../router';
 import { MODE_COLORS, ModeTile } from '../symbole';
 import type { EngineState } from './Home';
@@ -94,7 +96,7 @@ function Options({ id, profile }: { id: ModeId; profile: Profile }) {
       const last = profile.exams[0];
       return (
         <>
-          <Segmented label="Zahl der Fragen" value={choice.questions} options={EXAM_CHOICES.map((n) => ({ value: n as number, label: `${n} Fragen` }))} onChange={(questions) => setChoice({ questions })} />
+          <TestOptions content={contentOf(choice)} />
           <Facts items={[['Letzte Prüfung', last ? `Note ${last.grade}, ${GRADE_NAMES[last.grade]} (${last.title})` : 'noch keine']]} />
         </>
       );

@@ -6,7 +6,7 @@
 import { Desk } from './klang/pult';
 import { STEP, bar, type Note } from './klang/musik';
 import { SoundStore } from './klang/vorrat';
-import { SLOWMO, type PowerKind } from './config';
+import { SLOWMO, type EffectKind, type PowerKind } from './config';
 import type { WorldId } from '../modi/welten';
 import { Carrier } from './klang/traeger';
 import { clamp, damp } from './util';
@@ -635,7 +635,7 @@ export class Sfx {
   }
 
   /** Combo: kurzer Lauf nach oben, je Stufe reicher */
-  combo(level: 1 | 2 | 3) {
+  combo(level: 1 | 2 | 3 | 4) {
     const d = this.d;
     if (!d) return;
     const at = this.slot(0.35 + level * 0.12, 0.2);
@@ -702,7 +702,47 @@ export class Sfx {
     PICKUP[kind].forEach((n, i) => d.note(i === 2 ? 'bell' : 'marimba', n, { at: d.now + i * 0.05, gain: 0.3 + i * 0.04, pan: (i - 1) * 0.25, room: 0.3 }));
   }
 
-  powerEnd(kind?: PowerKind) {
+  /** Ein Power-up läuft gleich ab: leises Holz, dreimal */
+  powerLow(left: number) {
+    const d = this.d;
+    if (!d) return;
+    d.note('marimba', left > 1 ? 'D5' : 'A4', { gain: 0.24, room: 0.12, pan: -0.3 });
+  }
+
+  /** Fokus-Modus: Luft holen, dann öffnet sich ein weiter, ruhiger Akkord. */
+  focus() {
+    const d = this.d;
+    if (!d) return;
+    d.duck(0.45, 1.1);
+    this.cueEnd = Math.max(this.cueEnd, d.now + 1.2);
+    d.play('whoosh', { gain: 0.6, rate: 0.8, room: 0.5 });
+    (['D4', 'A4', 'E5'] as const).forEach((n, i) => d.note('keys', n, { at: d.now + 0.1 + i * 0.02, gain: 0.4, pan: (i - 1) * 0.35, room: 0.6 }));
+    (['F#5', 'A5', 'E6'] as const).forEach((n, i) => d.note('bell', n, { at: d.now + 0.16 + i * 0.13, gain: 0.34, pan: 0.3 - i * 0.3, room: 0.7 }));
+    d.play('shimmer', { at: d.now + 0.3, gain: 0.55, rate: 0.8, room: 0.6 });
+  }
+
+  /** Zweite Chance genutzt: zwei Töne, die sich auflösen */
+  comeback() {
+    const d = this.d;
+    if (!d) return;
+    const at = this.slot(0.4, 0.3);
+    if (at === null) return;
+    (['C#5', 'D5', 'A5'] as const).forEach((n, i) => {
+      d.note('marimba', n, { at: at + i * 0.11, gain: 0.5, pan: -0.2 + i * 0.2, room: 0.3 });
+      if (i) d.note('bell', n, { at: at + i * 0.11, gain: 0.4, room: 0.5 });
+    });
+  }
+
+  /** Goldregen: eine Handvoll Münzen fällt über die ganze Breite. */
+  goldRain() {
+    const d = this.d;
+    if (!d) return;
+    const at = Math.max(d.now + 0.35, this.cueEnd);
+    (['A6', 'F#6', 'D6', 'A5', 'F#6', 'D6', 'A5', 'F#5'] as const).forEach((n, i) => d.note('bell', n, { at: at + i * 0.075, gain: 0.3 - i * 0.012, pan: i % 2 ? 0.5 : -0.5, room: 0.55 }));
+    d.play('shimmer', { at, gain: 0.9, room: 0.6 });
+  }
+
+  powerEnd(kind?: EffectKind) {
     if (kind === 'double') this.doubled = false;
     this.d?.play('powerdown', { room: 0.2 });
   }

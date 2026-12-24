@@ -1,5 +1,6 @@
 // Deutsche Sätze zerlegen: Text säubern, Sätze trennen, finites Verb finden, Sätze in Fragen umstellen.
 // Bewusst einfache Regeln, die lieber einen Satz auslassen, als eine schiefe Frage zu bilden.
+import { isAux, isParticiple, maybeAdjective, PARTICLES, verbForm } from './verben';
 
 export const MONTHS = 'Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember';
 
@@ -10,62 +11,6 @@ const ABBR = new Set(
 const OPENERS = new Set(
   'Der Die Das Ein Eine Einen Einem Er Sie Es Im In Am An Auf Aus Bei Nach Mit Von Vor Seit Durch Für Zu Zur Zum Um Ab Bis Als Da Dann Danach Damit Dadurch Deshalb Daher Darum Dabei Dort Doch Aber Auch Viele Alle Diese Dieser Dieses Diesen Wegen Während Trotz Trotzdem Obwohl Weil Wenn Bereits Schon Erst So Nun Sein Seine Seinen Ihr Ihre Ihren Zwischen Unter Gegen Ohne Zwar Man Wer Was Wie Warum Welche'.split(' '),
 );
-
-/** Zeilenumbrüche, Trennstriche und Beiwerk aus Buchseiten entfernen. Absätze bleiben als Leerzeile erhalten. */
-export function cleanText(raw: string): string {
-  const lines = raw
-    .replace(/\r/g, '')
-    .replace(/[\u00ad\u200b]/g, '')
-    .replace(/[„“”«»]/g, '"')
-    .replace(/[‚‘’`´]/g, "'")
-    .replace(/[\u2010\u2011]/g, '-')
-    .split('\n')
-    .map((l) => l.replace(/\s+/g, ' ').trim());
-  const out: string[] = [];
-  let cur = '';
-  // übliche Zeilenlänge: Eine deutlich kürzere Zeile ohne Satzzeichen ist eine Überschrift
-  const lengths = lines.filter((l) => l.length > 12).map((l) => l.length).sort((a, b) => a - b);
-  const usual = lengths[Math.floor(lengths.length * 0.6)] ?? 0;
-  const flush = () => {
-    if (cur) out.push(cur);
-    cur = '';
-  };
-  for (const [i, line] of lines.entries()) {
-    // Seitenzahlen, Quellen- und Bildkennungen
-    if (!line || /^\d{1,3}$/.test(line) || /^(?:Abb\.?|Bild|M|Q|D|T)\s?\d{1,3}[a-z]?$/i.test(line) || /^[^\p{L}\d]+$/u.test(line)) {
-      flush();
-      continue;
-    }
-    const text = line.replace(/^(?:[•●▪■–—*-]|\d{1,2}[.)])\s+(?=\p{L})/u, '').replace(/^(?:M|Q|D|T)\s?\d{1,3}[a-z]?\s+(?=\p{Lu})/u, '');
-    const bullet = text !== line && /^[•●▪■–—*-]/.test(line);
-    if (bullet) flush();
-    // Zwischenüberschrift mitten im Text: nach einem Satzende, kurz, und danach beginnt etwas Neues
-    if (cur && /[.!?]["')]?$/.test(cur) && text.length < usual * 0.72 && heading(text) && /^["\p{Lu}\d]/u.test(lines[i + 1] ?? '')) {
-      flush();
-      out.push(text);
-      continue;
-    }
-    // Überschriften: kurz, ohne Satzzeichen am Ende, danach geht es groß weiter
-    if (!cur) cur = text;
-    else if (/[\p{L}]-$/u.test(cur) && /^\p{Ll}/u.test(text) && !/^(?:und|oder|bzw)\b/.test(text)) cur = cur.slice(0, -1) + text;
-    else if (/[\p{L}]-$/u.test(cur) && /^\p{Lu}/u.test(text)) cur += text;
-    else if (heading(cur) && /^["\p{Lu}\d]/u.test(text)) {
-      flush();
-      cur = text;
-    } else cur += ` ${text}`;
-  }
-  flush();
-  return out.join('\n\n');
-}
-
-/** Sieht die (bisher allein stehende) Zeile wie eine Überschrift aus? */
-function heading(line: string): boolean {
-  if (/[.!?:;,]$/.test(line) || line.length > 64) return false;
-  const words = line.split(' ');
-  if (words.length > 9) return false;
-  // Zeilen, die mitten im Satz enden, haben meist ein Verb oder enden klein
-  return /^\p{Lu}/u.test(line) && !/\p{Ll}/u.test(words[words.length - 1][0]) && findVerb(words) < 0;
-}
 
 export interface Sentence {
   text: string;
@@ -103,6 +48,8 @@ function endsHere(before: string, rest: string): boolean {
   if (/^\p{Ll}/u.test(next)) return false;
   const token = /([\p{L}\d]+)$/u.exec(before)?.[1] ?? '';
   // „1. Weltkrieg“, „14. Juli“ – aber „… im Jahr 1789. Danach“ endet
+  // „von 0 bis 14. Lösungen …“ ist ein Satzende, „14. Juli“ nicht
+  if (/^\d{1,2}$/.test(token) && /(?:bis|von|unter|über|auf|nur|etwa|rund|Wert|Zahl|beträgt|=|:|mal|durch|minus|plus|und) \d{1,2}$/i.test(before) && /^\p{Lu}/u.test(next) && !new RegExp(`^(?:${MONTHS}|Jahrhundert|Klasse|Weltkrieg)`).test(next)) return true;
   if (/^\d{1,2}$/.test(token)) return OPENERS.has(next) && !/(?:am|den|dem|der|des|im|vom|zum) \d{1,2}$/i.test(before);
   if (/^[IVXLC]+$/.test(token)) return OPENERS.has(next);
   if (/^\p{L}$/u.test(token) || ABBR.has(token.toLowerCase())) {
@@ -114,41 +61,82 @@ function endsHere(before: string, rest: string): boolean {
 
 // ---------------------------------------------------------------- Finites Verb
 
-const VERBS = new Set(
-  (
-    'war waren wurde wurden ist sind hat haben hatte hatten wird werden kann können konnte konnten muss müssen musste mussten soll sollen sollte sollten will wollen wollte wollten darf dürfen durfte durften ' +
-    'begann begannen endete endeten starb starben entstand entstanden kam kamen ging gingen fand fanden gab gaben stand standen nahm nahmen fiel fielen rief riefen schloss schlossen trat traten zog zogen verlor verloren gewann gewannen ' +
-    'schrieb schrieben hielt hielten ließ ließen brach brachen erhielt erhielten verbot verboten übernahm übernahmen unterschrieb unterschrieben zwang zwangen trug trugen lag lagen blieb blieben hieß hießen sprach sprachen traf trafen ' +
-    'griff griffen schlug schlugen wuchs wuchsen sank sanken stieg stiegen floh flohen befahl befahlen erschien erschienen beschloss beschlossen bestand bestanden betrug betrugen brachte brachten dachte dachten kannte kannten nannte nannten sah sahen ' +
-    'tat taten galt galten half halfen erschoss erschossen verlieh verliehen erließ erließen unterlag unterlagen überfiel überfielen marschierte entschied entschieden vertrieb vertrieben zerfiel zerfielen gebar umfasste ' +
-    'löste lösten führte führten machte machten setzte setzten stürzte stürzten krönte krönten eroberte eroberten besetzte besetzten gründete gründeten erklärte erklärten forderte forderten siegte siegten besiegte besiegten regierte regierten herrschte herrschten ' +
-    'bildet bilden besteht bestehen gilt gelten liegt liegen heißt heißen bezeichnet bezeichnen bedeutet bedeuten beginnt beginnen endet enden entsteht entstehen führt führen gehört gehören gibt geben nennt nennen steht stehen findet finden ' +
-    'enthält enthalten dient dienen regelt regeln schützt schützen nimmt nehmen wandelt wandeln umfasst umfassen beschreibt beschreiben erhält erhalten lebt leben wirkt wirken verbindet verbinden'
-  ).split(' '),
-);
-const NOT_VERB = new Set('heute seiten arten weiten geraten zeiten hätten sechsten siebten achten neunten zehnten seite gestern leute weite breite mitte bitte hätte könnte müsste sollte alte letzte erste zweite dritte vierte fünfte beste größte gesamte bekannte sogenannte genannte gute kalte harte rechte echte dichte leichte schlechte späte hunderte tausende mitten unten hinten konnten selten letzten ersten zweiten besten meisten alten gesamten bekannten'.split(' '));
-const BEFORE_ADJ = /^(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|kein|keine|sein|seine|seinen|ihr|ihre|ihren|im|am|zum|zur|vom|beim|mit|von|viele|einige|alle|mehrere|dieser|diese|dieses|diesen|als|und|sehr|so)$/i;
+const NOT_VERB = new Set('heute seiten arten seite gestern leute mitte bitte hunderte tausende mitten unten hinten selten einige einigen vielen wenigen'.split(' '));
+const BEFORE_ADJ = /^(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|kein|keine|keinen|sein|seine|seinen|seiner|ihr|ihre|ihren|ihrer|im|am|zum|zur|vom|beim|mit|von|viele|einige|alle|mehrere|dieser|diese|dieses|diesen|als|und|oder|sehr|so|zu|besonders|neu|gut|frisch|schwer|leicht|stark)$/i;
+/** eröffnet einen Nebensatz */
+export const SUB_START = /^(?:weil|da|wenn|obwohl|während|nachdem|bevor|als|damit|sobald|solange|falls|indem|ob|dass|sodass|bis|seit|seitdem|wo|wie|warum|je|was|wer)$/i;
+/** Bezugswort nach einem Komma: „…, die …“, „…, in dem …“, „…, weil …“ */
+const RELATIVE = /^(?:der|die|das|den|dem|deren|dessen|denen|welche[rsnm]?|wo|wobei|wodurch|womit|weil|da|wenn|obwohl|während|also|etwa|insbesondere|genauer|sogenannte?|auch|vor|zum|z\.|d\.)$/;
+
+const bareWord = (w: string) => w.replace(/^["'(]+/, '').replace(/[,;:.!?"')]+$/, '');
+const isUpper = (w: string) => /^["'(]?[\p{Lu}\d]/u.test(w);
 
 /** Bekanntes Verb oder regelmäßige Vergangenheitsform (ohne Eigenschaftswörter auf -te)? */
-export const isPastVerb = (w: string) => VERBS.has(w) || (/te$/.test(w) && w.length > 5 && !NOT_VERB.has(w));
+export const isPastVerb = (w: string) => !maybeAdjective(w) && !NOT_VERB.has(w) && (!!verbForm(w) || (/te$/.test(w) && w.length > 5));
+
+/** Steht hier ein gebeugtes Verb? (Umgebung entscheidet über Zweifelsfälle) */
+function finiteAt(words: readonly string[], i: number): boolean {
+  const w = bareWord(words[i]);
+  if (!/^\p{Ll}+$/u.test(w) || NOT_VERB.has(w)) return false;
+  const prev = bareWord(words[i - 1] ?? '');
+  const next = bareWord(words[i + 1] ?? '');
+  const known = verbForm(w);
+  const afterNoun = isUpper(words[i - 1] ?? '');
+  if (maybeAdjective(w)) return !!known && afterNoun && !isUpper(words[i + 1] ?? '') && !!next;
+  if (known) return !BEFORE_ADJ.test(prev) || isAux(w);
+  // Vorsilbe vor einem bekannten Verb: „entließ“, „zerbrach“
+  const stem = /^(?:ent|ver|be|er|zer|über|unter|hinter|miss|voll|durch|um)(\p{Ll}{3,})$/u.exec(w)?.[1];
+  if (stem && verbForm(stem) && afterNoun) return true;
+  // regelmäßige Vergangenheit nach einem Substantiv oder Namen: „Napoleon eroberte …“
+  if (/ten?$/.test(w) && w.length > 4 && afterNoun && !BEFORE_ADJ.test(prev)) return true;
+  return false;
+}
 
 /** Stelle des finiten Verbs im Hauptsatz (−1 = nicht sicher gefunden). */
 export function findVerb(words: readonly string[], from = 1): number {
+  // „Weil die Ernte schlecht war, hungerten viele“: Das Verb folgt auf den Nebensatz
+  if (from === 1 && SUB_START.test(words[0] ?? '') && !/^(?:Seit|Bis) \d/.test(words.slice(0, 2).join(' '))) {
+    const end = words.findIndex((w, i) => i > 1 && /,$/.test(w) && isVerbish(bareWord(w)));
+    if (end > 0) {
+      const at = /^(?:so|dann|desto|umso)$/.test(words[end + 1] ?? '') ? end + 2 : end + 1;
+      return at < words.length && verbForm(bareWord(words[at])) ? at : -1;
+    }
+    if (/^(?:Weil|Wenn|Obwohl|Nachdem|Bevor|Sobald|Solange|Falls|Indem|Dass|Je|Was|Wer)$/.test(words[0])) return -1;
+  }
+  // „Die in Stücke zerlegte Nahrung …“: zu verschachtelt
+  if (from === 1 && /^(?:Der|Die|Das|Den|Dem)$/.test(words[0] ?? '') && /^(?:in|an|von|aus|mit|durch|bei|auf|für|zu|im|am|zur|zum|vom|über|unter)$/.test(words[1] ?? '')) return -1;
   for (let i = from; i < words.length; i++) {
-    const raw = words[i];
-    if (/,$/.test(words[i - 1] ?? '')) return -1; // Einschub oder Nebensatz vor dem Verb: zu unsicher
-    const w = raw.replace(/[,;:.!?"]+$/, '');
-    if (!/^\p{Ll}+$/u.test(w)) continue;
-    const prev = words[i - 1] ?? '';
-    if (VERBS.has(w) && !BEFORE_ADJ.test(prev.replace(/["']/g, ''))) return i;
-    const afterNoun = /^["']?[\p{Lu}\d]/u.test(prev);
-    // Vorsilbe vor einem bekannten Verb: „entließ“, „besiegte“, „zerbrach“
-    const stem = /^(?:ent|ver|be|er|zer|über|unter|hinter|miss|voll)(\p{Ll}{3,})$/u.exec(w)?.[1];
-    if (stem && VERBS.has(stem) && afterNoun) return i;
-    // regelmäßige Vergangenheit nach einem Substantiv oder Namen: „Napoleon eroberte …“
-    if (/ten?$/.test(w) && w.length > 4 && !NOT_VERB.has(w) && afterNoun) return i;
+    if (/,$/.test(words[i - 1] ?? '') && RELATIVE.test(words[i])) {
+      // Einschub überspringen: „Pflanzen, die wenig Wasser brauchen, nennt man …“
+      const end = words.findIndex((w, k) => k >= i && /,$/.test(w));
+      if (end < 0) return -1;
+      i = end;
+      continue;
+    }
+    if (/^[–(]/.test(words[i])) {
+      const end = words.findIndex((w, k) => k >= i && (words[i][0] === '(' ? /\)[,;:]?$/.test(w) : k > i && /^–$/.test(w)));
+      if (end < 0) return -1;
+      i = end;
+      continue;
+    }
+    if (finiteAt(words, i)) return i;
+    if (/[;:]$/.test(words[i])) return -1;
+  }
+  // Unbekanntes Verb in der Gegenwart: „Der Akku speist die Lampe“
+  for (let i = from; i < Math.min(words.length - 1, 8); i++) {
+    if (/,$/.test(words[i - 1] ?? '')) return -1;
+    const w = bareWord(words[i]);
+    if (/^\p{Ll}{3,}t$/u.test(w) && !isParticiple(w) && !/(?:keit|icht|haft|fort|dort|statt|selbst|erst|meist|längst|fast|einst|sonst|jetzt|nicht|leicht|bereits|insgesamt|konstant|bekannt)$/.test(w) && isUpper(words[i - 1] ?? '') && /^(?:der|die|das|den|dem|ein|eine|einen|einem|im|in|an|auf|sich|aus|mit|zu|zur|zum|vor|für|nach|durch)$/.test(bareWord(words[i + 1]))) return i;
   }
   return -1;
+}
+
+/** Irgendeine Verbform – auch Partizip, Grundform oder mit Vorsilbe am Verb („abgibt“)? */
+export function isVerbish(w: string): boolean {
+  if (!/^\p{Ll}/u.test(w)) return false;
+  if (verbForm(w) || isParticiple(w)) return true;
+  for (let n = 2; n <= 8; n++) if (PARTICLES.has(w.slice(0, n)) && (verbForm(w.slice(n)) || /^zu/.test(w.slice(n)))) return true;
+  return /(?:ieren|iert|ierte|ierten)$/.test(w);
 }
 
 const LOWER_START = /^(?:Der|Die|Das|Den|Dem|Des|Ein|Eine|Einen|Einem|Einer|Kein|Keine|Viele|Einige|Mehrere|Alle|Beide|Zahlreiche|Tausende|Hunderte|Sein|Seine|Seinen|Ihr|Ihre|Ihren|Diese|Dieser|Dieses|Im|In|Am|An|Auf|Aus|Bei|Nach|Mit|Von|Vor|Durch|Für|Zu|Zur|Zum|Um|Als|Auch|Erst|Bereits|Schon|Rund|Etwa|Fast|Weite|Große|Immer|Zwei|Drei|Vier|Fünf|Zehn|Weil|Da|Unter|Zwischen|Gegen|Ohne|Sogar|Nur)$/;
@@ -175,8 +163,10 @@ export function splitClause(sentence: string): Clause | null {
   const t = sentence.replace(/[.!]+["']?$/, '').trim();
   const words = t.split(' ');
   const v = findVerb(words);
-  if (v < 1 || v > 12) return null;
-  return { front: words.slice(0, v).join(' '), verb: words[v].replace(/,$/, ''), rest: words.slice(v + 1).join(' ') };
+  if (v < 1 || v > 18) return null;
+  // „…, sagte er“ und Aufzählungen von Verben: Das Komma gehört zum Rest
+  const comma = /,$/.test(words[v]) ? ', ' : '';
+  return { front: words.slice(0, v).join(' '), verb: words[v].replace(/,$/, ''), rest: `${comma}${words.slice(v + 1).join(' ')}` };
 }
 
 export const squeeze = (s: string) =>
@@ -196,4 +186,36 @@ export function trimTail(s: string, max: number): string {
   if (s.length <= max) return s;
   const cut = s.search(/,\s(?:der|die|das|den|dem|welche[rsn]?|wobei|obwohl|während|indem|um|als|weil|da|sodass|damit|bevor|nachdem|wo|wodurch|womit|in der|in dem|bei dem|bei der)\s/);
   return cut > 12 ? s.slice(0, cut) : s;
+}
+
+const CLAUSE = /,\s(?:der|die|das|den|dem|deren|dessen|welche[rsn]?|wobei|obwohl|während|indem|um|als|weil|da|sodass|damit|bevor|nachdem|wo|wodurch|womit|etwa|zum Beispiel|also|(?:in|bei|auf|aus|mit|an|von) (?:der|dem|denen))\s/;
+const INFINITIVE = /^(?:der|die|das|den|dem|in|bei|auf|aus|mit|an|von) .*(?: zu \p{Ll}+n|\p{Ll}{2}zu\p{Ll}{3,}n)$/u;
+/** Nur der Hauptsatz: alle angehängten Nebensätze weg (außer „davor, sich …“ und „an, wie …“, die dazugehören) */
+export function core(s: string): string {
+  // „…, in Teilen Osteuropas bildete sich …“, „…, und danach wurde …“: angehängter zweiter Hauptsatz
+  for (const m of s.matchAll(/,\s(?:und |aber |doch |sondern )?/g)) {
+    const at = m.index!;
+    if (at < 3) continue;
+    const rest = s.slice(at + m[0].length).split(' ');
+    const v = SUB_START.test(rest[0]) ? -1 : findVerb(rest);
+    if (v >= 1 && v <= 7 && v < rest.length - 1 && !/,$/.test(rest[v])) {
+      const head = s.slice(0, at);
+      return head.search(CLAUSE) > 2 ? core(head) : head;
+    }
+  }
+  let cut = s.search(CLAUSE);
+  // „versuchte, das Land zu befreien“: Die Grundform mit „zu“ gehört zur Aussage
+  while (cut > 2 && INFINITIVE.test(s.slice(cut + 2).split(/[,;]/)[0])) {
+    const next = s.slice(cut + 2).search(CLAUSE);
+    if (next < 0) return s;
+    cut += 2 + next;
+  }
+  return cut > 2 && !/\b(?:davor|darin|dazu|darauf|daran|darum|so|als)$/.test(s.slice(0, cut)) ? s.slice(0, cut) : s;
+}
+/** Nach „ist/sind“ gehört der Relativsatz zur Aussage: „Säuren sind Stoffe, die …“ – ohne ihn wäre sie leer. */
+const LOOSE_CLAUSE = /,\s(?:wobei|obwohl|während|indem|um|weil|da|sodass|damit|etwa|zum Beispiel|also)\s/;
+export function coreOf(verb: string, rest: string): string {
+  if (!/^(?:ist|sind|war|waren)$/.test(verb)) return core(rest);
+  const cut = rest.search(LOOSE_CLAUSE);
+  return cut > 2 ? rest.slice(0, cut) : rest;
 }

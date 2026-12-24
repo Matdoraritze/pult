@@ -129,6 +129,8 @@ export interface Popping {
 }
 
 const POP_TIME = 0.42;
+/** So lange versinkt ein Hindernis, wenn der Fokus-Modus die Bahn räumt */
+const SINK_TIME = 0.5;
 export const MAGNET_TIME = 0.26;
 
 /** Lichter an einem Hindernis: Stellen, Größe, Farbe; blink = Warnblinken statt Dauerlicht */
@@ -188,7 +190,7 @@ export class Props {
     private world: WorldId = 'stadt',
   ) {
     this.set = obstacleSet(world, mats);
-    this.coinNear = new Batch([[coinGeo(false).build(), mats.gold]], 80, coinDisc());
+    this.coinNear = new Batch([[coinGeo(false).build(), mats.gold]], 150, coinDisc());
     this.coinFar = new Batch([[coinGeo(true).build(), mats.gold]], 240);
     this.contact = new InstancedMesh(contactGeometry(), contactMaterial(), 64);
     this.contact.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -224,6 +226,15 @@ export class Props {
   /**
    * @param player  aktuelle Position der Figur (Ziel herangezogener Münzen)
    */
+  /** Hindernisse, die sich gerade auflösen: Sie versinken der Reihe nach im Boden. */
+  private sinking: { o: Obstacle; s: number; t: number }[] = [];
+  sink(gone: readonly Obstacle[], playerS: number) {
+    for (const o of gone) {
+      const s = nearEdge(o, playerS);
+      if (s < playerS + VIEW_AHEAD) this.sinking.push({ o, s, t: -Math.max(0, s - playerS) / 95 });
+    }
+  }
+
   update(dt: number, playerS: number, obstacles: Obstacle[], coins: Coin[], hidden: Set<number>, player = { x: 0, y: 0 }, night = 0) {
     this.spin += dt * 3.2;
     for (const p of this.models) p.begin();
@@ -237,23 +248,22 @@ export class Props {
     };
     const max = playerS + VIEW_AHEAD;
     const blink = Math.sin(this.spin * 2.1) > 0 ? 1 : 0.12;
-    for (const o of obstacles) {
-      if (hidden.has(o.id)) continue;
-      const s = nearEdge(o, playerS);
-      if (s > max || s + o.len < playerS - 30) continue;
+    this.sinking = this.sinking.filter((x) => (x.t += dt) < SINK_TIME);
+    const place = (o: Obstacle, s: number, drop: number) => {
+      if (s > max || s + o.len < playerS - 30) return;
       const x = LANE_X[o.lane];
       const dist = s - playerS;
       if (o.kind === 'tram') {
         const cars = Math.max(1, Math.round(o.len / TRAM_CAR));
         const model = this.set.trams[(o.variant + o.lane) % this.set.trams.length];
         for (let c = 0; c < cars; c++) {
-          tmpM.makeTranslation(x, 0, -(s + c * TRAM_CAR));
+          tmpM.makeTranslation(x, -drop, -(s + c * TRAM_CAR));
           model.add(tmpM, dist + c * TRAM_CAR > this.reach);
         }
-        addContact(x, -(s + o.len / 2), 3.3, o.len + 1.6);
+        if (!drop) addContact(x, -(s + o.len / 2), 3.3, o.len + 1.6);
         // Scheinwerfer: entgegenkommende Bahnen haben Fernlicht
         const f = (o.k ? 1.5 : 0.5) * (0.7 + night * 0.8);
-        if (dist > -2) {
+        if (dist > -2 && !drop) {
           if (this.world === 'tempel') {
             for (const [ex, ey, ez] of SERPENT_EYES) this.halos.add(x + ex, ey, -s + ez + 0.25, 0.42 + 0.3 * f, 1.3 * f, 0.72 * f, 0.2 * f);
             if (o.k) this.halos.add(x, 0.98, -s - 0.5, 0.9, 1.1 * f, 0.34 * f, 0.08 * f);
@@ -263,20 +273,22 @@ export class Props {
           }
         }
       } else {
-        tmpM.makeTranslation(x, 0, -s);
+        tmpM.makeTranslation(x, -drop, -s);
         const tall = o.kind === 'overhead';
         const set = tall ? this.set.overheads : this.set.barriers;
         const v = o.variant % set.length;
         set[v].add(tmpM, dist > this.reach);
-        addContact(x, -s - 0.25, tall ? 2.9 : 2.5, tall ? 1.4 : 1.5);
+        if (!drop) addContact(x, -s - 0.25, tall ? 2.9 : 2.5, tall ? 1.4 : 1.5);
         const lit = (tall ? this.set.lights.overheads : this.set.lights.barriers)[v];
-        if (lit && dist > -1 && dist < 90) {
+        if (lit && dist > -1 && dist < 90 && !drop) {
           const l = (lit.blink ? blink : 0.8) * (0.8 + night * 0.7);
           const [r, g, b] = lit.color;
           for (const [lx, ly, lz] of lit.at) this.halos.add(x + lx, ly, -s + lz, lit.size, r * l, g * l, b * l);
         }
       }
-    }
+    };
+    for (const o of obstacles) if (!hidden.has(o.id)) place(o, nearEdge(o, playerS), 0);
+    for (const x of this.sinking) place(x.o, x.s, Math.max(0, x.t / SINK_TIME) ** 2 * (x.o.kind === 'tram' ? 5 : 4));
     for (const p of this.models) p.end();
     this.contact.count = sh;
     this.contact.visible = sh > 0;

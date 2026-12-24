@@ -12,7 +12,7 @@ const LABELS: Record<ModeId, string> = {
   schatz: 'Suche beginnen',
   zeit: 'Rennen starten',
   duell: 'Duell einrichten',
-  pruefung: 'Prüfung starten',
+  pruefung: 'Test starten',
 };
 
 const TARGETS: Partial<Record<ModeId, Route>> = { abenteuer: { name: 'adventure' }, duell: { name: 'duel' } };

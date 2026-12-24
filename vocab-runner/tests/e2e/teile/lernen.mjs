@@ -10,6 +10,11 @@ const FOTO = `<h1>Napoleon Bonaparte und Europa</h1><p>Napoleon Bonaparte wurde 
 const KAPITEL = `<h1>Otto von Bismarck</h1><p>Otto von Bismarck wurde 1815 in Schönhausen geboren. 1862 ernannte ihn König Wilhelm I. zum preußischen Ministerpräsidenten.</p>
   <p>Das Deutsche Reich wurde am 18. Januar 1871 im Spiegelsaal von Versailles gegründet. Die Krankenversicherung wurde 1883 eingeführt, weil Bismarck die Arbeiter für den Staat gewinnen wollte.</p>
   <p>Die Industrialisierung ist der Übergang von der Handarbeit zur Arbeit mit Maschinen in Fabriken. Im Jahr 1890 entließ Kaiser Wilhelm II. den Reichskanzler Bismarck.</p>`;
+const BILD = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#9cc"/><circle cx="200" cy="100" r="70" fill="#c66"/></svg>')}`;
+const TABELLE = `<h1>Enzyme der Verdauung</h1><p>Enzyme sind Eiweiße, die Stoffwechselvorgänge beschleunigen. Die Bauchspeicheldrüse gibt mehrere Enzyme in den Dünndarm ab.</p>
+  <h2>Übersicht</h2><table style="width:100%;border-collapse:collapse" cellpadding="8"><tr><th align="left">Enzym</th><th align="left">Bildungsort</th><th align="left">Wirkung</th></tr>
+  <tr><td>Amylase</td><td>Speicheldrüsen</td><td>spaltet Stärke</td></tr><tr><td>Pepsin</td><td>Magen</td><td>spaltet Eiweiße</td></tr><tr><td>Lipase</td><td>Bauchspeicheldrüse</td><td>spaltet Fette</td></tr></table>
+  <h2>Der Magen</h2><p>Der Magensaft enthält Salzsäure. Die Salzsäure tötet Krankheitserreger ab.</p><img width="400" height="200" src="${BILD}">`;
 const html = (...pages) => `<!doctype html><html lang="de"><meta charset="utf-8"><style>${CSS}</style><body>${pages.map((x) => `<div class="p">${x}</div>`).join('')}`;
 const squash = (t) => t.toLowerCase().replace(/[^a-zäöüß0-9]+/g, ' ');
 
@@ -32,6 +37,17 @@ export default async function ({ browser, BASE }) {
   const foto = { name: 'IMG_2041.png', mimeType: 'image/png', buffer: await studio.screenshot({ type: 'png' }) };
   await studio.setContent(html(KAPITEL, KAPITEL.replace(/<h1>.*?<\/h1>/, '<h1>Zusammenfassung</h1>')));
   const pdf = { name: 'Kapitel 7.pdf', mimeType: 'application/pdf', buffer: await studio.pdf({ width: '1000px', height: '1414px', printBackground: true }) };
+  await studio.setContent(html(TABELLE).replace('</head>', ''));
+  // Als Pixelbild einbetten: So steckt es auch in echten PDF-Dateien
+  await studio.evaluate(async () => {
+    const img = document.querySelector('img');
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: 400, height: 200 });
+    c.getContext('2d').drawImage(img, 0, 0);
+    img.src = c.toDataURL('image/png');
+    await img.decode();
+  });
+  const tabelle = { name: 'Arbeitsblatt Enzyme.pdf', mimeType: 'application/pdf', buffer: await studio.pdf({ width: '1000px', height: '1414px', printBackground: true }) };
   await studio.close();
 
   const upload = page.locator('input[type=file][multiple]');
@@ -131,6 +147,68 @@ export default async function ({ browser, BASE }) {
     await page.getByRole('button', { name: 'Runde beenden' }).click();
     await page.locator('.summary-sheet').getByRole('button', { name: 'Fertig' }).click();
     return r.asked.map((q) => q.prompt.slice(0, 40)).join(' | ');
+  });
+
+  await check('Tabelle und Abbildung im PDF, Themenabdeckung, neue Frage zu einem Thema', async () => {
+    await page.goto(`${BASE}#/hochladen/bio`);
+    await upload.setInputFiles([tabelle]);
+    await read(1, 60000);
+    await page.locator('.cover .row').first().waitFor({ timeout: 8000 });
+    assert(/Abbildungen/.test(await page.locator('.gaps').textContent()), 'kein Hinweis auf die Abbildung');
+    await next.click();
+    await page.locator('.card-list').waitFor({ timeout: 8000 });
+    const list = await cards();
+    const amylase = list.find((c) => /Amylase/.test(c.q) && /Bildungsort/.test(c.q));
+    assert(amylase?.a === 'Speicheldrüsen' && amylase.w.every((w) => ['Magen', 'Bauchspeicheldrüse'].includes(w)), `Tabelle nicht verstanden: ${JSON.stringify(list.map((c) => c.q))}`);
+    const topics = await page.$$eval('.cover .row-title', (l) => l.map((x) => x.textContent));
+    assert(topics.length === 3 && topics.includes('Der Magen'), `Themen: ${topics.join(', ')}`);
+    assert(/kann sie nicht garantieren/.test(await page.locator('.screen, main').first().textContent()), 'ehrlicher Hinweis fehlt');
+    await shotSettled(page, '43-themen');
+    // Fragen eines Themas ansehen, dann eine neue entstehen lassen oder selbst schreiben
+    await page.locator('.cover .row').filter({ hasText: 'Der Magen' }).click();
+    await page.locator('.sheet').getByRole('button', { name: 'Fragen ansehen' }).click();
+    await until(async () => (await page.locator('.card-row').count()) < list.length, 3000, 'Thema filtert nicht');
+    await page.locator('.cover .row').filter({ hasText: 'Der Magen' }).click();
+    await page.locator('.sheet').getByRole('button', { name: 'Neue Frage erstellen lassen' }).click();
+    await page.getByLabel('Frage', { exact: true }).fill('Welche Säure steckt im Magensaft?');
+    await page.getByLabel('Richtige Antwort').fill('Salzsäure');
+    await page.getByLabel('Falsche Antwort 1').fill('Salzsäure');
+    await page.getByLabel('Falsche Antwort 2').fill('Zitronensäure');
+    assert(!(await page.locator('.sheet').getByRole('button', { name: 'Sichern' }).isEnabled()) || (await page.locator('.card-hints').count()), 'doppelte Antwort nicht bemerkt');
+    await page.getByLabel('Falsche Antwort 1').fill('Schwefelsäure');
+    await page.locator('.sheet').getByRole('button', { name: 'Sichern' }).click();
+    await until(async () => (await cards()).some((c) => c.q === 'Welche Säure steckt im Magensaft?'), 3000, 'neue Frage fehlt beim Thema');
+    return `${list.length} Fragen zu ${topics.length} Themen`;
+  });
+
+  await check('Test aus dem Material: Länge und Stufe wählbar, Auswertung mit Themen und Fundstelle', async () => {
+    await page.locator('.test-options').getByRole('button', { name: 'Prüfung', exact: true }).click();
+    const text = await page.locator('.test-info').textContent();
+    const n = +/(\d+) Fragen/.exec(text)[1];
+    await page.getByRole('button', { name: 'Test starten' }).first().click();
+    await until(async () => (await page.evaluate(() => window.__engine?.debugInfo().mode)) === 'run', 60000, 'Test läuft nicht');
+    await page.evaluate(async () => {
+      const e = window.__engine;
+      e.setActive(false);
+      window.__draw(false);
+      e.autopilot = 'wrong';
+      for (let i = 0; i < 900 * 60 && e.mode === 'run'; i++) {
+        e.frame(1 / 60);
+        if (i % 60 === 0) await new Promise((ok) => setTimeout(ok));
+      }
+      window.__draw(true);
+      e.autopilot = null;
+      e.setActive(true);
+    });
+    const sheet = page.locator('.summary.exam');
+    await sheet.waitFor({ timeout: 8000 });
+    const report = (await sheet.textContent()).replace(/\s+/g, ' ');
+    assert(/0 von \d+ Punkten/.test(report), report.slice(0, 160));
+    assert(/Das solltest du wiederholen/.test(report) && /Nachlesen: Seite 1 ·|Nachlesen: Arbeitsblatt Enzyme/.test(report), `ohne Fundstelle: ${report.slice(0, 400)}`);
+    assert((await page.locator('.summary.exam .answer-list li').count()) >= Math.floor(n * 0.8), 'Fehlerliste unvollständig');
+    await shotSettled(page, '44-auswertung-material');
+    await page.locator('.summary-sheet').getByRole('button', { name: 'Fertig' }).click();
+    return `${n} Fragen, alle falsch, Fundstellen genannt`;
   });
 
   await check('Ohne Netz: Seite neu laden, Foto und PDF lesen', async () => {

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { SUBJECTS, subject as subjectDef } from '../../lernen/faecher';
 import { MATERIAL_SUBJECTS, canPlayMaterial, playable, type Material } from '../../lernen/material';
 import { SAMPLE_TEXTS } from '../../lernen/beispiele';
-import { makeCards } from '../../lernen/fragen';
+import { makeCards, topicsOf } from '../../lernen/fragen';
 import { recentRate } from '../../lernen/stand';
 import type { LevelChoice, SubjectId } from '../../lernen/typen';
 import { lang } from '../../vocab/languages';
@@ -218,8 +218,8 @@ function Samples({ have }: { have: Material[] }) {
   if (!open.length) return null;
   const load = (t: (typeof SAMPLE_TEXTS)[number]) => {
     const pages = t.pages.map((p) => ({ id: uid('p'), name: p.name, text: p.text, source: 'text' as const }));
-    const cards = makeCards(pages);
-    createMaterial(t.name, 'geschichte', pages, cards, true);
+    const cards = makeCards(pages, 'geschichte');
+    createMaterial(t.name, 'geschichte', pages, cards, topicsOf(pages), true);
     toast(`${plural(cards.length, 'Frage', 'Fragen')} aus „${t.name}“ erstellt`);
   };
   return (

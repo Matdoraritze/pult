@@ -5,13 +5,22 @@ import { canPlay, createQuizProvider } from '../ui/quiz-provider';
 import { findList, findMaterial, getState, recordAnswer, setActiveList, setChoice, startAnswers } from '../vocab/store';
 import type { AnswerRecord, Choice, VocabList, Direction } from '../vocab/types';
 import { loadTasks, subject as subjectDef, topicById } from './faecher';
-import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type CardKind, type Material } from './material';
-import { createPicker, recordOf, toQuestion, type QuestionMeta, type QuizSession } from './quelle';
+import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type Card, type Material } from './material';
+import { createPicker, recordOf, toQuestion, withRetry, type QuestionMeta, type QuizSession } from './quelle';
+import { composeTest, orderTest, placeAt, slotMachine, spread } from './test';
+import { FIXED_SIZES, levelPlan, materialSizes, type TestLength, type TestLevel } from './testarten';
 import type { Level, LevelChoice, SubjectId, Task, TaskSource } from './typen';
 
-/** Karten eines Materials als Aufgaben, nach Art getrennt (jede Art ist ein eigenes Thema im Lernstand). */
+/** Wo steht das? „Seite 2 · Der Magen“ */
+export function whereOf(m: Material, c: Card): string {
+  const page = c.page !== undefined ? m.pages[c.page]?.name : '';
+  const title = m.topics?.find((t) => t.id === c.topic)?.title;
+  return [page, title !== page ? title : ''].filter(Boolean).join(' · ');
+}
+
+/** Karten eines Materials als Aufgaben, nach Themen getrennt (Fragen ohne Thema nach ihrer Art). */
 export function materialSources(m: Material): TaskSource[] {
-  const by = new Map<CardKind, Task[]>();
+  const by = new Map<string, Task[]>();
   for (const c of m.cards) {
     if (!playable(c)) continue;
     const t: Task = {
@@ -22,11 +31,13 @@ export function materialSources(m: Material): TaskSource[] {
       prompt: c.prompt,
       answer: c.answer,
       wrong: c.wrong.filter((w) => w.trim() && w.trim() !== c.answer.trim()),
-      ...(c.source ? { explain: c.source } : {}),
+      ...(c.explain || c.source ? { explain: c.explain || c.source } : {}),
+      ...(c.source ? { source: c.source } : {}),
+      ...(whereOf(m, c) ? { where: whereOf(m, c) } : {}),
     };
-    by.set(c.kind, [...(by.get(c.kind) ?? []), t]);
+    by.set(t.topic, [...(by.get(t.topic) ?? []), t]);
   }
-  return [...by].map(([kind, tasks]) => ({ topic: `mat.${m.id}.${kind}`, tasks }));
+  return [...by].map(([topic, tasks]) => ({ topic, tasks }));
 }
 
 /** Woraus gefragt wird, wenn man jetzt losläuft. */
@@ -70,7 +81,7 @@ export function topicName(id: string): { name: string; sub: string; subject: Sub
   const mat = parseMaterialTopic(id);
   if (mat) {
     const m = findMaterial(mat.id);
-    return m && { name: KIND_NAMES[mat.kind] ?? mat.kind, sub: m.name, subject: m.subject };
+    return m && { name: mat.section ? (m.topics?.find((s) => s.id === mat.section)?.title ?? 'Früheres Thema') : KIND_NAMES[mat.kind!], sub: m.name, subject: m.subject };
   }
   const t = topicById(id);
   return t ? { name: t.name, sub: subjectDef(id.split('.')[0] as SubjectId).name, subject: id.split('.')[0] as SubjectId } : null;
@@ -124,11 +135,14 @@ function askDirection(list: VocabList): Direction {
 /** Laufend neue Fragen, die sich nach dem Lernstand richten (freier Lauf, Zeitrennen, Boss …). */
 export async function createSession(c: Content, level: LevelChoice, rng: () => number = Math.random): Promise<QuizSession> {
   startAnswers();
-  if (c.list) return createQuizProvider(c.list.id, askDirection(c.list), rng);
+  // Die richtige Antwort steht auf jedem Platz gleich oft – ohne Muster, das man lernen könnte
+  const slot = slotMachine(rng);
+  const place = (q: Question) => placeAt(q, slot());
+  if (c.list) return withRetry(createQuizProvider(c.list.id, askDirection(c.list), rng), place);
   const picker = createPicker({ subject: c.subject, sources: await sourcesOf(c), topics: c.topics, level, rng, ...lookups });
   const records: AnswerRecord[] = [];
   let index = 0;
-  return {
+  const session: QuizSession = {
     records,
     next() {
       const t = picker.next();
@@ -141,6 +155,7 @@ export async function createSession(c: Content, level: LevelChoice, rng: () => n
       recordAnswer(rec);
     },
   };
+  return withRetry(session, place);
 }
 
 /** Feste Zahl verschiedener Fragen im Voraus (Prüfung, Duell). */
@@ -165,35 +180,64 @@ export async function drawQuestions(c: Content, count: number, level: LevelChoic
       if (!add(t && toQuestion(t, c.subject, out.length, rng, getState().tasks[t.id]?.confusions, boardLabels))) break;
     }
   }
-  return out;
+  return spread(out, rng);
 }
 
-/** Prüfungsbogen: Alle Themen kommen gleich oft dran, von leicht bis schwer gemischt (oder auf der gewählten Stufe). */
-export async function drawExam(c: Content, count: number, level: LevelChoice, rng: () => number = Math.random): Promise<Question[]> {
-  if (c.list) return drawQuestions(c, count, level, rng);
+/** So viele Fragen hat ein Test dieser Länge – bei eigenem Material nach dessen Umfang. */
+export function testSize(c: Content, length: TestLength): number {
+  if (c.material) return materialSizes(c.material)[length];
+  return c.list ? Math.min(c.list.entries.length, FIXED_SIZES[length]) : FIXED_SIZES[length];
+}
+
+/** Prüfungsbogen: alle Themen nach ihrem Gewicht, die gewünschte Mischung der Stufen, keine Frage doppelt. */
+export async function drawTest(c: Content, length: TestLength, level: TestLevel, rng: () => number = Math.random): Promise<Question[]> {
+  const count = testSize(c, length);
+  if (c.list) return drawQuestions(c, count, 'auto', rng);
+  const ask = (t: Task, i: number) => toQuestion(t, c.subject, i, rng, undefined, boardLabels);
+  const rising = length === 'simulation';
+  if (c.material) {
+    const m = c.material;
+    const tasks = getState().tasks;
+    const cards = composeTest(m, count, level, rng, (x) => tasks[`m:${m.id}:${x.id}`]?.lastSeen ?? 0);
+    const all = new Map(materialSources(m).flatMap((s) => s.tasks!.map((t) => [t.id, t] as const)));
+    return spread(orderTest(cards, rising, rng).map((x, i) => ask(all.get(`m:${m.id}:${x.id}`)!, i)), rng);
+  }
   const sources = (await sourcesOf(c)).filter((s) => !c.topics.length || c.topics.includes(s.topic));
   const order = shuffled(sources, rng);
   // Der Lernstand einzelner Aufgaben zählt hier nicht mit: Geprüft wird, was dran war – nicht, was gerade schwerfällt
-  const pickers = order.map((s) => ({ s, at: (lv: Level) => createPicker({ subject: c.subject, sources: [s], topics: [], level: lv, rng, topicStats: () => undefined, taskStats: () => undefined }), by: new Map<Level, ReturnType<typeof createPicker>>() }));
-  const out: Question[] = [];
+  const pickers = order.map((s) => ({ at: (lv: Level) => createPicker({ subject: c.subject, sources: [s], topics: [], level: lv, rng, topicStats: () => undefined, taskStats: () => undefined }), by: new Map<Level, ReturnType<typeof createPicker>>() }));
+  const levels = shuffled(levelPlan(count, level).flatMap((n, i) => Array<Level>(n).fill((i + 1) as Level)), rng);
+  const out: Task[] = [];
   const seen = new Set<string>();
   for (let i = 0, misses = 0; out.length < count && pickers.length && misses < pickers.length * 6; i++) {
     const p = pickers[i % pickers.length];
-    const lv: Level = level === 'auto' ? EXAM_LEVELS[(i + Math.floor(i / pickers.length)) % EXAM_LEVELS.length] : level;
+    const lv = levels[out.length];
     if (!p.by.has(lv)) p.by.set(lv, p.at(lv));
     let added = false;
     for (let k = 0; k < 10 && !added; k++) {
       const t = p.by.get(lv)!.next();
       if (!t || seen.has(`${t.caption}|${t.prompt}`)) continue;
       seen.add(`${t.caption}|${t.prompt}`);
-      out.push(toQuestion(t, c.subject, out.length, rng, undefined, boardLabels));
+      out.push(t);
       added = true;
     }
     misses = added ? 0 : misses + 1;
   }
-  return out;
+  return spread(orderTest(out, rising, rng).map(ask), rng);
 }
-const EXAM_LEVELS: readonly Level[] = [1, 2, 2, 1, 3];
+
+/** Übungsrunde zu einzelnen Themen: beim eigenen Material dessen Fragen, sonst frische Aufgaben dieser Themen. */
+export async function topicPractice(c: Content, topics: readonly string[], max = 10): Promise<Question[]> {
+  if (c.material) return topicQuestions(c.material, topics, max);
+  return drawQuestions({ ...c, topics: [...topics] }, max, 'auto');
+}
+
+/** Alle Fragen eines Materials zu bestimmten Themen (zum gezielten Üben), schwierige zuerst. */
+export function topicQuestions(m: Material, topics: readonly string[], max = 12, rng: () => number = Math.random): Question[] {
+  const tasks = getState().tasks;
+  const list = shuffled(materialSources(m).filter((s) => topics.includes(s.topic)).flatMap((s) => [...s.tasks!]), rng).sort((a, b) => (tasks[a.id]?.box ?? 0) - (tasks[b.id]?.box ?? 0));
+  return spread(list.slice(0, max).map((t, i) => toQuestion(t, m.subject, i, rng, tasks[t.id]?.confusions, boardLabels)), rng);
+}
 
 export function shuffled<T>(list: readonly T[], rng: () => number): T[] {
   const a = [...list];

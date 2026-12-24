@@ -1559,6 +1559,7 @@ textarea.field {
 }
 
 .chars-note {
+  text-wrap: balance;
   margin: 10px 0 0;
   text-align: center;
   font-size: 12px;
@@ -2786,6 +2787,13 @@ textarea.field {
     flex-flow: row wrap-reverse;
     max-width: 40vw;
   }
+
+  /* Text nur bei den drei neuesten, sonst wächst der Stapel bis in die Meldungen */
+  .power-chip.fresh:nth-child(n + 4) .power-text {
+    max-width: 0;
+    padding: 0;
+    opacity: 0;
+  }
 }
 
 @keyframes chip-in {
@@ -3183,7 +3191,7 @@ textarea.field {
   position: fixed;
   left: var(--left);
   right: var(--right);
-  bottom: calc(var(--safe-b) + 78px);
+  bottom: calc(var(--safe-b) + 92px);
   z-index: 7;
   display: flex;
   align-items: center;
@@ -3234,12 +3242,12 @@ textarea.field {
   .combo-banner {
     position: fixed;
     right: calc(var(--safe-r) + 12px);
-    bottom: calc(var(--safe-b) + 78px);
+    bottom: calc(var(--safe-b) + 92px);
     transition: bottom 0.3s var(--ease);
   }
 
   .has-toast .combo-banner {
-    bottom: calc(var(--safe-b) + 140px);
+    bottom: calc(var(--safe-b) + 154px);
   }
 }
 
