@@ -1,5 +1,5 @@
 // Spielwelt auf dem Handy, Bild für Bild: Die Prüfung taktet die Bilder selbst, unabhängig von der Rechenleistung.
-import { PHONE, assert, check, focus, info, leave, shot, shotSettled, sleep, steadyWords, thinkTime, throughTunnels, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, info, leave, readable, shot, shotSettled, sleep, steadyWords, thinkTime, throughTunnels, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const world = await browser.newContext(PHONE);
@@ -74,28 +74,14 @@ export default async function ({ browser, BASE }) {
       window.__draw(true);
       return out;
     });
-    // Wie früh ein Tor lesbar ist, hängt vom Platz ab: In Tunnel und Bahnhof dürfen die Tafeln in der Ferne kaum wachsen,
-    // auf der Brücke etwas, im Freien am meisten (World.signRoom). Darum gilt für jedes Tor die Grenze seiner Stelle,
-    // knapp unter dem kleinsten Wert aus zwölf Strecken mit 132 Toren. Je Zeile: ab hier lesbar, ab hier groß (s vorher).
-    const LIMITS = [
-      { place: 'im Freien', room: 1.6, t8: [3.4, 2.9], t11: [2.5, 2.0] },
-      { place: 'Brücke', room: 1.4, t8: [3.1, 2.5], t11: [2.1, 1.65] },
-      { place: 'Tunnel und Bahnhof', room: 1.1, t8: [2.5, 1.95], t11: [1.65, 1.25] },
+    const limits = [
+      [[3.4, 2.5], [3.1, 2.1], [2.5, 1.65]], // Tempo am Anfang der Runde
+      [[2.9, 2.0], [2.5, 1.65], [1.95, 1.25]], // nach zwei Minuten
     ];
-    const notes = [];
-    for (const [i, p] of r.phases.entries()) {
+    const notes = r.phases.map((p, i) => {
       assert(p.gates.length >= 4, `nur ${p.gates.length} Tore`);
-      const parts = [];
-      for (const [n, l] of LIMITS.entries()) {
-        const gates = p.gates.filter((g) => g.room >= l.room && (!n || g.room < LIMITS[n - 1].room));
-        if (!gates.length) continue;
-        const [t8, t11] = ['t8', 't11'].map((k) => Math.min(...gates.map((g) => g[k])));
-        parts.push(`${l.place} ${t8.toFixed(2)} s (groß ${t11.toFixed(2)} s)`);
-        assert(t8 >= l.t8[i] && t11 >= l.t11[i], `zu spät lesbar bei ${p.speed.toFixed(0)} m/s – ${parts.at(-1)}`);
-      }
-      assert(p.gates.every((g) => g.room >= 1.1), 'Tor ohne Platzangabe');
-      notes.push(`${p.speed.toFixed(0)} m/s: ${parts.join(', ')}`);
-    }
+      return `${p.speed.toFixed(0)} m/s: ${readable(p.gates, limits[i])}`;
+    });
     assert(r.end.geo <= r.start.geo + 6 && r.end.tex <= r.start.tex + 2, `Grafikspeicher wächst: ${JSON.stringify([r.start, r.end])}`);
     // einfachste Grafikstufe (Handy ohne schnelle Grafik); gemessen auf vier Strecken über je 2,5 km: höchstens 244 000
     assert(r.calls < 110 && r.tris < 260000, `${r.calls} Draw Calls, ${r.tris} Dreiecke`);

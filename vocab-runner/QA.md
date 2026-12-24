@@ -235,8 +235,14 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
   Version 2, im Querformat praktisch gleich früh.
 - [x] Der Browser-Test misst das dauerhaft und prüft jedes Tor einzeln. Wie früh es lesbar ist, hängt vom Platz ab: In
   Tunnel und Bahnhof können die Tafeln in der Ferne kaum größer werden, ohne in Wände und Leuchten zu ragen. Kleinste
-  Werte aus zwölf Strecken mit 132 Toren: im Freien 3,6 s vorher bei 16 m/s und 3,1 s bei 19 m/s, auf der Brücke 3,3 s
-  und 2,7 s, in Tunnel und Bahnhof 2,6 s und 2,1 s.
+  Werte aus zwölf Strecken mit 204 Toren:
+
+  | Platz | Hochformat, 16 m/s | Hochformat, 19 m/s | Querformat, 16 m/s |
+  | --- | --- | --- | --- |
+  | im Freien | 3,6 s | 3,1 s | 2,9 s |
+  | Brücke | 3,3 s | 2,7 s | 2,5 s |
+  | Tunnel und Bahnhof | 2,6 s | 2,1 s | 1,9 s |
+
 - [x] Antworttafeln liegen vor Laternen und Masten (Bildschirmfotos geprüft). Die Fragekarte verdeckt sie weder im
   Hoch- noch im Querformat (e2e: höchstens 10 % einer Tafel erlaubt).
 - [x] Die Schrift passt immer auf die Tafel. Lange Wörter werden an der Fuge oder zwischen zwei Silben getrennt

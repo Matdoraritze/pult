@@ -1,5 +1,5 @@
 // Bildschirmgrößen vom kleinen Handy bis zum Computer, hoch und quer.
-import { PHONE, assert, check, focus, info, leave, shot, shotSettled, sleep, steadyWords, thinkTime, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, info, leave, readable, shot, shotSettled, sleep, steadyWords, thinkTime, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const sizes = await browser.newContext({ ...PHONE, deviceScaleFactor: 1 });
@@ -142,7 +142,7 @@ export default async function ({ browser, BASE }) {
         if (!g) continue;
         const t = (g.s - e.sim.P) / Math.max(1, e.sim.speed);
         const px = e.gates.screenTextPx(g, g.s - e.sim.P + e.rig.followDistance, cam.fov, innerHeight);
-        const o = seen.get(g.id) ?? { t8: 0, t11: 0, done: false };
+        const o = seen.get(g.id) ?? { room: e.gates.find(g)?.room ?? 0, t8: 0, t11: 0, done: false };
         if (!o.t8 && px >= 8) o.t8 = t;
         if (!o.t11 && px >= 11) o.t11 = t;
         if (t < 0.3) o.done = true;
@@ -166,12 +166,10 @@ export default async function ({ browser, BASE }) {
       window.__draw(true);
       return { worst, frames, gates: [...seen.values()].filter((o) => o.done) };
     });
-    const med = (k) => r.gates.map((g) => g[k]).sort((a, b) => a - b)[Math.floor(r.gates.length / 2)];
-    const worst = Math.min(...r.gates.map((g) => g.t8));
     assert(r.gates.length >= 5 && r.frames > 100, `nur ${r.gates.length} Tore, ${r.frames} Messungen`);
     assert(r.worst < 0.1, `Fragekarte verdeckt ${Math.round(r.worst * 100)} % einer Tafel`);
-    assert(med('t8') >= 2.6 && med('t11') >= 1.7, `zu spät lesbar: ab ${med('t8').toFixed(1)} s, groß ab ${med('t11').toFixed(1)} s`);
-    return `ab ${med('t8').toFixed(2)} s lesbar (längstes Wort ${worst.toFixed(2)} s), ab ${med('t11').toFixed(2)} s groß, höchstens ${Math.round(r.worst * 100)} % einer Tafel verdeckt`;
+    const early = readable(r.gates, [[2.8, 1.85], [2.4, 1.5], [1.85, 1.15]]);
+    return `${early}, höchstens ${Math.round(r.worst * 100)} % einer Tafel verdeckt`;
   });
 
   /** Überschneidungen aller sichtbaren Anzeigen miteinander und mit der Figur (alle Spuren, langsam und schnell). */

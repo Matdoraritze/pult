@@ -132,6 +132,26 @@ export const steadyWords = (page) =>
     };
   });
 
+/**
+ * Prüft, wie früh jedes Tor lesbar ist (t8) und groß dasteht (t11), in Sekunden vorher. Das hängt vom Platz ab: In Tunnel
+ * und Bahnhof dürfen die Tafeln in der Ferne kaum wachsen, auf der Brücke etwas, im Freien am meisten (World.signRoom).
+ * Darum gilt für jedes Tor die Grenze seiner Stelle. Die Grenzen liegen knapp unter dem kleinsten Wert aus je zwölf
+ * Strecken. limits: [im Freien, Brücke, Tunnel und Bahnhof], je [t8, t11].
+ */
+export function readable(gates, limits) {
+  const places = [['im Freien', 1.6, 9], ['Brücke', 1.4, 1.6], ['Tunnel und Bahnhof', 1.1, 1.4]];
+  assert(gates.every((g) => g.room >= 1.1), 'Tor ohne Platzangabe');
+  const parts = [];
+  for (const [i, [place, from, to]] of places.entries()) {
+    const here = gates.filter((g) => g.room >= from && g.room < to);
+    if (!here.length) continue;
+    const [t8, t11] = ['t8', 't11'].map((k) => Math.min(...here.map((g) => g[k])));
+    parts.push(`${place} ${t8.toFixed(2)} s (groß ${t11.toFixed(2)} s)`);
+    assert(t8 >= limits[i][0] && t11 >= limits[i][1], `zu spät lesbar – ${parts.at(-1)}`);
+  }
+  return parts.join(', ');
+}
+
 /** Überlegungszeit in den Einstellungen wählen („7 Sekunden“, „12 Sekunden“, „Aus“), danach steht der Startbildschirm bereit. */
 export async function thinkTime(page, base, label) {
   await page.goto(`${base}#/einstellungen`);
