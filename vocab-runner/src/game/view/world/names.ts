@@ -40,3 +40,7 @@ export function allKeys(world: WorldId = 'stadt'): string[] {
   }
   return out;
 }
+
+/** Die Bahnhofshalle beginnt so weit im ersten und endet so weit im letzten Abschnitt des Bahnhofs (m). */
+export const HALL_FROM = 9;
+export const HALL_TO = 15;

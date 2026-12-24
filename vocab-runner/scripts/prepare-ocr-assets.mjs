@@ -152,6 +152,12 @@ tesseract/lang/* – tessdata (4.0.0_best_int) über @tesseract.js-data – Apac
 PDF-Seiten lesen (assets/pdf-*.js): PDF.js ${pdfVersion} (pdfjs-dist) – Copyright (c) Mozilla Foundation – Apache License 2.0
   https://github.com/mozilla/pdf.js
 
+Eingebaute englische Stimme (assets/*.bin): mit Piper und der Stimme en_GB-vctk-medium erzeugt. Sie beruht auf dem CSTR VCTK
+Corpus 0.92 – Junichi Yamagishi, Christophe Veaux, Kirsten MacDonald (University of Edinburgh, CSTR) – Creative Commons
+Attribution 4.0 (CC BY 4.0), verändert (neu erzeugte Sprache).
+  https://doi.org/10.7488/ds/2645  ·  https://creativecommons.org/licenses/by/4.0/
+Einzelne Wörter spricht die gemeinfreie Stimme en_GB-cori-high (Bryce Beattie, nach Aufnahmen von librivox.org).
+
 Spiel und Oberfläche: three.js, meshoptimizer, Preact und die Schrift Inter. Vollständige Texte:
 ${full('three.js', 'three', 'LICENSE')}${full('meshoptimizer', 'meshoptimizer', 'LICENSE.md')}${full('Preact', 'preact', 'LICENSE')}${full('Inter', '@fontsource-variable', 'inter', 'LICENSE')}${full('PDF.js, PaddleOCR, Tesseract (Apache License 2.0)', 'pdfjs-dist', 'LICENSE')}`,
   );

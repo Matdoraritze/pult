@@ -20,7 +20,7 @@ import { Character } from './view/figur/figur';
 import { Fx } from './view/fx';
 import { Gates, READ_PX } from './view/gates';
 import { Halos } from './view/halos';
-import { moodFor } from './view/moods';
+import { moodFor, snowFor } from './view/moods';
 import { MomentShow } from './view/moment';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
@@ -29,7 +29,7 @@ import { Stage } from './view/stage';
 import { FRAME_GOAL, FRAME_LIMIT, Governor, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
 import type { RunProgress } from '../vocab/achievements';
-import type { Daytime, Tempo } from '../vocab/types';
+import type { Daytime, Season, Tempo } from '../vocab/types';
 
 export interface ActivePower {
   kind: PowerKind;
@@ -219,6 +219,7 @@ export class Engine {
   private resizeObs: ResizeObserver;
   private startClock = 0;
   private daytime: Daytime = 'auto';
+  private season: Season = 'none';
   private powerKinds: PowerKind[] = [];
   /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
   private powerOrder: readonly PowerKind[] = POWER_KINDS;
@@ -476,6 +477,7 @@ export class Engine {
     this.props.setWorld(world);
     this.gates.setWorld(world);
     this.ambient.setWorld(world);
+    this.applySeason();
     this.boss.setWorld(world);
     this.sfx.setWorld(world);
     await this.world.prepare(this.offset + this.sim.P);
@@ -494,6 +496,17 @@ export class Engine {
 
   private applyDaytime(instant = false) {
     this.stage.setBaseMood(moodFor(this.daytime, new Date().getHours()), instant);
+  }
+
+  /** Winter in der Wortstadt. Wirkt sofort, auch im laufenden Lauf. */
+  setSeason(season: Season) {
+    this.season = season;
+    this.applySeason();
+  }
+
+  private applySeason() {
+    this.stage.setSnow(snowFor(this.season, new Date().getMonth()));
+    this.ambient.setSnow(this.stage.snowing, this.stage.quality.particles);
   }
 
   /** Das jetzige Bild als stehende Kopie über die Zeichenfläche legen. Das Ergebnis blendet die Kopie wieder aus. */
@@ -799,7 +812,7 @@ export class Engine {
 
     this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt, this.world.waterAt(absS)));
     this.previewing = Math.max(0, this.previewing - dt);
-    this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8) });
+    this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8), roof: this.stage.snowing ? this.world.roofAt(absS) : null });
     this.world.changed = false;
     this.legend();
     this.hudT += dt;
@@ -828,6 +841,7 @@ export class Engine {
     this.world.near = q.near;
     this.props.reach = q.near * 0.62;
     this.fx.amount = q.particles;
+    this.applySeason();
     this.sfx.dry = q.name === 'low';
     this.stage.frugal = false;
     return this.character.setSize(q.name === 'low' ? 512 : 1024);

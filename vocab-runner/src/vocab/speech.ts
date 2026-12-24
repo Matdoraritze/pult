@@ -1,4 +1,5 @@
-// Vorlesen für den Hörmodus – mit der Sprachausgabe des Geräts (Web Speech). Ohne KI-Dienst und ohne Kosten.
+// Vorlesen mit der Sprachausgabe des Geräts (Web Speech). Ohne KI-Dienst und ohne Kosten. Englische Wörter spricht der
+// Hörmodus sonst mit der eingebauten Stimme (stimme/), das hier ist der Weg für alles andere.
 // Manche Browser bieten daneben Stimmen an, die den Text an einen Server schicken (localService = false). Die werden
 // nur benutzt, wenn das in den Einstellungen ausdrücklich erlaubt ist.
 import type { LangCode } from './types';
@@ -95,8 +96,8 @@ export interface SpeakOptions extends VoiceWish {
   onFail?(): void;
 }
 
-/** So lange darf die Sprachausgabe bis zum ersten Ton brauchen. */
-export const START_TIMEOUT = 3000;
+/** So lange darf die Sprachausgabe bis zum ersten Ton brauchen. Danach folgt genau ein zweiter Versuch. */
+export const START_TIMEOUT = 2000;
 /** So lange wird nach dem Start auf die Stimmenliste gewartet. */
 export const VOICES_TIMEOUT = 2500;
 
@@ -113,7 +114,9 @@ export class Speaker {
   private timers: ReturnType<typeof setTimeout>[] = [];
   /** Chrome verliert die Ereignisse, wenn niemand die Ansage festhält */
   private held: SpeechSynthesisUtterance | null = null;
+  /** Die Sprachausgabe hat auf diesem Gerät nachweislich gearbeitet */
   private primed = false;
+  private primedAt = -Infinity;
   private listeners = new Set<() => void>();
   private since = Date.now();
 
@@ -144,13 +147,19 @@ export class Speaker {
     return !all.length && Date.now() - this.since < VOICES_TIMEOUT ? 'loading' : 'none';
   }
 
-  /** Aus einer Berührung heraus aufrufen: iPhone und iPad lassen die Sprachausgabe erst dann zu. */
+  /**
+   * Aus einer Berührung heraus aufrufen: iPhone und iPad lassen die Sprachausgabe erst dann zu. Nicht jede Berührung
+   * zählt für sie – deshalb wird es wieder versucht, bis sie sich wirklich gemeldet hat.
+   */
   prime() {
-    if (this.primed || !this.port) return;
-    this.primed = true;
-    const u = new this.port.Utterance(' ');
+    const synth = this.port?.synth;
+    if (this.primed || !synth || this.held || synth.speaking || synth.pending || Date.now() - this.primedAt < 700) return;
+    this.primedAt = Date.now();
+    const u = new this.port!.Utterance(' ');
     u.volume = 0;
-    this.port.synth.speak(u);
+    u.onstart = u.onend = () => void (this.primed = true);
+    synth.resume();
+    synth.speak(u);
   }
 
   speak(text: string, code: LangCode, o: SpeakOptions) {
@@ -163,6 +172,7 @@ export class Speaker {
     };
     const port = this.port;
     if (!port || !canSpeakLang(code)) return fail();
+    let tries = 0;
     const begin = () => {
       if (turn !== this.turn) return;
       const voice = voicesFor(this.voices(), code, o)[0];
@@ -172,26 +182,36 @@ export class Speaker {
         return fail();
       }
       const u = new port.Utterance(speakable(text, code));
-      u.voice = voice;
+      // Zweiter Versuch: nur die Sprache nennen. Manche Geräte führen Stimmen auf, die gar nicht geladen sind
+      if (!tries) u.voice = voice;
       u.lang = voice.lang;
       u.rate = o.rate ?? 1;
       u.volume = o.volume ?? 1;
       let started = false;
       const start = () => {
-        if (turn !== this.turn || started) return;
-        started = true;
+        if (turn !== this.turn || started || this.held !== u) return;
+        started = this.primed = true;
         o.onStart?.();
       };
       u.onstart = start;
       u.onend = () => {
-        if (turn !== this.turn) return;
+        if (turn !== this.turn || this.held !== u) return;
         start();
         this.clear();
+        this.held = null;
         o.onEnd?.();
       };
-      u.onerror = fail;
+      const again = () => {
+        if (turn !== this.turn || this.held !== u) return;
+        if (started || tries++) return fail();
+        this.clear();
+        this.held = null;
+        port.synth.cancel();
+        this.timers.push(setTimeout(begin, 120));
+      };
+      u.onerror = again;
       this.held = u;
-      this.timers.push(setTimeout(() => !started && fail(), START_TIMEOUT));
+      this.timers.push(setTimeout(() => !started && again(), START_TIMEOUT));
       port.synth.resume();
       port.synth.speak(u);
     };

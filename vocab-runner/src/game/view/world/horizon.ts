@@ -490,6 +490,8 @@ void main() {
     float on = step(0.52, hash(id));
     glow = vec3(1.0, 0.62, 0.26) * (0.35 + 0.65 * hash(id + 7.0)) * on * win * uLamp.z * 1.5;
   }
+  // Dächer, Hügel und Bäume in der Ferne: verschneit
+  alb = mix(alb, SNOW, uSnow.x * max(smoothstep(0.30, 0.62, n.y) * 0.9, step(1.5, vT.z) * 0.6));
   vec3 col = alb * (ambientAt(n) + uSunCol * max(0.0, dot(n, uSunDir)) * 0.8 + uLampCol * uLamp.z * 0.10) + glow;
   vec3 d = normalize(vP - cameraPosition);
   float s = max(0.0, dot(d, uSunDir));

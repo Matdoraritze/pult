@@ -30,6 +30,8 @@ export interface StageFrame {
   changed: boolean;
   /** Geschwindigkeitsrausch 0–1 */
   rush: number;
+  /** überdachter Abschnitt in der Nähe (absolute Meter) */
+  roof: { from: number; to: number } | null;
 }
 
 export class Stage {
@@ -148,14 +150,31 @@ export class Stage {
     }
     if (this.wantedWorld !== world) return;
     this.world = world;
-    this.moods = moodsOf(world);
+    this.moods = moodsOf(world, this.snow);
     this.from = this.to = mood % this.moods.length;
     this.mix = 1;
     this.applied = '';
     this.applyWorld();
   }
 
+  /** Winter: Schnee auf allem, was nach oben zeigt, dazu Winterlicht und Flocken. */
+  snow = false;
+
+  setSnow(on: boolean) {
+    if (on === this.snow) return;
+    this.snow = on;
+    this.moods = moodsOf(this.world, on);
+    this.applied = '';
+    this.applyWorld();
+  }
+
+  /** Schneit es in der gezeigten Welt? */
+  get snowing() {
+    return this.snow && this.world === 'stadt';
+  }
+
   private applyWorld() {
+    U.uSnow.value.set(this.snowing ? 1 : 0, this.snowing && this.quality.name !== 'low' ? 1 : 0);
     const b = BORE[this.world];
     U.uBore.value.set(b.w, b.h);
     U.uTube.value.setRGB(...b.light);
@@ -200,6 +219,7 @@ export class Stage {
     if (this.wanted === this.quality || this.wanted.name !== name) return false;
     this.quality = this.wanted;
     this.build();
+    this.applyWorld();
     return true;
   }
 
@@ -265,6 +285,8 @@ export class Stage {
     const camS = -cam.position.z;
     U.uTime.value = (U.uTime.value + f.dt) % 3600;
     this.drift += f.dt * 0.00035;
+    if (f.roof) U.uRoof.value.set(-f.roof.from, -f.roof.to, 11, 10.2);
+    else U.uRoof.value.set(-1e6, -1e6, 0, 0);
 
     // Tunnel: die zwei nächsten bestimmen, wo Tageslicht hinkommt
     const t = U.uTunnel.value.set(-1e6, 1e6, -1e6, 1e6);

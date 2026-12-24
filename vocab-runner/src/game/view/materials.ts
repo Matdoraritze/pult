@@ -114,11 +114,32 @@ void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(cameraPosition - vP);
   vec3 alb = t.rgb * vTint;
+  float trans = vTrans;
+  if (uSnow.x > 0.0) {
+    // Raureif auf jedem Blatt, oben auf den Ästen liegt Schnee
+    float k = underSky(vW) * uSnow.x;
+    float l = dot(t.rgb, vec3(0.3, 0.55, 0.15));
+    float frost = k * (0.52 + 0.34 * smoothstep(-0.1, 0.75, n.y + 0.25 * sin(vW.x * 2.1 + vW.y * 1.7) * sin(vW.z * 1.9)));
+    alb = mix(alb, SNOW * (0.62 + 0.9 * min(l, 0.42)), frost);
+    trans *= 1.0 - 0.7 * k;
+  }
   Light L = lightAt(vW, n);
   vec3 col = shade(alb, n, 0.62, 0.0, vAo, vW, v, L);
   // Sonne scheint durch die Blätter
   float through = max(0.0, 0.35 - dot(n, uSunDir)) * 0.55 + 0.9 * pow(max(0.0, dot(-v, uSunDir)), 5.0);
-  col += uSunCol * alb * vec3(1.15, 1.1, 0.45) * (through * L.sun * vTrans * (0.35 + 0.65 * vAo));
+  col += uSunCol * alb * vec3(1.15, 1.1, 0.45) * (through * L.sun * trans * (0.35 + 0.65 * vAo));
+  // Lichterketten: warme Punkte zwischen den Zweigen, sobald die Laternen brennen
+  float lit = uSnow.x * uLamp.y;
+  if (lit > 0.01) {
+    vec3 g = vW * 1.9, i = floor(g), f = fract(g) - 0.5;
+    vec3 h = fract(sin(vec3(dot(i, vec3(41.3, 289.1, 73.7)), dot(i, vec3(113.5, 37.9, 201.1)), dot(i, vec3(67.7, 151.3, 19.3)))) * 43758.5453);
+    float d = length(f - (h - 0.5) * 0.45);
+    // in der Ferne größer und schwächer, damit nichts flimmert
+    float size = 0.13 + 0.006 * length(cameraPosition - vW);
+    float bulb = exp(-(d * d) / (size * size)) * min(1.0, 0.026 / (size * size));
+    float glow = exp(-d * d * 9.0) * 0.16;
+    col += vec3(1.0, 0.55, 0.19) * ((bulb * 7.0 + glow) * step(0.3, h.x) * lit * underSky(vW));
+  }
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
   gl_FragColor.a = cov;
 }`,

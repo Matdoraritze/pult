@@ -60,9 +60,12 @@ nacheinander, nicht gleichzeitig.
   - Pause mit <kbd>Esc</kbd> oder <kbd>P</kbd>.
   - Drei Leben pro Runde.
 - **Hörmodus:** Das Fremdwort wird vorgelesen statt angezeigt, du wählst die Bedeutung. Wiederholen (auch langsam, am
-  Computer mit R) und „Wort zeigen“ gehen jederzeit. Es liest die Sprachausgabe des Geräts, nur mit Stimmen, die auf dem
-  Gerät laufen; Online-Stimmen muss man in den Einstellungen ausdrücklich erlauben. Ist nichts zu hören, erscheint das
-  Wort von selbst. Latein und „Andere Sprache“ kann kein Gerät vorlesen.
+  Computer mit R) und „Wort zeigen“ gehen jederzeit.
+  - Englisch spricht eine eingebaute Stimme mit rund 7000 fertigen Aufnahmen. Sie läuft über denselben Weg wie die
+    Spielklänge, braucht keine installierte Stimme und funktioniert nach dem ersten Laden auch ohne Netz.
+  - Andere Sprachen und fehlende Wörter spricht das Gerät, nur mit Stimmen, die auf dem Gerät laufen. Online-Stimmen muss
+    man in den Einstellungen ausdrücklich erlauben.
+  - Ist nichts zu hören, erscheint das Wort von selbst. Latein und „Andere Sprache“ kann kein Gerät vorlesen.
 - **Tageszeit:** Die Welt folgt der Uhr (Morgen, Tag, Abendlicht, Nacht) oder bleibt auf einer festen Stimmung.
 - **Überlegungszeit:** 7 Sekunden (Standard), 12 Sekunden oder aus. Tippen, Leertaste oder Wischen nach oben beendet
   sie sofort. Wer schnell sicher ist, bekommt mehr Punkte.
@@ -104,6 +107,8 @@ nacheinander, nicht gleichzeitig.
   Kristallhöhle. Die Tempelstadt öffnet sich ab Level 2 oder für 150 Münzen.
 - **Bahnhofsviertel:** Innenstadt, Bahnhof, Tunnel, Brücke und Park wechseln sich ab. In jedem Tunnel wechselt draußen das Licht:
   Nachmittag, Abendrot, Blaue Stunde, Morgen. Sonne, Schatten, Spiegelungen und Lampen gehen mit.
+- **Winter:** Von Dezember bis Februar liegt im Bahnhofsviertel Schnee, Flocken fallen, und nachts leuchten Lichterketten in den
+  Bäumen. In den Einstellungen lässt sich der Winter immer oder nie zeigen.
 - **Figuren:** Lauf, Sprung, Landung, Rutschen und Spurwechsel gehen fließend ineinander über. Haare, Tücher und
   Rucksäcke schwingen nach.
 - **Grafikstufen:** Niedrig, Mittel und Hoch. „Auto“ wählt nach dem Gerät und schaltet zurück, wenn es zu langsam wird.
@@ -176,14 +181,16 @@ Der Browser-Test spielt die App wirklich durch:
 - Tunnel hinein und hinaus Bild für Bild, in niedrigster und höchster Grafikstufe
 - Alle Fächer und Spielmodi bis zur Auswertung, Überlegungszeit, Duell am selben Gerät und über einen Link
 - Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Fragen ändern, damit spielen, auch ohne Netz
-- Hörmodus (vorgelesen, wiederholen, ohne Stimme, kleine Bildschirme) und Licht nach Uhrzeit
+- Hörmodus: Ton der eingebauten Stimme am Ausgang gemessen, Gerätestimme, ohne Netz, ganz ohne Stimme, kleine Bildschirme
+- Licht nach Uhrzeit und Winter
 - Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
 - Ton erst nach der ersten Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an und aus
 - Grafikstufen umschalten, alle acht Figuren, Verlust der 3D-Grafik, ältere Browser
 - Vokabeln verwalten und Foto-Import mit echter Texterkennung
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
-Er besteht aus elf unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Mit `--monat=0` läuft alles im verschneiten Januar statt im Juni.
+Er besteht aus dreizehn unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)
@@ -223,6 +230,7 @@ Inhalt von `dist/` hochzuladen.
 | `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare), `lesen.ts` (Zeilen → Fließtext), `pdf.ts` |
 | `src/ui/` | Oberfläche (Preact) |
 | `scripts/` | `prepare-ocr-assets.mjs`: Erkennungsmodelle bereitstellen |
+| `stimme/` | Werkstatt: hat die Aufnahmen der eingebauten Stimme erzeugt (nur für die Entwicklung) |
 | `grafik/` | Werkstatt: erzeugt Texturen, Figuren und Porträts (nur für die Entwicklung) |
 | `tests/` | `unit/` (Vitest), `e2e/` (Playwright), `fixtures/` (echte Ausgaben der Texterkennung) |
 
@@ -236,5 +244,7 @@ Inhalt von `dist/` hochzuladen.
 - tesseract.js und Tesseract: Apache-2.0
 - PDF.js: Apache-2.0
 - Schrift Inter: SIL OFL 1.1
+- Eingebaute Stimme: erzeugt mit Piper aus einer Stimme auf Grundlage des CSTR VCTK Corpus (Yamagishi, Veaux, MacDonald),
+  CC BY 4.0, einzelne Wörter mit der gemeinfreien Stimme „cori“, siehe [stimme/README.md](stimme/README.md)
 
 Details stehen in der App unter **Einstellungen → Lizenzen** und nach dem Build in `ocr/LIZENZEN.txt`.

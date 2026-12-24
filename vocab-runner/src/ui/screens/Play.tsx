@@ -13,7 +13,8 @@ import { currentDuel, makePlan, setDuel, type Plan } from '../../modi/plan';
 import { evaluate } from '../../modi/pruefung';
 import { drawTreasure, duplicateCoins, treasureById, type TreasureDef } from '../../modi/schaetze';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
-import { canSpeakLang, speaker } from '../../vocab/speech';
+import { canSpeakLang } from '../../vocab/speech';
+import { readAloud, silence } from '../../vocab/vorlesen';
 import type { LangCode } from '../../vocab/types';
 import { addExam, finishRun, getState, grantAchievements, updateSettings, useStore } from '../../vocab/store';
 import type { ExamResult, ModeResult, RunSummary } from '../../vocab/types';
@@ -117,16 +118,9 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const sayWord = (v: QView, slow = false) => {
     const s = getState().profile.settings;
     if (!s.sound || s.volume <= 0) return hearing(v.id, { shown: true, speaking: false, note: 'Der Ton ist aus, deshalb steht das Wort hier.' });
-    const code = v.promptLang as LangCode;
-    speaker.speak(v.prompt, code, {
-      online: s.onlineVoices,
-      uri: s.voices[code],
-      rate: slow ? 0.6 : 0.95,
-      volume: s.volume,
-      onStart: () => {
-        engine?.sfx.speaking();
-        hearing(v.id, { speaking: true });
-      },
+    readAloud(v.prompt, v.promptLang as LangCode, s, {
+      slow,
+      onStart: () => hearing(v.id, { speaking: true, note: null }),
       onEnd: () => hearing(v.id, { speaking: false }),
       onFail: () => hearing(v.id, { speaking: false, shown: true, note: 'Gerade ist keine Stimme zu hören, deshalb steht das Wort hier.' }),
     });
@@ -446,9 +440,9 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     if (q?.listen && (q.result === 'good' || q.result === 'bad')) sayWord(q);
   }, [q?.result]);
   useEffect(() => {
-    if (paused || outcome) speaker.stop();
+    if (paused || outcome) silence();
   }, [paused, outcome]);
-  useEffect(() => () => speaker.stop(), []);
+  useEffect(() => silence, []);
   useEffect(() => {
     if (!q?.listen || q.result || paused) return;
     const key = (e: KeyboardEvent) => {

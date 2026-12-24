@@ -1,7 +1,7 @@
 // Service Worker: hält die App für den Offline-Betrieb bereit (wird beim Bauen mit der Dateiliste befüllt).
 // Seiten: erst Netz (damit Updates sofort ankommen), sonst gespeicherte Fassung. Dateien: erst Speicher.
 // Spielfiguren (bis auf die erste) kommen erst dazu, wenn sie zu sehen waren – sonst lüde jeder erste Besuch drei
-// Megabyte, die vielleicht nie gebraucht werden.
+// Megabyte, die vielleicht nie gebraucht werden. Ebenso PDF.js und die Aufnahmen der eingebauten Stimme.
 // Die Texterkennung (ocr/…) verwaltet ihre Modelle selbst und wird hier nicht angefasst.
 const VERSION = '__SW_VERSION__';
 const FILES = __SW_FILES__;
@@ -12,7 +12,7 @@ const full = (f) => new URL(f, self.location.href).href;
 // Die Dateinamen enthalten Prüfsummen: Gleiche Adresse heißt gleicher Inhalt, egal welche Kopfzeilen der Server schickt
 const ANY = { ignoreVary: true };
 
-/** Figuren aus dem Vorrat der vorigen Fassung übernehmen (nur unveränderte Dateien, der Name enthält ihre Prüfsumme). */
+/** Figuren und Aufnahmen aus dem Vorrat der vorigen Fassung übernehmen (nur unveränderte Dateien, der Name enthält ihre Prüfsumme). */
 async function carryOver(to) {
   const wanted = new Set(LATER.map(full));
   for (const name of await caches.keys()) {

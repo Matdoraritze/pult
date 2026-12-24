@@ -56,6 +56,8 @@ const LIMIT = { threshold: -6, ratio: 12 };
 const MAKEUP = 10 ** (((LIMIT.threshold * (1 - 1 / LIMIT.ratio)) * 0.6) / 20);
 /** Hinter dem Begrenzer: volle Spitzen landen knapp unter der Vollaussteuerung */
 const OUTPUT = 1.6;
+/** Stimme des Hörmodus: deutlich über Musik und Spielklängen */
+const VOICE_LEVEL = 1.25;
 
 const family = (key: string) => key.replace(/\d+$/, '');
 
@@ -66,6 +68,7 @@ export class Desk {
   private world: GainNode;
   private fx: GainNode;
   private ui: GainNode;
+  private voice: GainNode;
   private fxWet: GainNode;
   private music: GainNode;
   private musicWet: GainNode;
@@ -113,6 +116,9 @@ export class Desk {
     this.ui = g();
     this.world.connect(this.master);
     this.ui.connect(this.master);
+    // Die Stimme geht am Lautstärkeregler der Klänge vorbei: Sie wird beim Leiserdrehen langsamer leise
+    this.voice = g(0);
+    this.voice.connect(lim);
 
     this.fx = g();
     this.fx.connect(this.world);
@@ -161,6 +167,7 @@ export class Desk {
   /** Gesamtlautstärke 0…1 (gehörrichtig: die Mitte des Reglers klingt halb so laut). */
   volume(v: number, time = 0.05) {
     this.ramp(this.master.gain, v ** 1.7, time);
+    this.ramp(this.voice.gain, VOICE_LEVEL * v ** 0.8, time);
   }
 
   /** Spielwelt ein- und ausblenden (Pause). */
@@ -187,6 +194,54 @@ export class Desk {
     p.setTargetAtTime(depth, this.now, 0.02);
     p.setTargetAtTime(1, this.now + hold, back / 3);
   }
+
+  /** Hörmodus: Solange gesprochen wird, treten Musik und Spielklänge zurück. */
+  hushFor(hold: number) {
+    this.duck(0.14, hold, 0.7);
+    const p = this.fx.gain;
+    p.cancelScheduledValues(this.now);
+    p.setTargetAtTime(0.4, this.now, 0.02);
+    p.setTargetAtTime(1, this.now + hold, 0.15);
+  }
+
+  /** Aufgenommene Wörter nacheinander sprechen. Neue Worte lösen alte ab. */
+  speak(parts: readonly { buffer: AudioBuffer; pause: number }[], delay = 0.03): { end: number; stop(): void } {
+    this.stopSpeech();
+    const gain = this.ctx.createGain();
+    gain.connect(this.voice);
+    let at = this.now + delay;
+    const list = parts.map(({ buffer, pause }) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(gain);
+      at += pause;
+      src.start(at);
+      at += buffer.duration;
+      return src;
+    });
+    const said = {
+      end: at,
+      stop: () => {
+        if (this.said !== said) return;
+        this.said = null;
+        gain.gain.setTargetAtTime(0, this.now, 0.012);
+        for (const s of list) {
+          try {
+            s.stop(this.now + 0.06);
+          } catch {
+            /* war schon zu Ende */
+          }
+        }
+      },
+    };
+    this.said = said;
+    return said;
+  }
+
+  stopSpeech() {
+    this.said?.stop();
+  }
+  private said: { end: number; stop(): void } | null = null;
 
   /** Raumklang überblenden: 0 Straße … 1 Tunnel */
   roomTo(tunnel: number, time: number) {
@@ -301,6 +356,7 @@ export class Desk {
   /** Ausgang für Messungen */
   tap(node: AudioNode) {
     this.master.connect(node);
+    this.voice.connect(node);
   }
 
   stopLoops() {

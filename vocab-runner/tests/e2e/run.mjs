@@ -21,7 +21,8 @@
 //   groessen   vom kleinen Handy bis zum Computer, hoch und quer: Figur frei, nichts verdeckt oder abgeschnitten, beim
 //              Überlegen alle drei Tafeln groß im Bild
 //   desktop    Tastatur und dunkle Darstellung
-//   hoeren     Hörmodus (vorlesen, Ausfall, Einstellungen) und Licht nach Tageszeit
+//   hoeren     Hörmodus: eingebaute Stimme wirklich hörbar, Gerätestimme, Ausfall, ohne Netz, Einstellungen, kleine Handys
+//   winter     Licht nach Tageszeit, Schnee nach Kalender und Wahl, trockene Tunnel und Halle
 // Bildschirmfotos landen in test-results/e2e/.
 import { fork } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -33,9 +34,11 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
+
+const month = option('monat');
 
 /** Einen Teil in diesem Prozess ausführen. */
 async function runPart(name) {
@@ -49,6 +52,8 @@ async function runPart(name) {
   browser.newContext = async (options) => {
     const context = await newContext(options);
     await context.addInitScript(pageHelpers);
+    // --monat=0: alles im verschneiten Januar prüfen statt im Juni
+    if (month !== undefined) await context.addInitScript((m) => (window.__month ??= m), Number(month));
     return context;
   };
   try {
@@ -67,7 +72,7 @@ async function runAll(names, limit) {
   const total = { ok: 0, all: 0 };
   const worker = async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
-      const child = fork(fileURLToPath(import.meta.url), [`--teil=${name}`, '--kind', ...process.argv.slice(2).filter((a) => a === '--headed')], { silent: true });
+      const child = fork(fileURLToPath(import.meta.url), [`--teil=${name}`, '--kind', ...process.argv.slice(2).filter((a) => a === '--headed' || a.startsWith('--monat='))], { silent: true });
       for (const stream of [child.stdout, child.stderr]) createInterface({ input: stream }).on('line', (l) => l.trim() && console.log(`${name.padEnd(9)} ${l}`));
       let report = { ok: 0, all: 1 }; // abgestürzt, wenn nichts anderes kommt
       child.on('message', (m) => (report = m));

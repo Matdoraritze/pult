@@ -44,6 +44,7 @@ export type Tempo = 'relaxed' | 'normal' | 'fast';
 /** auto: nach Gerät und gemessener Bildrate */
 export type Graphics = 'auto' | 'low' | 'medium' | 'high';
 /** Licht der Welt: nach der Uhrzeit oder fest */
+export type Season = 'auto' | 'winter' | 'none';
 export type Daytime = 'auto' | 'morning' | 'day' | 'evening' | 'night';
 
 /** Üblich sind sieben Sekunden; zwölf geben mehr Zeit zum Lesen. */
@@ -66,9 +67,13 @@ export interface Settings {
   listen: boolean;
   /** auch Stimmen benutzen, die den Text an einen Server schicken */
   onlineVoices: boolean;
+  /** Englisch mit der eingebauten Stimme (sonst mit einer Stimme des Geräts) */
+  builtin: boolean;
   /** von Hand gewählte Stimme je Sprache */
   voices: Partial<Record<LangCode, string>>;
   daytime: Daytime;
+  /** Schnee in der Wortstadt: nach Kalender, immer oder nie */
+  season: Season;
 }
 
 /** Zuletzt gewähltes Fach, Thema und Spielmodus (Startseite). */
@@ -240,8 +245,10 @@ export const DEFAULT_SETTINGS: Settings = {
   think: 7,
   listen: false,
   onlineVoices: false,
+  builtin: true,
   voices: {},
   daytime: 'auto',
+  season: 'auto',
 };
 
 export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, questions: 15 };

@@ -142,8 +142,10 @@ function cleanSettings(s: Partial<Settings> | undefined): Settings {
     think: ([0, 7, 12] as unknown[]).includes(m.think) ? m.think : d.think,
     listen: m.listen === true,
     onlineVoices: m.onlineVoices === true,
+    builtin: m.builtin !== false,
     voices: Object.fromEntries(Object.entries(m.voices && typeof m.voices === 'object' ? m.voices : {}).filter(([, v]) => typeof v === 'string')),
     daytime: oneOf(m.daytime, ['auto', 'morning', 'day', 'evening', 'night'], d.daytime),
+    season: oneOf(m.season, ['auto', 'winter', 'none'], d.season),
   };
 }
 

@@ -77,8 +77,42 @@ describe('Sprecher', () => {
     const f = fake([voice('Daniel', 'en-GB')]);
     const fail = vi.fn();
     new Speaker(f.port).speak('cat', 'en', { online: false, onFail: fail });
+    vi.advanceTimersByTime(START_TIMEOUT + 200);
+    expect(fail).not.toHaveBeenCalled();
+    expect(f.said).toHaveLength(2); // zweiter Versuch, diesmal ohne bestimmte Stimme
+    expect(f.said[1].voice).toBeNull();
+    expect(f.said[1].lang).toBe('en-GB');
     vi.advanceTimersByTime(START_TIMEOUT + 10);
     expect(fail).toHaveBeenCalledTimes(1);
+  });
+
+  it('der zweite Versuch gilt, verspätete Meldungen des ersten nicht', () => {
+    const f = fake([voice('Daniel', 'en-GB')]);
+    const calls: string[] = [];
+    new Speaker(f.port).speak('cat', 'en', { online: false, onStart: () => calls.push('start'), onEnd: () => calls.push('end'), onFail: () => calls.push('fail') });
+    f.said[0].onerror!();
+    vi.advanceTimersByTime(150);
+    f.said[0].onend!();
+    expect(calls).toEqual([]);
+    f.said[1].onstart!();
+    f.said[1].onend!();
+    vi.advanceTimersByTime(START_TIMEOUT * 3);
+    expect(calls).toEqual(['start', 'end']);
+  });
+
+  it('wärmt bei jeder Berührung neu vor, bis sich die Sprachausgabe gemeldet hat', () => {
+    const f = fake([voice('Daniel', 'en-GB')]);
+    const s = new Speaker(f.port);
+    s.prime();
+    s.prime(); // dieselbe Berührung (touchend und click)
+    expect(f.said).toHaveLength(1);
+    vi.advanceTimersByTime(1000);
+    s.prime();
+    expect(f.said).toHaveLength(2);
+    f.said[1].onend!();
+    vi.advanceTimersByTime(1000);
+    s.prime();
+    expect(f.said).toHaveLength(2);
   });
 
   it('wartet auf eine späte Stimmenliste', () => {

@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 24.12.2026, Version 4.1.0
+**Stand:** 24.12.2026, Version 4.2.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 25 Dateien) | 429 von 429 bestanden |
+| Unit-Tests (`npm test`, 27 Dateien) | 451 von 451 bestanden |
 | Build (`npm run build`) | bestanden: JS 1,43 MB (457 kB gzip), CSS 83 kB (19 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | alle 81 Prüfungen in zwölf Teilen bestanden, auf zufälligen Strecken |
+| Browser-Test (`npm run test:e2e`) | alle 87 Prüfungen in 13 Teilen bestanden, auf zufälligen Strecken |
 
 ## Grafik
 
@@ -106,7 +106,8 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 - [x] Jeder Klang ist sauber: nicht übersteuert, kein Knacken, nahtlose Schleifen. Häufige Klänge sind leiser als besondere
   (Unit-Tests).
 - [x] Ganze Läufe als Aufnahme gemessen: −24 bis −20 LUFS, Spitzen höchstens 0,82 von 1.
-- [x] Auf iPhone und iPad erklären die Einstellungen, dass ein stummgeschaltetes Gerät auch das Spiel stumm schaltet.
+- [x] Auf iPhone und iPad erklären die Einstellungen, dass ein stummgeschaltetes Gerät auch das Spiel stumm schaltet (außer
+  im Hörmodus, siehe unten).
 - [ ] Offen: Klang über echte Handy-Lautsprecher, Stummschalter am iPhone, Vibration.
 
 ## Fächer und Aufgaben
@@ -149,18 +150,38 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
   Vergleich am Ende (e2e). Kaputte oder veränderte Links führen zu einer Meldung, nicht zum Absturz (Unit-Test).
 - [ ] Grenze: Im Duell läuft man nacheinander. Gleichzeitig ginge nur mit einem Server.
 
-## Hörmodus und Tageszeit
+## Hörmodus
 
-- [x] Die Frage wird vorgelesen, das Fremdwort steht nirgends (e2e mit nachgebauter Sprachausgabe).
+- [x] Die eingebaute englische Stimme ist wirklich zu hören: Am Ausgang des Mischpults gemessen beim Einschalten, bei der
+  Frage, beim Wiederholen, langsam, nach der Pause und nach der Antwort (e2e).
+- [x] Der Hörmodus meldet dem iPhone die Tonart „playback“, die der Stummschalter nicht verstummen lässt. Ohne Hörmodus
+  bleibt es bei „ambient“ (e2e und Unit-Tests mit nachgebauter Schnittstelle).
+- [x] In einem Browser ganz ohne Stimmen und ohne Netz wird Englisch trotzdem vorgelesen (e2e im echten Browser).
+- [x] Jede der 6958 Aufnahmen hat eine Spracherkennung mindestens einmal richtig verstanden. Die ersten 3600 Wörter
+  (Startliste, Schulwortschatz, häufigste Wörter) wurden als fertige MP3-Dateien ein zweites Mal geprüft: 3367 bestanden
+  sofort, 199 wurden neu aufgenommen und danach zweimal verstanden, 34 blieben beim zweiten Mal strittig (etwa „bus“,
+  „boat“, „egg“). Bei den selteneren Wörtern verstand die Erkennung in einer Stichprobe rund 93 von 100 erneut.
+- [ ] Offen: Kein Mensch hat alle Aufnahmen angehört. Klingt ein Wort seltsam, hilft „Wort zeigen“ oder die Gerätestimme.
+- [x] Langsam heißt länger, aber nicht tiefer (Unit-Test). Die Startliste ist vollständig aufgenommen (Unit-Test).
+- [x] Andere Sprachen und fehlende Wörter spricht das Gerät (e2e mit nachgebauter Sprachausgabe). Meldet es sich nicht, folgt
+  ein zweiter Versuch, danach steht das Wort auf der Karte.
+- [x] Die Frage wird vorgelesen, das Fremdwort steht nirgends (e2e).
 - [x] Wiederholen, langsam, Taste R, „Wort zeigen“; in der Pause still, danach noch einmal (e2e).
-- [x] Ohne Stimme, bei stummer Stimme oder ausgeschaltetem Ton steht das Wort auf der Karte (e2e, ohne Stimme auch im
-  echten Browser).
+- [x] Bleibt alles stumm, steht das Wort auf der Karte (e2e). Ist der Ton aus, führt ein Knopf direkt zur Hörprobe (e2e).
 - [x] Ohne ausdrückliche Erlaubnis nur Stimmen auf dem Gerät (Unit-Tests und e2e).
 - [x] Karte und Knöpfe auf 320×568, 390×844, 667×375 und 844×390 ganz im Bild; Tafeln und Countdown frei (e2e).
-- [x] Alle vier Tageszeiten auf Startbild und im Lauf angesehen, Antworttafeln auch nachts gut lesbar.
-- [x] Umstieg von der veröffentlichten 4.0.0 mit gespeichertem Stand: Münzen, Rekord und Einstellungen bleiben,
-  Hörmodus ist aus, der neue Offline-Speicher ersetzt den alten.
-- [ ] Klang und Aussprache echter Stimmen: Die Testumgebung hat keine. Bitte auf iPhone und Android anhören.
+- [x] Umstieg von der veröffentlichten 4.1.0 mit gespeichertem Stand: Fortschritt und Einstellungen bleiben, die
+  eingebaute Stimme ist gewählt und am Ausgang zu messen, auch wenn vorher eine stumme Gerätestimme eingestellt war.
+- [ ] Offen: Hören auf echten Geräten. Der Weg über Stummschalter und Lautsprecher eines iPhones lässt sich hier nur
+  nachbilden, nicht hören.
+
+## Tageszeit und Winter
+
+- [x] Alle vier Tageszeiten auf Startbild und im Lauf angesehen, mit und ohne Schnee, Antworttafeln auch nachts gut lesbar.
+- [x] Schnee von Dezember bis Februar, auf Wunsch immer oder nie, in der Tempelstadt nie (e2e und Unit-Test).
+- [x] In Tunneln und unter dem Hallendach liegt kein Schnee, und es fallen dort keine Flocken (e2e und angesehen).
+- [x] Dieselben Tunnel- und Lesbarkeitsprüfungen wie im Sommer auch im Schnee bestanden (`--monat=0`).
+- [x] Der Schnee kostet in der Software-Grafik 3 bis 4 % mehr Zeichenzeit.
 
 ## Spiel
 
@@ -343,6 +364,14 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 4.2 gefundene und behobene Fehler
+
+- Der Hörmodus blieb auf stumm geschalteten iPhones lautlos: Das Spiel hatte seinen Ton als „ambient“ angemeldet.
+- Das Vorwärmen der Sprachausgabe galt nach der ersten Berührung als erledigt, auch wenn das iPhone sie abgelehnt hatte.
+- War auf dem Gerät keine englische Stimme geladen, gab es nichts zu hören. Jetzt ist eine eingebaut.
+- Reagierte die Sprachausgabe nicht, blieb es bei einem einzigen Versuch.
+- Nach Anrufen konnte der Ton des Spiels stehen bleiben, obwohl der Browser ihn als laufend meldete.
 
 ## In Version 4 gefundene und behobene Fehler
 

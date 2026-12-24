@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Engine } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
 import { speaker } from '../vocab/speech';
+import { prepareVoice, setVoiceOut, usesBuiltin } from '../vocab/vorlesen';
 import { getState, useStore, openWorlds } from '../vocab/store';
 import { ToastHost } from './kit';
 import { href, useRoute } from './router';
@@ -37,7 +38,7 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const character = useStore((s) => s.profile.character);
   const world = useStore((s) => s.profile.choice.world);
-  const { sound, volume, music, graphics, daytime, listen } = useStore((s) => s.profile.settings);
+  const { sound, volume, music, graphics, daytime, season, listen, builtin } = useStore((s) => s.profile.settings);
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
@@ -67,7 +68,10 @@ export function App() {
           return;
         }
         window.__engine = e;
+        e.sfx.setSpeech(getState().profile.settings.listen);
+        setVoiceOut(e.sfx);
         e.setDaytime(getState().profile.settings.daytime, true);
+        e.setSeason(getState().profile.settings.season);
         e.onGraphics = (ok) => setGraphicsLost(!ok);
         e.onQuality = setQuality;
         setQuality(e.quality);
@@ -81,23 +85,30 @@ export function App() {
       });
     return () => {
       gone = true;
+      setVoiceOut(null);
       e?.dispose();
     };
   }, [ready]);
   useEffect(() => engine?.sfx.set({ sound, volume, music }), [engine, sound, volume, music]);
   useEffect(() => void engine?.setGraphics(graphics), [engine, graphics]);
   useEffect(() => engine?.setDaytime(daytime, true), [engine, daytime]);
-  // iPhone und iPad lassen die Sprachausgabe erst nach einer Berührung zu – jede reicht
+  useEffect(() => engine?.setSeason(season), [engine, season]);
+  useEffect(() => engine?.sfx.setSpeech(listen), [engine, listen]);
+  // iPhone und iPad lassen die Sprachausgabe erst nach einer Berührung zu – als solche gilt das Loslassen, nicht pointerup
   useEffect(() => {
     if (!listen) return;
     const prime = () => speaker.prime();
-    document.addEventListener('pointerup', prime, { capture: true });
-    document.addEventListener('keydown', prime, { capture: true });
-    return () => {
-      document.removeEventListener('pointerup', prime, { capture: true });
-      document.removeEventListener('keydown', prime, { capture: true });
-    };
+    const kinds = ['touchend', 'click', 'keydown'] as const;
+    for (const k of kinds) document.addEventListener(k, prime, { capture: true, passive: true });
+    return () => kinds.forEach((k) => document.removeEventListener(k, prime, { capture: true }));
   }, [listen]);
+  // Aufnahmen für die gewählte Liste holen, sobald die Bühne steht
+  const list = useStore((s) => s.lists.find((l) => l.id === s.profile.activeListId) ?? s.lists[0]);
+  useEffect(() => {
+    if (!listen || engineState === 'loading' || !list || !usesBuiltin(list.sourceLang, { builtin })) return;
+    const t = setTimeout(() => void prepareVoice(list.entries.map((e) => e.term)), 400);
+    return () => clearTimeout(t);
+  }, [listen, builtin, engineState, list]);
 
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
   useEffect(() => {

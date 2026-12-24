@@ -182,6 +182,7 @@ function motesMesh(count: number): Mesh<InstancedBufferGeometry, ShaderMaterial>
 ${BEND_GLSL}
 uniform float uTime;
 uniform vec4 uTunnel;
+uniform vec2 uSnow;
 attribute vec4 iSeed;
 varying vec2 vQ;
 varying vec3 vP;
@@ -205,6 +206,8 @@ void main() {
   vF = smoothstep(0.0, 4.0, q.x) * smoothstep(BOX.x, BOX.x - 4.0, q.x) * smoothstep(0.0, 7.0, q.z) * smoothstep(BOX.z, BOX.z - 5.0, q.z) * smoothstep(0.0, 0.4, q.y) * smoothstep(BOX.y, BOX.y - 1.5, q.y);
   vec2 a = min(uTunnel.xz - w.z, w.z - uTunnel.yw);
   float td = max(a.x, a.y);
+  // im Winter treiben keine Blätter
+  vF *= 1.0 - vLeaf * uSnow.x;
   // keine Blätter im Tunnel
   vF *= mix(1.0, 1.0 - smoothstep(0.0, 4.0, td), vLeaf);
   vP = bendWorld(w);
@@ -257,6 +260,90 @@ void main() {
   );
   m.frustumCulled = false;
   m.renderOrder = 11;
+  return m;
+}
+
+/** So viele Schneeflocken fallen höchstens gleichzeitig */
+const FLAKES = 1500;
+
+/**
+ * Schneefall: ein Quader um die Kamera, der sich mitbewegt und an den Rändern wieder einsetzt. Flocken sind weich,
+ * taumeln im Wind, fangen Sonne und Laternenlicht und bleiben unter Dächern und im Tunnel aus.
+ */
+function flakesMesh(): Mesh<InstancedBufferGeometry, ShaderMaterial> {
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const seed = new Float32Array(FLAKES * 4);
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+  g.setAttribute('iSeed', new InstancedBufferAttribute(seed, 4));
+  g.instanceCount = FLAKES;
+  const m = new Mesh(
+    g,
+    register(
+      new ShaderMaterial({
+        uniforms: shared(),
+        transparent: true,
+        depthWrite: false,
+        blending: CustomBlending,
+        blendSrc: OneFactor,
+        blendDst: OneMinusSrcAlphaFactor,
+        vertexShader: /* glsl */ `
+${BEND_GLSL}
+uniform float uTime;
+uniform vec4 uTunnel, uRoof;
+attribute vec4 iSeed;
+varying vec2 vQ;
+varying vec3 vW;
+varying float vA;
+const vec3 BOX = vec3(26.0, 12.0, 38.0);
+void main() {
+  float big = iSeed.w * iSeed.w;
+  // große Flocken fallen schneller; der Wind frischt auf und lässt nach
+  vec3 p = iSeed.xyz * BOX;
+  p.y -= uTime * (0.95 + 0.75 * big + 0.3 * iSeed.x);
+  p.x += uTime * 0.42 + 0.8 * sin(uTime * 0.31 + iSeed.z * 2.0) + (0.22 + 0.2 * iSeed.y) * sin(uTime * (0.9 + iSeed.x) + iSeed.y * 6.28);
+  p.z += uTime * 0.25 + 0.22 * cos(uTime * (0.8 + iSeed.z) + iSeed.x * 6.28);
+  vec3 o = vec3(cameraPosition.x - BOX.x * 0.5, 0.02, cameraPosition.z - BOX.z + 1.0);
+  vec3 q = mod(p - o, BOX);
+  vec3 w = o + q;
+  vW = w;
+  vec3 e3 = eyeSpace(bendWorld(w));
+  float dist = -e3.z;
+  float size = 0.017 + 0.03 * big;
+  // nie kleiner als ein Bildpunkt, dafür blasser: sonst flimmert die Ferne
+  float least = dist * 0.0019;
+  vA = min(1.0, size / least) * 0.92;
+  size = max(size, least);
+  vA *= smoothstep(0.0, 3.0, q.x) * smoothstep(BOX.x, BOX.x - 3.0, q.x) * smoothstep(0.0, 7.0, q.z) * smoothstep(0.7, 1.9, dist) * smoothstep(0.0, 0.25, q.y);
+  vec2 a = min(uTunnel.xz - w.z, w.z - uTunnel.yw);
+  vA *= 1.0 - smoothstep(-0.5, 2.0, max(a.x, a.y));
+  if (abs(w.x) < uRoof.z && w.y < uRoof.w) vA *= 1.0 - smoothstep(-0.5, 2.0, min(uRoof.x - w.z, w.z - uRoof.y));
+  vQ = position.xy;
+  gl_Position = vA < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * vec4(e3 + vec3(position.xy * size, 0.0), 1.0);
+}`,
+        fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+varying vec2 vQ;
+varying vec3 vW;
+varying float vA;
+void main() {
+  float d = dot(vQ, vQ);
+  if (d > 1.0) discard;
+  float a = (1.0 - d) * (1.0 - 0.35 * d) * vA;
+  vec3 v = normalize(cameraPosition - vW);
+  float back = pow(max(0.0, dot(-v, uSunDir)), 5.0);
+  vec3 lit = uAmbSky * 1.15 + uAmbGround * 0.5 + uSunCol * (0.24 + 0.5 * back);
+  if (uLamp.y > 0.0) lit += streetLamps(vW, v) * (0.55 * uLamp.y);
+  vec3 c = finish(lit * vec3(0.93, 0.96, 1.0)).rgb;
+  gl_FragColor = vec4(c * a, a);
+}`,
+      }),
+    ),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 12;
+  m.visible = false;
   return m;
 }
 
@@ -349,6 +436,7 @@ export class Ambient {
   readonly group = new Group();
   private flock = new Flock();
   private motes: Mesh;
+  private flakes = flakesMesh();
   private flies = butterflies(26);
   private jungle = false;
   private boats: Batch[];
@@ -364,12 +452,18 @@ export class Ambient {
       return new Batch(parts, 4);
     });
     this.flies.visible = false;
-    this.group.add(this.flock.mesh, this.motes, this.flies, ...this.boats.flatMap((b) => b.meshes));
+    this.group.add(this.flock.mesh, this.motes, this.flakes, this.flies, ...this.boats.flatMap((b) => b.meshes));
   }
 
   setWorld(world: WorldId) {
     this.jungle = world === 'tempel';
     wild.value = this.jungle ? 1 : 0;
+  }
+
+  /** Schneefall an oder aus; amount: Menge an Teilchen je Grafikstufe (0–1). */
+  setSnow(on: boolean, amount = 1) {
+    this.flakes.visible = on;
+    this.flakes.geometry.instanceCount = Math.round(FLAKES * amount);
   }
 
   update(p: AmbientInput) {

@@ -2,6 +2,7 @@
 import { mat4, type P2, type P3 } from '../mesh';
 import { altbau, shopfront, wall, windowUnit, type Hole } from './facades';
 import { part, type Kit } from './kit';
+import { HALL_FROM, HALL_TO } from './names';
 import { L, WALK_Y, ballast, bin, openRails, planter, sleepers } from './street';
 
 const ROT = mat4.rotX(Math.PI / 2);
@@ -384,8 +385,8 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
   }
   const start = part === 'start';
   // Rampe des Bahnsteigs und Vorplatz
-  const a = start ? 9 : 0;
-  const b = start ? L : 15;
+  const a = start ? HALL_FROM : 0;
+  const b = start ? L : HALL_TO;
   for (const s of [-1, 1]) {
     platform(k, s, a, b, start ? BACK : BACK + 1.2);
     // Stirn des Bahnsteigs
@@ -395,7 +396,7 @@ export function buildStation(k: Kit, part: 'start' | 'mid' | 'end', v: number) {
     const x1 = Math.max(s * DE, s * BACK);
     if (start) g.quad([x0, -0.05, e], [x1, -0.05, e], [x1, DECK, e], [x0, DECK, e], [0.5, 0.5, 1, 1]);
   }
-  hall(k, start ? 9 : 0, start ? L : 15, v);
+  hall(k, start ? HALL_FROM : 0, start ? L : HALL_TO, v);
   if (start) {
     gable(k, 9);
     // Vorplatz mit Pflanzkübeln und Fahrgastinfo
