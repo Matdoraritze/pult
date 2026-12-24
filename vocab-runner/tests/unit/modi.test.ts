@@ -1,9 +1,9 @@
 // Spielmodi: Pläne je Modus, Prüfungsbogen und Noten, Duell-Link, Abenteuer, Freischaltungen, Entwicklung, Adressen.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Question } from '../../src/game/quiz';
-import { makeCards } from '../../src/lernen/fragen';
+import { makeCards, topicsOf } from '../../src/lernen/fragen';
 import type { QuestionMeta } from '../../src/lernen/quelle';
-import { chooseTopic, contentOf, drawExam, drawQuestions, practiceSession, topicName } from '../../src/lernen/runde';
+import { chooseTopic, contentOf, drawQuestions, drawTest, testSize, topicPractice, practiceSession, topicName } from '../../src/lernen/runde';
 import { dayKey, dayStreak, levelOf, spans, xpNeeded, type DayStats } from '../../src/lernen/stand';
 import { CHAPTERS, STAGES, isOpen, nextStage, reached, starsFor } from '../../src/modi/abenteuer';
 import { decodeDuel, encodeDuel, winner, type Duel } from '../../src/modi/duell';
@@ -38,8 +38,8 @@ describe('Pläne', () => {
       expect(q.answers, m.id).toHaveLength(3);
       expect(q.answers[q.correctIndex]).toBe(full(q));
     }
-    setChoice({ mode: 'pruefung', questions: 20 });
-    expect((await makePlan({ kind: 'mode' }))!.rules).toMatchObject({ questions: 20, secret: true, quiet: true });
+    setChoice({ mode: 'pruefung', test: 'lang' });
+    expect((await makePlan({ kind: 'mode' }))!.rules).toMatchObject({ questions: 25, secret: true, quiet: true });
     setChoice({ mode: 'zeit', seconds: 120 });
     expect((await makePlan({ kind: 'mode' }))!.rules).toMatchObject({ seconds: 120, penalty: 5 });
     setChoice({ mode: 'boss' });
@@ -69,14 +69,16 @@ describe('Pläne', () => {
       { id: 'p1', name: 'Seite 1', source: 'text' as const, text: 'Napoleon Bonaparte wurde 1769 in Ajaccio geboren. Im Jahr 1804 krönte sich Napoleon in Paris zum Kaiser. Der Code civil war ein Gesetzbuch. 1815 verlor Napoleon die Schlacht bei Waterloo.' },
       { id: 'p2', name: 'Seite 2', source: 'text' as const, text: 'Otto von Bismarck wurde 1815 in Schönhausen geboren. Das Deutsche Reich wurde 1871 in Versailles gegründet. Die Krankenversicherung wurde 1883 eingeführt, weil Bismarck die Arbeiter gewinnen wollte.' },
     ];
-    const m = createMaterial('Napoleon und Bismarck', 'geschichte', pages, makeCards(pages));
+    const m = createMaterial('Napoleon und Bismarck', 'geschichte', pages, makeCards(pages), topicsOf(pages));
     expect(m.cards.length).toBeGreaterThan(9);
     for (const mode of MODES) {
-      setChoice({ subject: 'geschichte', mode: mode.id, questions: 10 });
+      setChoice({ subject: 'geschichte', mode: mode.id, test: 'normal' });
       expect((await makePlan({ kind: 'mode' }))!.session.next(), mode.id).toBeTruthy();
     }
-    const exam = await drawExam(contentOf(profile().choice), 10, 'auto', rng(3));
-    expect(exam).toHaveLength(10);
+    const c = contentOf(profile().choice);
+    const exam = await drawTest(c, 'normal', 'gemischt', rng(3));
+    expect(exam.length).toBeGreaterThanOrEqual(7);
+    expect(exam.length).toBeLessThanOrEqual(testSize(c, 'normal'));
     // Fragen von beiden Seiten
     const text = exam.map((q) => q.prompt + full(q)).join(' ');
     expect(text).toMatch(/Napoleon/);
@@ -94,18 +96,27 @@ describe('Prüfung', () => {
     for (const subject of ['mathe', 'chemie', 'bio', 'geo'] as const) {
       setChoice({ subject, topics: {} });
       const c = contentOf(profile().choice);
-      const exam = await drawExam(c, 30, 'auto', rng(5));
+      const exam = await drawTest(c, 'simulation', 'gemischt', rng(5));
       expect(exam, subject).toHaveLength(30);
       expect(new Set(exam.map((q) => `${q.caption}|${q.prompt}`)).size).toBe(30);
       const topics = new Map<string, number>();
       for (const q of exam) topics.set((q.meta as QuestionMeta).topic, (topics.get((q.meta as QuestionMeta).topic) ?? 0) + 1);
       expect(topics.size, subject).toBeGreaterThanOrEqual(5);
       expect(Math.max(...topics.values()) - Math.min(...topics.values()), subject).toBeLessThanOrEqual(2);
-      expect(new Set(exam.map((q) => (q.meta as QuestionMeta).level)).size, subject).toBe(3);
+      const levels = exam.map((q) => (q.meta as QuestionMeta).level!);
+      expect(new Set(levels).size, subject).toBe(3);
+      expect(levels, subject).toEqual([...levels].sort());
     }
     setChoice({ subject: 'mathe', topics: { mathe: ['mathe.brueche'] } });
-    const hard = await drawExam(contentOf(profile().choice), 10, 3, rng(9));
-    expect(hard.every((q) => (q.meta as QuestionMeta).topic === 'mathe.brueche' && (q.meta as QuestionMeta).level === 3)).toBe(true);
+    const brueche = contentOf(profile().choice);
+    const hard = await drawTest(brueche, 'normal', 'schwer', rng(9));
+    expect(hard.every((q) => (q.meta as QuestionMeta).topic === 'mathe.brueche' && (q.meta as QuestionMeta).level! >= 2)).toBe(true);
+    const easy = await drawTest(brueche, 'normal', 'leicht', rng(9));
+    expect(easy.filter((q) => (q.meta as QuestionMeta).level === 1).length).toBeGreaterThanOrEqual(11);
+    // Übung nach dem Test: nur die schwachen Themen
+    const drill = await topicPractice(contentOf({ ...profile().choice, topics: {} }), ['mathe.prozent'], 8);
+    expect(drill).toHaveLength(8);
+    expect(drill.every((q) => (q.meta as QuestionMeta).topic === 'mathe.prozent')).toBe(true);
   });
 
   it('Auswertung nennt Note, Themen (schwächstes zuerst) und verpasste Fragen', () => {
@@ -116,6 +127,17 @@ describe('Prüfung', () => {
     expect(e.topics.map((t) => [t.name, t.correct, t.total])).toEqual([['Brüche', 1, 2], ['Grundrechenarten', 2, 2]]);
     const qs = records.map((r) => ({ caption: '', prompt: r.prompt, answers: ['a', 'b', 'c'], correctIndex: 0, meta: { entryId: r.entryId, full: ['a', 'b', 'c'] } }) as unknown as Question);
     expect(missedOf([...qs, qs[0]], records)).toEqual([qs[0]]);
+  });
+});
+
+describe('Prüfungssimulation', () => {
+  it('benotet nach Punkten: Schwere Fragen zählen dreifach, fehlende gehen als falsch ein', () => {
+    const rec = (i: number, level: 1 | 2 | 3, correct: boolean) => ({ listId: '', asked: 'term' as const, entryId: `${i}`, prompt: `Frage ${i}`, correctAnswer: 'a', chosen: 'a', correct, at: 1, topic: 'mathe.grund', level });
+    const records = [rec(1, 1, true), rec(2, 1, true), rec(3, 2, true), rec(4, 3, false)];
+    expect(evaluate('mathe', 'x', 4, records, () => 'x', 1, 'normal')).toMatchObject({ correct: 3, grade: 3 });
+    expect(evaluate('mathe', 'x', 4, records, () => 'x', 1, 'normal').maxPoints).toBeUndefined();
+    expect(evaluate('mathe', 'x', 4, records, () => 'x', 1, 'simulation')).toMatchObject({ points: 4, maxPoints: 7, grade: 4 });
+    expect(evaluate('mathe', 'x', 6, records, () => 'x', 1, 'simulation')).toMatchObject({ points: 4, maxPoints: 9, grade: 5 });
   });
 });
 

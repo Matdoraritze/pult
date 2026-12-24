@@ -1,5 +1,6 @@
 import type { DayStats, TopicStats } from '../lernen/stand';
 import type { Level, LevelChoice, SubjectId } from '../lernen/typen';
+import type { TestLength, TestLevel } from '../lernen/testarten';
 import type { ModeId } from '../modi/modi';
 import type { WorldId } from '../modi/welten';
 
@@ -88,8 +89,9 @@ export interface Choice {
   world: WorldId;
   /** Zeitrennen: Dauer in Sekunden */
   seconds: number;
-  /** Prüfung: Zahl der Fragen */
-  questions: number;
+  /** Prüfung: Länge und Schwierigkeit des Tests */
+  test: TestLength;
+  testLevel: TestLevel;
 }
 
 export interface AnswerRecord {
@@ -107,6 +109,9 @@ export interface AnswerRecord {
   topic?: string;
   caption?: string;
   explain?: string;
+  /** eigenes Material: Satz im Text (falls er nicht schon die Erklärung ist) und Fundstelle */
+  source?: string;
+  where?: string;
   level?: Level;
 }
 
@@ -140,6 +145,11 @@ export interface ExamResult {
   grade: number;
   /** je Thema: gefragt und richtig */
   topics: { id: string; name: string; total: number; correct: number }[];
+  /** Prüfungssimulation: erreichte und mögliche Punkte (danach richtet sich die Note) */
+  points?: number;
+  maxPoints?: number;
+  /** Länge des Tests (ältere Prüfungen: fehlt) */
+  length?: TestLength;
 }
 
 export interface RunSummary {
@@ -251,7 +261,7 @@ export const DEFAULT_SETTINGS: Settings = {
   season: 'auto',
 };
 
-export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, questions: 15 };
+export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, test: 'normal', testLevel: 'gemischt' };
 
 export function defaultProfile(): Profile {
   return {

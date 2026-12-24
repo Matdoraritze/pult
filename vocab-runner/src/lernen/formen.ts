@@ -208,6 +208,14 @@ function point({ a, f, add }: Ctx) {
   add({ kind: 'merkmal', level: 1, prompt: `Was gehört zu „${g}“?`, answer: f.plain, group: 'punkt', owner: g, avoid: f.siblings, form: 'aufzaehlung', rank: 7 });
 }
 
+// Spaltenüberschriften: „Welches Enzym …?“ braucht das Geschlecht. Ist es nicht sicher, fragt die Tabelle neutral.
+const HEADS: [RegExp, string][] = [
+  [/(?:enzym|hormon|merkmal|jahr|ereignis|beispiel|land|symbol|element|organ|tier|gas|metall|salz|gestein|gebirge|meer|material|werk|gesetz|datum|alter|zeichen|ergebnis|verfahren|gerät|produkt|kennzeichen|vitamin|ziel|problem|mittel|bundesland|teilchen)$/i, 'Welches'],
+  [/(?:begriff|name|stoff|ort|vorgang|bestandteil|planet|fluss|berg|nährstoff|rohstoff|bereich|abschnitt|zeitraum|kontinent|vertreter|autor|herrscher|kaiser|könig|staat|wert|grund|baustein|typ|körperteil|lebensraum|laut|indikator|schritt|einfluss|nachteil|vorteil|unterschied)$/i, 'Welcher'],
+  [/(?:art|funktion|aufgabe|eigenschaft|zeit|person|wirkung|ursache|folge|hauptstadt|bezeichnung|formel|phase|farbe|säure|base|lauge|stadt|zelle|schicht|gruppe|epoche|größe|einheit|sprache|stelle|rolle|form|pflanze|temperatur|energie|maßnahme|partei|lösung|\p{Ll}(?:ung|heit|keit|schaft|tät|ion))$/iu, 'Welche'],
+];
+export const which = (noun: string) => (/^\p{Lu}[\p{Ll}-]+$/u.test(noun) ? (HEADS.find(([re]) => re.test(noun))?.[1] ?? '') : '');
+
 function cell({ a, f, add }: Ctx) {
   const t = a.tables.find((x) => x.section === f.section && x.rows.some((r) => r[0] === f.row));
   if (!t) return;
@@ -215,8 +223,8 @@ function cell({ a, f, add }: Ctx) {
   const same = t.rows.filter((r) => r[j] === f.value).map((r) => r[0]);
   const others = [...new Set(t.rows.map((r) => r[j]).filter((v) => v && v !== f.value))];
   const what = `${f.column}: ${f.value}`;
-  add({ kind: 'merkmal', level: 1, prompt: `${f.column}: Was gehört zu „${f.row}“?`, answer: f.value!, group: 'zelle', match: `s${j}`, owner: f.row, form: 'tabelle', rank: 8, ...(others.length >= 2 ? { wrong: others } : {}) });
-  if (same.length === 1) add({ kind: 'merkmal', level: 2, prompt: `${t.head[0] || 'Eintrag'} gesucht – ${what}`, answer: f.row!, group: 'zelle', match: 's0', owner: f.row, form: 'tabelle-um', rank: 7.5, ...(t.rows.length >= 3 ? { wrong: t.rows.map((r) => r[0]).filter((x) => x !== f.row) } : {}) });
+  add({ kind: 'merkmal', level: 1, prompt: which(f.column!) ? `${which(f.column!)} ${f.column} gehört zu „${f.row}“?` : `${f.column}: Was gehört zu „${f.row}“?`, answer: f.value!, group: 'zelle', match: `s${j}`, owner: f.row, form: 'tabelle', rank: 8, ...(others.length >= 2 ? { wrong: others } : {}) });
+  if (same.length === 1) add({ kind: 'merkmal', level: 2, prompt: `${which(t.head[0]) ? `${which(t.head[0])} ${t.head[0]}` : 'Was'} passt zu „${what}“?`, answer: f.row!, group: 'zelle', match: 's0', owner: f.row, form: 'tabelle-um', rank: 7.5, ...(t.rows.length >= 3 ? { wrong: t.rows.map((r) => r[0]).filter((x) => x !== f.row) } : {}) });
 }
 
 // ---------------------------------------------------------------- Erklärungen

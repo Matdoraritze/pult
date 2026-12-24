@@ -1,7 +1,9 @@
 // Startbildschirm: Die Figur joggt im Hintergrund durch die gewählte Welt, unten liegt die Karte mit Fach, Modus und Start.
 import { useRef, useState } from 'preact/hooks';
 import type { Engine } from '../../game/engine';
+import { testSize } from '../../lernen/runde';
 import { dayStreak, levelInfo } from '../../lernen/stand';
+import { testLength } from '../../lernen/testarten';
 import { subject } from '../../lernen/faecher';
 import { totalStars, STAGES } from '../../modi/abenteuer';
 import { mode } from '../../modi/modi';
@@ -56,7 +58,7 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
       : m.id === 'zeit'
         ? `${profile.choice.seconds} Sekunden${profile.bests[`zeit.${profile.choice.seconds}`] ? ` · Bestwert ${profile.bests[`zeit.${profile.choice.seconds}`]}` : ''}`
         : m.id === 'pruefung'
-          ? `${profile.choice.questions} Fragen mit Note`
+          ? `${testLength(profile.choice.test).name}${content.ready ? ` · ${testSize(content, profile.choice.test)} Fragen` : ''}`
           : m.id === 'lauf' && profile.highscore
             ? `Rekord ${num(profile.highscore)} Punkte`
             : m.tagline;

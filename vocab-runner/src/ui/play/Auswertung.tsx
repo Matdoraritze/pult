@@ -3,7 +3,9 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { CHARACTERS } from '../../game/characters';
 import { subject } from '../../lernen/faecher';
+import { topicPractice } from '../../lernen/runde';
 import { recentRate, levelInfo, levelOf, levelReward } from '../../lernen/stand';
+import { testLength } from '../../lernen/testarten';
 import { STAGES, isOpen, starReward, stageById } from '../../modi/abenteuer';
 import { setPractice, type Plan } from '../../modi/plan';
 import { GRADE_NAMES, SAFE, missedOf } from '../../modi/pruefung';
@@ -140,7 +142,7 @@ function Head({ s, extras: { plan } }: { s: RunSummary; extras: RunExtras }) {
   const facts = `${num(s.distance)} m · ${minutes(s.durationSec)} min`;
   if (plan.practice)
     return (
-      <Hero eyebrow="Fehler üben" big={r?.won ? 'Alles sitzt' : `${s.correct} von ${plan.rules.goal}`} small sub={r?.won ? `${plural(plan.rules.goal ?? 0, 'Frage', 'Fragen')} geklärt · ${plural(s.answers.length, 'Antwort', 'Antworten')} gebraucht` : 'Der Rest wartet beim nächsten Mal.'} />
+      <Hero eyebrow={plan.practiceTitle ?? 'Fehler üben'} big={r?.won ? 'Alles sitzt' : `${s.correct} von ${plan.rules.goal}`} small sub={r?.won ? `${plural(plan.rules.goal ?? 0, 'Frage', 'Fragen')} geklärt · ${plural(s.answers.length, 'Antwort', 'Antworten')} gebraucht` : 'Der Rest wartet beim nächsten Mal.'} />
     );
   if (plan.stage) {
     const st = plan.stage;
@@ -349,7 +351,7 @@ const Coins = ({ n }: { n: number }) => (
 );
 
 /** „Welche Tierklasse? Frosch“ – ganze Fragen stehen für sich */
-export const question = (caption: string, prompt: string) => (/\?$/.test(prompt) ? prompt : `${caption}${/[?:.!]$/.test(caption) ? '' : ':'} ${prompt}`);
+export const question = (caption: string, prompt: string) => (/[?…]$/.test(prompt) ? prompt : `${caption}${/[?:.!]$/.test(caption) ? '' : ':'} ${prompt}`);
 
 /** Antworten zum Nachlesen: Vokabeln als Paar, andere Fächer mit Frage, Antwort und Begründung. */
 export function AnswerList({ of }: { of: readonly AnswerRecord[] }) {
@@ -359,9 +361,9 @@ export function AnswerList({ of }: { of: readonly AnswerRecord[] }) {
         <li key={i}>
           {a.correct ? <IconCheck class="mark ok" /> : <IconX class="mark no" />}
           <span class="pair">
-            {a.caption ? (
+            {a.caption || a.where ? (
               <>
-                <span class="a-question">{question(a.caption, a.prompt)}</span>
+                <span class="a-question">{a.where ? a.prompt : question(a.caption!, a.prompt)}</span>
                 <span class="a-answer">{a.correctAnswer}</span>
               </>
             ) : (
@@ -370,7 +372,9 @@ export function AnswerList({ of }: { of: readonly AnswerRecord[] }) {
               </span>
             )}
             {!a.correct && a.chosen && <small>Gewählt: {a.chosen}</small>}
-            {!a.correct && a.explain && <small class="a-why">{a.explain}</small>}
+            {!a.correct && a.explain && <small class="a-why">{a.where && !a.source ? `„${a.explain}“` : a.explain}</small>}
+            {!a.correct && a.source && !a.explain?.includes(a.source.replace(/[.!]$/, '')) && <small class="a-why">Im Text: „{a.source}“</small>}
+            {!a.correct && a.where && <small class="a-where">Nachlesen: {a.where}</small>}
           </span>
         </li>
       ))}
@@ -378,69 +382,102 @@ export function AnswerList({ of }: { of: readonly AnswerRecord[] }) {
   );
 }
 
-/** Auswertung einer Prüfung: Note, Themen, Fehler zuerst. */
+type ExamTopic = ExamResult['topics'][number];
+const share = (t: ExamTopic) => t.correct / t.total;
+
+function TopicBars({ of }: { of: readonly ExamTopic[] }) {
+  return (
+    <div class="group exam-topics">
+      {of.map((t) => (
+        <div class="row" key={t.id}>
+          <span class="row-main">
+            <span class="exam-topic">
+              <span class="row-title">{t.name}</span>
+              <span class="tabular">
+                {t.correct}/{t.total}
+              </span>
+            </span>
+            <span class={`exam-bar${share(t) < 0.5 ? ' bad' : share(t) < SAFE ? ' mid' : ''}`}>
+              <i style={`width:${Math.max(3, share(t) * 100)}%`} />
+            </span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Auswertung eines Tests: Note, was sitzt und was nicht, Fehler mit Fundstelle, was jetzt hilft. */
 export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props & { exam: ExamResult; complete: boolean }) {
   const practice = usePractice(extras, s);
+  const { content } = extras.plan;
   const [showRight, setShowRight] = useState(false);
+  const [busy, setBusy] = useState(false);
   const wrong = s.answers.filter((a) => !a.correct);
   const right = s.answers.filter((a) => a.correct);
-  const pct = exam.total ? Math.round((exam.correct / exam.total) * 100) : 0;
-  const weak = exam.topics.filter((t) => t.correct / t.total < SAFE);
+  const got = exam.maxPoints ? exam.points! / exam.maxPoints : exam.total ? exam.correct / exam.total : 0;
+  const weak = exam.topics.filter((t) => share(t) < SAFE);
+  const safe = exam.topics.filter((t) => share(t) >= SAFE);
   const stats = useStore((st) => st.profile.topics);
+  const drill = async () => {
+    setBusy(true);
+    const list = await topicPractice(content, weak.map((t) => t.id));
+    setBusy(false);
+    if (!list.length) return;
+    setPractice(content, list, weak.length === 1 ? weak[0].name : 'Schwierige Themen');
+    go({ name: 'play', what: { kind: 'practice' } }, true);
+  };
   return (
     <div class="summary exam">
       <div class="summary-head">
-        <span class="summary-eyebrow">{complete ? `Prüfung · ${subject(exam.subject).name}` : 'Abgebrochen – ohne Wertung'}</span>
+        <span class="summary-eyebrow">{complete ? `${extras.plan.test ? testLength(extras.plan.test).name : 'Prüfung'} · ${subject(exam.subject).name}` : 'Abgebrochen – ohne Wertung'}</span>
         <div class={`grade g${exam.grade}`}>
           <b>{exam.grade}</b>
           <span>{GRADE_NAMES[exam.grade]}</span>
         </div>
         <div class="exam-score">
-          {exam.correct} von {exam.total} richtig <span class="muted">· {pct} %</span>
+          {exam.maxPoints ? `${exam.points} von ${plural(exam.maxPoints, 'Punkt', 'Punkten')}` : `${exam.correct} von ${exam.total} richtig`} <span class="muted">· {Math.round(got * 100)} %</span>
         </div>
-        <div class="muted">{minutes(s.durationSec)} min</div>
+        <div class="muted">
+          {exam.maxPoints ? `${exam.correct} von ${exam.total} Fragen richtig · ` : ''}
+          {minutes(s.durationSec)} min
+        </div>
       </div>
 
-      <h3 class="section-title">Themen</h3>
-      <div class="group exam-topics">
-        {exam.topics.map((t) => {
-          const share = t.correct / t.total;
-          return (
-            <div class="row" key={t.id}>
-              <span class="row-main">
-                <span class="exam-topic">
-                  <span class="row-title">{t.name}</span>
-                  <span class="tabular">
-                    {t.correct}/{t.total}
-                  </span>
-                </span>
-                <span class={`exam-bar${share < 0.5 ? ' bad' : share < SAFE ? ' mid' : ''}`}>
-                  <i style={`width:${Math.max(3, share * 100)}%`} />
-                </span>
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      <p class="exam-advice">
-        {weak.length ? (
-          <>
-            <b>Das solltest du üben:</b> {weak.map((t) => t.name).join(', ')}.
-            {stats[weak[0].id] && stats[weak[0].id].seen > 6 && ` Zuletzt lag „${weak[0].name}“ insgesamt bei ${Math.round(recentRate(stats[weak[0].id]) * 100)} %.`}
-          </>
-        ) : wrong.length ? (
-          <>
-            <b>Alle Themen sitzen.</b> Schau dir noch die einzelnen Fehler an.
-          </>
-        ) : (
-          <b>Fehlerfrei – besser geht es nicht.</b>
-        )}
-      </p>
+      {weak.length > 0 && (
+        <>
+          <h3 class="section-title">Das solltest du wiederholen</h3>
+          <TopicBars of={weak} />
+          <p class="exam-advice">
+            {content.material ? `Lies in „${content.title}“ noch einmal nach: die Fundstellen stehen unten bei jedem Fehler.` : 'Eine kurze Übungsrunde nur mit diesen Themen bringt am meisten – am besten morgen noch einmal.'}
+            {stats[weak[0].id]?.seen > 6 && ` „${weak[0].name}“ lag zuletzt insgesamt bei ${Math.round(recentRate(stats[weak[0].id]) * 100)} %.`}
+          </p>
+          <button class="btn btn-accent btn-block practice-btn" disabled={busy} onClick={() => void drill()}>
+            {weak.length === 1 ? `„${weak[0].name}“ üben` : 'Diese Themen üben'}
+          </button>
+        </>
+      )}
+      {safe.length > 0 && (
+        <>
+          <h3 class="section-title">Das sitzt</h3>
+          <TopicBars of={safe} />
+        </>
+      )}
+      {!weak.length && (
+        <p class="exam-advice">
+          <b>{wrong.length ? 'Alle Themen sitzen.' : 'Fehlerfrei – besser geht es nicht.'}</b> {wrong.length ? 'Schau dir noch die einzelnen Fehler an.' : ''}
+        </p>
+      )}
 
       {wrong.length > 0 && (
         <>
           <h3 class="section-title">Falsch beantwortet</h3>
           <AnswerList of={wrong} />
+          {practice && (
+            <button class="btn btn-secondary btn-block practice-btn" onClick={practice.start}>
+              {practice.count === 1 ? 'Den Fehler üben' : `${practice.count} Fehler üben`}
+            </button>
+          )}
         </>
       )}
       {right.length > 0 && (
@@ -459,17 +496,12 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
       <Experience s={s} extras={extras} />
       <Rewards s={s} extras={extras} />
 
-      {practice && (
-        <button class="btn btn-accent btn-block practice-btn" onClick={practice.start}>
-          {practice.count === 1 ? 'Den Fehler üben' : `${practice.count} Fehler üben`}
-        </button>
-      )}
       <div class="btn-row">
         <button class="btn btn-secondary" onClick={onDone}>
           Fertig
         </button>
-        <button class="btn btn-primary" data-autofocus={!practice} onClick={onAgain}>
-          Neue Prüfung
+        <button class="btn btn-primary" data-autofocus={!weak.length} onClick={onAgain}>
+          Neuer Test
         </button>
       </div>
     </div>

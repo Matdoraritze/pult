@@ -1383,6 +1383,10 @@
   background: none;
 }
 
+.summary .exam-topics {
+  margin-bottom: 18px;
+}
+
 .exam-topics .exam-topic {
   display: flex;
   width: 100%;
@@ -1417,6 +1421,118 @@
 
 .exam-bar.bad i {
   background: var(--red);
+}
+
+/* offen ist kein Fehler, nur noch nicht dran */
+.exam-bar.low i {
+  background: var(--text-3);
+}
+
+.a-where {
+  margin-top: 3px;
+  font-weight: 600;
+}
+
+/* Themenabdeckung */
+.cover .exam-topic {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cover .exam-topic .row-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.cover .exam-topic .tabular {
+  flex: none;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.cover-state {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.cover .link,
+.gaps .link {
+  color: var(--accent-ink, var(--accent));
+}
+
+.fact-row svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+
+.gaps .row > svg:first-child {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--amber-ink, #9a6400);
+}
+
+/* Test zusammenstellen */
+.test-options {
+  display: grid;
+  gap: 10px;
+}
+
+.test-info {
+  margin: 2px 4px 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.test-info b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.test-options + .btn {
+  margin-top: 14px;
+}
+
+.notice.renew .btn {
+  margin-top: 10px;
+}
+
+.card-hints {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 11px 14px 11px 30px;
+  border-radius: 12px;
+  background: rgba(255, 176, 32, 0.16);
+  font-size: 14px;
+  line-height: 1.38;
+}
+
+.doubt {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg-fill);
+  font-size: 14px;
+}
+
+.doubt summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.doubt ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
 }
 
 .exam-advice {

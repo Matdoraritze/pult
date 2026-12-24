@@ -17,6 +17,8 @@ export interface QuestionMeta {
   /** vollständige Antworten (auf den Toren steht notfalls eine kürzere Fassung) */
   full: string[];
   explain?: string;
+  source?: string;
+  where?: string;
   level?: Level;
 }
 
@@ -157,7 +159,7 @@ export function createPicker(o: TaskPickerOptions) {
 /** Aufgabe als Frage für die Tore. */
 export function toQuestion(t: Task, subject: SubjectId, index: number, rng: () => number, confusions?: readonly string[], label: (answers: string[]) => string[] = (a) => a): Question {
   const { answers, correctIndex } = mixAnswers(t.answer, t.wrong, rng, confusions);
-  const meta: QuestionMeta = { subject, topic: t.topic, entryId: t.id, listId: '', asked: 'term', index, full: answers, explain: t.explain, level: t.level };
+  const meta: QuestionMeta = { subject, topic: t.topic, entryId: t.id, listId: '', asked: 'term', index, full: answers, explain: t.explain, level: t.level, ...(t.source ? { source: t.source } : {}), ...(t.where ? { where: t.where } : {}) };
   return { caption: t.caption, prompt: t.prompt, answers: label(answers), correctIndex, lang: 'de', promptLang: 'de', meta };
 }
 
@@ -176,6 +178,8 @@ export function recordOf(q: Question, chosenIndex: number, correct: boolean, at:
     topic: m.topic,
     ...(m.subject === 'vokabeln' ? {} : { caption: q.caption }),
     ...(m.explain ? { explain: m.explain } : {}),
+    ...(m.source && m.source !== m.explain ? { source: m.source } : {}),
+    ...(m.where ? { where: m.where } : {}),
     ...(m.level ? { level: m.level } : {}),
   };
 }

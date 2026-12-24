@@ -3,8 +3,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { subject as subjectOf } from '../../lernen/faecher';
-import { makeCards, renewCards } from '../../lernen/fragen';
-import { KIND_NAMES, type CardKind, type Page } from '../../lernen/material';
+import { makeCards, renewCards, topicsOf } from '../../lernen/fragen';
+import { KIND_NAMES, type Card, type CardKind, type Page } from '../../lernen/material';
 import type { SubjectId } from '../../lernen/typen';
 import { openPdf, type Pdf } from '../../ocr/pdf';
 import { fullQuad, openPhoto, scanPage, type Photo, type Quad, type ScanProgress } from '../../ocr/scan';
@@ -13,6 +13,7 @@ import { uid } from '../../vocab/text';
 import { IconCamera, IconCheck, IconChevron, IconCrop, IconFile, IconInfo, IconText, IconTrash, IconUpload } from '../icons';
 import { Screen, Sheet, num, plural, toast } from '../kit';
 import { CropStep, progressText, useOcrModels } from '../parts/Foto';
+import { Gaps, TopicList, gapsOf, useAnalysis } from '../parts/Stoff';
 import { back, go } from '../router';
 
 interface Item {
@@ -24,6 +25,8 @@ interface Item {
   pct?: number | null;
   text: string;
   unsure: number;
+  doubt?: string[];
+  pictures?: number;
   thumb?: string;
   file?: Blob;
   quad?: Quad;
@@ -38,7 +41,7 @@ const PDF_MAX = 40;
 /** Erkannte Texte überstehen ein Neuladen des Tabs (Handys räumen bei wenig Speicher gern auf). */
 const DRAFT = 'vocab-runner-seiten';
 
-type Draft = { subject: string; id?: string; items: Pick<Item, 'id' | 'name' | 'source' | 'text' | 'unsure'>[] };
+type Draft = { subject: string; id?: string; items: Pick<Item, 'id' | 'name' | 'source' | 'text' | 'unsure' | 'doubt' | 'pictures'>[] };
 function loadDraft(subject: string, id?: string): Item[] {
   try {
     const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? '') as Draft;
@@ -51,7 +54,7 @@ function loadDraft(subject: string, id?: string): Item[] {
 function saveDraft(subject: string, id: string | undefined, items: Item[]) {
   try {
     const done = items.filter((i) => i.status === 'done');
-    if (done.length) sessionStorage.setItem(DRAFT, JSON.stringify({ subject, id, items: done.map(({ id, name, source, text, unsure }) => ({ id, name, source, text, unsure })) } satisfies Draft));
+    if (done.length) sessionStorage.setItem(DRAFT, JSON.stringify({ subject, id, items: done.map(({ id, name, source, text, unsure, doubt, pictures }) => ({ id, name, source, text, unsure, doubt, pictures })) } satisfies Draft));
     else sessionStorage.removeItem(DRAFT);
   } catch {
     /* voll oder gesperrt: dann ohne */
@@ -138,10 +141,10 @@ export function Upload({ subject, id }: { subject: SubjectId; id?: string }) {
       const small = await item.pdf.picture(item.page!, 200);
       patch(item.id, { thumb: thumbOf(small) });
       free(small);
-      const text = await item.pdf.text(item.page!);
+      const { text, pictures } = await item.pdf.text(item.page!);
       if (signal.aborted) return;
       if (text) {
-        patch(item.id, { status: 'done', source: 'pdf', text, unsure: 0, note: undefined });
+        patch(item.id, { status: 'done', source: 'pdf', text, unsure: 0, pictures, note: undefined });
         return;
       }
       const canvas = await item.pdf.picture(item.page!, 2400);
@@ -155,7 +158,7 @@ export function Upload({ subject, id }: { subject: SubjectId; id?: string }) {
     try {
       const r = await scanPage(photo, { signal, onProgress });
       if (signal.aborted) return;
-      patch(item.id, { status: 'done', source, text: r.text, unsure: r.unsure, note: undefined });
+      patch(item.id, { status: 'done', source, text: r.text, unsure: r.unsure, doubt: r.doubt, note: undefined });
     } finally {
       free(photo.canvas);
     }
@@ -190,32 +193,49 @@ export function Upload({ subject, id }: { subject: SubjectId; id?: string }) {
 
   const done = items.filter((i) => i.status === 'done' && i.text.trim());
   const working = items.some((i) => i.status === 'wait' || i.status === 'read');
-  // Vorschau, was in den Seiten steckt
+  // Vorschau, was in den Seiten steckt: erst auswerten, wenn alles gelesen ist
+  const state = done.map((i) => `${i.id}:${i.text.length}:${i.text.slice(-40)}`).join('|');
+  const pages = useMemo(
+    () =>
+      working || !done.length
+        ? null
+        : done.map(({ id, source, text, unsure, doubt, pictures, name }): Page => {
+            const own = dullName(name) ? `Seite ${(existing?.pages.length ?? 0) + items.findIndex((i) => i.id === id) + 1}` : name.slice(0, 80);
+            return { id, name: own, text, source, ...(unsure ? { unsure: Math.round(unsure * 100) / 100 } : {}), ...(doubt?.length ? { doubt } : {}), ...(pictures ? { pictures } : {}) };
+          }),
+    [state, working],
+  );
+  const a = useAnalysis(pages);
+  const [cards, setCards] = useState<Card[] | null>(null);
+  useEffect(() => {
+    setCards(null);
+    if (!pages) return;
+    const id = setTimeout(() => setCards(makeCards(pages, subject)), 30);
+    return () => clearTimeout(id);
+  }, [pages]);
+  const gaps = a && pages ? gapsOf(a.troubles, pages) : [];
   const kinds = useMemo(() => {
     const n = new Map<CardKind, number>();
-    if (done.length) for (const c of makeCards(done)) n.set(c.kind, (n.get(c.kind) ?? 0) + 1);
+    for (const c of cards ?? []) n.set(c.kind, (n.get(c.kind) ?? 0) + 1);
     return [...n];
-  }, [items]);
+  }, [cards]);
   const questions = kinds.reduce((n, [, k]) => n + k, 0);
   const words = done.reduce((n, i) => n + (i.text.match(/\S+/g)?.length ?? 0), 0);
 
   const finish = () => {
-    const pages = done.map(({ id, source, text, unsure }, i): Page => {
-      const own = done[i].name;
-      return { id, name: dullName(own) ? `Seite ${(existing?.pages.length ?? 0) + i + 1}` : own.slice(0, 80), text, source, ...(unsure ? { unsure: Math.round(unsure * 100) / 100 } : {}) };
-    });
+    if (!pages || !cards) return;
     put(() => []);
     saveDraft(subject, id, []);
     if (existing) {
       const all = [...existing.pages, ...pages];
-      const cards = renewCards(existing.cards, all, existing.pages.length);
-      updateMaterial(existing.id, { pages: all, cards });
+      const cards = renewCards(existing.cards, all, existing.pages.length, subject);
+      updateMaterial(existing.id, { pages: all, cards, topics: topicsOf(all) });
       setChoice({ subject, materials: { ...getState().profile.choice.materials, [subject]: existing.id } });
       toast(`${plural(cards.length - existing.cards.length, 'neue Frage', 'neue Fragen')}`);
       go({ name: 'material', id: existing.id }, true);
       return;
     }
-    const m = createMaterial(titleFor(pages), subject, pages, makeCards(pages));
+    const m = createMaterial(titleFor(pages), subject, pages, cards, topicsOf(pages));
     go({ name: 'material', id: m.id }, true);
   };
 
@@ -316,9 +336,17 @@ export function Upload({ subject, id }: { subject: SubjectId; id?: string }) {
                       <b>{n}</b> {KIND_NAMES[k]}
                     </span>
                   ))}
-                  {!kinds.length && !working && <p class="section-note">In diesem Text habe ich keine Sätze gefunden, aus denen sich Fragen bilden lassen. Ganze Sätze mit Jahreszahlen, Namen oder Erklärungen funktionieren am besten – eigene Fragen kannst du im nächsten Schritt ergänzen.</p>}
+                  {!working && !cards && <p class="section-note">Der Text wird ausgewertet …</p>}
+                  {!kinds.length && cards && <p class="section-note">In diesem Text habe ich keine Sätze gefunden, aus denen sich Fragen bilden lassen. Ganze Sätze mit Jahreszahlen, Namen oder Erklärungen funktionieren am besten – eigene Fragen kannst du im nächsten Schritt ergänzen.</p>}
                 </div>
                 <p class="section-note">{num(words)} Wörter gelesen. Tippe auf eine Seite, um den erkannten Text zu korrigieren.</p>
+                <Gaps gaps={gaps} onPage={(p) => setOpen(pages![p].id)} />
+                {a && cards && cards.length > 0 && a.facts.length > 0 && (
+                  <>
+                    <h2 class="section-title">Themen</h2>
+                    <TopicList a={a} cards={cards} />
+                  </>
+                )}
               </>
             )}
           </>
@@ -337,8 +365,8 @@ export function Upload({ subject, id }: { subject: SubjectId; id?: string }) {
 
       {items.length > 0 && (
         <div class="start-bar">
-          <button class="btn btn-primary btn-lg btn-block" disabled={working || !done.length} onClick={finish}>
-            {working ? `Seite ${items.filter((i) => i.status === 'done' || i.status === 'error').length + 1} von ${items.length} wird gelesen …` : questions ? `${plural(questions, 'Frage', 'Fragen')} ansehen` : 'Weiter'}
+          <button class="btn btn-primary btn-lg btn-block" disabled={working || !cards} onClick={finish}>
+            {working ? `Seite ${items.filter((i) => i.status === 'done' || i.status === 'error').length + 1} von ${items.length} wird gelesen …` : done.length && !cards ? 'Fragen entstehen …' : questions ? `${plural(questions, 'Frage', 'Fragen')} ansehen` : 'Weiter'}
           </button>
         </div>
       )}
@@ -348,7 +376,7 @@ export function Upload({ subject, id }: { subject: SubjectId; id?: string }) {
           <div class="page-sheet">
             {current.status === 'error' && <p class="notice notice-error">{current.note}</p>}
             {current.status === 'done' && (
-              <textarea class="field page-text" value={current.text} aria-label="Erkannter Text der Seite" onInput={(e) => patch(current.id, { text: (e.currentTarget as HTMLTextAreaElement).value, unsure: 0 })} />
+              <textarea class="field page-text" value={current.text} aria-label="Erkannter Text der Seite" onInput={(e) => patch(current.id, { text: (e.currentTarget as HTMLTextAreaElement).value, unsure: 0, doubt: undefined })} />
             )}
             <div class="btn-row">
               <button

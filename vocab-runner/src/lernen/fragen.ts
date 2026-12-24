@@ -11,7 +11,7 @@ import { hash } from './gliederung';
 import { usable } from './guete';
 import { analyse, cap, key, words, stem, type Analysis, type Fact, type SourcePage } from './inhalte';
 import { findPeople } from './namen';
-import type { Card } from './material';
+import type { Card, MaterialTopic } from './material';
 import type { SubjectId } from './typen';
 import { guessSubject } from './vorrat';
 import { PLACES } from './woerter';
@@ -94,6 +94,12 @@ export function candidates(pages: readonly SourcePage[], subject?: SubjectId): C
   }
   cache.set(pages, { subject, all: out });
   return out;
+}
+
+/** Themen des Materials mit der Zahl ihrer Lerninhalte – wird mit dem Material gespeichert. */
+export function topicsOf(pages: readonly SourcePage[]): MaterialTopic[] {
+  const a = analyse(pages);
+  return a.sections.map((s) => ({ id: s.id, title: s.title, facts: a.facts.filter((f) => f.section === s.id).length }));
 }
 
 /** Aus allen Seiten eines Materials Fragen bilden: jeder Lerninhalt möglichst einmal, wichtige öfter. */

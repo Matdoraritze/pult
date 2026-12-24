@@ -80,7 +80,7 @@ export function QuestionCard({ q, lane, hear, onSize }: { q: QView; lane: number
   const rows = q.full.some((a) => a.length > LONG_ANSWER);
   const size = q.prompt.length > 84 ? ' tiny' : q.prompt.length > 40 ? ' small' : '';
   const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}${rows ? ' rows' : ''}${size}`;
-  const question = !q.caption.trim().endsWith('?') && !/[?.!:]$/.test(q.prompt.trim());
+  const question = !q.caption.trim().endsWith('?') && !/[?.!:…]$/.test(q.prompt.trim());
   // Gekürzt wird nur auf der Tafel, hier steht jede Antwort ganz
   const answers = useMemo(() => q.full.map((a) => cardText(cardWidth, a, q.lang)), [q.labels]);
   const card = useRef<HTMLDivElement>(null);

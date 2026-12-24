@@ -522,7 +522,7 @@ function tableFacts(sec: Section, b: Block, tables: TableData[], add: Add) {
   tables.push({ section: sec.id, page: b.page, head: b.head, rows });
   for (const r of rows)
     for (let j = 1; j < r.length; j++) {
-      if (!r[j] || r[j].length > 90) continue;
+      if (!/[\p{L}\d]/u.test(r[j] ?? '') || r[j].length > 90 || !/\p{L}/u.test(r[0])) continue;
       const year = r.length === 2 && YEARISH.test(r[0]);
       if (year) entryFact(sec, b, r.join(' · '), r[0], r[1], add);
       else add({ kind: 'zelle', text: `${r[0]} – ${b.head[j]}: ${r[j]}`, plain: `${r[0]} – ${b.head[j]}: ${r[j]}`, page: b.page, section: sec.id, row: r[0], column: b.head[j], value: r[j], weight: 2 });

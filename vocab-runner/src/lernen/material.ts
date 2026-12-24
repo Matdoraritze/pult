@@ -62,6 +62,13 @@ export interface Card {
   edited?: boolean;
 }
 
+export interface MaterialTopic {
+  id: string;
+  title: string;
+  /** Zahl der gefundenen Lerninhalte (danach richtet sich die Testlänge) */
+  facts?: number;
+}
+
 export interface Material {
   id: string;
   name: string;
@@ -69,7 +76,7 @@ export interface Material {
   pages: Page[];
   cards: Card[];
   /** Überschriften der gefundenen Themen (Anzeigenamen für den Lernstand) */
-  topics?: { id: string; title: string }[];
+  topics?: MaterialTopic[];
   createdAt: number;
   updatedAt: number;
   sample?: boolean;

@@ -3,8 +3,9 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../game/characters';
 import { SUBJECTS, topicById } from '../lernen/faecher';
-import type { Card, CardKind, Material, Page } from '../lernen/material';
+import { KIND_NAMES, type Card, type CardKind, type Material, type MaterialTopic, type Page } from '../lernen/material';
 import { addToDay, levelOf, levelReward, updateTopic, xpForAnswer, xpFromHistory, type DayStats, type TopicStats } from '../lernen/stand';
+import { TEST_LENGTHS, TEST_LEVELS } from '../lernen/testarten';
 import type { LevelChoice, SubjectId } from '../lernen/typen';
 import { isOpen, reached, stageById, starReward } from '../modi/abenteuer';
 import { MODES, type ModeId } from '../modi/modi';
@@ -160,6 +161,7 @@ const WORLD_IDS = WORLDS.map((w) => w.id);
 function cleanChoice(c: Partial<Choice> | undefined, worlds: readonly WorldId[]): Choice {
   const d = DEFAULT_CHOICE;
   const m = { ...d, ...(c && typeof c === 'object' ? c : {}) };
+  const old = num0((c as { questions?: number } | undefined)?.questions);
   const topics: Choice['topics'] = {};
   for (const [k, v] of record(m.topics)) if (SUBJECT_IDS.includes(k as SubjectId)) topics[k as SubjectId] = strings(v).filter((id) => !!topicById(id));
   const materials: Choice['materials'] = {};
@@ -172,7 +174,9 @@ function cleanChoice(c: Partial<Choice> | undefined, worlds: readonly WorldId[])
     mode: oneOf(m.mode, MODE_IDS, d.mode),
     world: worlds.includes(m.world) ? m.world : d.world,
     seconds: [60, 120, 180].includes(m.seconds) ? m.seconds : d.seconds,
-    questions: [10, 15, 20, 30].includes(m.questions) ? m.questions : d.questions,
+    // Bis Fassung 4 stand hier eine feste Fragenzahl, und die Schwierigkeit galt auch für Prüfungen
+    test: oneOf(c?.test, TEST_LENGTHS.map((t) => t.id), old === 10 ? 'kurz' : old === 30 ? 'lang' : d.test),
+    testLevel: oneOf(c?.testLevel, TEST_LEVELS.map((t) => t.id), old && m.level !== 'auto' ? TEST_LEVELS[m.level - 1].id : d.testLevel),
   };
 }
 
@@ -203,6 +207,8 @@ const cleanExams = (v: unknown): ExamResult[] =>
       correct: num0(e.correct),
       grade: num0(e.grade),
       topics: (Array.isArray(e.topics) ? e.topics : []).map((t) => ({ id: String(t?.id ?? ''), name: String(t?.name ?? ''), total: num0(t?.total), correct: num0(t?.correct) })),
+      ...(num0(e.maxPoints) ? { points: num0(e.points), maxPoints: num0(e.maxPoints) } : {}),
+      ...(TEST_LENGTHS.some((t) => t.id === e.length) ? { length: e.length } : {}),
     }))
     .slice(0, MAX_EXAMS);
 
@@ -256,7 +262,7 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
   };
 }
 
-const KINDS: readonly CardKind[] = ['jahr', 'person', 'ort', 'begriff', 'zusammenhang', 'zahl', 'luecke', 'eigene'];
+const KINDS = Object.keys(KIND_NAMES) as CardKind[];
 
 function cleanCard(c: Partial<Card> | null): Card | null {
   if (!c || typeof c !== 'object') return null;
@@ -271,6 +277,10 @@ function cleanCard(c: Partial<Card> | null): Card | null {
     wrong: strings(c.wrong).map((w) => tidy(w).slice(0, 90)).slice(0, 6),
     ...(typeof c.source === 'string' ? { source: c.source.slice(0, 400) } : {}),
     ...(typeof c.page === 'number' ? { page: c.page } : {}),
+    ...(typeof c.topic === 'string' && /^[a-z0-9]+$/.test(c.topic) ? { topic: c.topic } : {}),
+    ...(strings(c.facts).length ? { facts: strings(c.facts).slice(0, 12) } : {}),
+    ...(typeof c.explain === 'string' && c.explain.trim() ? { explain: tidy(c.explain).slice(0, 300) } : {}),
+    ...(typeof c.form === 'string' ? { form: c.form.slice(0, 20) } : {}),
     on: c.on !== false,
     ...(c.weak ? { weak: true } : {}),
     ...(c.edited ? { edited: true } : {}),
@@ -283,8 +293,9 @@ function cleanMaterial(m: Partial<Material> | undefined, now: number): Material 
     id: typeof m.id === 'string' && m.id ? m.id : uid('m'),
     name: tidy(String(m.name ?? '')).slice(0, 60) || 'Lernmaterial',
     subject: oneOf(m.subject, SUBJECT_IDS, 'geschichte'),
-    pages: m.pages.map((p, i): Page => ({ id: String(p?.id ?? uid('p')), name: String(p?.name ?? `Seite ${i + 1}`).slice(0, 80), text: String(p?.text ?? ''), source: oneOf(p?.source, ['foto', 'pdf', 'scan', 'text'], 'text'), ...(num0(p?.unsure) ? { unsure: num0(p.unsure) } : {}) })),
+    pages: m.pages.map((p, i): Page => ({ id: String(p?.id ?? uid('p')), name: String(p?.name ?? `Seite ${i + 1}`).slice(0, 80), text: String(p?.text ?? ''), source: oneOf(p?.source, ['foto', 'pdf', 'scan', 'text'], 'text'), ...(num0(p?.unsure) ? { unsure: num0(p.unsure) } : {}), ...(strings(p?.doubt).length ? { doubt: strings(p.doubt).slice(0, 40) } : {}), ...(num0(p?.pictures) ? { pictures: num0(p.pictures) } : {}) })),
     cards: m.cards.map(cleanCard).filter((c): c is Card => !!c),
+    ...(Array.isArray(m.topics) ? { topics: m.topics.filter((t) => !!t && typeof t.id === 'string').map((t): MaterialTopic => ({ id: t.id, title: String(t.title ?? '').slice(0, 120), ...(num0(t.facts) ? { facts: num0(t.facts) } : {}) })) } : {}),
     createdAt: Number(m.createdAt) || now,
     updatedAt: Number(m.updatedAt) || now,
     ...(m.sample ? { sample: true } : {}),
@@ -661,16 +672,16 @@ function putMaterial(m: Material, extra: string[] = []) {
   commit({ materials: known ? state.materials.map((x) => (x.id === m.id ? m : x)) : [m, ...state.materials] }, [`material:${m.id}`, ...(known ? [] : ['materials']), ...extra]);
 }
 
-export function createMaterial(name: string, subject: SubjectId, pages: Page[], cards: Card[], sample = false): Material {
+export function createMaterial(name: string, subject: SubjectId, pages: Page[], cards: Card[], topics: MaterialTopic[], sample = false): Material {
   const now = Date.now();
-  const m: Material = { id: uid('m'), name: tidy(name).slice(0, 60) || 'Lernmaterial', subject, pages, cards, createdAt: now, updatedAt: now, ...(sample ? { sample: true } : {}) };
+  const m: Material = { id: uid('m'), name: tidy(name).slice(0, 60) || 'Lernmaterial', subject, pages, cards, topics, createdAt: now, updatedAt: now, ...(sample ? { sample: true } : {}) };
   putMaterial(m);
   setChoice({ subject, materials: { ...state.profile.choice.materials, [subject]: m.id } });
   requestPersistence();
   return m;
 }
 
-export function updateMaterial(id: string, patch: Partial<Pick<Material, 'name' | 'subject' | 'pages' | 'cards'>>) {
+export function updateMaterial(id: string, patch: Partial<Pick<Material, 'name' | 'subject' | 'pages' | 'cards' | 'topics'>>) {
   const m = findMaterial(id);
   if (!m) return;
   const name = patch.name !== undefined ? tidy(patch.name).slice(0, 60) || m.name : m.name;

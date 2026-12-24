@@ -26,6 +26,34 @@ describe('Lesereihenfolge', () => {
     const page = years.flatMap((y, i) => [line(y, 0, i * 30, 50), line(`Ereignis Nummer ${i} in der Geschichte`, 120, i * 30, 420)]);
     expect(readingOrder(page).split('\n')[2]).toBe('1799 Ereignis Nummer 2 in der Geschichte');
   });
+  it('trennt Tabellenspalten, auch bei mehrzeiligen Zellen und leeren Feldern', () => {
+    const x = [0, 200, 430];
+    const row = (y: number, cells: string[]) => cells.flatMap((t, k) => (t ? [line(t, x[k], y, 9 * t.length)] : []));
+    const page = [
+      line('Die Tabelle zeigt drei Enzyme und ihre Wirkung im Körper.', 0, 0, 520),
+      ...row(60, ['Enzym', 'Bildungsort', 'Wirkung']),
+      ...row(100, ['Amylase', 'Speichel-', 'spaltet Stärke']),
+      ...row(124, ['', 'drüsen', '']),
+      ...row(164, ['Pepsin', 'Magen', '']),
+      ...row(204, ['Lipase', 'Bauchspeicheldrüse', 'spaltet Fette in']),
+      ...row(228, ['', '', 'Fettsäuren']),
+      line('Alle drei Enzyme arbeiten nacheinander.', 0, 290, 360),
+    ];
+    expect(readingOrder(page).split('\n').filter(Boolean)).toEqual([
+      'Die Tabelle zeigt drei Enzyme und ihre Wirkung im Körper.',
+      'Enzym\tBildungsort\tWirkung',
+      'Amylase\tSpeicheldrüsen\tspaltet Stärke',
+      'Pepsin\tMagen\t–',
+      'Lipase\tBauchspeicheldrüse\tspaltet Fette in Fettsäuren',
+      'Alle drei Enzyme arbeiten nacheinander.',
+    ]);
+  });
+  it('hält Aufzählungen und Seitenränder nicht für Tabellen', () => {
+    const list = ['Der Magen', 'Der Darm', 'Die Leber', 'Die Niere'].flatMap((t, i) => [line('•', 0, i * 30, 8), line(t, 30, i * 30, 120)]);
+    expect(readingOrder(list)).not.toMatch(/\t/);
+    const numbered = ['Erkläre den Begriff.', 'Nenne drei Organe.', 'Beschreibe den Weg.'].flatMap((t, i) => [line(`${i + 1}.`, 0, i * 30, 14), line(t, 40, i * 30, 220)]);
+    expect(readingOrder(numbered)).not.toMatch(/\t/);
+  });
   it('trennt Absätze an größeren Abständen', () => {
     expect(readingOrder([line('eins', 0, 0), line('zwei', 0, 28), line('drei', 0, 56), line('vier', 0, 110)])).toBe('eins\nzwei\ndrei\n\nvier');
   });

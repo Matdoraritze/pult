@@ -173,7 +173,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     let coins = r.coins;
     if (p.mode === 'pruefung' && records.length) {
       const total = complete ? (p.rules.questions ?? records.length) : records.length;
-      const result = evaluate(p.content.subject, p.content.title, total, records, (id) => topicName(id)?.name ?? p.content.title, Date.now());
+      const result = evaluate(p.content.subject, p.content.title, total, records, (id) => topicName(id)?.name ?? p.content.title, Date.now(), p.test);
       exam = { result, complete };
       if (complete) coins += result.correct * 5 + ([0, 100, 60, 30][result.grade] ?? 0);
     }

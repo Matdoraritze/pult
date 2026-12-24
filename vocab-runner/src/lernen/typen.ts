@@ -39,6 +39,9 @@ export interface Task {
   wrong: readonly string[];
   /** Merksatz für Lernmoment und Auswertung */
   explain?: string;
+  /** eigenes Material: Satz, auf den sich die Frage stützt, und wo er steht („Seite 2 · Der Magen“) */
+  source?: string;
+  where?: string;
 }
 
 /** Aufgabenquelle eines Themas: fester Vorrat oder laufend neu gestellte Aufgaben (Mathematik). */
