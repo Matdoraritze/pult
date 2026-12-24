@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 23.12.2026, Version 4.0.0
+**Stand:** 24.12.2026, Version 4.0.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 19 Dateien) | 317 von 317 bestanden |
-| Build (`npm run build`) | bestanden: JS 1,21 MB (384 kB gzip), CSS 50 kB (12 kB gzip) |
-| Browser-Test (`npm run test:e2e`) | 51 von 51 bestanden (frühere Stände von Version 3 dreimal vollständig, jedes Mal auf anderen Zufallsstrecken) |
+| Unit-Tests (`npm test`, 24 Dateien) | 418 von 418 bestanden |
+| Build (`npm run build`) | bestanden: JS 1,43 MB (457 kB gzip), CSS 83 kB (19 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | alle 70 Prüfungen in elf Teilen bestanden, auf zufälligen Strecken |
 
 ## Grafik
 
@@ -51,9 +51,12 @@ Tageszeit.
 
   | Grafikstufe | Ausfahrten je Durchgang | Bilder je Durchgang | höchster Anteil einer Farbe | größter Helligkeitsschritt |
   | --- | --- | --- | --- | --- |
-  | Niedrig | 3 | rund 1 300 | 24 % | 2,2 % |
-  | Hoch | 3 | rund 1 300 | 20 % | 2,4 % |
+  | Niedrig | 3 | rund 1 400 | 24 % | 1,5 % |
+  | Hoch | 3 | rund 1 450 | 23 % | 2,1 % |
 
+- [x] Auch der Wechsel zwischen den Welten zeigt nie eine leere Fläche: Die alte Welt läuft weiter, bis die Bilder der neuen
+  da sind. Beim Umbau bleibt ihr letztes Bild stehen und blendet direkt in die neue über (e2e, jedes Bild geprüft, auch
+  mit langsamem Netz und ohne Netz).
 - [x] Entzieht das Gerät die 3D-Grafik (knapper Speicher, App im Hintergrund), pausiert der Lauf mit einer Meldung. Das
   Bild kommt von selbst zurück, Punkte und Münzen bleiben (e2e).
 - [x] Endet eine Runde im Tunnel, steht die Figur auf dem Startbildschirm wieder im Freien (e2e).
@@ -72,15 +75,21 @@ Geprüft an allen acht Figuren bei 30, 60 und 120 Bildern pro Sekunde, Bild für
 Gemessen mit dem fertigen Build in Handygröße 390 × 844. Der Prozessor ist auf ein Viertel gedrosselt (etwa ein
 schwächeres Handy), das Netz auf 10 Mbit/s. Für 60 Bilder pro Sekunde darf ein Bild 16,7 ms dauern.
 
-| Grafikstufe | Rechenzeit je Bild (Mittel) | 99 % der Bilder unter | Zeichenaufrufe (Mittel) | Dreiecke (Mittel) | erstes Bild nach |
-| --- | --- | --- | --- | --- | --- |
-| Niedrig | 4,4 ms | 15 ms | 76 | 170 000 | 3,8 s |
-| Mittel | 5,7 ms | 18 ms | 94 | 208 000 | 5,3 s |
-| Hoch | 5,4 ms | 15 ms | 95 | 219 000 | 5,3 s |
+| Welt, Grafikstufe | Rechenzeit je Bild (Mittel) | 99 % der Bilder unter | Zeichenaufrufe (Mittel) | Dreiecke (Mittel) |
+| --- | --- | --- | --- | --- |
+| Bahnhofsviertel, Niedrig | 4,2 ms | 12 ms | 80 | 173 000 |
+| Bahnhofsviertel, Mittel | 6,1 ms | 19 ms | 97 | 205 000 |
+| Bahnhofsviertel, Hoch | 5,2 ms | 16 ms | 97 | 225 000 |
+| Tempelstadt, Niedrig | 4,2 ms | 13 ms | 77 | 116 000 |
+| Tempelstadt, Mittel | 5,6 ms | 16 ms | 96 | 141 000 |
+| Tempelstadt, Hoch | 4,8 ms | 14 ms | 95 | 146 000 |
+
+Das erste Bild steht nach 4,2 bis 4,6 s (Niedrig) und 5,7 s (Hoch). Version 3 brauchte unter denselben Bedingungen 3,7 bis
+4,1 s und 5,0 s: Fächer und Spielmodi bringen rund 100 kB mehr mit.
 
 Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 
-- [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 4,2 km gemessen).
+- [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 2,5 km gemessen).
 - [x] Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Lichtschein und Lichtstrahlen, zuletzt gilt die
   nächstkleinere Stufe. Beim Start wird die Auflösung nach einer kurzen Messung gewählt (Unit-Tests).
 - [x] Im Stromsparmodus lassen iPhones und manche Browser nur 30 Bilder pro Sekunde zu. Das Spiel erkennt das und behält
@@ -224,8 +233,8 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 
 - [x] Die reichere Welt kostet keine Lesezeit. Auf dem Handy im Hochformat sind die Tore eher etwas früher lesbar als in
   Version 2, im Querformat praktisch gleich früh.
-- [x] Der Browser-Test misst das dauerhaft mit festen Wörtern, je nach Strecke: bei 16 m/s 3,2 bis 3,5 s vorher lesbar,
-  bei 19 m/s 2,7 bis 3,2 s, im Querformat 2,9 bis 3,0 s.
+- [x] Der Browser-Test misst das dauerhaft mit festen Wörtern, je nach Strecke: bei 16 m/s 3,2 bis 3,6 s vorher lesbar,
+  bei 19 m/s 2,7 bis 3,2 s, im Querformat 2,9 bis 3,1 s.
 - [x] Antworttafeln liegen vor Laternen und Masten (Bildschirmfotos geprüft). Die Fragekarte verdeckt sie weder im
   Hoch- noch im Querformat (e2e: höchstens 10 % einer Tafel erlaubt).
 - [x] Die Schrift passt immer auf die Tafel. Lange Wörter werden an der Fuge oder zwischen zwei Silben getrennt
@@ -240,7 +249,8 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
   freien Teil des Bildes, auch beim Springen. Alle Knöpfe sind erreichbar (e2e).
 - [x] Meldungen im Spiel verdecken weder einander noch die Figur, auch wenn alles gleichzeitig erscheint: vier
   Power-ups, Combo, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
-- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, acht Seiten in drei Größen).
+- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 17 Seiten in drei Größen, Startseite in allen
+  Spielmodi).
 - [x] Helle und dunkle Darstellung (e2e).
 
 ## Vokabeln
@@ -256,9 +266,9 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Vokabeln, Einstellungen, Münzen, Figuren, Erfolge und Bestenliste bleiben nach dem Neuladen erhalten (e2e und
   Unit-Tests).
 - [x] Änderungen werden sofort gespeichert, nicht erst nach einer Wartezeit.
-- [x] Spielstände aus Version 1 und 2 bleiben vollständig erhalten. Beschädigte Werte führen nie zu einem kaputten Profil
+- [x] Spielstände aus Version 1, 2 und 3 bleiben vollständig erhalten. Beschädigte Werte führen nie zu einem kaputten Profil
   (Unit-Tests).
-- [x] Umstieg von 2.0.1 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
+- [x] Umstieg von 3.0.0 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
   Einstellungen sind Feld für Feld gleich. Die neue Version erscheint schon beim ersten Öffnen (mit beiden fertigen
   Versionen im Browser geprüft).
 - [x] Sicherung exportieren und importieren, auch auf einem neuen Gerät (Unit-Test, Import auch e2e).
@@ -297,15 +307,15 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 ## Plattform und Veröffentlichung
 
 - [x] Die App läuft unter einem Unterpfad (`/pult/vocab-runner/`), alle Pfade sind relativ (e2e).
-- [x] Start ohne Netz über den Service Worker (e2e). Beim ersten Besuch werden 3,7 MB vorgeladen, weitere Figuren erst,
-  wenn man sie ansieht.
+- [x] Start ohne Netz über den Service Worker (e2e). Beim ersten Besuch werden 4,9 MB für beide Welten vorgeladen,
+  weitere Figuren und PDF.js erst, wenn man sie braucht.
 - [x] Eine neue Version erscheint beim nächsten Öffnen, und die App tauscht ihre gespeicherten Dateien sofort aus (e2e).
 - [x] Über `http://` geöffnet: Beim ersten Besuch wechselt die App auf `https://`, wenn es dort erreichbar ist.
   Vorhandene Spielstände bleiben, wo sie sind (e2e).
 - [x] Die ganze Website (Pult und Vocab Runner) lokal unter ihrem echten Namen nachgestellt: Beide Apps öffnen sich,
   alle Dateien sind da, Spielstände bleiben, und keine App stört die Daten der anderen.
-- [x] Ältere Browser: im echten Chromium 93 von 2021 gespielt, in niedriger und hoher Grafikstufe. Start, Figuren, Lauf,
-  Fragen, Tore und Menüs funktionieren ohne Fehler. Dort fehlen ähnlich viele neuere Funktionen wie auf einem iPhone mit
+- [x] Ältere Browser: im echten Chromium 93 von 2021 gespielt (Version 4 in niedriger Grafikstufe). Start, Lauf, Fragen, Tore
+  und alle neuen Seiten funktionieren ohne Fehler. Dort fehlen ähnlich viele neuere Funktionen wie auf einem iPhone mit
   iOS 15.
 - [x] Damit das so bleibt, läuft das Spiel im Browser-Test ohne Hintergrund-Worker und ohne neuere Funktionen (e2e). Ein
   Unit-Test sucht im Quelltext nach allem, was iOS 15 nicht kennt.
@@ -319,6 +329,8 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - Sehr lange Antworten aus eigenem Material verdeckten auf kleinen Handys die Tafeln und ragten im Querformat aus dem Bild.
 - Themen mit nur einer Aufgabe stellten dieselbe Frage zweimal kurz hintereinander.
 - Einzelne Fragen verrieten ihre Antwort („Welcher Fluss fließt durch Frankfurt (Main) …?“, „Mexiko-Stadt“ → „Mexiko“).
+- Beim Wechsel der Spielwelt blieb das Bild leer, bis die neue Welt geladen und gebaut war.
+- Die Quote in der Fächerliste klebte am Namen, und auf dem Computer endete die Kopfleiste sichtbar an der Textspalte.
 - In der Auswertung waren lange Listen in einem kleinen Fenster gefangen, und „Nochmal“ stand außerhalb des Bildes.
 
 ## In Version 3 gefundene und behobene Fehler
