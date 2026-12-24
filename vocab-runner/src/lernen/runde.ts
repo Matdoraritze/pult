@@ -5,13 +5,13 @@ import { canPlay, createQuizProvider } from '../ui/quiz-provider';
 import { findList, findMaterial, getState, recordAnswer, setActiveList, setChoice, startAnswers } from '../vocab/store';
 import type { AnswerRecord, Choice, VocabList, Direction } from '../vocab/types';
 import { loadTasks, subject as subjectDef, topicById } from './faecher';
-import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type CardKind, type Material } from './material';
+import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type Material } from './material';
 import { createPicker, recordOf, toQuestion, type QuestionMeta, type QuizSession } from './quelle';
 import type { Level, LevelChoice, SubjectId, Task, TaskSource } from './typen';
 
-/** Karten eines Materials als Aufgaben, nach Art getrennt (jede Art ist ein eigenes Thema im Lernstand). */
+/** Karten eines Materials als Aufgaben, nach Themen getrennt (Fragen ohne Thema nach ihrer Art). */
 export function materialSources(m: Material): TaskSource[] {
-  const by = new Map<CardKind, Task[]>();
+  const by = new Map<string, Task[]>();
   for (const c of m.cards) {
     if (!playable(c)) continue;
     const t: Task = {
@@ -24,9 +24,9 @@ export function materialSources(m: Material): TaskSource[] {
       wrong: c.wrong.filter((w) => w.trim() && w.trim() !== c.answer.trim()),
       ...(c.source ? { explain: c.source } : {}),
     };
-    by.set(c.kind, [...(by.get(c.kind) ?? []), t]);
+    by.set(t.topic, [...(by.get(t.topic) ?? []), t]);
   }
-  return [...by].map(([kind, tasks]) => ({ topic: `mat.${m.id}.${kind}`, tasks }));
+  return [...by].map(([topic, tasks]) => ({ topic, tasks }));
 }
 
 /** Woraus gefragt wird, wenn man jetzt losläuft. */
@@ -70,7 +70,7 @@ export function topicName(id: string): { name: string; sub: string; subject: Sub
   const mat = parseMaterialTopic(id);
   if (mat) {
     const m = findMaterial(mat.id);
-    return m && { name: KIND_NAMES[mat.kind] ?? mat.kind, sub: m.name, subject: m.subject };
+    return m && { name: mat.section ? (m.topics?.find((s) => s.id === mat.section)?.title ?? 'Früheres Thema') : KIND_NAMES[mat.kind!], sub: m.name, subject: m.subject };
   }
   const t = topicById(id);
   return t ? { name: t.name, sub: subjectDef(id.split('.')[0] as SubjectId).name, subject: id.split('.')[0] as SubjectId } : null;
