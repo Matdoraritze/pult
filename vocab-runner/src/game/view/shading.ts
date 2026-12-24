@@ -43,6 +43,10 @@ export const U = {
   uLampCol: { value: new Color(1, 0.78, 0.5) },
   /** Krümmung der Welt: x, y je m², Beginn vor der Kamera */
   uBend: { value: new Vector4(0, 0, 8, 0) },
+  /** Schnee: Menge 0–1, Glitzern 0–1 */
+  uSnow: { value: new Vector2(0, 0) },
+  /** Überdachter Abschnitt (Bahnhofshalle): dort liegt kein Schnee. z-Anfang (vorn), z-Ende, halbe Breite, Höhe */
+  uRoof: { value: new Vector4(-1e6, -1e6, 0, 0) },
   uShadow: { value: null as DepthTexture | null },
   uShadowM: { value: new Matrix4() },
   /** Schattenkarte: Texel u, Texel v, Stärke, Reichweite (z-Ende in der Welt) */
@@ -209,8 +213,8 @@ export const LIGHT_GLSL = /* glsl */ `
 const float LAMP_X = ${STREET_LAMP.x.toFixed(2)};
 const float LAMP_Y = ${STREET_LAMP.y.toFixed(2)};
 uniform vec3 uSunDir, uSunCol, uSunSide, uAmbSky, uAmbGround, uAmbSun, uFogA, uFogB, uLampCol;
-uniform vec4 uFogP, uTunnel, uLamp;
-uniform vec2 uBore;
+uniform vec4 uFogP, uTunnel, uLamp, uRoof;
+uniform vec2 uBore, uSnow;
 uniform vec3 uTube;
 uniform float uTime;
 uniform samplerCube uEnv;
@@ -324,6 +328,35 @@ float calm(vec3 n, float rough) {
   vec3 dx = dFdx(n), dy = dFdy(n);
   float a = rough * rough;
   return sqrt(sqrt(min(1.0, a * a + min(0.5 * (dot(dx, dx) + dot(dy, dy)), 0.2))));
+}
+
+/** Freier Himmel über dieser Stelle? 0 in Tunnel und Bahnhofshalle, mit etwas hereingewehtem Schnee am Rand. */
+float underSky(vec3 w) {
+  float k = 1.0 - smoothstep(-0.4, 3.2, tunnelDepth(w));
+  if (abs(w.x) < uRoof.z && w.y < uRoof.w) k *= 1.0 - smoothstep(-0.6, 2.6, min(uRoof.x - w.z, w.z - uRoof.y));
+  return k;
+}
+/**
+ * Wie viel Schnee liegt hier? up: Neigung der Fläche, low: 0 Fuge … 1 Oberkante des Reliefs, patchy: große Unruhe (±1).
+ * Auf der Laufstrecke ist er festgetreten und lückenhaft: Dort sollen Hindernisse und Pfeile klar zu sehen sein.
+ */
+float snowOn(vec3 w, float up, float low, float patchy) {
+  float lie = smoothstep(0.34, 0.74, up + 0.10 * patchy);
+  if (lie <= 0.0) return 0.0;
+  float path = (1.0 - smoothstep(3.5, 4.3, abs(w.x))) * (1.0 - smoothstep(0.25, 0.5, w.y));
+  float full = 0.94 - 0.10 * smoothstep(0.75, 1.0, low);
+  float trod = clamp(0.62 + 0.30 * patchy - (low - 0.55) * 1.4, 0.16, 0.86);
+  return lie * mix(full, trod, path) * uSnow.x * underSky(w);
+}
+/** Schneeweiß mit bläulichen Tiefen */
+const vec3 SNOW = vec3(0.73, 0.78, 0.87);
+/** Einzelne Kristalle blitzen in der Sonne und unter Laternen auf, nur aus der Nähe. */
+float glitter(vec3 w, vec3 v, float dist) {
+  if (uSnow.y <= 0.0 || dist > 17.0) return 0.0;
+  vec2 g = w.xz * 21.0, i = floor(g), f = fract(g) - 0.5;
+  float h = fract(sin(dot(i, vec2(41.3, 289.1))) * 43758.5453);
+  float turn = sin(h * 91.0 + dot(v, vec3(37.0, 23.0, 41.0)) * (2.0 + 3.0 * h));
+  return step(0.90, h) * smoothstep(0.93, 1.0, turn) * smoothstep(0.30, 0.05, length(f)) * (1.0 - smoothstep(9.0, 17.0, dist)) * uSnow.y;
 }
 
 /** Beleuchtung einer Oberfläche. alb linear, n Normale, v Richtung zum Auge. */
@@ -530,20 +563,34 @@ void main() {
   float ao = vAo * mix(0.72, 1.0, d.w);
   // von der Sonne abgewandt: kein Schatten nachzusehen
   Light L = lightOn(vW, ng, dot(ng, uSunDir) > 0.0);
+  // Schnee: deckt alles, was nach oben zeigt; blanke Schienen bleiben frei
+  float snow = 0.0;
+  if (uSnow.x > 0.0) {
+    float bare = step(0.5, vMat.z) * (1.0 - smoothstep(0.3, 0.6, vW.y));
+    snow = snowOn(vW, ng.y, d.w, big) * (1.0 - bare);
+    // Hecken und Rasen: bereift, auch an den Seiten
+    float green = smoothstep(0.015, 0.09, alb.g - max(alb.r, alb.b)) * smoothstep(0.55, 0.75, rough);
+    if (green > 0.0) alb = mix(alb, SNOW * (0.34 + 0.75 * min(1.0, dot(alb, vec3(1.1, 2.4, 0.6)))), green * 0.62 * uSnow.x * underSky(vW));
+    alb = mix(alb, SNOW * (0.96 + 0.05 * big), snow);
+    rough = mix(rough, 0.82, snow);
+    n = normalize(mix(n, ng, snow * 0.55));
+    ao = mix(ao, max(ao, 0.75), snow);
+  }
   // Nässe: Boden spiegelt, Pfützen stehen in den Vertiefungen
   if (uLamp.w > 0.0 && ng.y > 0.9) {
-    float pud = smoothstep(0.15, 0.75, big * 0.5 + 0.55 - d.w * 0.6) * uLamp.w;
+    float pud = smoothstep(0.15, 0.75, big * 0.5 + 0.55 - d.w * 0.6) * uLamp.w * (1.0 - snow);
     rough = mix(rough, 0.07, pud * 0.9);
     n = normalize(mix(n, ng, pud * 0.92));
-    alb *= 1.0 - 0.45 * uLamp.w * (0.4 + 0.6 * pud);
+    alb *= 1.0 - 0.45 * uLamp.w * (0.4 + 0.6 * pud) * (1.0 - snow);
   }
-  vec3 col = shade(alb, n, rough, vMat.z, ao, vW, v, L);
+  vec3 col = shade(alb, n, rough, vMat.z * (1.0 - snow), ao, vW, v, L);
+  if (snow > 0.3) col += (uSunCol * L.sun * 1.6 + uLampCol * uLamp.y * 1.2) * (glitter(vW, v, length(cameraPosition - vW)) * snow);
   if (uLamp.w * uLamp.y > 0.01 && ng.y > 0.9) {
     float ndv = max(0.02, v.y);
     float fr = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
     col += lampStreaks(vW, reflect(-v, normalize(mix(n, ng, 0.75)))) * (fr * uLamp.w * uLamp.y * (1.0 - L.inside) * (1.0 - smoothstep(0.25, 0.7, rough) * 0.85));
   }
-  col += alb * (vMat.w * vMat.w * 9.0);
+  col += alb * (vMat.w * vMat.w * 9.0 * (1.0 - snow));
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 #ifdef FADE
   gl_FragColor.a = uFade;

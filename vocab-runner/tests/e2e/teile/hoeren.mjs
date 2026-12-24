@@ -1,6 +1,6 @@
-// Hörmodus und Tageszeit. Die Testumgebung hat keine Stimmen: Mit einer nachgebauten Sprachausgabe wird der Ablauf
-// geprüft, ohne sie der Ersatzweg des echten Browsers.
-import { PHONE, assert, check, focus, info, shot, shotSettled, sleep, thinkTime, until, watch } from '../lib.mjs';
+// Hörmodus. Die eingebaute Stimme wird an den echten Aufnahmen gemessen: Kommt am Ausgang des Mischpults Ton an? Für die
+// Stimme des Geräts gibt es hier eine nachgebaute Sprachausgabe, denn die Testumgebung hat keine.
+import { PHONE, assert, check, focus, info, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
 
 /** Sprachausgabe mit einer Stimme auf dem Gerät und einer im Netz. window.__voice.mute: nichts passiert. */
 const fakeSpeech = () => {
@@ -10,6 +10,7 @@ const fakeSpeech = () => {
     { name: 'Wolke', lang: 'en-GB', localService: false, voiceURI: 'wolke', default: true },
     { name: 'Daniel', lang: 'en-GB', localService: true, voiceURI: 'daniel', default: false },
     { name: 'Samantha', lang: 'en-US', localService: true, voiceURI: 'samantha', default: false },
+    { name: 'Thomas', lang: 'fr-FR', localService: true, voiceURI: 'thomas', default: false },
   ];
   window.SpeechSynthesisUtterance = class {
     constructor(text) {
@@ -36,92 +37,149 @@ const fakeSpeech = () => {
   Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
 };
 
+/** Wie ein iPhone: merkt sich, wie die Seite ihren Ton einordnet (ambient = Stummschalter gilt, playback = immer hörbar). */
+const fakeSession = () => {
+  window.__session = { type: 'auto' };
+  Object.defineProperty(navigator, 'audioSession', { value: window.__session, configurable: true });
+};
+
+/** Mithören: jede Ansage der eingebauten Stimme mit Länge und lautester Stelle am Ausgang der Stimme */
+const listen = (page) =>
+  page.evaluate(() => {
+    const sfx = window.__engine.sfx;
+    if (window.__heard) return;
+    const heard = (window.__heard = []);
+    const say = sfx.say.bind(sfx);
+    sfx.say = (parts, o) => {
+      const one = { seconds: parts.reduce((t, p) => t + p.pause + p.buffer.duration, 0), parts: parts.length, peak: 0, ended: false };
+      heard.push(one);
+      say(parts, {
+        ...o,
+        onStart: () => {
+          const { desk } = sfx;
+          const ear = desk.ctx.createAnalyser();
+          ear.fftSize = 32768; // eine Dreiviertelsekunde: überbrückt die langen Bilder der Testumgebung
+          desk.voice.connect(ear);
+          const data = new Float32Array(32768);
+          const t = setInterval(() => {
+            ear.getFloatTimeDomainData(data);
+            for (const v of data) one.peak = Math.max(one.peak, Math.abs(v));
+          }, 20);
+          setTimeout(() => clearInterval(t), one.seconds * 1000 + 400);
+          o.onStart?.();
+        },
+        onEnd: () => {
+          one.ended = true;
+          o.onEnd?.();
+        },
+      });
+    };
+  });
+
 export default async function ({ browser, BASE }) {
   const problems = [];
   const phone = await browser.newContext(PHONE);
   await phone.addInitScript(fakeSpeech);
+  await phone.addInitScript(fakeSession);
   const page = await phone.newPage();
   focus(page);
   watch(page, problems);
   const said = () => page.evaluate(() => window.__said);
+  const heard = () => page.evaluate(() => window.__heard);
   const card = page.locator('.qcard');
   const askedWord = () => page.evaluate(() => window.__engine.sim.plan.gates.find((g) => g.state === 'asked')?.question?.prompt);
+  const ready = async (p = page) => {
+    await p.waitForFunction(() => window.__engine?.world?.factory?.done, null, { timeout: 60000 });
+    await listen(p);
+  };
+  /** Bis zur ersten Frage nur rechnen, nicht zeichnen: Das geht in der Testumgebung viel schneller. */
+  const firstQuestion = async (p, what = '.q-hear') => {
+    await p.evaluate(() => window.__draw(false));
+    await p.locator(what).first().waitFor({ timeout: 90000 });
+    await p.evaluate(() => window.__draw(true));
+  };
+  /** Ansage Nummer n abwarten: lang genug, laut genug, zu Ende */
+  const spoken = async (n, what, p = page) => {
+    const get = () => p.evaluate(() => window.__heard);
+    await until(async () => (await get()).length >= n && (await get())[n - 1].ended, 15000, `${what}: ${JSON.stringify(await get())}`);
+    const h = (await get())[n - 1];
+    assert(h.peak > 0.1, `${what}: am Ausgang nur ${h.peak.toFixed(3)}`);
+    assert(h.seconds > 0.2 && h.seconds < 6, `${what}: ${h.seconds.toFixed(2)} s`);
+    return h;
+  };
 
   const start = async () => {
     await page.goto(BASE);
     await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+    await listen(page);
     await page.click('.play-btn');
     await until(async () => (await info(page)).mode === 'run', 20000, 'Spiel läuft nicht');
-    await page.locator('.q-hear').waitFor({ timeout: 90000 });
+    await firstQuestion(page);
   };
 
-  await check('Hörmodus: auf „Lernen“ einschalten, Startseite zeigt ihn', async () => {
+  await check('Hörmodus einschalten: Sofort ist ein Wort zu hören, auch bei stumm geschaltetem iPhone', async () => {
     await page.goto(`${BASE}#/lernen`);
+    await ready();
     await page.getByRole('switch', { name: 'Hörmodus' }).check();
+    const first = await spoken(1, 'Hörprobe beim Einschalten');
+    const type = await page.evaluate(() => window.__session.type);
+    assert(type === 'playback', `Audiositzung ${type}`);
+    await page.getByRole('button', { name: /Hörprobe/ }).click();
+    await spoken(2, 'Hörprobe');
+    assert(!(await said()).length, 'das Gerät sprach mit');
+    await page.getByText('Nichts gehört?').waitFor({ timeout: 5000 });
     await shotSettled(page, '30-hoermodus-lernen');
     await page.goto(BASE);
     await page.getByText(/· Hörmodus/).waitFor({ timeout: 30000 });
+    return `Spitze ${first.peak.toFixed(2)}, ${first.seconds.toFixed(1)} s`;
   });
 
-  await check('Frage wird vorgelesen, das Wort steht nirgends, die Stimme ist vom Gerät', async () => {
+  await check('Frage wird vorgelesen, das Wort steht nirgends', async () => {
     await start();
-    await until(async () => (await said()).length, 10000, 'nichts vorgelesen');
+    const h = await spoken(1, 'Frage');
     const word = await askedWord();
-    const [first] = await said();
-    assert(first.voice === 'Daniel', `Stimme ${first.voice}`);
-    assert(word.replace(/\s*\(.*?\)/g, '').includes(first.text.split(',')[0].split(' ')[0]), `gesagt „${first.text}“, gefragt „${word}“`);
     assert((await card.locator('.q-prompt').count()) === 0, 'Wort steht auf der Karte');
     assert(!(await card.textContent()).includes(word), 'Wort steht im Kartentext');
+    assert(!(await said()).length, 'das Gerät sprach mit');
     await shot(page, '31-hoermodus-frage');
-    return `„${first.text}“ mit ${first.voice}`;
+    return `„${word}“, Spitze ${h.peak.toFixed(2)}`;
   });
 
   await check('Wiederholen, langsam und mit der Taste R; „Wort zeigen“ deckt auf', async () => {
-    const before = (await said()).length;
+    const n = (await heard()).length;
     await page.getByRole('button', { name: 'Wort noch einmal hören' }).click();
-    await until(async () => (await said()).length === before + 1, 5000, 'nicht wiederholt');
+    const normal = await spoken(n + 1, 'wiederholt');
     await page.getByRole('button', { name: 'Langsam' }).click();
-    await until(async () => (await said()).length === before + 2, 5000, 'nicht langsam wiederholt');
-    assert((await said()).at(-1).rate < 0.8, 'nicht langsamer');
+    const slow = await spoken(n + 2, 'langsam');
+    assert(slow.seconds > normal.seconds * 1.35, `langsam ${slow.seconds.toFixed(2)} s statt ${normal.seconds.toFixed(2)} s`);
     await page.keyboard.press('r');
-    await until(async () => (await said()).length === before + 3, 5000, 'Taste R wirkt nicht');
+    await spoken(n + 3, 'Taste R');
     await page.getByRole('button', { name: 'Wort zeigen' }).click();
     await card.locator('.q-prompt').waitFor({ timeout: 3000 });
     assert((await card.locator('.q-prompt').textContent()).replace(/[­?]/g, '').trim().length > 0, 'leer');
     await shot(page, '32-hoermodus-gezeigt');
+    return `normal ${normal.seconds.toFixed(2)} s, langsam ${slow.seconds.toFixed(2)} s`;
   });
 
   await check('Pause ist still, „Weiter“ liest noch einmal; nach der Antwort steht das Wortpaar da', async () => {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Weiter' }).waitFor({ timeout: 5000 });
-    const n = (await said()).length;
+    const n = (await heard()).length;
     await sleep(800);
-    assert((await said()).length === n, 'liest in der Pause');
+    assert((await heard()).length === n, 'liest in der Pause');
     await page.getByRole('button', { name: 'Weiter' }).click();
-    await until(async () => (await said()).length === n + 1, 6000, 'nach der Pause nicht vorgelesen');
+    await spoken(n + 1, 'nach der Pause');
     await page.evaluate(() => (window.__engine.autopilot = 'correct'));
     await page.evaluate(() => window.__engine.tap());
     await page.locator('.qcard.good .q-answer').waitFor({ timeout: 90000 });
-    await until(async () => (await said()).length === n + 2, 5000, 'nach der Antwort nicht noch einmal gelesen');
+    await spoken(n + 2, 'nach der Antwort');
   });
 
-  await check('Bleibt die Stimme stumm, steht das Wort nach wenigen Sekunden da', async () => {
-    await page.evaluate(() => {
-      window.__voice.mute = true;
-      window.__engine.autopilot = null;
-    });
-    await page.locator('.q-hear:not(.small) ~ *, .q-hear').first().waitFor({ timeout: 90000 });
-    await until(async () => (await card.locator('.q-note').count()) > 0, 90000, 'kein Ersatz');
-    await card.locator('.q-prompt').waitFor({ timeout: 3000 });
-    return await card.locator('.q-note').textContent();
-  });
-
-  await check('Einstellungen: Stimme wählen, probehören, Online-Stimme nur auf Wunsch', async () => {
-    await page.evaluate(() => (window.__voice.mute = false));
+  await check('Einstellungen: Gerätestimme wählen, probehören, zurück zur eingebauten, Online-Stimme nur auf Wunsch', async () => {
     await page.goto(`${BASE}#/einstellungen`);
     const select = page.getByRole('combobox', { name: /Englisch/ });
     const options = () => select.locator('option').allTextContents();
-    assert((await options()).join() === 'Daniel,Samantha', `Stimmen: ${await options()}`);
+    assert((await options()).join() === 'Eingebaute Stimme,Daniel,Samantha', `Stimmen: ${await options()}`);
     await select.selectOption('samantha');
     await page.evaluate(() => (window.__said.length = 0));
     await page.getByRole('button', { name: 'Englisch: probehören' }).click();
@@ -133,63 +191,114 @@ export default async function ({ browser, BASE }) {
     assert((await select.inputValue()) === 'samantha', 'Wahl nach Neuladen verloren');
   });
 
-  await check('Hörmodus aus: alles wie gewohnt, nichts wird gelesen', async () => {
+  await check('Gerätestimme im Spiel; bleibt sie stumm, steht das Wort nach zwei Versuchen da', async () => {
+    await start();
+    await until(async () => (await said()).length, 10000, 'nichts vorgelesen');
+    const [first] = await said();
+    assert(first.voice === 'Samantha', `Stimme ${first.voice}`);
+    assert(!(await heard()).length, 'eingebaute Stimme sprach mit');
+    await page.getByRole('button', { name: 'Langsam' }).click();
+    await until(async () => (await said()).at(-1).rate < 0.8, 5000, 'nicht langsamer');
+    await page.evaluate(() => (window.__voice.mute = true));
+    await page.getByRole('button', { name: 'Wort noch einmal hören' }).click();
+    await card.locator('.q-note').waitFor({ timeout: 15000 });
+    await card.locator('.q-prompt').waitFor({ timeout: 3000 });
+    return await card.locator('.q-note').textContent();
+  });
+
+  await check('Andere Sprachen und unbekannte Wörter spricht das Gerät', async () => {
+    const lists = [
+      { id: 'l-fr', name: 'Französisch', sourceLang: 'fr', targetLang: 'de', entries: [['la gare', 'der Bahnhof'], ['le pont', 'die Brücke'], ['la ville', 'die Stadt'], ['le mot', 'das Wort']] },
+      { id: 'l-en', name: 'Seltenes', sourceLang: 'en', targetLang: 'de', entries: [['quokkaphant', 'Quokkafant'], ['blorbification', 'Blorben'], ['zindrel', 'Zindrel'], ['wuggery', 'Wugge']] },
+    ].map((l) => ({ ...l, createdAt: 1, updatedAt: 2, entries: l.entries.map(([term, translation], i) => ({ id: `${l.id}-${i}`, term, translation })) }));
+    await page.goto(`${BASE}#/einstellungen`);
+    await page.locator('input[type=file][accept*="json"]').setInputFiles({ name: 'sicherung.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'vocab-runner', version: 1, lists })) });
+    await page.getByText('2 Listen übernommen').waitFor({ timeout: 5000 });
+    await page.getByRole('combobox', { name: /Englisch/ }).selectOption({ label: 'Eingebaute Stimme' });
+    await ready();
+    const n = (await heard()).length;
+    for (const [name, text, voice] of [['Französisch', 'la gare', 'Thomas'], ['Seltenes', 'quokkaphant', 'Samantha']]) {
+      await page.goto(`${BASE}#/lernen`);
+      await page.getByRole('button', { name: new RegExp(name) }).click();
+      await page.evaluate(() => (window.__said.length = 0));
+      await page.getByRole('button', { name: /Hörprobe/ }).click();
+      await until(async () => (await said()).length, 6000, `${name}: nichts vorgelesen`);
+      const s = (await said())[0];
+      assert(s.voice === voice && s.text === text, `${name}: „${s.text}“ mit ${s.voice}`);
+    }
+    assert((await heard()).length === n, 'die eingebaute Stimme sprach mit');
+  });
+
+  await check('Ist der Ton aus, führt ein Knopf direkt zum hörbaren Wort', async () => {
+    await page.goto(`${BASE}#/einstellungen`);
+    await page.getByRole('switch', { name: 'Ton', exact: true }).uncheck();
+    await page.goto(`${BASE}#/lernen`);
+    await page.getByRole('button', { name: /Starter/ }).click();
+    assert(!(await page.getByRole('button', { name: /Hörprobe/ }).count()), 'Hörprobe trotz ausgeschaltetem Ton');
+    const n = (await heard()).length;
+    await page.getByRole('button', { name: /Ton einschalten/ }).click();
+    await spoken(n + 1, 'nach dem Einschalten');
+    await page.getByRole('button', { name: /Hörprobe/ }).waitFor({ timeout: 3000 });
+  });
+
+  await check('Hörmodus aus: alles wie gewohnt, nichts wird gelesen, der Stummschalter gilt wieder', async () => {
     await page.getByRole('switch', { name: 'Hörmodus' }).uncheck();
     await page.goto(BASE);
     await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+    await listen(page);
     await page.evaluate(() => (window.__said.length = 0));
     await page.click('.play-btn');
-    await card.locator('.q-prompt').waitFor({ timeout: 90000 });
+    await firstQuestion(page, '.qcard .q-prompt');
     assert(!(await page.locator('.q-hear').count()), 'Hörknöpfe sichtbar');
-    assert(!(await said()).length, 'trotzdem vorgelesen');
+    assert(!(await said()).length && !(await heard()).length, 'trotzdem vorgelesen');
+    const type = await page.evaluate(() => window.__session.type);
+    assert(type === 'ambient', `Audiositzung ${type}`);
   });
   await phone.close();
 
-  await check('Ohne jede Stimme (echter Browser): Hinweis, und das Wort steht auf der Karte', async () => {
+  await check('Browser ganz ohne Stimmen, ohne Netz: Englisch ist trotzdem zu hören', async () => {
     const bare = await browser.newContext(PHONE);
     const p = await bare.newPage();
     focus(p);
     watch(p, problems);
     await p.goto(`${BASE}#/lernen`);
+    await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await sleep(1500);
+    await p.reload();
+    await ready(p);
     await p.getByRole('switch', { name: 'Hörmodus' }).check();
+    await spoken(1, 'mit Netz', p);
+    await sleep(1500);
+    await bare.setOffline(true);
+    await p.goto(BASE);
+    await p.reload();
+    await p.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+    await listen(p);
+    await p.click('.play-btn');
+    await firstQuestion(p);
+    const h = await spoken(1, 'ohne Netz', p);
+    assert(!(await p.locator('.qcard .q-note').count()), 'Karte meldet Stille');
+    await shot(p, '34-hoermodus-ohne-netz');
     const voices = await p.evaluate(() => speechSynthesis.getVoices().length);
-    if (!voices) await p.getByText(/keine Stimme/).waitFor({ timeout: 8000 });
+    await bare.close();
+    return `${voices} Stimmen im Testbrowser, Spitze ${h.peak.toFixed(2)}`;
+  });
+
+  await check('Ist gar nichts zu hören (Aufnahmen gesperrt, keine Stimme), steht das Wort auf der Karte', async () => {
+    const bare = await browser.newContext({ ...PHONE, serviceWorkers: 'block' });
+    await bare.route(/\/assets\/(\d{3}-|dateien-)/, (r) => r.abort());
+    const p = await bare.newPage();
+    focus(p);
+    await p.goto(`${BASE}#/lernen`);
+    await ready(p);
+    await p.getByRole('switch', { name: 'Hörmodus' }).check();
+    await p.getByText('Gerade kam kein Ton').waitFor({ timeout: 12000 });
     await p.goto(BASE);
     await p.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
     await p.click('.play-btn');
-    await p.locator('.qcard .q-prompt, .qcard .q-note').first().waitFor({ timeout: 90000 });
-    await p.locator('.qcard .q-prompt').waitFor({ timeout: 12000 });
-    await shot(p, '34-hoermodus-ohne-stimme');
+    await firstQuestion(p, '.qcard .q-note');
+    await p.locator('.qcard .q-prompt').waitFor({ timeout: 3000 });
     await bare.close();
-    return `${voices} Stimmen im Testbrowser`;
-  });
-
-  await check('Licht folgt der Uhr und lässt sich fest einstellen', async () => {
-    const context = await browser.newContext(PHONE);
-    await context.addInitScript(() => (window.__hour = 23));
-    const p = await context.newPage();
-    focus(p);
-    watch(p, problems);
-    const mood = () => p.evaluate(() => window.__engine.stage.moodIndex);
-    const open = async () => {
-      await p.goto(BASE);
-      await p.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
-      await sleep(600);
-    };
-    await open();
-    assert((await mood()) === 2, `nachts ${await mood()}`);
-    await shot(p, '35-start-nacht');
-    for (const [label, index, name] of [['Morgen', 3, 'morgen'], ['Abend', 1, 'abend'], ['Tag', 0, 'tag']]) {
-      await p.goto(`${BASE}#/einstellungen`);
-      await p.getByRole('group', { name: 'Tageszeit' }).getByRole('button', { name: label, exact: true }).click();
-      await p.goto(`${BASE}#/`);
-      await until(async () => (await mood()) === index, 5000, `${label}: ${await mood()}`);
-      await sleep(1600);
-      await shot(p, `36-start-${name}`);
-    }
-    await open();
-    assert((await mood()) === 0, 'Wahl nach Neuladen verloren');
-    await context.close();
   });
 
   await check('Kleine Handys und Querformat: Karte und Knöpfe ganz im Bild, Tafeln frei, groß genug zum Tippen', async () => {
@@ -205,7 +314,9 @@ export default async function ({ browser, BASE }) {
       await p.goto(BASE);
       await p.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
       await p.click('.play-btn:not([disabled])');
+      await p.evaluate(() => window.__draw(false));
       await p.waitForFunction(() => window.__engine.sim.hold, null, { timeout: 90000 });
+      await p.evaluate(() => window.__draw(true));
       await sleep(1800);
       const r = await p.evaluate(() => {
         const e = window.__engine;
@@ -247,7 +358,8 @@ export default async function ({ browser, BASE }) {
     return `verdeckt ${notes.join(' · ')}`;
   });
 
-  await check('Hörmodus und Tageszeit: keine Fehler in der Konsole, keine fehlenden Dateien', async () => {
-    assert(!problems.length, problems.slice(0, 5).join(' | '));
+  await check('Hörmodus: keine Fehler in der Konsole, keine fehlenden Dateien', async () => {
+    const real = problems.filter((p) => !/ERR_INTERNET_DISCONNECTED|net::ERR_FAILED/.test(p)); // absichtlich ohne Netz
+    assert(!real.length, real.slice(0, 5).join(' | '));
   });
 }

@@ -8,6 +8,7 @@ import { STEP, bar, type Note } from './klang/musik';
 import { SoundStore } from './klang/vorrat';
 import { SLOWMO, type PowerKind } from './config';
 import type { WorldId } from '../modi/welten';
+import { Carrier } from './klang/traeger';
 import { clamp, damp } from './util';
 
 export interface SoundSettings {
@@ -123,16 +124,53 @@ export class Sfx {
     if (this.wanted) this.open();
   }
 
+  /**
+   * iPhone und iPad: „ambient“ mischt den Spielton mit der eigenen Musik, schweigt aber bei stumm geschaltetem Gerät –
+   * und mit ihm jede Stimme. Im Hörmodus gilt deshalb „playback“ wie in einer Musik-App: Das Wort ist immer zu hören.
+   */
+  private route() {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    const type = this.speech ? 'playback' : 'ambient';
+    try {
+      if (session && session.type !== type) session.type = type;
+    } catch {
+      /* nicht erlaubt: bleibt, wie es ist */
+    }
+    if (!session) this.carrier.need = this.speech;
+  }
+
+  /** Hörmodus an oder aus */
+  setSpeech(on: boolean) {
+    if (this.speech === on) return;
+    this.speech = on;
+    if (this.ctx) this.route();
+    if (!on) this.stopSpeaking();
+  }
+  private speech = false;
+  private carrier = new Carrier();
+
   private open() {
+    this.route();
+    // Nach Anrufen oder langer Pause kann ein Ausgang „laufen“, ohne dass seine Uhr weitergeht: neu anfangen
+    if (this.stale && this.ctx) {
+      this.stale = false;
+      const old = this.ctx;
+      this.ctx = this.desk = null;
+      this.playing = false;
+      this.lastUpdate = -1;
+      if (old.state !== 'closed') void old.close().catch(() => {});
+    }
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
-      // iPhone: Spielton mischt sich mit der eigenen Musik und achtet auf den Stummschalter
-      const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
-      if (session) session.type = 'ambient';
-      this.ctx = new AC({ latencyHint: 'interactive' });
-      this.attach(this.ctx);
+      const ctx = (this.ctx = new AC({ latencyHint: 'interactive' }));
+      // Anruf, Siri oder die Sprachausgabe unterbrechen den Ton: danach von selbst weiter
+      ctx.onstatechange = () => {
+        if (this.ctx === ctx && ctx.state !== 'running' && ctx.state !== 'closed' && this.wanted) setTimeout(() => this.ctx === ctx && this.sync(), 300);
+      };
+      this.attach(ctx);
     }
+    this.carrier.play();
     if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {});
   }
 
@@ -178,7 +216,12 @@ export class Sfx {
       if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {});
       const left = this.previewUntil - performance.now();
       if (!world && left > 0) this.sleepTimer = setTimeout(() => this.sync(), left + 20);
-    } else this.sleepTimer = setTimeout(() => this.ctx?.state === 'running' && void this.ctx.suspend(), fade * 1600);
+    } else {
+      this.sleepTimer = setTimeout(() => {
+        this.carrier.stop();
+        if (this.ctx?.state === 'running') void this.ctx.suspend();
+      }, fade * 1600);
+    }
   }
 
   /** Pause, App im Hintergrund: Spielton blendet aus, dann ruht der ganze Ton. */
@@ -194,6 +237,7 @@ export class Sfx {
 
   /** App wird unsichtbar: sofort still. */
   sleep() {
+    this.carrier.stop();
     if (this.ctx?.state === 'running') void this.ctx.suspend();
   }
 
@@ -390,9 +434,78 @@ export class Sfx {
   }
 
   /** Vorlesen im Hörmodus: Die Musik tritt zurück. */
-  speaking() {
-    this.desk?.duck(0.2, 2.4, 0.7);
+  speaking(seconds = 2.4) {
+    this.desk?.hushFor(seconds);
   }
+
+  /** Ton für eine Weile wach halten, auch auf Seiten ohne Bühne (Hörprobe). Aus einer Berührung heraus aufrufen. */
+  stayAwake(seconds: number) {
+    if (!this.settings.sound) return;
+    this.previewUntil = Math.max(this.previewUntil, performance.now() + seconds * 1000);
+    this.open();
+    this.sync();
+  }
+
+  /** Aufnahme (MP3) lesen. Alte Safari-Fassungen kennen nur die Form mit Rückruf. */
+  decode(data: ArrayBuffer): Promise<AudioBuffer> {
+    return new Promise((ok, no) => {
+      if (!this.ctx) return no(new Error('kein Ton'));
+      const p = this.ctx.decodeAudioData(data, ok, (e) => no(e ?? new Error('Aufnahme nicht lesbar'))) as Promise<AudioBuffer> | undefined;
+      p?.catch(() => {});
+    });
+  }
+
+  /** Leerer Klang zum Füllen (für gedehnte Aufnahmen) */
+  blank(data: Float32Array, rate: number): AudioBuffer {
+    const b = this.ctx!.createBuffer(1, Math.max(1, data.length), rate);
+    b.getChannelData(0).set(data);
+    return b;
+  }
+
+  /**
+   * Aufgenommene Wörter sprechen, über denselben Weg wie alle Spielklänge. onStart kommt erst, wenn der Ton wirklich
+   * läuft; läuft er nicht an, meldet onFail das.
+   */
+  say(parts: readonly { buffer: AudioBuffer; pause: number }[], o: { onStart?(): void; onEnd?(): void; onFail?(): void } = {}) {
+    this.stopSpeaking();
+    const turn = this.sayTurn;
+    const length = parts.reduce((t, p) => t + p.pause + p.buffer.duration, 0);
+    this.stayAwake(length + 2);
+    const later = (fn: () => void, s: number) => this.sayTimers.push(setTimeout(() => turn === this.sayTurn && fn(), s * 1000));
+    const fail = () => {
+      this.stopSpeaking();
+      o.onFail?.();
+    };
+    const go = () => {
+      const d = this.desk;
+      if (turn !== this.sayTurn || !d) return;
+      for (const t of this.sayTimers.splice(0)) clearTimeout(t);
+      const from = d.now;
+      d.hushFor(length + 0.25);
+      d.speak(parts);
+      o.onStart?.();
+      later(() => {
+        if (d.now > from + 0.02) return;
+        this.stale = true;
+        fail();
+      }, 0.5);
+      later(() => o.onEnd?.(), length + 0.1);
+    };
+    if (this.running) return go();
+    if (!this.ctx) return fail();
+    later(fail, 1.6);
+    void this.ctx.resume().then(go, () => {});
+  }
+
+  stopSpeaking() {
+    this.sayTurn++;
+    for (const t of this.sayTimers.splice(0)) clearTimeout(t);
+    this.desk?.stopSpeech();
+  }
+  private sayTurn = 0;
+  private sayTimers: ReturnType<typeof setTimeout>[] = [];
+  /** Der Ausgang behauptet zu laufen, steht aber: bei der nächsten Berührung einen neuen anlegen */
+  private stale = false;
 
   /** Neue Frage: zwei sanfte Töne, die Musik nimmt sich zurück. */
   question() {
@@ -705,6 +818,8 @@ export class Sfx {
 
   dispose() {
     if (this.sleepTimer) clearTimeout(this.sleepTimer);
+    this.stopSpeaking();
+    this.carrier.stop();
     this.store.dispose();
     if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close();
   }

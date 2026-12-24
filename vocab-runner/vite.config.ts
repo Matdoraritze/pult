@@ -9,6 +9,7 @@ const FIRST_FIGURE = 'juna';
 /**
  * Service Worker für den Offline-Betrieb: erzeugt sw.js mit der Liste aller gebauten Dateien.
  * Die übrigen Figuren stehen in einer eigenen Liste und werden erst gespeichert, wenn sie zu sehen waren.
+ * Dasselbe gilt für die eingebaute Stimme des Hörmodus.
  * Die Modelle der Texterkennung (ocr/…) sind nicht dabei – sie haben einen eigenen, geprüften Speicher.
  */
 function serviceWorker(): Plugin {
@@ -27,6 +28,13 @@ function serviceWorker(): Plugin {
       const pdf = files.filter((f) => /\/pdf[.-]/.test(f) && f.endsWith('.js'));
       if (!pdf.length) this.error('Service Worker: PDF.js nicht erkannt');
       later.push(...pdf);
+      // Ebenso die eingebaute Stimme: Verzeichnis und Pakete kommen mit dem Hörmodus
+      const voice = files.filter((f) => {
+        const b = bundle[f];
+        return b.type === 'asset' ? b.originalFileNames.some((n) => n.includes('stimme/')) : b.facadeModuleId?.includes('stimme/dateien');
+      });
+      if (voice.length < 2) this.error('Service Worker: Stimme nicht erkannt');
+      later.push(...voice);
       const shell = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg', ...files.filter((f) => !later.includes(f))];
       const version = `${pkg.version}-${Date.now().toString(36)}`;
       const source = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')

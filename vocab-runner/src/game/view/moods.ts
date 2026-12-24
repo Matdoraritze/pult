@@ -2,7 +2,7 @@
 // In der Tempelstadt heißen sie Vormittag, Goldene Stunde, Mondnacht und Nebelmorgen.
 // Alle Werte sind linear und in „Szenenhelligkeit“ (1 ≈ weiße Fläche im Licht bei Belichtung 1).
 import { Color, Vector3 } from 'three';
-import type { Daytime } from '../../vocab/types';
+import type { Daytime, Season } from '../../vocab/types';
 import type { WorldId } from '../../modi/welten';
 import { lerp } from '../util';
 
@@ -304,7 +304,29 @@ export const TEMPLE_MOODS: readonly Mood[] = [
   },
 ];
 
-export const moodsOf = (world: WorldId): readonly Mood[] => (world === 'tempel' ? TEMPLE_MOODS : MOODS);
+/** Winterlicht: Schnee hellt von unten auf, die Luft ist dunstiger, die Fenster leuchten schon am Tag. */
+function winter(m: Mood): Mood {
+  const w = cloneMood(m);
+  const bright = m.ambSky.r * 0.3 + m.ambSky.g * 0.55 + m.ambSky.b * 0.15;
+  w.ambGround.lerp(new Color(bright * 0.86, bright * 0.92, bright * 1.06), 0.75 - 0.35 * m.lamps);
+  w.ground.lerp(m.horizon, 0.55);
+  w.sunCol.multiply(c(0.9, 0.92, 0.98));
+  w.zenith.lerp(m.horizon, 0.12);
+  w.fogA.lerp(new Color(bright * 1.45, bright * 1.5, bright * 1.6), 0.22);
+  w.fogStart = m.fogStart * 0.72;
+  w.fogDensity = m.fogDensity * 1.16;
+  w.cloudAmount = Math.min(1, m.cloudAmount + 0.12);
+  w.windows = Math.max(0.42, m.windows);
+  w.wet = m.wet * 0.4;
+  w.exposure = m.exposure * (0.93 - 0.13 * m.lamps);
+  w.shadowTint.multiply(c(0.98, 1.0, 1.03));
+  w.bloom = m.bloom * 0.9;
+  return w;
+}
+const WINTER_MOODS = MOODS.map(winter);
+
+/** Schnee liegt nur in der Wortstadt – im Dschungel bleibt es warm. */
+export const moodsOf = (world: WorldId, snow = false): readonly Mood[] => (world === 'tempel' ? TEMPLE_MOODS : snow ? WINTER_MOODS : MOODS);
 
 export function cloneMood(m: Mood): Mood {
   const out = { ...m } as Record<string, unknown>;
@@ -337,3 +359,6 @@ export function moodFor(daytime: Daytime, hour: number): number {
   if (hour >= 17 && hour < 21) return 1;
   return 2;
 }
+
+/** Liegt Schnee? „Auto“ folgt dem Kalender: Dezember bis Februar (month: 0 = Januar). */
+export const snowFor = (season: Season, month: number): boolean => (season === 'auto' ? month === 11 || month < 2 : season === 'winter');

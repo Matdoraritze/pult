@@ -40,6 +40,8 @@ export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor:
 export const pageHelpers = () => {
   // Das Licht folgt der Uhr. Damit jede Prüfung dasselbe sieht, ist es hier immer Nachmittag (außer window.__hour sagt anderes).
   Date.prototype.getHours = () => window.__hour ?? 14;
+  // Ebenso der Winter: hier immer Juni (außer window.__month sagt anderes)
+  Date.prototype.getMonth = () => window.__month ?? 5;
   /**
    * __draw(false) lässt die Engine rechnen, ohne zu zeichnen. Prüfungen, die nur Positionen brauchen, sind damit um
    * ein Vielfaches schneller (gezeichnet wird in der Testumgebung in Software).

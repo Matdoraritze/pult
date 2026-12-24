@@ -9,7 +9,7 @@ import { solidMaterial } from './shading';
 import { CAST_FIXED, type Casters } from './shadows';
 import { ChunkFactory, type PartSet } from './world/factory';
 import { horizonGeometry, horizonMesh } from './world/horizon';
-import { baseOf, keyOf, type PartName } from './world/names';
+import { HALL_FROM, HALL_TO, baseOf, keyOf, type PartName } from './world/names';
 import { VARIANTS, ZoneSequence, isCave, type ChunkInfo, type ChunkKind, type ZoneKind } from './world/sequence';
 import { signTexture } from './world/signs';
 import { EXIT_OPEN, PORTAL_FACE } from './world/tunnel';
@@ -258,6 +258,21 @@ export class World {
       }
     }
   };
+
+  /** Bahnhofshalle in der Nähe: Beginn und Ende des Dachs (m). Zwei Bahnhöfe stehen nie direkt hintereinander. */
+  roofAt(s: number): { from: number; to: number } | null {
+    let from = -Infinity;
+    let to = Infinity;
+    let any = false;
+    for (const c of this.chunks) {
+      if (c.zone !== 'station' || c.s0 + L < s - 20) continue;
+      if (any && c.s0 > to + 1) break; // der nächste Bahnhof
+      any = true;
+      if (c.kind === 'stationStart') from = c.s0 + HALL_FROM;
+      to = c.kind === 'stationEnd' ? c.s0 + HALL_TO : c.s0 + L;
+    }
+    return any ? { from, to } : null;
+  }
 
   /** Den nächsten Abschnitt an die Strecke anbauen. */
   private append() {

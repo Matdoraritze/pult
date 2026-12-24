@@ -2049,15 +2049,41 @@ textarea.field {
   color: #9a6400;
 }
 
-/* lange Fragen kleiner, lange Antworten untereinander */
+/* Sprache oben, darunter Auswahl und Probe: So bleibt auch auf schmalen Handys Platz für lange Stimmennamen */
 .voice-row {
+  flex-wrap: wrap;
   gap: 8px;
 }
 
+.voice-row .row-main {
+  flex: 1 0 100%;
+}
+
+.hear-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+
+.hear-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.hear-icon.on {
+  animation: say-pulse 1s var(--ease) infinite;
+}
+
 .voice-select {
+  flex: 1 1 0;
   min-width: 0;
-  max-width: 45%;
-  padding: 7px 8px;
+  min-height: 40px;
+  padding: 7px 10px;
   border: 0;
   border-radius: 10px;
   background: rgba(118, 118, 128, 0.14);
@@ -2068,6 +2094,7 @@ textarea.field {
 
 .voice-test {
   flex: none;
+  padding-inline: 16px;
 }
 
 .q-hear {
