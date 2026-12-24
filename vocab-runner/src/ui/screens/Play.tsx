@@ -13,13 +13,15 @@ import { currentDuel, makePlan, setDuel, type Plan } from '../../modi/plan';
 import { evaluate } from '../../modi/pruefung';
 import { drawTreasure, duplicateCoins, treasureById, type TreasureDef } from '../../modi/schaetze';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
+import { canSpeakLang, speaker } from '../../vocab/speech';
+import type { LangCode } from '../../vocab/types';
 import { addExam, finishRun, getState, grantAchievements, updateSettings, useStore } from '../../vocab/store';
 import type { ExamResult, ModeResult, RunSummary } from '../../vocab/types';
 import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, IconFlame, IconInfo, IconKey, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff } from '../icons';
 import { Sheet, num } from '../kit';
 import { BossBar, Combo, Intro, clock, type Toast } from '../play/Anzeigen';
 import { ExamReport, Summary, type RunExtras } from '../play/Auswertung';
-import { isLongCard, QuestionCard, Think, type QView } from '../play/Karte';
+import { isLongCard, QuestionCard, Think, type Hearing, type QView } from '../play/Karte';
 import { Badge } from '../parts/Badge';
 import { Treasure } from '../parts/Schatz';
 import { back, go, type PlayWhat, type Route } from '../router';
@@ -107,6 +109,27 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     const id = nextId();
     setLife({ id, text });
     later(() => setLife((l) => (l?.id === id ? null : l)), ms);
+  };
+
+  /** Hörmodus: das Fremdwort vorlesen. Ist nichts zu hören, steht es stattdessen auf der Karte. */
+  const [heard, setHeard] = useState<{ id: number; speaking: boolean; shown: boolean; note: string | null }>({ id: -1, speaking: false, shown: false, note: null });
+  const hearing = (id: number, patch: Partial<typeof heard>) => setHeard((h) => ({ ...(h.id === id ? h : { id, speaking: false, shown: false, note: null }), ...patch }));
+  const sayWord = (v: QView, slow = false) => {
+    const s = getState().profile.settings;
+    if (!s.sound || s.volume <= 0) return hearing(v.id, { shown: true, speaking: false, note: 'Der Ton ist aus, deshalb steht das Wort hier.' });
+    const code = v.promptLang as LangCode;
+    speaker.speak(v.prompt, code, {
+      online: s.onlineVoices,
+      uri: s.voices[code],
+      rate: slow ? 0.6 : 0.95,
+      volume: s.volume,
+      onStart: () => {
+        engine?.sfx.speaking();
+        hearing(v.id, { speaking: true });
+      },
+      onEnd: () => hearing(v.id, { speaking: false }),
+      onFail: () => hearing(v.id, { speaking: false, shown: true, note: 'Gerade ist keine Stimme zu hören, deshalb steht das Wort hier.' }),
+    });
   };
 
   /** Erfolge und Funde nacheinander zeigen (am unteren Rand, verdeckt weder Frage noch Strecke vor der Figur). */
@@ -204,6 +227,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       correctIndex: qs.correctIndex,
       explain: meta?.explain,
       pair: meta?.subject === 'vokabeln',
+      listen: getState().profile.settings.listen && meta?.subject === 'vokabeln' && meta.asked === 'term' && canSpeakLang(qs.promptLang),
       legend: true,
       result: null,
       chosen: -1,
@@ -411,6 +435,41 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     if (engineState === 'failed' || engineState === 'broken') go({ name: 'home' }, true);
   }, [engineState]);
 
+  // Neue Frage (oder weiter nach der Pause): kurz nach dem Frageton vorlesen
+  useEffect(() => {
+    if (!q?.listen || q.result || paused) return;
+    const t = setTimeout(() => sayWord(q), 450);
+    return () => clearTimeout(t);
+  }, [q?.id, paused]);
+  // Nach der Antwort noch einmal hören – nun steht das Wort daneben. In der Prüfung bleibt es still.
+  useEffect(() => {
+    if (q?.listen && (q.result === 'good' || q.result === 'bad')) sayWord(q);
+  }, [q?.result]);
+  useEffect(() => {
+    if (paused || outcome) speaker.stop();
+  }, [paused, outcome]);
+  useEffect(() => () => speaker.stop(), []);
+  useEffect(() => {
+    if (!q?.listen || q.result || paused) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.key === 'r' || e.key === 'R') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) sayWord(q);
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [q?.id, q?.result, paused]);
+
+  const now = q && heard.id === q.id ? heard : null;
+  const hear: Hearing | undefined =
+    q?.listen && !q.result
+      ? {
+          speaking: !!now?.speaking,
+          shown: !!now?.shown,
+          note: now?.note ?? null,
+          onRepeat: (slow) => sayWord(q, slow),
+          onShow: () => hearing(q.id, { shown: true }),
+        }
+      : undefined;
+
   // Große Serie: Die goldene Zahl in der Welt bleibt unter Ergebniskarte und Bonuszeile
   const mid = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -536,7 +595,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         {/* Karten untereinander am oberen Rand: Dort liegt nur Himmel, die Strecke bleibt frei */}
         <div class="hud-mid" ref={mid}>
           {hud.boss !== null && !intro && <BossBar name={plan?.guardian ?? 'Wächter'} left={hud.boss} hit={hit} />}
-          {q && !finish && <QuestionCard q={q} lane={hud.lane} onSize={setCard} />}
+          {q && !finish && <QuestionCard q={q} lane={hud.lane} hear={hear} onSize={setCard} />}
           {banner?.data.moment && (
             <div class={`moment-line stage-${banner.data.moment.stage}`} key={banner.id} role="status">
               <b>{SERIES[banner.data.streak] ?? banner.data.streak} in Folge</b>

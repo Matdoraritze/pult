@@ -21,6 +21,7 @@
 //   groessen   vom kleinen Handy bis zum Computer, hoch und quer: Figur frei, nichts verdeckt oder abgeschnitten, beim
 //              Überlegen alle drei Tafeln groß im Bild
 //   desktop    Tastatur und dunkle Darstellung
+//   hoeren     Hörmodus (vorlesen, Ausfall, Einstellungen) und Licht nach Tageszeit
 // Bildschirmfotos landen in test-results/e2e/.
 import { fork } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -32,7 +33,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 

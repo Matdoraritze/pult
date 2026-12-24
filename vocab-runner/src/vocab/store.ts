@@ -140,6 +140,10 @@ function cleanSettings(s: Partial<Settings> | undefined): Settings {
     haptics: m.haptics !== false,
     graphics: oneOf(m.graphics, ['auto', 'low', 'medium', 'high'], d.graphics),
     think: ([0, 7, 12] as unknown[]).includes(m.think) ? m.think : d.think,
+    listen: m.listen === true,
+    onlineVoices: m.onlineVoices === true,
+    voices: Object.fromEntries(Object.entries(m.voices && typeof m.voices === 'object' ? m.voices : {}).filter(([, v]) => typeof v === 'string')),
+    daytime: oneOf(m.daytime, ['auto', 'morning', 'day', 'evening', 'night'], d.daytime),
   };
 }
 

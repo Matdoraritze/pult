@@ -2,6 +2,7 @@
 // In der Tempelstadt heißen sie Vormittag, Goldene Stunde, Mondnacht und Nebelmorgen.
 // Alle Werte sind linear und in „Szenenhelligkeit“ (1 ≈ weiße Fläche im Licht bei Belichtung 1).
 import { Color, Vector3 } from 'three';
+import type { Daytime } from '../../vocab/types';
 import type { WorldId } from '../../modi/welten';
 import { lerp } from '../util';
 
@@ -326,4 +327,13 @@ export function mixMood(out: Mood, a: Mood, b: Mood, t: number) {
       v.normalize();
     } else if (typeof v === 'number') o[k] = lerp(A[k] as number, B[k] as number, t);
   }
+}
+
+/** Stelle in den Listen oben: 0 Tag, 1 Abendlicht, 2 Nacht, 3 Morgen (in beiden Welten gleich geordnet). */
+export function moodFor(daytime: Daytime, hour: number): number {
+  if (daytime !== 'auto') return { day: 0, evening: 1, night: 2, morning: 3 }[daytime];
+  if (hour >= 5 && hour < 10) return 3;
+  if (hour >= 10 && hour < 17) return 0;
+  if (hour >= 17 && hour < 21) return 1;
+  return 2;
 }

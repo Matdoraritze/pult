@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { cardText, type Measure } from '../../game/view/board-text';
 import { softHyphens } from '../../game/view/silben';
-import { IconCheck, IconX } from '../icons';
+import { IconCheck, IconSound, IconX } from '../icons';
 
 export interface QView {
   id: number;
@@ -22,6 +22,18 @@ export interface QView {
   explain?: string;
   /** Vokabelpaar: „knowledge = Wissen“; bei anderen Fächern steht nur die Antwort da */
   pair: boolean;
+  /** Hörmodus: Das Wort wird vorgelesen und erst auf Wunsch (oder wenn nichts zu hören ist) gezeigt */
+  listen?: boolean;
+}
+
+/** Zustand des Vorlesens zur aktuellen Frage. */
+export interface Hearing {
+  speaking: boolean;
+  /** Wort steht da: auf Wunsch oder weil nichts zu hören ist */
+  shown: boolean;
+  note: string | null;
+  onRepeat(slow: boolean): void;
+  onShow(): void;
 }
 
 const LANE_NAMES = ['Links', 'Mitte', 'Rechts'];
@@ -64,7 +76,7 @@ const LONG_ANSWER = 24;
 /** So viel Text, dass die Karte auf einem Handy im Querformat breiter sein muss */
 export const isLongCard = (q: QView) => !q.result && q.full.some((a) => a.length > LONG_ANSWER) && q.prompt.length + q.full.join('').length > 96;
 
-export function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSize: (bottom: number, side: number) => void }) {
+export function QuestionCard({ q, lane, hear, onSize }: { q: QView; lane: number; hear?: Hearing; onSize: (bottom: number, side: number) => void }) {
   const rows = q.full.some((a) => a.length > LONG_ANSWER);
   const size = q.prompt.length > 84 ? ' tiny' : q.prompt.length > 40 ? ' small' : '';
   const cls = `qcard${q.result ? ` ${q.result}` : ''}${q.out ? ' out' : ''}${rows ? ' rows' : ''}${size}`;
@@ -79,7 +91,7 @@ export function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSi
     // Handy im Querformat: Die Karte steht links neben den Tafeln
     const above = box.left < innerWidth * 0.4 && box.right > innerWidth * 0.6;
     onSize(above ? box.bottom : 0, above ? 0 : box.right);
-  }, [q.labels, q.result]);
+  }, [q.labels, q.result, hear?.shown]);
   const prompt = useMemo(() => {
     const text = softHyphens(q.prompt, q.promptLang);
     // breitestes Stück, das nicht umbrechen kann (in Vielfachen der Schriftgröße), samt Fragezeichen
@@ -94,7 +106,7 @@ export function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSi
     const unit = (el: Element | null | undefined) => `${(el?.clientWidth ?? 300) / 100}px`;
     word.current?.style.setProperty('--unit', unit(word.current));
     legend.current?.style.setProperty('--unit', unit(legend.current.querySelector('span')));
-  }, [q.labels]);
+  }, [q.labels, hear?.shown]);
   if (q.result === 'noted') {
     return (
       <div class={cls} role="status" aria-live="polite">
@@ -135,12 +147,15 @@ export function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSi
   return (
     <div class={cls} role="status" aria-live="polite" ref={card}>
       <div class="q-caption">{q.caption}</div>
-      <div class="q-word" ref={word}>
-        <div class="q-prompt" style={`--wide:${prompt.wide.toFixed(2)}`}>
-          {prompt.text}
-          {question && <span class="q-mark">?</span>}
+      {(!hear || hear.shown) && (
+        <div class="q-word" ref={word}>
+          <div class="q-prompt" style={`--wide:${prompt.wide.toFixed(2)}`}>
+            {prompt.text}
+            {question && <span class="q-mark">?</span>}
+          </div>
         </div>
-      </div>
+      )}
+      {hear && <HearBar hear={hear} />}
       <div ref={legend} class={`q-legend${q.legend ? '' : ' faded'}`} aria-label="Antworten">
         {answers.map((a, i) => (
           <div key={i} class={i === lane ? 'on' : ''}>
@@ -151,6 +166,34 @@ export function QuestionCard({ q, lane, onSize }: { q: QView; lane: number; onSi
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Knöpfe des Hörmodus. Sie geben den Fokus gleich wieder ab, damit die Leertaste beim Spiel bleibt. */
+function HearBar({ hear }: { hear: Hearing }) {
+  const press = (fn: () => void) => (e: Event) => {
+    (e.currentTarget as HTMLElement).blur();
+    fn();
+  };
+  return (
+    <div class={`q-hear${hear.shown ? ' small' : ''}`}>
+      <button type="button" class={`q-say${hear.speaking ? ' on' : ''}`} onClick={press(() => hear.onRepeat(false))} aria-label="Wort noch einmal hören">
+        <IconSound />
+      </button>
+      <button type="button" class="q-chip" onClick={press(() => hear.onRepeat(true))}>
+        Langsam
+      </button>
+      {!hear.shown && (
+        <button type="button" class="q-chip" onClick={press(hear.onShow)}>
+          Wort zeigen
+        </button>
+      )}
+      {hear.note && (
+        <small class="q-note" role="status">
+          {hear.note}
+        </small>
+      )}
     </div>
   );
 }

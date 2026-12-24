@@ -67,7 +67,64 @@ export default async function ({ browser, BASE }) {
     return `Sprunghöhe ≥ ${top.maxY.toFixed(2)} m`;
   });
 
+  const askedAt = new Map(); // Tor (Position) → Spielzeit, zu der die Frage erschien
+  await check('Fragen mit drei Toren: richtig und falsch', async () => {
+    // Testpilot: weicht Hindernissen aus, läuft abwechselnd durch das richtige und ein falsches Tor
+    await page.evaluate(() => (window.__engine.autopilot = 'alternate'));
+    const start = await info(page);
+    const seen = new Set();
+    let shots = 0;
+    await until(async () => {
+      const d = await info(page);
+      for (const g of d.gates) if (g.state !== 'planned' && g.state !== 'armed' && !askedAt.has(g.s)) askedAt.set(g.s, d.clock);
+      if (shots === 0 && askedAt.size >= 2 && (await page.locator('.q-prompt').count())) {
+        await sleep(1500);
+        await shot(page, '03-frage-und-tore');
+        shots++;
+      }
+      const res = await page.locator('.q-result').first().textContent({ timeout: 50 }).catch(() => null);
+      if (res && /Richtig/.test(res)) seen.add('richtig');
+      if (res && /Nicht ganz/.test(res) && (await page.locator('.q-chosen').count()) && (await page.locator('.q-answer').count())) {
+        if (!seen.has('falsch')) await shot(page, '04-falsch-lernmoment');
+        seen.add('falsch');
+      }
+      return d.correct - start.correct >= 2 && d.wrong - start.wrong >= 2 && seen.size === 2;
+    }, 240000, 'nicht genug beantwortete Tore'); // im vollen Durchlauf rechnet die Software-Grafik nur ein Bruchteil so schnell
+    const d = await info(page);
+    assert(d.score > start.score + 300, `zu wenig Punkte (${d.score})`);
+    assert(d.coins > start.coins, `keine Münzen eingesammelt (${d.coins})`);
+    return `${d.correct} richtig, ${d.wrong} falsch, ${Math.round(d.score)} Punkte, ${d.coins} Münzen`;
+  });
+
+  await check('Frage etwa alle 10 Sekunden (Standard)', async () => {
+    const t = [...askedAt.values()].sort((a, b) => a - b);
+    assert(t.length >= 3, `nur ${t.length} Fragen gesehen`);
+    const gaps = t.slice(1).map((x, i) => x - t[i]).sort((a, b) => a - b);
+    const med = gaps[Math.floor(gaps.length / 2)];
+    assert(med > 8.5 && med < 12.5, `Abstand ${med.toFixed(1)} s`);
+    return `Median ${med.toFixed(1)} s aus ${gaps.length} Abständen`;
+  });
+
+  await check('Pause und weiter', async () => {
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Weiter' }).waitFor({ timeout: 3000 });
+    const p0 = (await info(page)).P;
+    await sleep(600);
+    assert((await info(page)).P === p0, 'läuft in der Pause weiter');
+    await shot(page, '05-pause');
+    await page.getByRole('button', { name: 'Weiter' }).click();
+    await until(async () => (await info(page)).P > p0 + 1, MOVE, 'läuft nach der Pause nicht weiter');
+  });
+
   await check('Wischen: links, rechts, hoch, runter', async () => {
+    // Freie Bahn: In der Überlegungszeit steht die Figur, und Rutschen wirkt absichtlich nicht. Deshalb ohne
+    // Testpilot, gleich weitertippen und ohne Halt. Nach den Torprüfungen, damit deren Zeitmessung unberührt bleibt.
+    await page.evaluate(() => {
+      const e = window.__engine;
+      e.autopilot = null;
+      e.sim.think = 0;
+      if (e.sim.hold) e.tap();
+    });
     await sleep(700);
     await clearTrack(page);
     let lane = (await info(page)).lane;
@@ -95,55 +152,6 @@ export default async function ({ browser, BASE }) {
     }, 1200, 'Wischen nach unten rutscht nicht');
     assert(down.slideAt < downEnd, 'Rutschen erst beim Loslassen statt während des Wischens');
     return 'Sprung und Rutschen schon während der Bewegung';
-  });
-
-  const askedAt = new Map(); // Tor (Position) → Spielzeit, zu der die Frage erschien
-  await check('Fragen mit drei Toren: richtig und falsch', async () => {
-    // Testpilot: weicht Hindernissen aus, läuft abwechselnd durch das richtige und ein falsches Tor
-    await page.evaluate(() => (window.__engine.autopilot = 'alternate'));
-    const start = await info(page);
-    const seen = new Set();
-    let shots = 0;
-    await until(async () => {
-      const d = await info(page);
-      for (const g of d.gates) if (g.state !== 'planned' && g.state !== 'armed' && !askedAt.has(g.s)) askedAt.set(g.s, d.clock);
-      if (shots === 0 && askedAt.size >= 2 && (await page.locator('.q-prompt').count())) {
-        await sleep(1500);
-        await shot(page, '03-frage-und-tore');
-        shots++;
-      }
-      const res = await page.locator('.q-result').first().textContent({ timeout: 50 }).catch(() => null);
-      if (res && /Richtig/.test(res)) seen.add('richtig');
-      if (res && /Nicht ganz/.test(res) && (await page.locator('.q-chosen').count()) && (await page.locator('.q-answer').count())) {
-        if (!seen.has('falsch')) await shot(page, '04-falsch-lernmoment');
-        seen.add('falsch');
-      }
-      return d.correct - start.correct >= 2 && d.wrong - start.wrong >= 2 && seen.size === 2;
-    }, 150000, 'nicht genug beantwortete Tore');
-    const d = await info(page);
-    assert(d.score > start.score + 300, `zu wenig Punkte (${d.score})`);
-    assert(d.coins > start.coins, `keine Münzen eingesammelt (${d.coins})`);
-    return `${d.correct} richtig, ${d.wrong} falsch, ${Math.round(d.score)} Punkte, ${d.coins} Münzen`;
-  });
-
-  await check('Frage etwa alle 10 Sekunden (Standard)', async () => {
-    const t = [...askedAt.values()].sort((a, b) => a - b);
-    assert(t.length >= 3, `nur ${t.length} Fragen gesehen`);
-    const gaps = t.slice(1).map((x, i) => x - t[i]).sort((a, b) => a - b);
-    const med = gaps[Math.floor(gaps.length / 2)];
-    assert(med > 8.5 && med < 12.5, `Abstand ${med.toFixed(1)} s`);
-    return `Median ${med.toFixed(1)} s aus ${gaps.length} Abständen`;
-  });
-
-  await check('Pause und weiter', async () => {
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Weiter' }).waitFor({ timeout: 3000 });
-    const p0 = (await info(page)).P;
-    await sleep(600);
-    assert((await info(page)).P === p0, 'läuft in der Pause weiter');
-    await shot(page, '05-pause');
-    await page.getByRole('button', { name: 'Weiter' }).click();
-    await until(async () => (await info(page)).P > p0 + 1, MOVE, 'läuft nach der Pause nicht weiter');
   });
 
   await check('Steuerung: keine Fehler in der Konsole, keine fehlenden Dateien', async () => {

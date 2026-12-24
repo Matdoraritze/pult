@@ -43,6 +43,8 @@ export type Direction = 'forward' | 'reverse' | 'mixed';
 export type Tempo = 'relaxed' | 'normal' | 'fast';
 /** auto: nach Gerät und gemessener Bildrate */
 export type Graphics = 'auto' | 'low' | 'medium' | 'high';
+/** Licht der Welt: nach der Uhrzeit oder fest */
+export type Daytime = 'auto' | 'morning' | 'day' | 'evening' | 'night';
 
 /** Üblich sind sieben Sekunden; zwölf geben mehr Zeit zum Lesen. */
 export type ThinkTime = 0 | 7 | 12;
@@ -60,6 +62,13 @@ export interface Settings {
   graphics: Graphics;
   /** Überlegungsphase: so viele Sekunden hält die Figur vor den Toren an (0 = gar nicht) */
   think: ThinkTime;
+  /** Hörmodus: Das Fremdwort wird vorgelesen statt angezeigt */
+  listen: boolean;
+  /** auch Stimmen benutzen, die den Text an einen Server schicken */
+  onlineVoices: boolean;
+  /** von Hand gewählte Stimme je Sprache */
+  voices: Partial<Record<LangCode, string>>;
+  daytime: Daytime;
 }
 
 /** Zuletzt gewähltes Fach, Thema und Spielmodus (Startseite). */
@@ -229,6 +238,10 @@ export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
   graphics: 'auto',
   think: 7,
+  listen: false,
+  onlineVoices: false,
+  voices: {},
+  daytime: 'auto',
 };
 
 export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, questions: 15 };

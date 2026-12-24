@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Engine } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
+import { speaker } from '../vocab/speech';
 import { getState, useStore, openWorlds } from '../vocab/store';
 import { ToastHost } from './kit';
 import { href, useRoute } from './router';
@@ -36,7 +37,7 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const character = useStore((s) => s.profile.character);
   const world = useStore((s) => s.profile.choice.world);
-  const { sound, volume, music, graphics } = useStore((s) => s.profile.settings);
+  const { sound, volume, music, graphics, daytime, listen } = useStore((s) => s.profile.settings);
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
@@ -66,6 +67,7 @@ export function App() {
           return;
         }
         window.__engine = e;
+        e.setDaytime(getState().profile.settings.daytime, true);
         e.onGraphics = (ok) => setGraphicsLost(!ok);
         e.onQuality = setQuality;
         setQuality(e.quality);
@@ -84,6 +86,18 @@ export function App() {
   }, [ready]);
   useEffect(() => engine?.sfx.set({ sound, volume, music }), [engine, sound, volume, music]);
   useEffect(() => void engine?.setGraphics(graphics), [engine, graphics]);
+  useEffect(() => engine?.setDaytime(daytime, true), [engine, daytime]);
+  // iPhone und iPad lassen die Sprachausgabe erst nach einer Berührung zu – jede reicht
+  useEffect(() => {
+    if (!listen) return;
+    const prime = () => speaker.prime();
+    document.addEventListener('pointerup', prime, { capture: true });
+    document.addEventListener('keydown', prime, { capture: true });
+    return () => {
+      document.removeEventListener('pointerup', prime, { capture: true });
+      document.removeEventListener('keydown', prime, { capture: true });
+    };
+  }, [listen]);
 
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
   useEffect(() => {
