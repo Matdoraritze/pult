@@ -1,11 +1,12 @@
 // Einstellungen: Fragen, Spiel, Ton, Grafik, Texterkennung, Daten (Sicherung), Über.
+import { ListenSettings } from '../parts/Hoeren';
 import { useEffect, useState } from 'preact/hooks';
 import { LOCAL_OCR_MB, localOcrCached, localOcrSupported, preloadLocalOcr } from '../../ocr/handschrift/local-ocr.js';
 import type { Engine } from '../../game/engine';
 import type { QualityName } from '../../game/view/quality';
 import { lang } from '../../vocab/languages';
 import { activeList, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
-import type { Direction, Graphics, Tempo, ThinkTime } from '../../vocab/types';
+import type { Direction, Graphics, Tempo, ThinkTime, Daytime } from '../../vocab/types';
 import { IconDownload, IconSound, IconSoundLow, IconUpload } from '../icons';
 import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
 import { back } from '../router';
@@ -126,6 +127,8 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
       </div>
       {mutedBySwitch && settings.sound && <p class="section-note">Kein Ton? Ist dein {mutedBySwitch} stummgeschaltet, bleibt auch das Spiel still.</p>}
 
+      <ListenSettings />
+
       <h2 class="section-title">Grafik</h2>
       <div class="group">
         <div class="row row-stack">
@@ -143,6 +146,24 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
           />
         </div>
       </div>
+      <div class="group section-gap-sm">
+        <div class="row row-stack">
+          <span class="row-title">Tageszeit</span>
+          <Segmented<Daytime>
+            label="Tageszeit"
+            value={settings.daytime}
+            onChange={(v) => updateSettings({ daytime: v })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'morning', label: 'Morgen' },
+              { value: 'day', label: 'Tag' },
+              { value: 'evening', label: 'Abend' },
+              { value: 'night', label: 'Nacht' },
+            ]}
+          />
+        </div>
+      </div>
+      <p class="section-note">„Auto“ folgt deiner Uhr: morgens frisches Licht, abends Abendrot, nachts leuchten die Laternen. Hinter jedem Tunnel wechselt die Zeit wie gewohnt.</p>
       <p class="section-note">
         {settings.graphics === 'auto' && quality
           ? `Auto richtet sich nach deinem Gerät, gerade: ${GRAPHICS_NAME[quality]}. Wird es zu langsam, schaltet das Spiel von selbst zurück.`

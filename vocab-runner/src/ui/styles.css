@@ -2050,6 +2050,174 @@ textarea.field {
 }
 
 /* lange Fragen kleiner, lange Antworten untereinander */
+.voice-row {
+  gap: 8px;
+}
+
+.voice-select {
+  min-width: 0;
+  max-width: 45%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(118, 118, 128, 0.14);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.voice-test {
+  flex: none;
+}
+
+.q-hear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.q-hear button {
+  pointer-events: auto;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.q-say {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.q-hear .q-say {
+  color: #fff;
+}
+
+.q-say svg {
+  width: 30px;
+  height: 30px;
+}
+
+.q-say.on {
+  animation: say-pulse 1s var(--ease) infinite;
+}
+
+@keyframes say-pulse {
+  50% {
+    transform: scale(1.09);
+  }
+}
+
+.q-say:active,
+.q-chip:active {
+  transform: scale(0.94);
+}
+
+.q-chip {
+  white-space: nowrap;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  background: rgba(118, 118, 128, 0.14);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.q-hear.small {
+  margin-top: 6px;
+}
+
+.q-hear.small .q-say {
+  width: 40px;
+  height: 40px;
+}
+
+.q-hear.small .q-say svg {
+  width: 22px;
+  height: 22px;
+}
+
+.q-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: #6e6e73;
+}
+
+/* schmale Handys: alles in einer Zeile */
+@media (max-width: 360px) {
+  .q-hear {
+    gap: 6px;
+  }
+
+  .q-hear .q-say {
+    width: 44px;
+    height: 44px;
+  }
+
+  .q-hear .q-say svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .q-chip {
+    padding: 0 11px;
+  }
+}
+
+/* Querformat: wenig Höhe – Lautsprecher links, die beiden Knöpfe daneben übereinander */
+@media (max-height: 500px) and (min-aspect-ratio: 5/4) {
+  .q-hear {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    gap: 4px 8px;
+    margin-top: 6px;
+  }
+
+  .q-hear .q-say {
+    grid-row: span 2;
+    align-self: center;
+    width: 48px;
+    height: 48px;
+  }
+
+  .q-hear .q-say svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .q-hear.small .q-say {
+    grid-row: auto;
+    width: 40px;
+    height: 40px;
+  }
+
+  .q-chip {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .q-note {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-say.on {
+    animation: none;
+  }
+}
+
 .qcard.small .q-prompt {
   --size: 20px;
   line-height: 1.22;

@@ -20,6 +20,7 @@ import { Character } from './view/figur/figur';
 import { Fx } from './view/fx';
 import { Gates, READ_PX } from './view/gates';
 import { Halos } from './view/halos';
+import { moodFor } from './view/moods';
 import { MomentShow } from './view/moment';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
@@ -28,7 +29,7 @@ import { Stage } from './view/stage';
 import { FRAME_GOAL, FRAME_LIMIT, Governor, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
 import type { RunProgress } from '../vocab/achievements';
-import type { Tempo } from '../vocab/types';
+import type { Daytime, Tempo } from '../vocab/types';
 
 export interface ActivePower {
   kind: PowerKind;
@@ -217,6 +218,7 @@ export class Engine {
   private governor = new Governor();
   private resizeObs: ResizeObserver;
   private startClock = 0;
+  private daytime: Daytime = 'auto';
   private powerKinds: PowerKind[] = [];
   /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
   private powerOrder: readonly PowerKind[] = POWER_KINDS;
@@ -469,7 +471,7 @@ export class Engine {
   private async rebuild(world: WorldId, region: Region | null, clearSky: boolean) {
     this.region = region;
     this.clearSky = clearSky;
-    this.stage.setMood(0);
+    this.stage.setMood();
     this.world.setTheme(world, region && ZONE_OF[region], clearSky);
     this.props.setWorld(world);
     this.gates.setWorld(world);
@@ -482,6 +484,16 @@ export class Engine {
       this.world.uploadAll();
       this.upload();
     }
+  }
+
+  /** Tageszeit aus den Einstellungen. Im laufenden Lauf wirkt sie erst beim nächsten Start. */
+  setDaytime(daytime: Daytime, instant = false) {
+    this.daytime = daytime;
+    if (this.mode === 'attract') this.applyDaytime(instant);
+  }
+
+  private applyDaytime(instant = false) {
+    this.stage.setBaseMood(moodFor(this.daytime, new Date().getHours()), instant);
   }
 
   /** Das jetzige Bild als stehende Kopie über die Zeichenfläche legen. Das Ergebnis blendet die Kopie wieder aus. */
@@ -510,7 +522,8 @@ export class Engine {
     if (this.mode === 'attract') return;
     // unter freiem Himmel weiterlaufen: Die Figur soll im Menü nicht im Tunnel verschwinden
     this.offset = this.world.openAir(this.offset + this.sim.P + 90);
-    this.stage.setMood(0);
+    // Die Uhr kann seit dem letzten Lauf weitergegangen sein
+    this.applyDaytime();
     this.sim = this.attractSim();
     this.hidden.clear();
     this.mode = 'attract';

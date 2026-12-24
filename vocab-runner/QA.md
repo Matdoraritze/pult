@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 24.12.2026, Version 4.0.0
+**Stand:** 24.12.2026, Version 4.1.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 24 Dateien) | 418 von 418 bestanden |
+| Unit-Tests (`npm test`, 25 Dateien) | 429 von 429 bestanden |
 | Build (`npm run build`) | bestanden: JS 1,43 MB (457 kB gzip), CSS 83 kB (19 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | alle 70 Prüfungen in elf Teilen bestanden, auf zufälligen Strecken |
+| Browser-Test (`npm run test:e2e`) | alle 81 Prüfungen in zwölf Teilen bestanden, auf zufälligen Strecken |
 
 ## Grafik
 
@@ -148,6 +148,19 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 - [x] Duell am selben Gerät und über einen Link in einem zweiten Browser: dieselben Fragen in derselben Reihenfolge,
   Vergleich am Ende (e2e). Kaputte oder veränderte Links führen zu einer Meldung, nicht zum Absturz (Unit-Test).
 - [ ] Grenze: Im Duell läuft man nacheinander. Gleichzeitig ginge nur mit einem Server.
+
+## Hörmodus und Tageszeit
+
+- [x] Die Frage wird vorgelesen, das Fremdwort steht nirgends (e2e mit nachgebauter Sprachausgabe).
+- [x] Wiederholen, langsam, Taste R, „Wort zeigen“; in der Pause still, danach noch einmal (e2e).
+- [x] Ohne Stimme, bei stummer Stimme oder ausgeschaltetem Ton steht das Wort auf der Karte (e2e, ohne Stimme auch im
+  echten Browser).
+- [x] Ohne ausdrückliche Erlaubnis nur Stimmen auf dem Gerät (Unit-Tests und e2e).
+- [x] Karte und Knöpfe auf 320×568, 390×844, 667×375 und 844×390 ganz im Bild; Tafeln und Countdown frei (e2e).
+- [x] Alle vier Tageszeiten auf Startbild und im Lauf angesehen, Antworttafeln auch nachts gut lesbar.
+- [x] Umstieg von der veröffentlichten 4.0.0 mit gespeichertem Stand: Münzen, Rekord und Einstellungen bleiben,
+  Hörmodus ist aus, der neue Offline-Speicher ersetzt den alten.
+- [ ] Klang und Aussprache echter Stimmen: Die Testumgebung hat keine. Bitte auf iPhone und Android anhören.
 
 ## Spiel
 

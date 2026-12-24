@@ -36,6 +36,7 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
   const card = useRef<HTMLDivElement>(null);
   useStageSlot(props.engine, card, bar);
   const profile = useStore((s) => s.profile);
+  const listen = useStore((st) => st.profile.settings.listen);
   const content = useContent();
   const [worlds, setWorlds] = useState(false);
   const loading = props.engineState === 'loading';
@@ -101,7 +102,10 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
               <SubjectTile id={content.subject} />
               <span class="row-main">
                 <span class="row-title">{subject(content.subject).name}</span>
-                <span class="row-sub">{content.title}</span>
+                <span class="row-sub">
+                  {content.title}
+                  {listen && content.subject === 'vokabeln' ? ' · Hörmodus' : ''}
+                </span>
               </span>
               <IconChevron />
             </button>

@@ -59,6 +59,11 @@ nacheinander, nicht gleichzeitig.
   Eine Aktion löst bereits während der Wischbewegung aus, nicht erst beim Loslassen.
   - Pause mit <kbd>Esc</kbd> oder <kbd>P</kbd>.
   - Drei Leben pro Runde.
+- **Hörmodus:** Das Fremdwort wird vorgelesen statt angezeigt, du wählst die Bedeutung. Wiederholen (auch langsam, am
+  Computer mit R) und „Wort zeigen“ gehen jederzeit. Es liest die Sprachausgabe des Geräts, nur mit Stimmen, die auf dem
+  Gerät laufen; Online-Stimmen muss man in den Einstellungen ausdrücklich erlauben. Ist nichts zu hören, erscheint das
+  Wort von selbst. Latein und „Andere Sprache“ kann kein Gerät vorlesen.
+- **Tageszeit:** Die Welt folgt der Uhr (Morgen, Tag, Abendlicht, Nacht) oder bleibt auf einer festen Stimmung.
 - **Überlegungszeit:** 7 Sekunden (Standard), 12 Sekunden oder aus. Tippen, Leertaste oder Wischen nach oben beendet
   sie sofort. Wer schnell sicher ist, bekommt mehr Punkte.
 - **Fragen:**
@@ -171,6 +176,7 @@ Der Browser-Test spielt die App wirklich durch:
 - Tunnel hinein und hinaus Bild für Bild, in niedrigster und höchster Grafikstufe
 - Alle Fächer und Spielmodi bis zur Auswertung, Überlegungszeit, Duell am selben Gerät und über einen Link
 - Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Fragen ändern, damit spielen, auch ohne Netz
+- Hörmodus (vorgelesen, wiederholen, ohne Stimme, kleine Bildschirme) und Licht nach Uhrzeit
 - Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
 - Ton erst nach der ersten Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an und aus
 - Grafikstufen umschalten, alle acht Figuren, Verlust der 3D-Grafik, ältere Browser

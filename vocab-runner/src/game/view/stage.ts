@@ -216,8 +216,17 @@ export class Stage {
     this.pipe.setSize(w, h);
   }
 
-  /** Stimmung sofort oder über eine Zeit wechseln (Menü, neuer Lauf). */
-  setMood(i: number) {
+  /** Tageszeit, mit der jeder Lauf beginnt; hinter den Tunneln geht es von hier aus weiter. */
+  private base = 0;
+
+  setBaseMood(i: number, instant = false) {
+    this.base = i;
+    this.setMood(i);
+    if (instant) this.mix = 1;
+  }
+
+  /** Stimmung über eine Zeit wechseln (Menü, neuer Lauf). Ohne Angabe: zurück zur Tageszeit. */
+  setMood(i = this.base) {
     i = ((i % this.moods.length) + this.moods.length) % this.moods.length;
     if (this.to === i) return;
     this.from = this.to;
@@ -278,7 +287,7 @@ export class Stage {
     // hinter jedem Tunnel wartet eine andere Tageszeit – der Wechsel geschieht tief im Berg
     if (inside) {
       const len = Number.isFinite(inside.exit) ? inside.exit - inside.entry : 160;
-      const goal = (inside.index + 1) % this.moods.length;
+      const goal = (this.base + inside.index + 1) % this.moods.length;
       const k = clamp((camS - inside.entry - 12) / Math.min(32, len * 0.32), 0, 1);
       if (k > 0) {
         if (this.to !== goal) {

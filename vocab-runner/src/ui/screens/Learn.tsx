@@ -11,6 +11,7 @@ import { createMaterial, setActiveList, setChoice, useStore } from '../../vocab/
 import { uid } from '../../vocab/text';
 import { IconCheck, IconChevron, IconFile, IconPlus, IconUpload } from '../icons';
 import { LangTag, Screen, Segmented, plural, toast } from '../kit';
+import { ListenSwitch } from '../parts/Hoeren';
 import { StartBar } from '../parts/Start';
 import { canPlay } from '../quiz-provider';
 import { back, go } from '../router';
@@ -79,6 +80,7 @@ function ListChoice() {
           ))}
         </div>
       )}
+      <ListenSwitch code={(lists.find((l) => l.id === active) ?? lists[0])?.sourceLang ?? 'en'} />
       <div class="group section-gap-sm">
         <button class="row" onClick={() => go({ name: 'lists' })}>
           <span class="row-main row-title">Listen verwalten</span>

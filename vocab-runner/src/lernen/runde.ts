@@ -1,8 +1,9 @@
 // Fragen für eine Runde: verbindet Fach, Themen und eigenes Material mit dem Lernstand im Speicher.
+import { canSpeakLang } from '../vocab/speech';
 import type { Question } from '../game/quiz';
 import { canPlay, createQuizProvider } from '../ui/quiz-provider';
 import { findList, findMaterial, getState, recordAnswer, setActiveList, setChoice, startAnswers } from '../vocab/store';
-import type { AnswerRecord, Choice, VocabList } from '../vocab/types';
+import type { AnswerRecord, Choice, VocabList, Direction } from '../vocab/types';
 import { loadTasks, subject as subjectDef, topicById } from './faecher';
 import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type CardKind, type Material } from './material';
 import { createPicker, recordOf, toQuestion, type QuestionMeta, type QuizSession } from './quelle';
@@ -114,10 +115,16 @@ export function boardLabels(answers: readonly string[]): string[] {
   return new Set(short).size === answers.length ? short : [...answers];
 }
 
+/** Im Hörmodus wird immer das Fremdwort gefragt – sonst gilt die eingestellte Richtung. */
+function askDirection(list: VocabList): Direction {
+  const { listen, direction } = getState().profile.settings;
+  return listen && canSpeakLang(list.sourceLang) ? 'forward' : direction;
+}
+
 /** Laufend neue Fragen, die sich nach dem Lernstand richten (freier Lauf, Zeitrennen, Boss …). */
 export async function createSession(c: Content, level: LevelChoice, rng: () => number = Math.random): Promise<QuizSession> {
   startAnswers();
-  if (c.list) return createQuizProvider(c.list.id, getState().profile.settings.direction, rng);
+  if (c.list) return createQuizProvider(c.list.id, askDirection(c.list), rng);
   const picker = createPicker({ subject: c.subject, sources: await sourcesOf(c), topics: c.topics, level, rng, ...lookups });
   const records: AnswerRecord[] = [];
   let index = 0;
@@ -149,7 +156,7 @@ export async function drawQuestions(c: Content, count: number, level: LevelChoic
     return true;
   };
   if (c.list) {
-    const provider = createQuizProvider(c.list.id, getState().profile.settings.direction, rng);
+    const provider = createQuizProvider(c.list.id, askDirection(c.list), rng);
     for (let i = 0; i < count * 6 && out.length < count; i++) if (!add(provider.next())) break;
   } else {
     const picker = createPicker({ subject: c.subject, sources: await sourcesOf(c), topics: c.topics, level, rng, ...lookups });

@@ -389,6 +389,11 @@ export class Sfx {
     d.hush('slide', 0.05);
   }
 
+  /** Vorlesen im Hörmodus: Die Musik tritt zurück. */
+  speaking() {
+    this.desk?.duck(0.2, 2.4, 0.7);
+  }
+
   /** Neue Frage: zwei sanfte Töne, die Musik nimmt sich zurück. */
   question() {
     const d = this.d;
