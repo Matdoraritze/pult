@@ -1,5 +1,5 @@
 // Bildschirmgrößen vom kleinen Handy bis zum Computer, hoch und quer.
-import { PHONE, assert, check, focus, info, leave, readable, shot, shotSettled, sleep, steadyWords, thinkTime, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, cutText, focus, info, leave, readable, shot, shotSettled, sleep, steadyWords, thinkTime, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const sizes = await browser.newContext({ ...PHONE, deviceScaleFactor: 1 });
@@ -84,17 +84,12 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Menüs: kein Text abgeschnitten, keine Seite zu breit', async () => {
-    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge', '#/modus', '#/abenteuer', '#/duell', '#/schaetze', '#/lernen', '#/lernen/mathe', '#/lernen/geschichte', '#/lernen/chemie', '#/hochladen/geschichte'];
+    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge', '#/modus', '#/abenteuer', '#/duell', '#/schaetze', '#/lernen', '#/lernen/mathe', '#/lernen/geschichte', '#/lernen/chemie', '#/hochladen/geschichte', '#/ghost', '#/reise'];
     for (const [w, h] of [[320, 568], [375, 667], [844, 390]]) {
       for (const route of pages) {
         await page.goto(BASE + route);
         await resizeTo(w, h);
-        const r = await page.evaluate(() => {
-          const text = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-          const cut = (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 3;
-          const list = [...document.querySelectorAll('#app *')].filter((el) => el.offsetParent && text(el) && getComputedStyle(el).display !== 'inline' && getComputedStyle(el).overflow !== 'visible' && cut(el));
-          return { cut: list.map((el) => el.textContent.trim().slice(0, 50)), wide: document.documentElement.scrollWidth - innerWidth };
-        });
+        const r = await cutText(page);
         assert(!r.cut.length, `${w}×${h} ${route}: ${r.cut.join(', ')}`);
         assert(r.wide <= 0, `${w}×${h} ${route}: ${r.wide} px zu breit`);
       }
@@ -200,7 +195,7 @@ export default async function ({ browser, BASE }) {
         }
       }
       let shown = 0;
-      for (const sel of ['.hud-score', '.hud-right', '.qcard', '.combo-banner', '.toast-life', '.ach-toast', '.hud-combo', ...[1, 2, 3, 4].map((i) => `.power-chip:nth-child(${i})`)]) {
+      for (const sel of ['.hud-score', '.hud-right', '.qcard', '.combo-banner', '.toast-life', '.ach-toast', '.hud-combo', ...[1, 2, 3, 4, 5].map((i) => `.power-chip:nth-child(${i})`)]) {
         const el = document.querySelector(sel);
         if (!el || getComputedStyle(el).visibility === 'hidden') continue;
         boxes[sel] = el.getBoundingClientRect();
@@ -222,9 +217,9 @@ export default async function ({ browser, BASE }) {
     });
 
   // Erfolge erscheinen nacheinander – erst nach einer Pause ohne Meldung ist wirklich Ruhe
-  const quiet = () =>
+  const quiet = (rounds = 8) =>
     until(async () => {
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < rounds; i++) {
         if (await page.locator('.combo-banner, .toast-life, .ach-toast, .power-chip.fresh').count()) return false;
         await sleep(100);
       }
@@ -232,21 +227,24 @@ export default async function ({ browser, BASE }) {
     }, 15000, 'Meldungen bleiben stehen');
 
   await check('Meldungen im Spiel verdecken weder einander noch die Figur', async () => {
-    const nothing = { coins: 0, distance: 0, score: 0, bestStreak: 0, powerups: 0, powerKinds: [], shieldSaves: 0, combos: 0 };
-    // alles auf einmal: vier Power-ups, lange Serie, Combo, letztes Leben – und wahlweise ein Erfolg
-    const showAll = (progress) =>
-      page.evaluate((progress) => {
+    const nothing = { coins: 0, distance: 0, score: 0, bestStreak: 0, powerups: 0, powerKinds: [], shieldSaves: 0, combos: 0, focusRuns: 0 };
+    // alles auf einmal: vier Power-ups, lange Serie, Combo, letztes Leben – dazu die Fokus-Leiste oder der Fokus selbst und ein Erfolg
+    const showAll = (progress, focus) =>
+      page.evaluate(([progress, focus]) => {
         const e = window.__engine;
         e.runProgress = () => progress;
         e.cb.onHud({
           score: 128450, coins: 1319, multiplier: 4, streak: 12, lives: 1, distance: 9000 + Math.random(), comboPrev: 10, comboNext: 15,
-          lane: 1, hold: null, timeLeft: null, answered: 12, boss: null, keys: 0, chests: 0,
-          powers: [['magnet', 8, 10], ['shield', 25, 30], ['double', 9, 12], ['boost', 9, 12]].map(([kind, left, total]) => ({ kind, left, total })),
+          lane: 1, hold: null, timeLeft: null, answered: 12, saved: 0, focus: { filled: focus ? 5 : 4, need: 5 }, boss: null, keys: 0, chests: 0,
+          powers: [['magnet', 8, 10], ['shield', 25, 30], ['double', 9, 12], ['boost', 9, 12], ...(focus ? [['focus', 14, 18]] : [])].map(([kind, left, total]) => ({ kind, left, total })),
         });
-        for (const k of ['magnet', 'shield', 'double', 'boost']) e.cb.onPower(k);
+        for (const k of ['magnet', 'shield', 'double', 'boost', ...(focus ? ['focus'] : [])]) e.cb.onPower(k);
         e.cb.onCombo({ streak: 10, level: 3, points: 1500, coins: 25 });
         e.cb.onCrash(1);
-      }, progress);
+      }, [progress, focus]);
+    // Beim ersten Mal steht die Erklärung eines Power-ups allein da, Erfolge warten so lange: einmal alles durchlaufen lassen
+    await showAll(nothing, true);
+    await quiet(36);
     // je Größe ein anderer Erfolg, denn jeder wird nur einmal gemeldet
     for (const [w, h, news] of [
       [844, 390, { powerKinds: ['magnet', 'shield', 'double', 'boost'] }],
@@ -263,14 +261,14 @@ export default async function ({ browser, BASE }) {
       });
       for (const [progress, name] of [[nothing, 'ohne Erfolg'], [{ ...nothing, ...news }, 'mit Erfolg']]) {
         await quiet();
-        await showAll(progress);
+        await showAll(progress, progress !== nothing);
         await sleep(700);
         const toast = await page.locator('.ach-toast').count();
         if (h === 844 && toast) await shot(page, '23-alle-meldungen');
         const { out, shown } = await overlaps();
         assert(toast === (progress === nothing ? 0 : 1), `${w}×${h} ${name}: ${toast} Erfolgsmeldungen`);
         // im Hochformat macht die Combo-Anzeige der Erfolgsmeldung so lange Platz
-        assert(shown === (toast && w > h ? 11 : 10), `${w}×${h} ${name}: ${shown} Anzeigen sichtbar`);
+        assert(shown === (progress === nothing ? 10 : w > h ? 12 : 11), `${w}×${h} ${name}: ${shown} Anzeigen sichtbar`);
         assert(!out.length, `${w}×${h} ${name}: ${out.join(', ')}`);
       }
     }

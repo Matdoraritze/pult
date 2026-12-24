@@ -10,6 +10,7 @@ import { memoryKv, type KV } from '../../src/vocab/kv';
 import {
   addEntries,
   buyCharacter,
+  chooseTrail,
   createList,
   deleteEntries,
   deleteList,
@@ -19,6 +20,7 @@ import {
   flush,
   getState,
   grantAchievements,
+  grantTrails,
   importBackup,
   initStore,
   isUntouched,
@@ -31,7 +33,7 @@ import {
   updateSettings,
 } from '../../src/vocab/store';
 import { answerKey } from '../../src/vocab/text';
-import { DEFAULT_SETTINGS, defaultProfile, type Profile } from '../../src/vocab/types';
+import { DEFAULT_SETTINGS, defaultProfile, type AnswerRecord, type Profile } from '../../src/vocab/types';
 
 let kv: KV;
 beforeEach(async () => {
@@ -277,8 +279,78 @@ describe('Figuren', () => {
   });
 });
 
+describe('Lernfortschritt und Laufspuren', () => {
+  const ask = (e: { id: string; term: string; translation: string }, correct: boolean, at: number, level?: 1 | 2 | 3) => {
+    const rec: AnswerRecord = { listId: getState().lists[0].id, entryId: e.id, prompt: e.term, correctAnswer: e.translation, chosen: correct ? e.translation : 'x', correct, asked: 'term', at, topic: 'vok.test', ...(level ? { level } : {}) };
+    recordAnswer(rec);
+    return rec;
+  };
+
+  it('Umgelerntes bringt zusätzliche Erfahrung und wird gezählt', () => {
+    const e = getState().lists[0].entries[0];
+    expect(ask(e, true, 1).fixed).toBeUndefined();
+    ask(e, false, 2);
+    const before = profile().xp;
+    expect(ask(e, true, 3).fixed).toBe(true);
+    const gain = profile().xp - before;
+    expect(profile().fixed).toBe(1);
+    const mid = profile().xp;
+    expect(ask(e, true, 4).fixed).toBeUndefined();
+    expect(gain).toBeGreaterThan(profile().xp - mid);
+  });
+
+  it('Lernziele bringen ihre Münzen genau einmal', () => {
+    const e = getState().lists[0].entries[0];
+    for (let i = 0; i < 7; i++) ask(e, false, i);
+    expect(profile().coins).toBe(0);
+    ask(e, false, 8);
+    expect(profile().topics['vok.test'].goal).toBe(1);
+    expect(profile().coins).toBe(20);
+    ask(e, false, 9);
+    expect(profile().coins).toBe(20);
+  });
+
+  it('Laufspuren gibt es für Lernfortschritt, wählen kann man nur verdiente', async () => {
+    chooseTrail('gold');
+    expect(profile().trail).toBe('keine');
+    expect(grantTrails(14)).toEqual([]);
+    expect(grantTrails(15).map((t) => t.id)).toEqual(['gold']);
+    expect(grantTrails(15)).toEqual([]);
+    chooseTrail('gold');
+    await reload();
+    expect(profile().trail).toBe('gold');
+    resetStats();
+    expect(profile().trails).toContain('gold');
+  });
+
+  it('jede Runde kommt in die Entwicklung, Ausdauer zählt auch mit Fehlern', async () => {
+    const e = getState().lists[0].entries[0];
+    const answers = Array.from({ length: 10 }, (_, i) => ask(e, false, i + 1));
+    const before = profile().xp;
+    const s = finishRun({ ...run(100, 0), correct: 0, wrong: 10, answers, endedAt: 5000, focusRuns: 2 });
+    expect(s.stay).toBe(15);
+    expect(profile().xp).toBe(before + 15);
+    expect(profile().focusRuns).toBe(2);
+    for (let i = 0; i < 40; i++) finishRun({ ...run(100, 0), endedAt: 6000 + i });
+    await reload();
+    expect(profile().runs).toHaveLength(30);
+    expect(profile().runs.at(-1)).toMatchObject({ correct: 1, wrong: 0, at: 6039 });
+  });
+
+  it('Spielstände der Vorversion laufen weiter und behalten alles', async () => {
+    const old = JSON.parse(JSON.stringify({ ...defaultProfile(), coins: 321, xp: 900, bestStreak: 17, topics: { 'mathe.brueche': { seen: 40, correct: 33, skill: 0.7, recent: '1'.repeat(30), last: 5 } } })) as Record<string, unknown>;
+    for (const k of ['fixed', 'hard', 'focusRuns', 'trails', 'trail', 'runs']) delete old[k];
+    kv = memoryKv();
+    await kv.set('profile', old);
+    await initStore(kv);
+    expect(profile()).toMatchObject({ coins: 321, xp: 900, bestStreak: 17, fixed: 0, hard: 0, focusRuns: 0, trails: ['keine'], trail: 'keine', runs: [] });
+    expect(profile().topics['mathe.brueche']).toMatchObject({ seen: 40, correct: 33 });
+    expect(grantTrails().map((t) => t.id)).toEqual(['gold']);
+  });
+});
+
 describe('Erfolge', () => {
-  const during = (over: Partial<RunProgress>): RunProgress => ({ coins: 0, distance: 0, score: 0, bestStreak: 0, powerups: 0, powerKinds: [], shieldSaves: 0, combos: 0, ...over });
+  const during = (over: Partial<RunProgress>): RunProgress => ({ coins: 0, distance: 0, score: 0, bestStreak: 0, powerups: 0, powerKinds: [], shieldSaves: 0, combos: 0, focusRuns: 0, ...over });
 
   it('vollständig beschrieben, eindeutig und alle erreichbar', () => {
     expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(12);
@@ -291,6 +363,8 @@ describe('Erfolge', () => {
       xp: 999999, subjects: ['vokabeln', 'geschichte', 'mathe', 'chemie', 'bio', 'geo'], bossWins: 99, chests: 99, duels: 9, worlds: ['stadt', 'tempel'], modes: MODES.map((m) => m.id),
       treasures: Object.fromEntries(TREASURES.map((t) => [t.id, 1])), adventure: Object.fromEntries(STAGES.map((s) => [s.id, 3])), bests: { 'zeit.60': 12 },
       exams: [{ at: 1, subject: 'mathe', title: 'Alle Themen', total: 15, correct: 15, grade: 1, topics: [] }],
+      fixed: 99, hard: 99, focusRuns: 9,
+      topics: Object.fromEntries(['a', 'b', 'c'].map((id) => [id, { seen: 99, correct: 90, skill: 1, recent: '1'.repeat(30), last: 1, days: 9, goal: 3 as const }])),
       days: Array.from({ length: 9 }, (_, i) => ({ day: dayKey(Date.now() - (8 - i) * 864e5), correct: 3, wrong: 1, xp: 30, runs: 1 })),
     };
     const fresh = progressOf(defaultProfile());

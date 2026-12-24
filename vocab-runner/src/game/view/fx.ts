@@ -14,6 +14,7 @@ import {
   type Color,
 } from 'three';
 import type { PowerKind } from '../config';
+import type { TrailId } from '../spuren';
 import { POWER_LIGHT } from './powerups';
 import { BEND_GLSL, LIGHT_GLSL, register, shared } from './shading';
 
@@ -29,9 +30,10 @@ const STAR = 3;
 const WAVE = 4;
 const GROUND = 5;
 const SHARD = 6;
-/** Papier (Konfetti) und feste Scherben: beleuchtet und deckend, alles andere leuchtet */
+/** Papier (Konfetti), feste Scherben und Blätter: beleuchtet und deckend, alles andere leuchtet */
 const PAPER = 7;
 const PANE = 8;
+const LEAF = 9;
 
 const GOLD: RGB = [2.4, 1.5, 0.42];
 const WHITE: RGB = [2.2, 2.1, 1.9];
@@ -162,12 +164,16 @@ void main() {
   if (vK > 6.5) {
     // Papier und Glasscherben: feste, beleuchtete Flächen – bleiben auch vor hellem Himmel sichtbar
     if (vK < 7.5) { if (abs(vQ.x) > 0.62) discard; }
+    else if (vK > 8.5) { if (abs(vQ.x) > 0.56 * (1.0 - vQ.y * vQ.y)) discard; }
     else if (vQ.y < -0.8 || vQ.y > 0.95 - abs(vQ.x + 0.3 * sin(vR * 50.0)) * 1.9) discard;
     a = smoothstep(1.0, 0.72, vT);
     float td = tunnelDepth(vP);
     vec3 light = (uAmbSky * 0.9 + uAmbSun * 0.6 + uSunCol * (0.1 + 0.34 * abs(vF))) * daylight(td) + uTube * 0.6 * smoothstep(-1.0, 3.0, td);
     // Rückseite dunkler, beim Kippen blitzt die Fläche auf
-    vec3 c = finish(vC * light * (vF > 0.0 ? 1.0 : 0.72) + uSunCol * daylight(td) * 0.35 * smoothstep(0.93, 1.0, abs(vF))).rgb;
+    // Blätter glänzen kaum und haben eine helle Mittelrippe
+    bool leaf = vK > 8.5;
+    vec3 tint = leaf ? vC * (1.0 + 0.7 * smoothstep(0.1, 0.03, abs(vQ.x))) : vC;
+    vec3 c = finish(tint * light * (vF > 0.0 ? 1.0 : 0.72) + uSunCol * daylight(td) * (leaf ? 0.05 : 0.35) * smoothstep(0.93, 1.0, abs(vF))).rgb;
     o = vec4(c * a, a);
   } else if (vK > 1.5 && vK < 2.5) {
     // Staub: weiche Wölkchen im Licht der Umgebung
@@ -368,6 +374,39 @@ export class Fx {
     this.p.emit(8, x, y, z, { kind: STAR, color: WHITE, size: 0.32, life: 0.5, v: [0, 1.4, -6], spread: 2, jitter: 0.4 });
     this.wave(x, y, z - 0.2, rgb(c, 1.7), 2.1, 0.5);
     this.wave(x, 0.06, z, rgb(c, 1.5), 2.8, 0.6, true);
+  }
+
+  /** Fokus-Modus beginnt: ruhige türkise Ringe am Boden und aufsteigende Lichtpunkte. */
+  focus(x: number, z: number) {
+    const c: RGB = [0.3, 1.7, 1.35];
+    for (let i = 0; i < 3; i++) this.p.emit(1, x, 0.07 + i * 0.01, z - i * 1.4, { kind: GROUND, color: [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8], size: 2.6 + i * 1.5, life: 0.7 + i * 0.22, jitter: 0 }, true);
+    this.p.emit(22, x, 0.4, z - 0.8, { kind: STAR, color: [0.9, 2.4, 2.1], size: 0.26, life: 1.3, v: [0, 2.2, -8], spread: 1.6, gravity: -0.6, jitter: 1.1 });
+    this.p.emit(18, x, 0.9, z, { kind: SPARK, color: c, size: 0.05, life: 1.0, v: [0, 1.8, -7], spread: 3, gravity: 0.5, jitter: 0.5 });
+  }
+
+  /** Zweite Chance genutzt: Ein Funkenbogen schließt sich zum Kreis. */
+  comeback(x: number, z: number) {
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      this.p.emit(1, x + Math.cos(a) * 0.95, 1.1 + Math.sin(a) * 1.05, z - 0.6, { kind: STAR, color: [0.7, 2.2, 2.6], size: 0.3, life: 0.45 + (i / 18) * 0.4, v: [-Math.cos(a) * 1.4, -Math.sin(a) * 1.4, -9], jitter: 0 }, true);
+    }
+    this.wave(x, 0.06, z, [0.4, 1.3, 1.6], 3.2, 0.6, true);
+  }
+
+  /** Goldregen: Funken fallen über die Strecke vor der Figur. */
+  goldRain(x: number, z: number, length: number) {
+    for (let i = 0; i < 9; i++) this.p.emit(7, x * 0.3, 6.5, z - (length * (i + 0.5)) / 9, { kind: SPARK, color: GOLD, size: 0.07, life: 1.5, v: [0, -1.5, 0], spread: 1.4, gravity: 3.2, drag: 0.5, jitter: 3.2 });
+  }
+
+  /** Laufspur der Figur (selbst verdient und gewählt); etwa 30-mal je Sekunde aufgerufen. Sie weht ein Stück mit. */
+  trail(id: TrailId, x: number, y: number, z: number) {
+    const r = Math.random();
+    if (id === 'blaetter' && r < 0.75) {
+      const c = ([[0.3, 0.52, 0.08], [0.95, 0.5, 0.06], [0.85, 0.22, 0.05]] as RGB[])[Math.floor(Math.random() * 3)];
+      this.p.emit(1, x, y + 0.25, z + 0.4, { kind: LEAF, color: c, size: 0.15, life: 1.2, v: [0, 1.9, -8], spread: 2.1, gravity: 2.4, drag: 0.7, jitter: 0.3 });
+    } else if (id === 'funken') this.p.emit(r < 0.5 ? 2 : 1, x, y + 0.14, z + 0.3, { kind: SPARK, color: [3.0, 1.2, 0.28], size: 0.055, life: 0.7, v: [0, 2.6, -7], spread: 2.4, gravity: 6.5, jitter: 0.18 });
+    else if (id === 'gold' && r < 0.85) this.p.emit(1, x, y + 0.7, z + 0.4, { kind: STAR, color: [2.7, 1.75, 0.4], size: 0.27, life: 0.85, v: [0, 0.4, -8], spread: 0.8, gravity: 0.8, jitter: 0.42 });
+    else if (id === 'sterne' && r < 0.8) this.p.emit(1, x, y + 0.9, z + 0.4, { kind: STAR, color: r < 0.4 ? [0.8, 1.5, 3.0] : [2.2, 1.5, 3.0], size: r < 0.2 ? 0.34 : 0.2, life: 1.2, v: [0, 0.3, -8.5], spread: 0.35, gravity: -0.25, jitter: 0.6 });
   }
 
   /** Schild fängt einen Aufprall ab: Die Hülle zerspringt. */

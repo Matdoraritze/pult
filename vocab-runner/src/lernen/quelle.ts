@@ -17,12 +17,16 @@ export interface QuestionMeta {
   /** vollständige Antworten (auf den Toren steht notfalls eine kürzere Fassung) */
   full: string[];
   explain?: string;
+  source?: string;
+  where?: string;
   level?: Level;
 }
 
 export interface QuizSession extends QuizProvider {
   /** alle Antworten dieses Laufs (älteste zuerst) */
   readonly records: AnswerRecord[];
+  /** Falsches kommt in derselben Runde noch einmal (zweite Chance) */
+  readonly retry?: boolean;
 }
 
 const BOX_WEIGHT = [6, 4, 2.6, 1.6, 1, 0.55];
@@ -157,7 +161,7 @@ export function createPicker(o: TaskPickerOptions) {
 /** Aufgabe als Frage für die Tore. */
 export function toQuestion(t: Task, subject: SubjectId, index: number, rng: () => number, confusions?: readonly string[], label: (answers: string[]) => string[] = (a) => a): Question {
   const { answers, correctIndex } = mixAnswers(t.answer, t.wrong, rng, confusions);
-  const meta: QuestionMeta = { subject, topic: t.topic, entryId: t.id, listId: '', asked: 'term', index, full: answers, explain: t.explain, level: t.level };
+  const meta: QuestionMeta = { subject, topic: t.topic, entryId: t.id, listId: '', asked: 'term', index, full: answers, explain: t.explain, level: t.level, ...(t.source ? { source: t.source } : {}), ...(t.where ? { where: t.where } : {}) };
   return { caption: t.caption, prompt: t.prompt, answers: label(answers), correctIndex, lang: 'de', promptLang: 'de', meta };
 }
 
@@ -176,6 +180,49 @@ export function recordOf(q: Question, chosenIndex: number, correct: boolean, at:
     topic: m.topic,
     ...(m.subject === 'vokabeln' ? {} : { caption: q.caption }),
     ...(m.explain ? { explain: m.explain } : {}),
+    ...(m.source && m.source !== m.explain ? { source: m.source } : {}),
+    ...(m.where ? { where: m.where } : {}),
     ...(m.level ? { level: m.level } : {}),
+    ...(q.again ? { again: true } : {}),
+  };
+}
+
+/** Zweite Chance: Eine falsch beantwortete Frage kommt nach zwei bis drei anderen noch einmal, neu gemischt. */
+export function withRetry(s: QuizSession, place: (q: Question) => Question = (q) => q): QuizSession {
+  const queue: { q: Question; due: number }[] = [];
+  const idOf = (q: Question) => (q.meta as QuestionMeta).entryId + (q.meta as QuestionMeta).asked;
+  let n = 0;
+  /** zuletzt als zweite Chance gestellt – der Fragenwähler soll sie nicht gleich noch einmal bringen */
+  let rest = { id: '', until: 0 };
+  const pick = (): Question | null => {
+    const due = queue.findIndex((x) => x.due <= n);
+    if (due >= 0) {
+      const { q } = queue.splice(due, 1)[0];
+      rest = { id: idOf(q), until: n + 3 };
+      return { ...q, again: true };
+    }
+    let q = s.next();
+    const wait = (q: Question) => (n <= rest.until && idOf(q) === rest.id) || queue.some((x) => idOf(x.q) === idOf(q));
+    for (let i = 0; i < 4 && q && wait(q); i++) q = s.next();
+    // Gibt es kaum andere Fragen, kommt sie eben früher
+    const known = q ? queue.findIndex((x) => idOf(x.q) === idOf(q)) : -1;
+    if (known < 0) return q;
+    queue.splice(known, 1);
+    return { ...q!, again: true };
+  };
+  return {
+    retry: true,
+    get records() {
+      return s.records;
+    },
+    next() {
+      const q = pick();
+      n++;
+      return q && place(q);
+    },
+    answered(q, chosen, correct) {
+      s.answered(q, chosen, correct);
+      if (!correct && !q.again) queue.push({ q, due: n + 2 });
+    },
   };
 }

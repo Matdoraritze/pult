@@ -230,6 +230,7 @@ export const throughTunnels = (page, n, ratio) =>
       let inside = false;
       let after = 0;
       let last = null;
+      let wave = -1;
       for (let i = 0; i < 9000 && (out.exits < n || after > 0); i++) {
         e.sim.spawner.obstacles.length = 0;
         // mitten im Tunnel jedes fünfte Bild ansehen, draußen nur rechnen
@@ -237,6 +238,12 @@ export const throughTunnels = (page, n, ratio) =>
         const here = e.world.isTunnel(s0);
         const edge = after > 0 || e.world.isTunnel(s0 + (here ? 40 : 15)) !== here || e.world.isTunnel(s0 - 15) !== here;
         const look = edge || (here && i % 5 === 0);
+        // kurz vor jeder Ausfahrt die stärkste Lichtwelle (große Combo): Auch sie darf nicht aufblitzen
+        if (here && edge && wave < out.exits && !e.world.isTunnel(s0 + 40) && last !== null) {
+          wave = out.exits;
+          e.sendPulse(1, 0.62, 0.2, 2.6);
+          out.waves = (out.waves ?? 0) + 1;
+        }
         window.__draw(look);
         e.frame(1 / 60);
         const camS = -e.rig.cam.position.z;
@@ -424,7 +431,7 @@ export const playFast = (page, seconds, { free = false } = {}) =>
         if (e.sim.hold) e.tap();
         e.frame(1 / 60);
         const d = e.debugInfo();
-        track.push({ t: e.sim.t, P: d.P, x: d.x, lane: d.lane, lives: d.lives, ghost: d.ghost });
+        track.push({ t: e.sim.raceT, P: d.P, x: d.x, lane: d.lane, lives: d.lives, ghost: d.ghost });
       }
       window.__draw(true);
       e.autopilot = null;
@@ -441,4 +448,25 @@ export async function endRun(page) {
   });
   await page.getByRole('button', { name: 'Runde beenden' }).click();
   await page.locator('.summary-sheet').waitFor();
+}
+
+/** Abgeschnittener Text (innerhalb von within) und zu breite Seiten im aktuellen Bild */
+export const cutText = (page, within = 'body') =>
+  page.evaluate((within) => {
+    const text = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    const cut = (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 3;
+    const list = [...document.querySelectorAll(`${within} *`)].filter((el) => el.offsetParent && text(el) && getComputedStyle(el).display !== 'inline' && getComputedStyle(el).overflow !== 'visible' && cut(el));
+    return { cut: list.map((el) => el.textContent.trim().slice(0, 50)), wide: document.documentElement.scrollWidth - innerWidth };
+  }, within);
+/** Aktuelle Ansicht auf dem kleinsten Handy, einem üblichen und quer: Steht alles vollständig da? */
+export async function fits(page, name, within) {
+  const was = page.viewportSize();
+  for (const [width, height] of [[320, 568], [375, 667], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await sleep(250);
+    const r = await cutText(page, within);
+    assert(!r.cut.length && r.wide <= 0, `${name} bei ${width}×${height}: ${r.cut.join(', ') || `${r.wide} px zu breit`}`);
+  }
+  await page.setViewportSize(was);
+  await sleep(250);
 }

@@ -1,7 +1,9 @@
 // Startbildschirm: Die Figur joggt im Hintergrund durch die gewählte Welt, unten liegt die Karte mit Fach, Modus und Start.
 import { useRef, useState } from 'preact/hooks';
 import type { Engine, LoadStep } from '../../game/engine';
-import { dayStreak, levelInfo } from '../../lernen/stand';
+import { testSize } from '../../lernen/runde';
+import { lastWeek, levelInfo } from '../../lernen/stand';
+import { testLength } from '../../lernen/testarten';
 import { subject } from '../../lernen/faecher';
 import { totalStars, STAGES } from '../../modi/abenteuer';
 import { ghostBook, rival } from '../../modi/geister';
@@ -14,7 +16,7 @@ import { flush, useStore } from '../../vocab/store';
 import type { VocabList } from '../../vocab/types';
 import { CHARACTERS } from '../../game/characters';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
-import { IconChart, IconChest, IconChevron, IconCube, IconFlame, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
+import { IconChart, IconChest, IconChevron, IconCube, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
 import { Sheet, num, plural } from '../kit';
 import { Runway, Steps } from '../parts/Ladebild';
 import { LevelRing } from '../parts/Level';
@@ -51,7 +53,8 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
   const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
   const found = TREASURES.filter((t) => profile.treasures[t.id]).length;
   const level = levelInfo(profile.xp);
-  const days = dayStreak(profile.days, Date.now());
+  const week = lastWeek(profile.days, Date.now());
+  const learned = week.filter(Boolean).length;
   // Hinweis-Punkt: eine neue Figur ist bezahlbar
   const canUnlock = CHARACTERS.some((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
   const m = mode(profile.choice.mode);
@@ -63,9 +66,9 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
       : m.id === 'zeit'
         ? `${profile.choice.seconds} Sekunden${profile.bests[`zeit.${profile.choice.seconds}`] ? ` · Bestwert ${profile.bests[`zeit.${profile.choice.seconds}`]}` : ''}`
         : m.id === 'pruefung'
-          ? `${profile.choice.questions} Fragen mit Note`
+          ? `${testLength(profile.choice.test).name}${content.ready ? ` · ${testSize(content, profile.choice.test)} Fragen` : ''}`
           : ghost
-            ? `Gegen deinen Ghost · ${num(ghost.tape.distance)} m`
+            ? `Mit Ghost · ${num(ghost.tape.distance)} m`
             : m.id === 'lauf' && profile.highscore
             ? `Rekord ${num(profile.highscore)} Punkte`
             : m.tagline;
@@ -84,10 +87,11 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
             <i class="coin" />
             <span class="tabular">{num(profile.coins)}</span>
           </span>
-          {days > 1 && (
-            <span class="pill-stat day-streak" title={`${days} Tage in Folge gelernt`}>
-              <IconFlame class="pill-icon" />
-              <span class="tabular">{days}</span>
+          {learned > 0 && (
+            <span class="pill-stat week-dots" role="img" aria-label={`In den letzten 7 Tagen an ${learned} ${learned === 1 ? 'Tag' : 'Tagen'} gelernt`} title={`An ${learned} der letzten 7 Tage gelernt`}>
+              {week.map((on, i) => (
+                <i key={i} class={on ? 'on' : ''} />
+              ))}
             </span>
           )}
         </div>

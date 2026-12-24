@@ -112,7 +112,7 @@ export default async function ({ browser, BASE }) {
       const e = window.__engine;
       e.autopilot = 'correct';
       e.sim.lives = 3;
-      e.sim.streak = 2; // die nächste richtige ist eine Dreier-Serie
+      e.sim.streak = 4; // die nächste richtige ist eine Fünfer-Serie
     });
     await until(async () => (await info(page)).state === 'running', 8000, 'Figur steht nicht auf');
     await played();

@@ -118,7 +118,13 @@ function rows(ps: Piece[], h: number): string[] {
   }
   const step = median(list.slice(1).map((r, i) => r.y0 - list[i].y0).filter((d) => d > 0));
   const out: string[] = [];
+  const tables = findTables(list, h);
   list.forEach((r, i) => {
+    const t = tables.find((x) => i >= x.from && i < x.to);
+    if (t) {
+      if (i === t.from) out.push('', ...t.lines, '');
+      return;
+    }
     const before = list[i - 1];
     if (before) {
       const big = (x: typeof r) => median(x.ps.map((p) => p.y1 - p.y0)) > h * 1.35;
@@ -126,5 +132,97 @@ function rows(ps: Piece[], h: number): string[] {
     }
     out.push(r.ps.sort((a, b) => a.x0 - b.x0).map((p) => p.text.trim()).join(' '));
   });
+  return out;
+}
+
+interface Line {
+  ps: Piece[];
+  y0: number;
+  y1: number;
+}
+interface Cell {
+  text: string;
+  x0: number;
+  x1: number;
+}
+
+/** Nummer oder Aufzählungszeichen: davor beginnt keine Tabellenspalte */
+const MARK = /^(?:\(?(?:\d{1,2}|[a-z])[.)]|[•·▪◦●○■□►▸*–—-])$/;
+
+/**
+ * Tabellen: aufeinanderfolgende Zeilen, deren Stücke in denselben Spalten stehen. Die Zellen werden mit Tabulatoren
+ * getrennt, mehrzeilige Zellen zusammengesetzt. Zeittafeln („1789 …“) bleiben Zeilen – das versteht die Auswertung so.
+ */
+function findTables(list: readonly Line[], h: number): { from: number; to: number; lines: string[] }[] {
+  const cells = list.map((r) => {
+    const out: Cell[] = [];
+    for (const p of r.ps.slice().sort((a, b) => a.x0 - b.x0)) {
+      const last = out[out.length - 1];
+      if (last && (p.x0 - last.x1 < h * 0.9 || MARK.test(last.text))) {
+        last.text += ` ${p.text.trim()}`;
+        last.x1 = Math.max(last.x1, p.x1);
+      } else out.push({ text: p.text.trim(), x0: p.x0, x1: p.x1 });
+    }
+    return out;
+  });
+  const out: { from: number; to: number; lines: string[] }[] = [];
+  for (let from = 0; from < list.length; from++) {
+    if (cells[from].length < 2) continue;
+    const cols: { x0: number; x1: number }[] = [];
+    const rows: Map<number, string>[] = [];
+    const ids: number[] = [];
+    let to = from;
+    for (; to < list.length; to++) {
+      const row = new Map<(typeof cols)[number], string>();
+      let ok = to === from || list[to].y0 - list[to - 1].y1 < h * 3;
+      for (const c of cells[to]) {
+        const hit = cols.filter((k) => c.x0 < k.x1 && c.x1 > k.x0);
+        if (hit.length > 1 || (hit.length && row.has(hit[0]))) ok = false;
+        if (!ok) break;
+        const col = hit[0] ?? { x0: c.x0, x1: c.x1 };
+        if (!hit.length) cols.push(col);
+        row.set(col, c.text);
+      }
+      // Fließtext nach der Tabelle: eine einzelne lange Zeile
+      if (!ok || (cells[to].length === 1 && cells[to][0].text.length > 40 && cells[to][0].x0 <= Math.min(...cols.map((k) => k.x0)) + h)) break;
+      for (const c of cells[to]) {
+        const col = cols.find((k) => row.get(k) === c.text && c.x0 < k.x1 && c.x1 > k.x0)!;
+        col.x0 = Math.min(col.x0, c.x0);
+        col.x1 = Math.max(col.x1, c.x1);
+      }
+      rows.push(new Map([...row].map(([k, t]) => [cols.indexOf(k), t])));
+      ids.push(to);
+    }
+    // Einzelne Stücke am Ende sind nur dann der Rest einer Zelle, wenn sie dicht darunter stehen – sonst folgt eine Überschrift
+    while (rows.length > 1 && rows[rows.length - 1].size === 1 && (rows[rows.length - 1].has(0) || list[to - 1].y0 - list[to - 2].y1 > h * 0.8)) {
+      rows.pop();
+      ids.pop();
+      to--;
+    }
+    // Spalten, die beim Weiterlesen zusammengewachsen sind, waren keine
+    const order = cols.map((c, i) => ({ c, i })).sort((a, b) => a.c.x0 - b.c.x0);
+    if (order.some(({ c }, i) => i > 0 && order[i - 1].c.x1 > c.x0)) continue;
+    const gaps = ids.slice(1).map((id) => list[id].y0 - list[id - 1].y1);
+    const [lo, hi] = [Math.min(...gaps), Math.max(...gaps)];
+    // Zeilenabstand innerhalb einer Zelle ist kleiner als der zwischen den Tabellenzeilen
+    const near = lo < h * 0.8 && hi - lo > h * 0.35 ? (lo + hi) / 2 : -Infinity;
+    const table: string[][] = [];
+    rows.forEach((r, i) => {
+      const line = order.map(({ i: k }) => r.get(k) ?? '');
+      const cont = i > 0 && (gaps[i - 1] < near || !line[0]);
+      if (cont && table.length) {
+        const last = table[table.length - 1];
+        line.forEach((t, k) => {
+          if (t) last[k] = last[k] ? (/\p{Ll}-$/u.test(last[k]) && /^\p{Ll}/u.test(t) ? last[k].slice(0, -1) + t : `${last[k]} ${t}`) : t;
+        });
+      } else table.push(line);
+    });
+    const full = table.filter((r) => r.filter(Boolean).length >= 2).length;
+    const enough = cols.length >= 3 ? table.length >= 2 : table.length >= 3;
+    const years = cols.length === 2 && table.filter((r) => /^\d{3,4}|^\d{1,2}\./.test(r[0])).length >= table.length * 0.6;
+    if (!enough || years || full < table.length * 0.75 || cols.length > 7) continue;
+    out.push({ from, to, lines: table.map((r) => r.map((c) => c || '–').join('\t')) });
+    from = to - 1;
+  }
   return out;
 }

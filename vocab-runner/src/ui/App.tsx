@@ -128,6 +128,10 @@ export function App() {
   useEffect(() => {
     engine?.setActive(onStage && !covered);
   }, [engine, onStage, covered]);
+  const trail = useStore((s) => s.profile.trail);
+  useEffect(() => {
+    if (engine && route.name !== 'characters') engine.trail = trail;
+  }, [engine, trail, route.name]);
   // gewählte Figur auf der Bühne (die Figurenauswahl zeigt zusätzlich ihre Vorschau)
   useEffect(() => {
     if (!engine || route.name === 'characters') return;
@@ -163,7 +167,7 @@ export function App() {
       {ready && route.name === 'import' && <Import id={route.id} key={route.id} />}
       {ready && route.name === 'stats' && <Stats />}
       {ready && route.name === 'settings' && <Settings engine={engine} quality={quality} />}
-      {ready && route.name === 'characters' && <Characters engine={engine} />}
+      {ready && route.name === 'characters' && <Characters key={route.tab ?? 'figures'} engine={engine} tab={route.tab} />}
       {ready && route.name === 'trophies' && <Trophies />}
       {ready && <IceCube engine={engine} place={route.name === 'play' ? 'spiel' : route.name === 'home' || route.name === 'characters' ? 'buehne' : 'seite'} />}
       <ToastHost />

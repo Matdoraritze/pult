@@ -75,13 +75,13 @@ export default async function ({ browser, BASE }) {
     assert(after.power.shield === 0, 'Schild nicht verbraucht');
   });
 
-  await check('Combo: Bonus ab 3 richtigen, falsche Antwort setzt zurück', async () => {
-    // Die ersten beiden Fragen ohne Zeichnen vorspulen: In Software-Grafik dauern drei Tore sonst bis zu zwei Minuten
+  await check('Combo: Bonus ab 2 richtigen, eine falsche Antwort unterbricht nur bis zur zweiten Chance', async () => {
+    // Die erste Frage ohne Zeichnen vorspulen: In Software-Grafik dauern zwei Tore sonst über eine Minute
     await page.evaluate(async () => {
       const e = window.__engine;
       e.autopilot = 'correct';
       window.__draw(false);
-      for (let i = 0; e.sim.streak < 2 && i < 60 * 90; i++) {
+      for (let i = 0; e.sim.streak < 1 && i < 60 * 90; i++) {
         e.frame(1 / 60);
         if (i % 60 === 59) await new Promise((ok) => setTimeout(ok)); // Oberfläche mitlaufen lassen
       }
@@ -91,15 +91,60 @@ export default async function ({ browser, BASE }) {
     await banner.waitFor({ timeout: 90000 });
     const text = (await banner.textContent()).replace(/\s+/g, ' ').trim();
     await shot(page, '15-combo');
-    assert(/Combo (3|5|10).*\+\d+.*Punkte.*\+\d+ Münzen/.test(text), `Combo-Anzeige: ${text}`);
+    assert(/Combo (gestartet|5|10).*\+\d+.*Punkte.*\+\d+ Münzen/.test(text), `Combo-Anzeige: ${text}`);
     const d = await info(page);
-    assert(d.streak >= 3 && d.combos >= 1, `Serie ${d.streak}, Combos ${d.combos}`);
-    await page.evaluate(() => (window.__engine.autopilot = 'wrong'));
+    assert(d.streak >= 2 && d.combos >= 1, `Serie ${d.streak}, Combos ${d.combos}`);
+    // Falsch antworten, aber nicht bei einer Frage, die selbst schon eine zweite Chance ist
+    await page.evaluate(() => {
+      const e = window.__engine;
+      window.__miss = setInterval(() => (e.autopilot = e.sim.plan.gates.find((g) => g.question && !g.done && g.s > e.sim.P)?.question.again ? 'correct' : 'wrong'), 20);
+    });
     await quick(() => page.locator('.hud-combo.lost').waitFor({ timeout: 40000 }));
+    await page.evaluate(() => {
+      clearInterval(window.__miss);
+      window.__engine.autopilot = 'correct';
+    });
     const e = await info(page);
     assert(e.streak === 0, `Serie nach falscher Antwort: ${e.streak}`);
-    assert(e.bestStreak >= 3, 'beste Serie verloren');
-    return text;
+    assert(e.bestStreak >= 2, 'beste Serie verloren');
+    // Die Karte sagt, was richtig gewesen wäre und dass die Frage wiederkommt; die Serie wartet so lange
+    const card = page.locator('.qcard.bad');
+    await card.waitFor({ timeout: 8000 });
+    assert(/Kommt gleich noch einmal/.test(await card.textContent()), 'kein Hinweis auf die zweite Chance');
+    const lost = await page.evaluate(() => window.__engine.sim.saved);
+    assert(lost >= 2, `gemerkte Serie: ${lost}`);
+    await shot(page, '15b-falsch');
+    await quick(async () => {
+      await page.locator('.q-again').waitFor({ timeout: 90000 });
+      await page.getByText(/^Serie gerettet: wieder \d+ in Folge$/).waitFor({ timeout: 60000 });
+    });
+    const back = await info(page);
+    assert(back.streak > lost, `Serie nach der zweiten Chance: ${back.streak} (unterbrochen bei ${lost})`);
+    return `${text}, unterbrochen bei ${lost}, danach wieder ${back.streak}`;
+  });
+
+  await check('Fokus-Modus: richtige Antworten füllen ihn, dann freie Bahn und doppelte Punkte mit Restzeit', async () => {
+    await page.evaluate(() => {
+      const { sim } = window.__engine;
+      window.__engine.autopilot = 'correct';
+      sim.power.focus = 0;
+      sim.focus = 2;
+    });
+    await quick(async () => {
+      await page.getByRole('img', { name: /^Fokus-Modus: [34] von 5 richtigen Antworten$/ }).waitFor({ timeout: 60000 });
+      await page.locator('.power-chip[aria-label^="Fokus"]').waitFor({ timeout: 60000 });
+    });
+    const on = await page.evaluate(() => {
+      const { sim } = window.__engine;
+      return { left: sim.power.focus, boost: sim.boost, ahead: sim.spawner.obstacles.filter((o) => !o.hit && o.s > sim.P + 4).length, runs: sim.focusRuns };
+    });
+    assert(on.left > 10 && on.boost >= 2 && on.runs >= 1, `Fokus: ${JSON.stringify(on)}`);
+    assert(on.ahead === 0, `${on.ahead} Hindernisse in der freien Bahn`);
+    assert(!(await page.locator('.hud-focus').count()), 'Leiste steht noch neben dem laufenden Fokus');
+    assert(/×(2|4|8)/.test(await page.locator('.hud-points').textContent()), 'Punktefaktor nicht angezeigt');
+    await shot(page, '15c-fokus');
+    await quick(() => page.locator('.power-chip[aria-label^="Fokus"]').waitFor({ state: 'detached', timeout: 60000 }));
+    return `noch ${on.left.toFixed(0)} s, Punkte ×${on.boost}`;
   });
 
   await check('Zeitlupe bei zehn richtigen: kurz, steuerbar, danach geht alles normal weiter', async () => {
@@ -184,8 +229,9 @@ export default async function ({ browser, BASE }) {
     runScore = Number((await page.locator('.summary-score').textContent()).replace(/\D/g, ''));
     assert(runScore > 0, 'keine Punkte in der Auswertung');
     assert((await page.locator('.answer-list li').count()) >= 4, 'Antwortliste unvollständig');
-    const rewards = await page.locator('.reward-list').textContent();
-    for (const name of ['Combo-Bonus', 'Erste Combo', 'Aufgeladen', 'Werkzeugkasten', 'Gerade noch']) assert(rewards.includes(name), `Belohnung „${name}“ fehlt`);
+    const rewards = (await page.locator('.reward-list').allTextContents()).join(' ');
+    for (const part of ['umgelernt', 'Fokus-Modus', 'Lernziel']) assert(rewards.includes(part), `„${part}“ fehlt unter „Dein Lernen“`);
+    for (const name of ['Combo-Bonus', 'Dreierserie', 'Aufgeladen', 'Werkzeugkasten', 'Gerade noch', 'Ganz bei der Sache']) assert(rewards.includes(name), `Belohnung „${name}“ fehlt`);
     await page.getByRole('button', { name: 'Fertig' }).click();
     await page.waitForSelector('.play-btn', { timeout: 5000 });
     const rec = await page.getByRole('button', { name: /^Spielmodus: Freier Lauf/ }).locator('.row-sub').textContent();
@@ -201,11 +247,39 @@ export default async function ({ browser, BASE }) {
     const done = page.locator('.trophy:not(.locked)');
     await until(async () => (await done.count()) === n, 4000, async () => `${await done.count()} statt ${n} Abzeichen`);
     await shotSettled(page, '16-erfolge');
-    await page.getByRole('button', { name: /^Erste Combo/ }).click();
+    await page.getByRole('button', { name: /^Dreierserie/ }).click();
     await page.getByText(/^Freigeschaltet am/).waitFor({ timeout: 3000 });
     await page.reload();
     await until(async () => (await done.count()) === n, 15000, 'Erfolge nach dem Neuladen verloren');
     return `${n} freigeschaltet`;
+  });
+
+  await check('Laufspuren: Bedingung und Stand sichtbar, verdiente lassen sich wählen und bleiben', async () => {
+    await page.goto(`${BASE}#/figuren/spuren`);
+    const card = (name) => page.locator('.trails-strip').getByRole('option', { name: new RegExp(name) });
+    await card('Sternenstaub').waitFor({ timeout: 60000 });
+    await card('Sternenstaub').click();
+    await page.getByText('Dafür: 50 schwere Fragen richtig beantworten.').waitFor({ timeout: 3000 });
+    const button = page.locator('.chars-panel .btn-lg');
+    assert((await button.isDisabled()) && /von 50/.test(await button.textContent()), 'gesperrte Spur lässt sich wählen');
+    // Eine Spur, die schon verdient ist: die Bedingung (15 in Folge) hat die Zeitlupen-Prüfung nicht erfüllt, also hier eintragen
+    await page.evaluate(() => new Promise((ok, no) => {
+      const r = indexedDB.open('vocab-runner');
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => {
+        const s = r.result.transaction('kv', 'readwrite').objectStore('kv');
+        s.get('profile').onsuccess = (ev) => (s.put({ ...ev.target.result, trails: ['keine', 'gold'] }, 'profile').onsuccess = () => ok());
+      };
+    }));
+    await page.reload();
+    await card('Goldspur').waitFor({ timeout: 60000 });
+    await card('Goldspur').click();
+    await page.getByRole('button', { name: 'Auswählen' }).click();
+    await until(() => page.evaluate(() => window.__engine?.trail === 'gold'), 60000, 'Spur läuft nicht mit');
+    await shotSettled(page, '16b-laufspuren');
+    await page.waitForTimeout(400);
+    await page.reload();
+    await until(async () => /Aktiv/.test(await card('Goldspur').textContent().catch(() => '')), 60000, 'Wahl nach dem Neuladen verloren');
   });
 
   await check('Bestenliste zeigt die Runde', async () => {

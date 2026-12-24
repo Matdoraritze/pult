@@ -40,9 +40,10 @@ describe('Feste Strecke', () => {
   });
 
   it('dieselbe Zahl ergibt dieselbe Strecke – auch bei Stürzen, Turbo, anderem Überlegen und anderer Bildrate', () => {
-    const clean = survey(make({ lives: 99 }), 150, (s) => autopilotStep(s, (q) => q.correctIndex, 0.2));
+    // Ohne Fokus-Modus (er räumt die Bahn, dafür gibt es den nächsten Test)
+    const clean = survey(make({ lives: 99 }), 150, (s) => ((s.focus = 0), autopilotStep(s, (q) => q.correctIndex, 0.2)));
     // läuft stur geradeaus, stürzt also dauernd, wartet jede Überlegungszeit ab und hat ständig Turbo
-    const messy = survey(make({ lives: 999 }), 170, (s) => s.activate('boost'), 1 / 24);
+    const messy = survey(make({ lives: 999 }), 170, (s) => ((s.focus = 0), s.activate('boost')), 1 / 24);
     const until = Math.min(1500, ...[clean, messy].map((x) => Math.max(...x.gates) - 500));
     const cut = (x: string[]) => x.filter((k) => Number(k.split(' ')[2]) < until).sort();
     expect(until).toBeGreaterThan(900);
@@ -50,6 +51,38 @@ describe('Feste Strecke', () => {
     expect(cut(clean.things).length).toBeGreaterThan(35);
     const near = (g: number[]) => g.filter((s) => s < until);
     expect(near(messy.gates)).toEqual(near(clean.gates));
+  });
+
+  it('Fokus-Modus und Goldregen räumen nur weg: Dahinter liegt dieselbe Strecke wie ohne sie', () => {
+    for (const seed of [77, 78, 79]) {
+      const without = survey(make({ seed, lives: 99 }), 420, (s) => ((s.focus = 0), (s.streak = 0), autopilotStep(s, (q) => q.correctIndex, 0.2)));
+      let runs = 0;
+      let rains = 0;
+      const sim = make({ seed, lives: 99 });
+      const free: [number, number][] = [];
+      let calm = false;
+      const withIt = survey(sim, 420, (s) => {
+        autopilotStep(s, (q) => q.correctIndex, 0.2);
+        runs = s.focusRuns;
+        rains = s.combos;
+        if (s.spawner.calm && !calm) free.push([s.P, Infinity]);
+        if (!s.spawner.calm && calm) free[free.length - 1][1] = s.spawner.frontier + 5;
+        calm = s.spawner.calm;
+      });
+      expect(runs).toBeGreaterThan(1);
+      expect(rains).toBeGreaterThan(3); // 2, 5, 10 und 15 in Folge
+      const at = (k: string) => Number(k.split(' ')[2]);
+      const until = Math.min(Math.max(...without.gates), Math.max(...withIt.gates)) - 500;
+      const all = new Set(without.things);
+      // nichts Neues, nichts verschoben
+      expect(withIt.things.filter((k) => at(k) < until && !all.has(k))).toEqual([]);
+      // und außerhalb der freien Bahn fehlt nichts
+      const have = new Set(withIt.things);
+      const outside = without.things.filter((k) => at(k) < until && !free.some(([a, b]) => at(k) > a && at(k) < b));
+      expect(outside.length).toBeGreaterThan(40);
+      expect(outside.filter((k) => !have.has(k))).toEqual([]);
+      expect(withIt.gates.filter((s) => s < until)).toEqual(without.gates.filter((s) => s < until));
+    }
   });
 
   it('ohne feste Strecke bliebe sie nicht gleich (deshalb gibt es sie)', () => {
@@ -108,6 +141,34 @@ describe('Ghost', () => {
     expect(high).toBeLessThan(0.35);
     expect(pose / seen.length).toBeLessThan(0.01);
     expect(g.P).toBeCloseTo(tape.distance, 1);
+  });
+
+  it('auf fünfzig Strecken: längs auf fünf Zentimeter genau, quer nach einer Zeitlupe höchstens 0,1 Sekunden später', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const sim = make({ seed, dodge: true, lives: 3 });
+      const rows: { t: number; x: number; P: number }[] = [];
+      for (let i = 0; i < 60 * 60 && sim.state !== 'over'; i++) {
+        autopilotStep(sim, (q) => q.correctIndex);
+        if (i % 3 === 0) sim.go(); // mal sofort, mal ein paar Bilder nach dem Anhalten
+        sim.step(DT);
+        sim.events.length = 0;
+        rows.push({ t: sim.raceT, x: sim.runner.x, P: sim.P });
+      }
+      const g = new GhostPlayer(sim.recorder!.finish());
+      let off = 0;
+      let side = 0;
+      let k = 0;
+      rows.forEach((r, i) => {
+        g.advance(r.t - (rows[i - 1]?.t ?? 0));
+        off = Math.max(off, Math.abs(g.P - r.P));
+        while (rows[k].t < r.t - 0.1) k++;
+        let near = Infinity;
+        for (let j = k; j < rows.length && rows[j].t <= r.t + 0.1; j++) near = Math.min(near, Math.abs(rows[j].x - g.runner.x));
+        side = Math.max(side, near);
+      });
+      expect(off, `Strecke ${seed} längs`).toBeLessThan(0.05);
+      expect(side, `Strecke ${seed} quer`).toBeLessThan(0.3);
+    }
   });
 
   it('kommt mit jeder Bildrate zur selben Zeit am selben Ort an', () => {

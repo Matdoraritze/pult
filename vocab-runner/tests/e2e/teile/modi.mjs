@@ -230,29 +230,29 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Prüfung: unterwegs keine Lösung, am Ende Note, Themen und Fehler zum Üben', async () => {
-    await p.pick('Prüfung', '10 Fragen');
+    await p.pick('Prüfung', 'Kurz');
     await p.start();
     await p.running();
     const r = await p.run('alternate');
     assert(!r.texts.some((t) => /Richtig|Nicht ganz/.test(t)), `Lösung unterwegs verraten: ${r.texts.join(' | ')}`);
     const text = await summary();
     assert((await page.locator('.summary.exam .grade').count()) === 1, 'keine Note');
-    assert(/5 von 10 richtig/.test(text), `Ergebnis: ${text.slice(0, 120)}`);
+    assert(/4 von 8 richtig/.test(text), `Ergebnis: ${text.slice(0, 120)}`);
     assert((await page.locator('.exam-topics .row').count()) >= 1, 'keine Themen');
-    assert((await page.locator('.summary.exam .answer-list li').count()) === 5, 'Fehlerliste unvollständig');
+    assert((await page.locator('.summary.exam .answer-list li').count()) === 4, 'Fehlerliste unvollständig');
     await shotSettled(page, '34-pruefung');
     // Fehler gleich üben: jede Frage, bis sie sitzt
-    await page.locator('.practice-btn').click();
+    await page.locator('.practice-btn').filter({ hasText: 'Fehler üben' }).click();
     await p.rest();
     await p.running();
     const u = await p.run('correct');
-    assert(u.correct === 5, `${u.correct} statt 5 geübt`);
+    assert(u.correct === 4, `${u.correct} statt 4 geübt`);
     await summary();
     await p.done();
     await page.goto(`${BASE}#/statistik`);
     await page.getByText(/^Prüfungen$/).first().waitFor({ timeout: 5000 });
     await shotSettled(page, '35-fortschritt');
-    return '5 von 10, danach 5 Fehler geübt';
+    return '4 von 8, danach 4 Fehler geübt';
   });
 
   await check('Abenteuer: Etappe schaffen, Sterne, nächste Etappe offen – auch nach Neuladen', async () => {

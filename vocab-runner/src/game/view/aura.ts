@@ -18,7 +18,7 @@ import {
   Vector3,
   type Material,
 } from 'three';
-import type { PowerKind } from '../config';
+import type { EffectKind } from '../config';
 import { clamp, damp, smoothstep } from '../util';
 import { Batch } from './batch';
 import type { Halos } from './halos';
@@ -34,11 +34,13 @@ export interface AuraInput {
   z: number;
   sliding: boolean;
   /** Restzeit je Power-up (0 = aus). */
-  power: Record<PowerKind, number>;
+  power: Record<EffectKind, number>;
   /** Anfangspunkte der Leuchtspuren (Schuhe, Hände) */
   heads: readonly Vector3[];
   /** Goldene Serie (ab 30 in Folge), 0–1 */
   gold: number;
+  /** Laufspur „Lichtband“ */
+  ribbon: boolean;
   /** Zeitlupen-Moment läuft, 0–1 */
   moment: number;
 }
@@ -289,6 +291,7 @@ function windGeometry(): BufferGeometry {
 
 const BOOST = new Color(0.8, 0.3, 1.7);
 const GOLDEN = new Color(1.7, 1.0, 0.22);
+const RIBBON = new Color(0.25, 0.75, 1.7);
 const tmpC = new Color();
 const tmpM = new Matrix4();
 const tmpQ = new Quaternion();
@@ -318,6 +321,7 @@ export class PowerAura {
   private wu = { uOn: { value: 0 } };
   private boostOn = 0;
   private goldOn = 0;
+  private ribbonOn = 0;
   private time = 0;
   private breaking = 0;
   private place = new Vector3(0, 0.95, 0);
@@ -441,8 +445,10 @@ export class PowerAura {
     this.boostOn = damp(this.boostOn, bo > 0 ? smoothstep(0, 0.8, bo) : 0, bo > 0 ? 5 : 4, dt);
     // goldene Serie: dieselben Bänder in Gold, schmaler und ruhiger; ein laufender Boost hat Vorrang
     this.goldOn = damp(this.goldOn, p.gold, 3, dt);
-    const k = Math.max(this.boostOn, this.goldOn * 0.55);
-    this.trails.update(dt, p.heads, k, tmpC.lerpColors(GOLDEN, BOOST, smoothstep(0.05, 0.6, this.boostOn)), 0.055 + 0.03 * this.boostOn);
+    this.ribbonOn = damp(this.ribbonOn, p.ribbon ? 1 : 0, 3, dt);
+    const k = Math.max(this.boostOn, this.goldOn * 0.55, this.ribbonOn * 0.7);
+    tmpC.lerpColors(RIBBON, GOLDEN, this.goldOn).lerp(BOOST, smoothstep(0.05, 0.6, this.boostOn));
+    this.trails.update(dt, p.heads, k, tmpC, 0.055 + 0.03 * this.boostOn);
     this.wu.uOn.value = this.boostOn * calm;
     this.wind.visible = this.wu.uOn.value > 0.02;
     if (this.wind.visible) {

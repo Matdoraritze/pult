@@ -2,12 +2,14 @@
 // Die eigentlichen Antworttore stehen in der 3D-Welt (engine/gates) – hier ist nur die Anzeige oben.
 import type { JSX, SVGAttributes } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { LIVES, streakMoment, type ComboBonus, type PowerKind, type StreakMoment } from '../../game/config';
+import { TRAILS, type TrailDef, type TrailId } from '../../game/spuren';
+import { LIVES, streakMoment, type ComboBonus, type EffectKind, type StreakMoment } from '../../game/config';
 import type { Engine, HudState, LoadStep, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
 import type { QuestionMeta } from '../../lernen/quelle';
 import { topicName } from '../../lernen/runde';
-import { levelOf } from '../../lernen/stand';
+import { goalsBetween, levelOf, type GoalDef } from '../../lernen/stand';
+import { restHint } from '../../lernen/pause';
 import { starsFor } from '../../modi/abenteuer';
 import { currentDuel, makePlan, setDuel, type Plan } from '../../modi/plan';
 import { againstGhost, noteTimes } from '../../modi/geister';
@@ -18,17 +20,19 @@ import { achievementById, type AchievementDef } from '../../vocab/achievements';
 import { canSpeakLang } from '../../vocab/speech';
 import { readAloud, silence } from '../../vocab/vorlesen';
 import type { LangCode } from '../../vocab/types';
-import { addExam, finishRun, getState, grantAchievements, updateSettings, useStore } from '../../vocab/store';
-import type { ExamResult, ModeResult, RunSummary } from '../../vocab/types';
-import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, IconFlame, IconHammer, IconInfo, IconKey, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff } from '../icons';
+import { addExam, finishRun, getState, grantAchievements, grantTrails, updateSettings, useStore } from '../../vocab/store';
+import type { ExamResult, ModeResult, Profile, RunSummary } from '../../vocab/types';
+import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, IconFlame, IconFocus, IconHammer, IconInfo, IconKey, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff } from '../icons';
 import { Sheet, num } from '../kit';
 import { BossBar, Combo, GhostPill, Intro, clock, type Toast } from '../play/Anzeigen';
 import { ExamReport, Summary, type RaceExtras, type RunExtras } from '../play/Auswertung';
 import { isLongCard, QuestionCard, Think, type Hearing, type QView } from '../play/Karte';
 import { Badge } from '../parts/Badge';
 import { LoadScreen, useHold } from '../parts/Ladebild';
+import { GoalMark } from '../parts/Lernziel';
 import { Treasure } from '../parts/Schatz';
 import { useBigCube } from '../parts/Wuerfel';
+import { TrailIcon } from '../parts/Spur';
 import { back, go, type PlayWhat, type Route } from '../router';
 import type { EngineState } from './Home';
 
@@ -36,15 +40,16 @@ import type { EngineState } from './Home';
 const MOMENT_MS = 2700;
 /** Mindestdauer der Titelkarte */
 const INTRO_MS = 1900;
-const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 3, lane: 1, hold: null, timeLeft: null, answered: 0, boss: null, keys: 0, chests: 0, ghost: null };
+const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 2, focus: null, saved: 0, lane: 1, hold: null, timeLeft: null, answered: 0, boss: null, keys: 0, chests: 0, ghost: null };
 
 /** Beschreibungen bewusst kurz: Sie müssen auf dem Handy neben die Combo-Anzeige passen. */
-const POWER_META: Record<PowerKind, { name: string; desc: string; color: string; Icon: (p: SVGAttributes<SVGSVGElement>) => JSX.Element }> = {
+const POWER_META: Record<EffectKind, { name: string; desc: string; color: string; Icon: (p: SVGAttributes<SVGSVGElement>) => JSX.Element }> = {
   magnet: { name: 'Magnet', desc: 'holt Münzen', color: '#ff453a', Icon: IconMagnet },
   shield: { name: 'Schild', desc: 'schützt einmal', color: '#0a84ff', Icon: IconShieldFill },
   double: { name: 'Münzen ×2', desc: 'zählen doppelt', color: '#ffb800', Icon: IconDouble },
   boost: { name: 'Turbo', desc: 'Punkte ×2', color: '#bf5af2', Icon: IconBoost },
   hammer: { name: 'Hammer', desc: 'zerschlägt Türkises', color: '#14b8a6', Icon: IconHammer },
+  focus: { name: 'Fokus', desc: 'Bahn frei, ×2', color: '#2fd9c4', Icon: IconFocus },
 };
 
 /** Große Serien stehen als goldene Zahl in der Welt – in der Anzeige deshalb als Wort. */
@@ -55,7 +60,7 @@ interface Banner extends ComboBonus {
 }
 
 /** Meldung am unteren Rand: Erfolg oder Fundstück */
-type News = { kind: 'achievement'; def: AchievementDef } | { kind: 'treasure'; def: TreasureDef; again: boolean };
+type News = { kind: 'achievement'; def: AchievementDef } | { kind: 'goal'; name: string; goal: GoalDef; coins: number } | { kind: 'trail'; def: TrailDef } | { kind: 'treasure'; def: TreasureDef; again: boolean };
 
 interface Outcome {
   summary: RunSummary;
@@ -79,7 +84,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const [vignette, setVignette] = useState<{ kind: 'good' | 'bad'; on: boolean }>({ kind: 'good', on: false });
   const [floats, setFloats] = useState<{ id: number; text: string }[]>([]);
   const [life, setLife] = useState<{ id: number; text: string } | null>(null);
-  const [fresh, setFresh] = useState<Partial<Record<PowerKind, { id: number; first: boolean }>>>({});
+  const [fresh, setFresh] = useState<Partial<Record<EffectKind, { id: number; first: boolean }>>>({});
   const [banner, setBanner] = useState<Toast<Banner> | null>(null);
   const [lost, setLost] = useState<Toast<number> | null>(null);
   const [news, setNews] = useState<Toast<News> | null>(null);
@@ -87,13 +92,15 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const [penalty, setPenalty] = useState(0);
   const [finish, setFinish] = useState<{ won: boolean; text: string } | null>(null);
 
-  const run = useRef<{ plan: Plan; finished: boolean; xp: number; level: number; worlds: number; unlocks: AchievementDef[]; treasures: string[] } | null>(null);
+  const run = useRef<{ plan: Plan; finished: boolean; xp: number; level: number; worlds: number; unlocks: AchievementDef[]; treasures: string[]; topics: Profile['topics']; told: Profile['topics']; trails: TrailDef[]; trailsBefore: readonly TrailId[]; lastXp: number } | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
   const starts = useRef(0);
   const floatId = useRef(0);
   const newsQueue = useRef<News[]>([]);
+  /** bis dahin steht die Erklärung eines neuen Power-ups in der Zeile der Meldungen */
+  const explaining = useRef(0);
   const lastCheck = useRef(0);
   const newsBusy = useRef(false);
   const seenKinds = useRef(new Set<string>());
@@ -137,12 +144,18 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   /** Erfolge und Funde nacheinander zeigen (am unteren Rand, verdeckt weder Frage noch Strecke vor der Figur). */
   const pumpNews = () => {
     if (newsBusy.current || !mounted.current) return;
+    // Erst die Erklärung eines neuen Power-ups, dann die Meldung: Beide teilen sich die unterste Zeile
+    const wait = explaining.current - Date.now();
+    if (wait > 0 && newsQueue.current.length) {
+      later(pumpNews, wait + 60);
+      return;
+    }
     const next = newsQueue.current.shift();
     if (!next) return;
     newsBusy.current = true;
     const id = nextId();
     setNews({ id, data: next });
-    if (next.kind === 'achievement') engine?.sfx.achievement();
+    if (next.kind !== 'treasure') engine?.sfx.achievement();
     later(() => setNews((a) => (a?.id === id ? null : a)), 2800);
     later(() => {
       newsBusy.current = false;
@@ -155,10 +168,20 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     const cur = run.current;
     // Während einer Prüfung soll nichts verraten, ob eine Antwort richtig war
     if (!engine || !cur || cur.finished || cur.plan.rules.secret) return;
-    const got = grantAchievements(engine.runProgress());
-    if (!got.length) return;
+    const progress = engine.runProgress();
+    const topics = getState().profile.topics;
+    const goals = topics === cur.told ? [] : goalsBetween(cur.told, topics);
+    cur.told = topics;
+    const trails = grantTrails(progress.bestStreak);
+    const got = grantAchievements(progress);
+    if (!got.length && !goals.length && !trails.length) return;
     cur.unlocks.push(...got);
-    newsQueue.current.push(...got.map((def) => ({ kind: 'achievement' as const, def })));
+    cur.trails.push(...trails);
+    newsQueue.current.push(
+      ...goals.map((g) => ({ kind: 'goal' as const, name: topicName(g.id)?.name ?? '', goal: g.goal, coins: g.coins })),
+      ...trails.map((def) => ({ kind: 'trail' as const, def })),
+      ...got.map((def) => ({ kind: 'achievement' as const, def })),
+    );
     pumpNews();
   };
 
@@ -181,7 +204,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     let coins = r.coins;
     if (p.mode === 'pruefung' && records.length) {
       const total = complete ? (p.rules.questions ?? records.length) : records.length;
-      const result = evaluate(p.content.subject, p.content.title, total, records, (id) => topicName(id)?.name ?? p.content.title, Date.now());
+      const result = evaluate(p.content.subject, p.content.title, total, records, (id) => topicName(id)?.name ?? p.content.title, Date.now(), p.test);
       exam = { result, complete };
       if (complete) coins += result.correct * 5 + ([0, 100, 60, 30][result.grade] ?? 0);
     }
@@ -213,6 +236,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       shieldSaves: r.shieldSaves,
       combos: r.combos,
       comboCoins: r.comboCoins,
+      focusRuns: r.focusRuns,
       mode: p.mode,
       subject: p.content.subject,
       world: p.world,
@@ -223,8 +247,11 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     if (exam?.complete) addExam(exam.result);
     // Lernreise: Jede Runde mit mindestens einer Antwort zählt mit ihrer Spielzeit
     const trip = records.length ? addLearning(r.durationSec, 'runde', p.content.title) : null;
+    const { topics, trails } = getState().profile;
+    // auch, was erst mit dem Ende der Runde dazukam
+    for (const t of TRAILS) if (trails.includes(t.id) && !cur.trailsBefore.includes(t.id) && !cur.trails.includes(t)) cur.trails.push(t);
     cur.unlocks.push(...(summary.unlocked ?? []).map(achievementById).filter((a): a is AchievementDef => !!a));
-    return { summary, exam, extras: { plan: p, race, trip, unlocks: cur.unlocks, xpBefore: cur.xp, newWorld: getState().profile.worlds.length > cur.worlds } };
+    return { summary, exam, extras: { plan: p, race, trip, unlocks: cur.unlocks, xpBefore: cur.xp, goals: goalsBetween(cur.topics, topics), trails: cur.trails, rest: restHint(r.durationSec), newWorld: getState().profile.worlds.length > cur.worlds } };
   };
 
   const showQuestion = (g: GateSlot) => {
@@ -245,6 +272,8 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       pair: meta?.subject === 'vokabeln',
       listen: getState().profile.settings.listen && meta?.subject === 'vokabeln' && meta.asked === 'term' && canSpeakLang(qs.promptLang),
       legend: true,
+      again: !!qs.again,
+      retry: !!run.current?.plan.session.retry && !qs.again,
       result: null,
       chosen: -1,
       out: false,
@@ -254,7 +283,10 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const showAnswer = (g: GateSlot, info: { streak: number; multiplier: number; points: number }) => {
     const p = run.current?.plan;
     const secret = !!p?.rules.secret;
-    setQ((cur) => (cur && cur.id === g.id ? { ...cur, result: secret ? 'noted' : g.correct ? 'good' : 'bad', chosen: g.chosen, legend: false } : cur));
+    const now = getState().profile.xp;
+    const xp = run.current ? now - run.current.lastXp : 0;
+    if (run.current) run.current.lastXp = now;
+    setQ((cur) => (cur && cur.id === g.id ? { ...cur, result: secret ? 'noted' : g.correct ? 'good' : 'bad', chosen: g.chosen, legend: false, xp } : cur));
     // Große Serie: Der Moment gehört der Welt – kein grüner Rand und keine Punkte vor der goldenen Zahl
     const big = !secret && g.correct && !!streakMoment(info.streak);
     if (!big && !secret) {
@@ -313,8 +345,8 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       return;
     }
     // aktuelle Einstellungen direkt aus dem Speicher (nicht aus einem älteren Render)
-    const { settings, xp, powerKinds, worlds } = getState().profile;
-    run.current = { plan: p, finished: false, xp, level: levelOf(xp), worlds: worlds.length, unlocks: [], treasures: [] };
+    const { settings, xp, powerKinds, worlds, topics, trails, focusRuns } = getState().profile;
+    run.current = { plan: p, finished: false, xp, level: levelOf(xp), worlds: worlds.length, unlocks: [], treasures: [], topics, told: topics, trails: [], trailsBefore: trails, lastXp: xp };
     setPlan(p);
     setHud({ ...EMPTY_HUD, lives: p.rules.lives ?? LIVES, timeLeft: p.rules.seconds ?? null, boss: p.rules.boss ? 1 : null });
     setQ(null);
@@ -332,7 +364,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     setHint(null);
     newsQueue.current = [];
     newsBusy.current = false;
-    seenKinds.current = new Set(powerKinds);
+    seenKinds.current = new Set(focusRuns ? [...powerKinds, 'focus'] : powerKinds);
     lastCheck.current = 0;
 
     setIntro(p.intro ? 'in' : null);
@@ -388,6 +420,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         // beim allerersten Mal etwas länger und mit kurzer Erklärung
         const first = !seenKinds.current.has(kind);
         seenKinds.current.add(kind);
+        if (first) explaining.current = Date.now() + 3200;
         setFresh((f) => ({ ...f, [kind]: { id, first } }));
         later(() => setFresh((f) => (f[kind]?.id === id ? { ...f, [kind]: undefined } : f)), first ? 3200 : 1700);
         checkAchievements();
@@ -405,6 +438,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         later(() => setBanner((b) => (b?.id === id ? null : b)), moment ? MOMENT_MS : 1800);
         checkAchievements();
       },
+      onComeback: (streak) => say(`Serie gerettet: wieder ${streak} in Folge`, 2000),
       onComboLost: (streak) => {
         const id = nextId();
         setLost({ id, data: streak });
@@ -533,7 +567,8 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Die Steuerungshilfe der ersten Läufe macht Platz, solange dort Power-ups oder eine Erfolgsmeldung stehen
   const showHint = hint && !news && !hud.ghost && !hud.powers.length && !hud.hold && !finish;
-  const on = (kind: PowerKind) => hud.powers.some((p) => p.kind === kind);
+  const on = (kind: EffectKind) => hud.powers.some((p) => p.kind === kind);
+  const factor = (on('boost') ? 2 : 1) * (on('focus') ? 2 : 1);
   const rules = plan?.rules ?? {};
   const secret = !!rules.secret;
   const total = rules.questions;
@@ -589,9 +624,9 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
                 {hudCorrect(hud, plan)}
               </span>
             ) : (
-              <span class={`hud-pill hud-points${on('boost') ? ' boosted' : ''}${floats.length ? ' gain' : ''}`} aria-label={`Punkte: ${hud.score}`}>
+              <span class={`hud-pill hud-points${factor > 1 ? ' boosted' : ''}${floats.length ? ' gain' : ''}`} aria-label={`Punkte: ${hud.score}`}>
                 {num(hud.score)}
-                {on('boost') && <b class="times">×2</b>}
+                {factor > 1 && <b class="times">×{factor}</b>}
               </span>
             )}
           </div>
@@ -633,9 +668,10 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
             <div class={`combo-banner level-${banner.data.level}`} key={banner.id} role="status">
               <span class="cb-title">
                 <IconFlame />
-                Combo {banner.data.streak}
+                {banner.data.level === 1 ? 'Combo gestartet' : banner.data.level === 4 ? 'Goldregen' : `Combo ${banner.data.streak}`}
               </span>
               <span class="cb-sub">
+                {banner.data.level === 4 && `${banner.data.streak} in Folge · `}
                 +{num(banner.data.points)} Punkte · +{banner.data.coins} Münzen
               </span>
             </div>
@@ -653,16 +689,17 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
             {hud.powers.map((p) => {
               const meta = POWER_META[p.kind];
               const f = fresh[p.kind];
+              const low = p.left < 3;
               return (
                 <div
                   key={p.kind}
-                  class={`power-chip${f ? ' fresh' : ''}${f?.first ? ' first' : ''}${p.left < 3 ? ' ending' : ''}`}
+                  class={`power-chip${f ? ' fresh' : ''}${f?.first ? ' first' : ''}${low ? ' ending' : ''}`}
                   style={`--c:${meta.color};--p:${(p.left / p.total).toFixed(3)}`}
                   aria-label={`${meta.name}: noch ${Math.ceil(p.left)} Sekunden`}
                 >
                   <span class="power-ring">
                     <span class="power-core">
-                      <meta.Icon />
+                      {low ? <b class="power-last">{Math.ceil(p.left)}</b> : <meta.Icon />}
                     </span>
                   </span>
                   <span class="power-text">
@@ -673,7 +710,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
               );
             })}
           </div>
-          {!secret && <Combo hud={hud} lost={lost} />}
+          {!secret && <Combo hud={hud} lost={lost} retry={!!plan?.session.retry} />}
         </div>
       </div>
 
@@ -766,6 +803,29 @@ function NewsCard({ news }: { news: News }) {
             <i class="coin" />+{news.def.reward}
           </span>
         )}
+      </div>
+    );
+  if (news.kind === 'goal')
+    return (
+      <div class="ach-toast goal-toast" role="status">
+        <GoalMark stage={news.goal.stage} size={38} />
+        <span class="ach-text">
+          <small>Lernziel: {news.goal.name}</small>
+          <b>{news.name}</b>
+        </span>
+        <span class="ach-reward">
+          <i class="coin" />+{news.coins}
+        </span>
+      </div>
+    );
+  if (news.kind === 'trail')
+    return (
+      <div class="ach-toast" role="status">
+        <TrailIcon id={news.def.id} size={38} />
+        <span class="ach-text">
+          <small>Neue Laufspur</small>
+          <b>{news.def.name}</b>
+        </span>
       </div>
     );
   const def = treasureById(news.def.id) ?? news.def;

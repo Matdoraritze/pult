@@ -1,5 +1,5 @@
 // Lernreise: Ziel suchen, Flugzeit, Etappen über mehrere Tage, Lernuhr, Ankunft, Globus mit Maus, Tastatur und Fingern.
-import { PHONE, assert, check, endRun, focus, info, playFast, shiftableClock, shot, shotSettled, skip, sleep, stored, until, watch, watchHosts } from '../lib.mjs';
+import { PHONE, assert, check, endRun, fits, focus, info, playFast, shiftableClock, shot, shotSettled, skip, sleep, stored, until, watch, watchHosts } from '../lib.mjs';
 
 const MIN = 60000;
 
@@ -37,6 +37,7 @@ export default async function ({ browser, BASE }) {
     await page.getByText(/kein Flugplan/).waitFor();
     await sleep(1600);
     await shotSettled(page, '44-reise-planen');
+    await fits(page, 'Reise planen');
     await page.getByRole('button', { name: 'Reise nach New York beginnen' }).click();
     await page.getByRole('progressbar', { name: 'Fortschritt der Reise' }).waitFor();
     return facts.replace(/\s+/g, ' ');
@@ -76,11 +77,12 @@ export default async function ({ browser, BASE }) {
     assert(t.stops.length === 1, `${t.stops.length} Zwischenstopps`);
     await sleep(2600);
     await shotSettled(page, '46-reise-etappe');
+    await fits(page, 'Reise unterwegs');
     // Pause: Runden zählen nicht
     await page.getByRole('button', { name: 'Reise anpassen' }).click();
-    await page.getByRole('button', { name: /Pause/ }).first().click();
+    await page.getByRole('button', { name: 'Reise pausieren' }).click();
     await page.getByText('Die Reise macht Pause.').waitFor();
-    await page.getByRole('button', { name: 'Fortsetzen' }).click();
+    await page.getByRole('button', { name: 'Fortsetzen', exact: true }).click();
   });
 
   await check('Ankommen: Eintrag im Reisebuch, danach geht es von dort weiter', async () => {
@@ -93,10 +95,11 @@ export default async function ({ browser, BASE }) {
     await page.getByRole('heading', { name: 'Angekommen in New York' }).waitFor();
     await sleep(2500);
     await shotSettled(page, '47-reise-angekommen');
+    await fits(page, 'Reise angekommen');
     await page.getByRole('button', { name: 'Weiterfliegen' }).click();
     await page.locator('.route-pick .row').filter({ hasText: 'New York' }).waitFor();
     const book = (await stored(page, 'reise')).data;
-    assert(!book.trip && book.past.length === 1 && book.past[0].to.name === 'New York', JSON.stringify(book.past));
+    assert(!book.trip && book.past.length === 1 && book.past[0].to === 'New York', JSON.stringify(book.past));
   });
 
   await check('Globus und Karte: Finger, Maus und Tastatur, Auskunft zum angetippten Ort', async () => {

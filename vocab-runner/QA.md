@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 24.12.2026, Version 4.2.0
+**Stand:** 24.12.2026, Version 5.1.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 27 Dateien) | 451 von 451 bestanden |
-| Build (`npm run build`) | bestanden: JS 1,43 MB (457 kB gzip), CSS 83 kB (19 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | alle 87 Prüfungen in 13 Teilen bestanden, auf zufälligen Strecken |
+| Unit-Tests (`npm test`, 30 Dateien) | 522 von 522 bestanden |
+| Build (`npm run build`) | bestanden: JS 1,63 MB (531 kB gzip), CSS 90 kB (20 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | alle 91 Prüfungen in 13 Teilen bestanden, auf zufälligen Strecken |
 
 ## Grafik
 
@@ -59,6 +59,8 @@ Tageszeit.
   mit langsamem Netz und ohne Netz).
 - [x] Entzieht das Gerät die 3D-Grafik (knapper Speicher, App im Hintergrund), pausiert der Lauf mit einer Meldung. Das
   Bild kommt von selbst zurück, Punkte und Münzen bleiben (e2e).
+- [x] Auch die Lichtwelle einer großen Combo blitzt im dunklen Tunnel nicht auf: Der Browser-Test löst sie kurz vor jeder
+  Ausfahrt absichtlich aus, die Helligkeit ändert sich von Bild zu Bild um höchstens 3 %.
 - [x] Endet eine Runde im Tunnel, steht die Figur auf dem Startbildschirm wieder im Freien (e2e).
 
 ### Bewegungen
@@ -88,6 +90,12 @@ Das erste Bild steht nach 4,2 bis 4,6 s (Niedrig) und 5,7 s (Hoch). Version 3 br
 4,1 s und 5,0 s: Fächer und Spielmodi bringen rund 100 kB mehr mit.
 
 Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
+
+Version 5 im direkten Vergleich mit 4.2 (dieselbe Strecke, gleichzeitig gemessen, Stufe Hoch): 3,53 statt 3,54 ms je Bild,
+91 statt 89 Zeichenaufrufe. Lichtwellen, Ballons, Laternen und Laufspuren kosten also praktisch nichts.
+
+Version 5.1 gegen 5.0 (kleine Bildfläche, dieselbe Umgebung, abwechselnd gemessen, 5.1 mit Ghost, 5.0 ohne): 1,02 statt
+0,88 ms je Bild. Der Ghost selbst kostet zwei Zeichenaufrufe und 27 000 Dreiecke, so viel wie eine Figur.
 
 - [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 2,5 km gemessen).
 - [x] Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Lichtschein und Lichtstrahlen, zuletzt gilt die
@@ -125,8 +133,20 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 
 - [x] Drei Seiten auf einmal hochladen, ein Foto und eine PDF: Die App liest beides wirklich, ohne nachgestellte
   Ergebnisse (e2e).
-- [x] Jede Frage lässt sich auf einen Satz des hochgeladenen Textes zurückführen. Der Satz steht beim Bearbeiten dabei
+- [x] Jede Frage lässt sich auf eine Stelle des hochgeladenen Textes zurückführen. Sie steht beim Bearbeiten dabei
   (Unit-Tests und e2e).
+- [x] Gliederung, Definitionen, Daten, Ursachen, Abläufe, Vergleiche, Aufzählungen, Merkpaare und Tabellen werden erkannt
+  (Unit-Tests mit acht Texten aus Geschichte, Biologie, Chemie und Geografie).
+- [x] Jede Frage hat drei verschiedene Antworten, genau eine richtige und zwei plausible aus demselben Stoff. Fragen, die ihre
+  Lösung verraten oder doppelt sind, fallen weg (Unit-Tests über alle erzeugten Fragen).
+- [x] Falsche Antworten kommen zuerst aus dem Material. Reicht es nicht, ergänzt die App Begriffe aus dem Fach, zu dem der
+  Text gehört, auch wenn ein anderes gewählt ist (Unit-Tests).
+- [x] Die richtige Antwort liegt zufällig und gleich oft links, in der Mitte und rechts, nie nach festem Muster (Unit-Test).
+- [x] Abdeckung: Jedes Thema zeigt gefundene und abgefragte Inhalte und nennt die fehlenden. Schlecht lesbare Stellen stehen
+  dabei (Unit-Tests und e2e).
+- [x] Test zusammenstellen: vier Längen, vier Schwierigkeiten, Themen, Vorschau und Änderungen vor dem Start (Unit-Tests und
+  e2e).
+- [x] Auswertung nach dem Test: Stärken, Lücken, Übungsvorschläge und je Thema das Ergebnis (e2e).
 - [x] Fragen ändern, abwählen und eigene ergänzen. Alles bleibt nach dem Neuladen (e2e).
 - [x] Lauf, Prüfung und alle anderen Modi mit eigenem Material (Unit-Tests, Lauf auch e2e).
 - [x] Nichts wird übertragen: Der Test zeichnet jede Netzanfrage auf, während Seiten gelesen werden. Es gibt keine, die
@@ -134,8 +154,9 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 - [x] Ohne Netz: Seite neu laden, Foto und PDF lesen (e2e, nachdem die Modelle einmal geladen waren).
 - [x] Zeittafeln, Glossare, Lebensdaten, Abkürzungen und Silbentrennung am Zeilenende werden verstanden. Arbeitsaufträge
   und Bruchstücke ergeben keine Fragen (Unit-Tests).
-- [ ] Grenze: Die Fragen entstehen nach Regeln, nicht durch Verstehen. Verschachtelte Sätze, Tabellen und Stichpunkte
-  ergeben wenige oder schiefe Fragen. Deshalb steht die Durchsicht vor dem Spielen.
+- [ ] Grenze: Die Fragen entstehen nach Regeln, nicht durch Verstehen. Verschachtelte Sätze und lose Stichpunkte ergeben
+  wenige oder schiefe Fragen, Bilder und Diagramme gar keine. Deshalb steht die Durchsicht vor dem Spielen.
+- [ ] Grenze: Die Abdeckung misst nur, was die App im Text gefunden hat. Überlesene Inhalte kann sie nicht melden.
 - [ ] Offen: echte Schulbuchseiten mit der Handykamera. Geprüft wurde mit selbst erzeugten Seiten.
 
 ## Spielmodi
@@ -218,7 +239,7 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 
 ### Power-ups
 
-- [x] Alle vier Arten lassen sich einsammeln, wirken und erscheinen unten links mit Symbol und Restzeit (e2e).
+- [x] Alle fünf Arten lassen sich einsammeln, wirken und erscheinen unten links mit Symbol und Restzeit (e2e).
 - [x] Sie laufen nach der angegebenen Zeit ab. Erneutes Einsammeln startet die Zeit neu (Unit-Tests, Ablauf auch e2e).
 - [x] Magnet holt Münzen aus allen Spuren, aber nur bis zur festgelegten Entfernung (Unit-Tests).
 - [x] Schild fängt genau einen Aufprall ab und verschwindet dann (Unit-Test und e2e).
@@ -227,10 +248,50 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
   genauso viel Zeit zum Lesen wie sonst (Unit-Tests).
 - [x] Power-ups liegen regelmäßig auf dem freien Weg, nie hinter einem Hindernis (Unit-Test).
 
-### Combos und Zeitlupe
+### Hammer und Kisten
 
-- [x] Bonus bei 3, 5 und 10 richtigen Antworten in Folge, danach alle 5 (Unit-Test, erste Stufe auch e2e).
-- [x] Eine falsche Antwort setzt die Serie zurück, ein Sturz nicht (Unit-Tests, Rücksetzen auch e2e).
+- [x] Ohne Hammer kosten Kisten ein Leben wie jedes Hindernis, mit Hammer zerspringen sie und bringen Münzen und Punkte
+  (Unit-Tests und e2e).
+- [x] Straßenbahnen, Schranken und Balken bleiben auch mit Hammer hart (Unit-Tests und e2e).
+- [x] Die Wirkung endet nach der angezeigten Zeit. Hinter einem Hammer stehen mehr Kisten neben dem Weg als sonst, der Weg
+  bleibt ohne Hammer schaffbar (Unit-Tests).
+- [x] Splitter kommen aus einem festen Vorrat: Auch nach vierzig Kisten am Stück wächst die Szene nicht (e2e).
+
+### Ghost Runner
+
+- [x] Der Ghost läuft auf derselben Strecke zur selben Zeit wie aufgenommen: höchstens 5 cm Abweichung in Laufrichtung (e2e,
+  Bild für Bild verglichen). Auf fünfzig weiteren Strecken gilt dasselbe, Spurwechsel aus einer
+  Zeitlupe führt er höchstens 0,1 s später aus (Unit-Test).
+- [x] Er stößt nirgends an, hält nicht auf und kostet nie ein Leben, auch wenn beide ineinander laufen (e2e, mehrere hundert
+  Bilder).
+- [x] Die Strecke bleibt dieselbe bei Stürzen, Turbo, anderer Überlegungszeit und anderer Bildrate (Unit-Tests). Fokus-Modus
+  und Goldregen räumen nur weg (Unit-Test auf drei Strecken über je sieben Minuten).
+- [x] Pausen halten ihn an, eine Zeitlupe bremst ihn ebenso (Unit-Tests).
+- [x] Speichern, ersetzen, abwählen, löschen und zurückholen. Nach dem Neuladen ist alles noch da (e2e).
+- [x] Unlesbare Aufnahmen werden aussortiert, Aufnahmen von umgebauten Strecken als solche angezeigt (Unit-Tests).
+
+### Kamera und knappes Ausweichen
+
+- [x] Bei Sprung, Rutschen und Spurwechsel bleibt die Figur gut im Bild: höchstens auf halbem Weg zum Rand (e2e).
+- [x] Die Kamera ruckt nicht: Die Ferne ändert ihr Tempo im Bild um höchstens 0,5 % der halben Breite je Bild (e2e).
+- [x] Die Zeitlupe kommt nur, wenn das Ausweichen knapp war, dauert unter einer Sekunde und endet immer im vollen Tempo. Nie
+  gegen die Uhr, in der Prüfung, vor einer Frage oder zweimal kurz nacheinander (Unit-Tests und e2e).
+- [x] Beides lässt sich abschalten, ebenso die volle Menge an Splittern und Funken (e2e). „Bewegung reduzieren“ am Gerät gilt
+  ohne eigenes Zutun (e2e).
+
+### Fokus-Modus
+
+- [x] Fünf richtige Antworten füllen ihn, eine falsche kostet nur ein Feld, eine genutzte zweite Chance bringt zwei
+  (Unit-Tests, Anzeige auch e2e).
+- [x] Solange er läuft, liegt kein Hindernis voraus, Punkte zählen doppelt, die Restzeit steht da (Unit-Test und e2e).
+- [x] Fragen, Antworten und Zeit zum Lesen bleiben dieselben (Unit-Tests).
+
+### Combos, zweite Chance und Zeitlupe
+
+- [x] Bonus bei 2, 5, 10 und 15 richtigen Antworten in Folge, danach alle 5 (Unit-Test, erste Stufe auch e2e).
+- [x] Goldregen bei 15: Münzen auf allen Spuren, kein Hindernis dazwischen, vor dem nächsten Tor zu Ende (Unit-Test).
+- [x] Eine falsche Antwort unterbricht die Serie, ein Sturz nicht. Die Frage kommt nach zwei bis drei anderen genau einmal
+  wieder, richtig beantwortet bringt sie die Serie zurück (Unit-Tests und e2e).
 - [x] Zeitlupe bei 10, 20 und 30 in Folge, danach nur noch alle 50. Jede Stufe ist größer als die vorige (Unit-Tests).
 - [x] In der Zeitlupe lässt sich normal steuern: Ein Spurwechsel dauert 0,18 s statt 0,13 s. Danach läuft das Spiel im
   normalen Tempo weiter, und die nächste Frage zählt richtig (e2e und Unit-Tests).
@@ -239,9 +300,12 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 
 - [x] Freischalten mit Münzen: zu teure Figuren bleiben gesperrt, der Preis wird abgezogen (e2e).
 - [x] Die gewählte Figur läuft, springt und rutscht im Spiel und ist nach dem Neuladen noch gewählt (e2e).
+- [x] Lernziele: Bedingungen, fehlende Schritte, einmalige Münzen, bleiben erhalten (Unit-Tests).
+- [x] Laufspuren: Bedingung und Stand sichtbar, nur verdiente lassen sich wählen, die Wahl bleibt (Unit-Tests und e2e).
+- [x] Pausenhinweis erst nach 20 Minuten am Stück (Unit-Test).
 - [x] Level, Lerntage, Entwicklung über Tage und Wochen und schwierige Themen stimmen, auch über die Umstellung auf
   Sommerzeit hinweg (Unit-Tests).
-- [x] 38 Erfolge: Name, Beschreibung, eigenes Symbol, Bedingung und Belohnung sind vollständig, alle sind erreichbar
+- [x] 45 Erfolge: Name, Beschreibung, eigenes Symbol, Bedingung und Belohnung sind vollständig, alle sind erreichbar
   (Unit-Test).
 - [x] Erfolge werden schon während der Runde freigeschaltet, genau einmal belohnt und sind nach dem Neuladen noch da
   (Unit-Test und e2e).
@@ -290,10 +354,33 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Start und Figurenauswahl bei 320 × 568, 390 × 844, 768 × 1024, 844 × 390 und 1280 × 720: Die Figur steht ganz im
   freien Teil des Bildes, auch beim Springen. Alle Knöpfe sind erreichbar (e2e).
 - [x] Meldungen im Spiel verdecken weder einander noch die Figur, auch wenn alles gleichzeitig erscheint: vier
-  Power-ups, Combo, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
-- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 17 Seiten in drei Größen, Startseite in allen
-  Spielmodi).
+  Power-ups und Fokus-Modus, Combo, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
+- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 19 Seiten in drei Größen, Startseite in allen
+  Spielmodi, dazu Lernreise unterwegs und am Ziel, Timer und Auswertung mit Ghost).
 - [x] Helle und dunkle Darstellung (e2e).
+
+## Lernreise
+
+- [x] Orte suchen, Entfernung und Flugzeit: Berlin–New York ergibt 6.380 km und etwa 8 h (e2e, weitere Strecken in Unit-Tests).
+- [x] Runden und Lernuhr bringen die Reise weiter, auch über mehrere Tage und nach dem Neuladen. Jede Etappe wird genau einmal
+  gestempelt, Pausen zählen nicht (Unit-Tests und e2e mit vorgestellter Uhr).
+- [x] Pausieren, fortsetzen, anpassen, abbrechen, ankommen und von dort weiterfliegen (e2e).
+- [x] Globus und Karte: Wischen, Aufziehen mit zwei Fingern, Maus, Mausrad, Pfeiltasten und Knöpfe (e2e).
+- [x] Nach dem ersten Besuch auch ohne Netz da. Fehlt die Karte, steht das dort, mit einem Knopf für den nächsten Versuch (e2e).
+- [x] Kein Kartendienst, keine Anfrage an fremde Adressen (e2e, jede Anfrage geprüft).
+
+## Eiswürfel-Timer
+
+- [x] Gewürfelt wird genau einmal, beim Start. Die Dauer liegt immer im gewählten Bereich und bleibt nach dem Neuladen
+  dieselbe (Unit-Tests und e2e).
+- [x] Das Eis schmilzt im Verhältnis zur vergangenen Zeit. Gemessen an der Oberkante im Bild: 18, 25, 37 und 49 % Abstand nach 8,
+  35, 70 und 93 % der Zeit (e2e).
+- [x] Nach Tab-Wechsel, Neuladen und Stunden in der Pause stimmt die Restzeit (Unit-Tests und e2e).
+- [x] Im Spiel verdeckt der kleine Würfel keine Anzeige, Wischen über ihm steuert weiter die Figur, und die große Ansicht lässt
+  keine Eingabe durch (e2e).
+- [x] Zeit um: Hinweis am Rand, Klang nur bei eingeschaltetem Ton, das Spiel läuft weiter (e2e).
+- [ ] Offen: Ist die Seite ganz geschlossen oder das Handy gesperrt, kann eine Website ohne Server kein Signal geben. Der
+  Hinweis erscheint dann beim nächsten Öffnen.
 
 ## Vokabeln
 
@@ -310,6 +397,14 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Änderungen werden sofort gespeichert, nicht erst nach einer Wartezeit.
 - [x] Spielstände aus Version 1, 2 und 3 bleiben vollständig erhalten. Beschädigte Werte führen nie zu einem kaputten Profil
   (Unit-Tests).
+- [x] Umstieg von der veröffentlichten 4.2.0 auf 5.0.0 mit einem dort erspielten Stand samt eigenem Material: Alle
+  gespeicherten Felder sind gleich, das alte Material lässt sich weiter spielen (mit beiden fertigen Versionen im Browser
+  geprüft).
+- [x] Umstieg von der veröffentlichten 5.0.0 auf 5.1.0 mit einem dort erspielten Stand samt eigenem Material: Alle gespeicherten
+  Felder sind gleich, der alte Stand liegt zusätzlich unverändert als Kopie bereit (mit beiden fertigen Versionen im Browser
+  geprüft).
+- [x] Beschädigte Einträge halten die App nicht auf: Alles andere lädt, das Unlesbare wird beiseitegelegt und lässt sich in den
+  Einstellungen als Datei speichern (Unit-Tests und e2e).
 - [x] Umstieg von 3.0.0 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
   Einstellungen sind Feld für Feld gleich. Die neue Version erscheint schon beim ersten Öffnen (mit beiden fertigen
   Versionen im Browser geprüft).
@@ -349,14 +444,14 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 ## Plattform und Veröffentlichung
 
 - [x] Die App läuft unter einem Unterpfad (`/pult/vocab-runner/`), alle Pfade sind relativ (e2e).
-- [x] Start ohne Netz über den Service Worker (e2e). Beim ersten Besuch werden 4,9 MB für beide Welten vorgeladen,
+- [x] Start ohne Netz über den Service Worker (e2e). Beim ersten Besuch werden 5,1 MB für beide Welten vorgeladen,
   weitere Figuren und PDF.js erst, wenn man sie braucht.
 - [x] Eine neue Version erscheint beim nächsten Öffnen, und die App tauscht ihre gespeicherten Dateien sofort aus (e2e).
 - [x] Über `http://` geöffnet: Beim ersten Besuch wechselt die App auf `https://`, wenn es dort erreichbar ist.
   Vorhandene Spielstände bleiben, wo sie sind (e2e).
 - [x] Die ganze Website (Pult und Vocab Runner) lokal unter ihrem echten Namen nachgestellt: Beide Apps öffnen sich,
   alle Dateien sind da, Spielstände bleiben, und keine App stört die Daten der anderen.
-- [x] Ältere Browser: im echten Chromium 93 von 2021 gespielt (Version 4 in niedriger Grafikstufe). Start, Lauf, Fragen, Tore
+- [x] Ältere Browser: im echten Chromium 93 von 2021 gespielt (Version 5 in niedriger Grafikstufe, mit Text einfügen, Test und Auswertung). Start, Lauf, Fragen, Tore
   und alle neuen Seiten funktionieren ohne Fehler. Dort fehlen ähnlich viele neuere Funktionen wie auf einem iPhone mit
   iOS 15.
 - [x] Damit das so bleibt, läuft das Spiel im Browser-Test ohne Hintergrund-Worker und ohne neuere Funktionen (e2e). Ein
@@ -364,6 +459,26 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 5.1 gefundene und behobene Fehler
+
+- Im Fokus-Modus wurde die Strecke anders ausgewürfelt als ohne ihn. Ghost und eigener Lauf hätten danach verschiedene
+  Hindernisse gehabt, ebenso die beiden Seiten eines Duells. Jetzt räumt er nur weg.
+- Der Blick der Kamera sprang beim Spurwechsel mit der Seitengeschwindigkeit der Figur. Jetzt läuft er weich an und aus.
+- War ein Teil des Speichers unlesbar, meldete die App das bei jedem Start neu, und ein zweiter Schaden überschrieb die Kopie
+  des ersten.
+- Der kleine Eiswürfel lag über den Steuerungshinweisen, und Meldungen am unteren Rand verdeckten den Abstand zum Ghost.
+
+## In Version 5 gefundene und behobene Fehler
+
+- Falsch beantwortete Fragen konnten schon nach einer einzigen anderen wiederkommen, und dasselbe Wort danach gleich noch
+  einmal. Jetzt liegen immer zwei bis drei andere dazwischen, solange es genug Fragen gibt.
+- Lag ein Text unter dem falschen Fach, kamen falsche Antworten aus diesem: „Antikörper“ in einem Klimatext.
+- Die neue Lichtwelle ließ das Bild im Tunnel von einem Bild zum nächsten um bis zu 15 % heller werden. Gefunden vom
+  Tunneltest, bevor es veröffentlicht war.
+- Material mit Kopfzeile („Name: ____ Datum: ____“) hieß nach dem Datum statt nach seiner Überschrift.
+- Tabellen in PDFs und auf Fotos wurden zeilenweise zu Sätzen zusammengezogen und ergaben unsinnige Fragen.
+- Themen aus eigenem Material ließen sich in der Statistik nur mit dem ganzen Material üben, nicht einzeln.
 
 ## In Version 4.2 gefundene und behobene Fehler
 

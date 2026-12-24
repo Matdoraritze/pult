@@ -117,6 +117,13 @@ export class Spawner {
   private nextPowerS: number;
   /** Bis hier stehen mehr Kisten als sonst: Kurz davor lag ein Hammer. */
   private cratesUntil = -1;
+  /**
+   * Fokus-Modus: Neue Reihen bestehen nur aus Münzen. Gewürfelt wird trotzdem wie immer, damit die Strecke danach dieselbe
+   * bleibt – für den Ghost und fürs Duell.
+   */
+  calm = false;
+  /** Zuletzt gewürfelte Hindernisse, auch wenn sie inzwischen weggeräumt sind */
+  private lately: { lane: number; s: number }[] = [];
   readonly keepPath: boolean;
   readonly withPowers: boolean;
   readonly withKeys: boolean;
@@ -172,9 +179,19 @@ export class Spawner {
     return out;
   }
 
+  /** Goldregen: Münzen in Wellen auf allen drei Spuren. Der Abschnitt wird frei geräumt (Ergebnis: entfernte Hindernisse). */
+  goldRain(s0: number, s1: number, playerS: number, spacing: number): Obstacle[] {
+    const gone = this.clear(s0 - 2, s1 + 4, playerS);
+    this.coins = this.coins.filter((c) => c.taken || c.s < s0 - 1 || c.s > s1 + 1);
+    for (let i = 0; s0 + i * spacing <= s1; i++)
+      for (const lane of [0, 1, 2]) this.coins.push({ id: this.nextId++, s: s0 + i * spacing, lane, y: COIN_Y + 0.28 * (1 + Math.sin(i * 0.75 + lane * 1.4)), taken: false, bonus: true });
+    return gone;
+  }
+
   private place(kind: ObstacleKind, lane: number, s: number, len = SPEC[kind].len, k = 0): Obstacle {
     const o: Obstacle = { id: this.nextId++, kind, lane, s, len, k, variant: Math.floor(this.rng() * 4), hit: false };
     this.obstacles.push(o);
+    this.lately.push({ lane, s });
     return o;
   }
 
@@ -192,6 +209,8 @@ export class Spawner {
   private row() {
     const { rng, ctx } = this;
     const s0 = this.frontier;
+    const first = this.nextId;
+    this.lately = this.lately.filter((o) => o.s > s0 - 1);
     const v = ctx.speedAt(s0);
     const d = ctx.difficultyAt(s0);
     const gapT = lerp(1.3, 0.85, d) + rng() * lerp(0.45, 0.25, d);
@@ -312,8 +331,15 @@ export class Spawner {
     }
     // gelegentlich eine Münzreihe in einer freien Nachbarspur
     if (!wall && rng() < 0.18) {
-      const free = others.filter((l) => this.blockedUntil[l] < s0 && this.keepClearUntil[l] < s0 && !this.obstacles.some((o) => o.lane === l && o.s > s0 - 1 && o.s < s + 1));
+      const free = others.filter((l) => this.blockedUntil[l] < s0 && this.keepClearUntil[l] < s0 && !this.lately.some((o) => o.lane === l && o.s < s + 1));
       if (free.length) this.trail(free[Math.floor(rng() * free.length)], s0 + 3, s - 3);
+    }
+
+    if (this.calm) {
+      this.obstacles = this.obstacles.filter((o) => o.id < first);
+      this.coins = this.coins.filter((c) => c.id < first);
+      this.trail(lane, trailFrom, s - 1);
+      action = 'none';
     }
 
     this.path.push({ s, lane, action });

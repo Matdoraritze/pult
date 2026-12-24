@@ -150,6 +150,8 @@ export interface PageResult {
   text: string;
   /** Anteil unsicher gelesener Zeilen, 0–1 */
   unsure: number;
+  /** diese Zeilen im Wortlaut */
+  doubt: string[];
   engine: Engine;
 }
 
@@ -157,8 +159,8 @@ export interface PageResult {
 export async function scanPage(photo: Photo, o: ReadOptions = {}): Promise<PageResult> {
   const { lines, engine } = await readLines(photo, tesseractLangs('de', 'de'), o);
   const real = lines.filter((l) => /\p{L}{2}/u.test(l.text));
-  const low = real.filter((l) => l.conf < unsureBelow(engine)).length;
-  return { text: spaceOut(unhyphen(readingOrder(segmentsOf(lines, 1.6)))), unsure: real.length ? low / real.length : 0, engine };
+  const low = real.filter((l) => l.conf < unsureBelow(engine));
+  return { text: spaceOut(unhyphen(readingOrder(segmentsOf(lines, 1.6)))), unsure: real.length ? low.length / real.length : 0, doubt: low.map((l) => spaceOut(l.text.trim())), engine };
 }
 
 const aborted = () => Object.assign(new Error('abgebrochen'), { code: 'aborted' });

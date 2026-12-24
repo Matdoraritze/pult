@@ -10,7 +10,30 @@ export interface TopicStats {
   /** die letzten Antworten als „1“ und „0“, neueste zuletzt (höchstens 30) */
   recent: string;
   last: number;
+  /** an so vielen verschiedenen Tagen geübt (ältere Stände: fehlt) */
+  days?: number;
+  /** höchstes erreichtes Lernziel – bleibt, auch wenn es später einmal hakt */
+  goal?: GoalStage;
 }
+
+/** Lernziele je Thema */
+export type GoalStage = 0 | 1 | 2 | 3;
+export interface GoalDef {
+  stage: 1 | 2 | 3;
+  name: string;
+  /** Bedingung in einem Satz */
+  how: string;
+  seen: number;
+  /** nötiger Anteil der letzten zwölf Antworten */
+  rate: number;
+  days: number;
+  coins: number;
+}
+export const GOALS: readonly GoalDef[] = [
+  { stage: 1, name: 'Geübt', how: '8 Fragen beantwortet', seen: 8, rate: 0, days: 1, coins: 20 },
+  { stage: 2, name: 'Sicher', how: '12 Fragen beantwortet, von den letzten 12 mindestens 9 richtig', seen: 12, rate: 0.75, days: 1, coins: 50 },
+  { stage: 3, name: 'Gemeistert', how: '24 Fragen an mindestens 2 Tagen, von den letzten 12 mindestens 11 richtig', seen: 24, rate: 0.9, days: 2, coins: 100 },
+];
 
 /** Bilanz eines Tages. */
 export interface DayStats {
@@ -73,26 +96,54 @@ export function spans(days: readonly DayStats[], now: number, unit: 'day' | 'wee
   return out;
 }
 
-/** Tage in Folge mit mindestens einer Antwort (heute oder gestern endend). */
-export function dayStreak(days: readonly DayStats[], now: number): number {
-  const have = new Set(days.filter((d) => d.correct + d.wrong > 0).map((d) => d.day));
-  const at = new Date(now);
-  at.setHours(12, 0, 0, 0);
-  if (!have.has(dayKey(at.getTime()))) at.setDate(at.getDate() - 1);
-  let n = 0;
-  while (have.has(dayKey(at.getTime()))) {
-    n++;
-    at.setDate(at.getDate() - 1);
-  }
-  return n;
-}
+/** Lerntage: Tage mit mindestens einer Antwort. Es zählt jeder Tag, nicht die Folge – eine Pause kostet nichts. */
+export const learnDays = (days: readonly DayStats[]) => days.filter((d) => d.correct + d.wrong > 0).length;
+
+/** Welche der letzten sieben Tage Lerntage waren (heute zuletzt) */
+export const lastWeek = (days: readonly DayStats[], now: number) => spans(days, now, 'day', 7).map((d) => d.correct + d.wrong > 0);
 
 export function updateTopic(prev: TopicStats | undefined, correct: boolean, level: Level, now: number): TopicStats {
   const p = prev ?? { seen: 0, correct: 0, skill: 0.4, recent: '', last: 0 };
   // Eine schwere richtige Antwort hebt den Stand stärker, eine leichte falsche senkt ihn stärker
   const goal = correct ? [0.78, 0.92, 1][level - 1] : [0, 0.12, 0.3][level - 1];
-  return { seen: p.seen + 1, correct: p.correct + (correct ? 1 : 0), skill: p.skill + (goal - p.skill) * 0.14, recent: (p.recent + (correct ? '1' : '0')).slice(-30), last: now };
+  const next: TopicStats = {
+    seen: p.seen + 1,
+    correct: p.correct + (correct ? 1 : 0),
+    skill: p.skill + (goal - p.skill) * 0.14,
+    recent: (p.recent + (correct ? '1' : '0')).slice(-30),
+    last: now,
+    days: !p.seen ? 1 : (p.days ?? 1) + (dayKey(p.last) === dayKey(now) ? 0 : 1),
+  };
+  const reached = Math.max(p.goal ?? 0, ...GOALS.filter((g) => meets(next, g)).map((g) => g.stage)) as GoalStage;
+  return reached ? { ...next, goal: reached } : next;
 }
+
+/** Trefferquote der letzten zwölf Antworten – danach richten sich die Lernziele. */
+export const latestRate = (t: TopicStats) => recentRate({ ...t, recent: t.recent.slice(-12) });
+
+const meets = (t: TopicStats, g: GoalDef) => t.seen >= g.seen && (t.days ?? 1) >= g.days && latestRate(t) >= g.rate;
+
+/** Nächstes Lernziel eines Themas: was noch fehlt, in Worten, und der Fortschritt 0–1 (null = alles erreicht). */
+export function nextGoal(t: TopicStats): { goal: GoalDef; left: string; fraction: number } | null {
+  const goal = GOALS.find((g) => g.stage > (t.goal ?? 0));
+  if (!goal) return null;
+  const answers = goal.seen - t.seen;
+  const right = Math.ceil(goal.rate * 12) - [...t.recent.slice(-12)].filter((c) => c === '1').length;
+  const parts = [goal.seen ? Math.min(1, t.seen / goal.seen) : 1, goal.rate ? Math.min(1, latestRate(t) / goal.rate) : 1, Math.min(1, (t.days ?? 1) / goal.days)];
+  const left = answers > 0 ? `noch ${answers} ${answers === 1 ? 'Frage' : 'Fragen'}` : right > 0 && latestRate(t) < goal.rate ? `zuletzt ${12 - Math.ceil(goal.rate * 12) + right} von 12 falsch, höchstens ${12 - Math.ceil(goal.rate * 12)} dürfen es sein` : (t.days ?? 1) < goal.days ? 'an einem anderen Tag noch einmal üben' : 'fast geschafft';
+  return { goal, left, fraction: parts.reduce((a, b) => a * b, 1) };
+}
+
+/** Lernziele, die zwischen zwei Ständen dazugekommen sind */
+export function goalsBetween(before: Readonly<Record<string, TopicStats>>, after: Readonly<Record<string, TopicStats>>): { id: string; goal: GoalDef; coins: number }[] {
+  return Object.entries(after).flatMap(([id, t]) => {
+    const from = before[id]?.goal ?? 0;
+    const to = t.goal ?? 0;
+    return to > from ? [{ id, goal: GOALS[to - 1], coins: goalCoins(from, to) }] : [];
+  });
+}
+/** Münzen für alle Ziele oberhalb von `from` bis einschließlich `to` */
+export const goalCoins = (from: number, to: number) => GOALS.filter((g) => g.stage > from && g.stage <= to).reduce((n, g) => n + g.coins, 0);
 
 /** Themen, die noch Übung brauchen: genug Antworten und trotzdem oft daneben; schwächste zuerst. */
 export function weakTopics(topics: Readonly<Record<string, TopicStats>>, max = 5): { id: string; stats: TopicStats }[] {
@@ -113,6 +164,11 @@ export function recentRate(t: TopicStats): number {
 export const XP_BY_LEVEL: Record<Level, number> = { 1: 10, 2: 13, 3: 17 };
 /** Auch eine falsche Antwort ist Übung. */
 export const XP_WRONG = 2;
+
+/** Etwas richtig, das beim letzten Mal noch falsch war: Das ist der wichtigste Schritt beim Lernen. */
+export const XP_FIXED = 8;
+/** Dranbleiben: für zehn und für zwanzig Antworten in einer Runde – mehr gibt es dafür bewusst nicht. */
+export const stayXp = (answers: number) => (answers >= 20 ? 30 : answers >= 10 ? 15 : 0);
 
 /** Erfahrung für eine Antwort; Serien geben bis zu 10 Punkte extra. */
 export function xpForAnswer(correct: boolean, level: Level, streak: number): number {

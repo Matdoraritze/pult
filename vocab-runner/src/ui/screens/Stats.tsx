@@ -3,17 +3,21 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { characterById } from '../../game/characters';
 import { softHyphens } from '../../game/view/silben';
 import { SUBJECTS } from '../../lernen/faecher';
-import { chooseTopic, topicName } from '../../lernen/runde';
-import { dayStreak, levelInfo, recentRate, spans, weakTopics, type TopicStats } from '../../lernen/stand';
+import { parseMaterialTopic } from '../../lernen/material';
+import { chooseTopic, contentOf, topicName, topicPractice } from '../../lernen/runde';
+import { GOALS, lastWeek, latestRate, learnDays, levelInfo, nextGoal, recentRate, spans, weakTopics, type Span, type TopicStats } from '../../lernen/stand';
+import { subject } from '../../lernen/faecher';
 import type { SubjectId } from '../../lernen/typen';
-import { TIME_CHOICES } from '../../modi/modi';
+import { setPractice } from '../../modi/plan';
+import { TIME_CHOICES, mode as modeDef } from '../../modi/modi';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
 import { isMastered } from '../../vocab/srs';
-import { resetStats, useStore } from '../../vocab/store';
+import { getState, resetStats, useStore } from '../../vocab/store';
 import { answerKey } from '../../vocab/text';
-import { IconChevron, IconFlame, IconTrophy } from '../icons';
+import { IconChevron, IconTrophy } from '../icons';
 import { Confirm, Screen, Segmented, num, plural } from '../kit';
 import { Avatar } from '../parts/Avatar';
+import { GoalMark } from '../parts/Lernziel';
 import { LevelRing } from '../parts/Level';
 import { back, go } from '../router';
 import { SubjectTile } from '../symbole';
@@ -34,14 +38,25 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-const practise = (id: string) => {
-  if (chooseTopic(id)) go({ name: 'play' });
+/** Genau dieses Thema üben; bei eigenem Material nur die Fragen aus dem Abschnitt. */
+const practise = async (id: string) => {
+  if (!chooseTopic(id)) return;
+  if (parseMaterialTopic(id)?.section) {
+    const content = contentOf(getState().profile.choice);
+    const list = await topicPractice(content, [id]);
+    if (list.length) {
+      setPractice(content, list, topicName(id)!.name);
+      return go({ name: 'play', what: { kind: 'practice' } });
+    }
+  }
+  go({ name: 'play' });
 };
 
-type Unit = 'day' | 'week';
+type Unit = 'day' | 'week' | 'run';
 const UNITS: { value: Unit; label: string }[] = [
   { value: 'day', label: '14 Tage' },
   { value: 'week', label: '12 Wochen' },
+  { value: 'run', label: 'Runden' },
 ];
 
 /** Runde Obergrenze für die Achse: 10, 20, 50, 100 … */
@@ -49,15 +64,28 @@ function niceMax(n: number): number {
   for (let step = 10; ; step *= 10) for (const f of [1, 2, 3, 4, 5, 6, 8]) if (step * f >= n) return step * f;
 }
 
-/** Richtige Antworten je Tag oder Woche als Säulen. Antippen, Zeigen oder Pfeiltasten zeigen die genauen Zahlen. */
+/** So viele Runden zeigt die Entwicklung */
+const LAST_RUNS = 12;
+
+/** Richtige Antworten je Tag oder Woche als Säulen, bei Runden der Anteil richtiger Antworten. Antippen, Zeigen oder Pfeiltasten zeigen die genauen Zahlen. */
 function Development() {
   const days = useStore((s) => s.profile.days);
   const [unit, setUnit] = useState<Unit>('day');
   const [pick, setPick] = useState<number | null>(null);
   const now = Date.now();
-  const count = unit === 'day' ? 14 : 12;
-  const list = useMemo(() => spans(days, now, unit, count), [days, unit]);
-  const top = niceMax(Math.max(...list.map((s) => s.correct)));
+  const runs = useStore((s) => s.profile.runs);
+  const byRun = unit === 'run';
+  const list: Span[] = useMemo(() => (unit === 'run' ? runs.slice(-LAST_RUNS).map((r) => ({ from: r.at, to: r.at, correct: r.correct, wrong: r.wrong, xp: 0 })) : spans(days, now, unit, unit === 'day' ? 14 : 12)), [days, runs, unit]);
+  const count = list.length;
+  const share = (s: Span) => s.correct / Math.max(1, s.correct + s.wrong);
+  const value = (s: Span) => (byRun ? share(s) * 100 : s.correct);
+  const top = byRun ? 100 : niceMax(Math.max(...list.map((s) => s.correct)));
+  // Runden: die neuere Hälfte gegen die ältere
+  const [older, newer] = useMemo(() => {
+    const half = Math.floor(count / 2);
+    const rate = (a: Span[]) => a.reduce((n, s) => n + s.correct, 0) / Math.max(1, a.reduce((n, s) => n + s.correct + s.wrong, 0));
+    return [rate(list.slice(0, half)), rate(list.slice(count - half))];
+  }, [list]);
   // die letzten sieben Tage gegen die sieben davor (Kalenderwochen verglichen eine halbe Woche mit einer ganzen)
   const [before, recent] = useMemo(() => {
     const d = spans(days, now, 'day', 14).map((x) => x.correct);
@@ -68,7 +96,8 @@ function Development() {
   const touch = useRef(false);
   const at = pick === null ? null : list[pick];
   const short = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
-  const long = (s: (typeof list)[number]) => (unit === 'day' ? new Date(s.from).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : `${short(s.from)} – ${short(s.to)}`);
+  const note = (i: number) => runs[runs.length - count + i];
+  const long = (s: (typeof list)[number]) => (byRun ? `${short(s.from)} · ${subject(note(list.indexOf(s)).subject).name} · ${modeDef(note(list.indexOf(s)).mode).name}` : unit === 'day' ? new Date(s.from).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : `${short(s.from)} – ${short(s.to)}`);
   const said = (s: (typeof list)[number]) => (s.correct + s.wrong ? `${num(s.correct)} von ${num(s.correct + s.wrong)} richtig` : 'nicht gespielt');
 
   return (
@@ -78,8 +107,16 @@ function Development() {
           <div aria-live="polite">
             <div class="k">{long(at)}</div>
             <div class="dev-big">
-              {num(at.correct)}
-              <small>{at.correct + at.wrong ? ` von ${num(at.correct + at.wrong)} richtig · ${num(at.xp)} EP` : ' · nicht gespielt'}</small>
+              {byRun ? percent(share(at)) : num(at.correct)}
+              <small>{byRun ? ` · ${num(at.correct)} von ${num(at.correct + at.wrong)} richtig` : at.correct + at.wrong ? ` von ${num(at.correct + at.wrong)} richtig · ${num(at.xp)} EP` : ' · nicht gespielt'}</small>
+            </div>
+          </div>
+        ) : byRun ? (
+          <div>
+            <div class="k">{count ? `Richtig in den letzten ${count} Runden` : 'Runden'}</div>
+            <div class="dev-big">
+              {count ? percent(list.reduce((n, s) => n + s.correct, 0) / list.reduce((n, s) => n + s.correct + s.wrong, 0)) : '–'}
+              <small>{count >= 4 ? (Math.abs(newer - older) < 0.02 ? ' · gleichbleibend' : newer > older ? ` · zuletzt besser: ${percent(older)} → ${percent(newer)}` : ` · zuletzt ${percent(newer)}, davor ${percent(older)}`) : ' · ab vier Runden siehst du hier, wohin es geht'}</small>
             </div>
           </div>
         ) : (
@@ -98,14 +135,14 @@ function Development() {
         <div class="dev-grid" aria-hidden="true">
           {[top, top / 2, 0].map((v) => (
             <span key={v}>
-              <i>{num(v)}</i>
+              <i>{byRun ? percent(v / 100) : num(v)}</i>
             </span>
           ))}
         </div>
-        <div class="dev-bars" role="group" aria-label={unit === 'day' ? 'Richtige Antworten je Tag' : 'Richtige Antworten je Woche'}>
+        <div class="dev-bars" role="group" aria-label={byRun ? 'Anteil richtiger Antworten je Runde' : unit === 'day' ? 'Richtige Antworten je Tag' : 'Richtige Antworten je Woche'}>
           {list.map((s, i) => (
             <button
-              key={s.from}
+              key={`${unit}${s.from}-${i}`}
               class={`dev-bar${pick === i ? ' on' : ''}${pick !== null && pick !== i ? ' off' : ''}`}
               aria-label={`${long(s)}: ${said(s)}`}
               aria-pressed={pick === i ? 'true' : 'false'}
@@ -115,10 +152,14 @@ function Development() {
               onFocus={(e) => (e.currentTarget as HTMLElement).matches(':focus-visible') && setPick(i)}
             >
               <span class="dev-slot">
-                <i style={`height:${(s.correct / top) * 100}%;--i:${i}`} />
+                <i style={`height:${(value(s) / top) * 100}%;--i:${i}`} />
               </span>
               <span class="dev-label" aria-hidden="true">
-                {unit === 'day'
+                {byRun
+                  ? i === count - 1
+                    ? 'Zuletzt'
+                    : ''
+                  : unit === 'day'
                   ? i === count - 1
                     ? 'Heute'
                     : (count - 1 - i) % 3 === 0
@@ -181,6 +222,7 @@ function SubjectList() {
       {seen.map((s) => {
         const list = by.get(s.id)!.sort((a, b) => b.stats.last - a.stats.last);
         const n = list.reduce((x, t) => x + t.stats.seen, 0);
+        const right = list.reduce((x, t) => x + t.stats.correct, 0);
         const skill = list.reduce((x, t) => x + t.stats.skill * t.stats.seen, 0) / n;
         const on = open === s.id;
         return (
@@ -193,24 +235,37 @@ function SubjectList() {
                   <span class="row-value tabular">{percent(skill)}</span>
                 </span>
                 <Meter value={skill} />
-                <span class="row-sub">{`${plural(n, 'Antwort', 'Antworten')} · ${plural(list.length, 'Thema', 'Themen')}`}</span>
+                <span class="row-sub">{`${num(right)} richtig · ${num(n - right)} falsch · ${plural(list.length, 'Thema', 'Themen')}`}</span>
               </span>
               <IconChevron class={`chev skill-chevron${on ? ' open' : ''}`} />
             </button>
             {on && (
               <ul class="skill-topics">
-                {list.map((t) => (
-                  <li key={t.id}>
-                    <span class="skill-line">
-                      <span class="skill-name">
-                        {t.name}
-                        {s.id !== 'vokabeln' && t.sub !== s.name && <small>{t.sub}</small>}
-                      </span>
-                      <span class="tabular">{percent(t.stats.skill)}</span>
-                    </span>
-                    <Meter value={t.stats.skill} />
-                  </li>
-                ))}
+                {list.map((t) => {
+                  const next = nextGoal(t.stats);
+                  // Ein erreichtes Ziel bleibt; hakt es inzwischen, sagt es die Zeile darunter
+                  const rusty = (t.stats.goal ?? 0) >= 2 && latestRate(t.stats) < 0.75;
+                  return (
+                    <li key={t.id}>
+                      <button class="topic-row" onClick={() => void practise(t.id)} aria-label={`${t.name} üben`}>
+                        <GoalMark stage={t.stats.goal ?? 0} />
+                        <span class="topic-main">
+                          <span class="skill-line">
+                            <span class="skill-name">
+                              {t.name}
+                              {s.id !== 'vokabeln' && t.sub !== s.name && <small>{t.sub}</small>}
+                            </span>
+                            <span class="tabular topic-count">{`${num(t.stats.correct)}/${num(t.stats.seen)}`}</span>
+                          </span>
+                          <small class="topic-goal">
+                            {rusty ? 'Auffrischen lohnt sich' : next ? `${t.stats.goal ? `${GOALS[t.stats.goal - 1].name} · ` : ''}bis „${next.goal.name}“ ${next.left}` : 'Gemeistert'}
+                          </small>
+                        </span>
+                        <IconChevron />
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -233,10 +288,10 @@ function WeakTopics() {
         <div class="row" key={id}>
           <SubjectTile id={t.subject} size={34} />
           <span class="row-main">
-            <span class="row-title">{softHyphens(t.name, 'de')}</span>
+            <span class="row-title">{softHyphens(t.name, 'de', 12)}</span>
             <span class="row-sub">{`${t.sub} · zuletzt ${percent(recentRate(stats))} richtig`}</span>
           </span>
-          <button class="btn btn-secondary btn-sm" onClick={() => practise(id)} aria-label={`${t.name} üben`}>
+          <button class="btn btn-secondary btn-sm" onClick={() => void practise(id)} aria-label={`${t.name} üben`}>
             Üben
           </button>
         </div>
@@ -304,7 +359,10 @@ export function Stats() {
   const answered = profile.correct + profile.wrong;
   const best = all ? profile.highscores : profile.highscores.slice(0, TOP);
   const level = levelInfo(profile.xp);
-  const streak = dayStreak(profile.days, Date.now());
+  const learned = learnDays(profile.days);
+  const week = lastWeek(profile.days, Date.now()).filter(Boolean).length;
+  const goals = Object.values(profile.topics);
+  const safe = goals.filter((t) => (t.goal ?? 0) >= 2).length;
   const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
 
   return (
@@ -326,11 +384,8 @@ export function Stats() {
         </div>
         <div class="stat-card">
           <div class="k">Lerntage</div>
-          <div class="v icon-v">
-            <IconFlame />
-            {streak}
-          </div>
-          <div class="k-sub">in Folge</div>
+          <div class="v">{num(learned)}</div>
+          <div class="k-sub">{`${week} in 7 Tagen`}</div>
         </div>
         <button class="stat-card" onClick={() => go({ name: 'trophies' })} aria-label={`${trophies} von ${ACHIEVEMENTS.length} Erfolgen. Ansehen`}>
           <div class="k">Erfolge</div>
@@ -348,8 +403,14 @@ export function Stats() {
       <h2 class="section-title">Das lohnt sich zu üben</h2>
       <WeakTopics />
 
-      <h2 class="section-title">Fächer</h2>
+      <h2 class="section-title">Fächer und Lernziele</h2>
       <SubjectList />
+      {goals.length > 0 && (
+        <p class="section-note">
+          {safe ? `${plural(safe, 'Thema', 'Themen')} mindestens „Sicher“. ` : ''}
+          {GOALS.map((g) => `„${g.name}“: ${g.how}.`).join(' ')} Erreichte Ziele bleiben.
+        </p>
+      )}
 
       <Exams />
 

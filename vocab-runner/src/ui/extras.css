@@ -27,6 +27,13 @@
   animation: chip-in 0.45s var(--ease) both;
 }
 
+/* unten ist nur Platz für eins: Solange eine Meldung dort steht, tritt der Abstand zurück */
+@media (max-aspect-ratio: 5/4) {
+  .has-toast .ghost-pill {
+    visibility: hidden;
+  }
+}
+
 .ghost-pill svg {
   width: 19px;
   height: 19px;
@@ -469,6 +476,11 @@
 }
 
 /* ------------------------------------------------------------------ Eiswürfel-Timer */
+
+/* Mit der Wochenanzeige werden es auf dem Handy zwei Zeilen: Die runden Knöpfe bleiben in der ersten */
+.home-top {
+  align-items: flex-start;
+}
 
 .home-top .home-timer {
   margin: 0 10px 0 auto;

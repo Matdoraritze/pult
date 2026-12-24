@@ -16,7 +16,9 @@ import {
   Vector3,
   type Material,
 } from 'three';
+import { smoothstep } from '../util';
 import { Batch } from './batch';
+import { buildBalloon } from './models/ballon';
 import { buildSail, buildSteamer } from './models/boats';
 import type { WorldId } from '../../modi/welten';
 import type { PropMaterials } from './props';
@@ -55,6 +57,7 @@ class Flock {
   private y = 0;
   private z = 0;
   private vx = 0;
+  private vy = 0;
   private vz = 0;
   private place: { x: number; y: number; z: number; p: number }[] = [];
 
@@ -117,6 +120,14 @@ void main() {
     this.mesh.visible = false;
   }
 
+  /** Bei einem großen Erfolg fliegt gleich vor der Kamera ein Schwarm auf. */
+  startle(dark: boolean) {
+    if (dark || this.on) return;
+    this.wait = 0;
+    this.burst = true;
+  }
+  private burst = false;
+
   update(dt: number, cam: Vector3, dark: boolean) {
     if (!this.on) {
       this.wait -= dt;
@@ -129,6 +140,17 @@ void main() {
       this.z = cam.z - 85 - Math.random() * 40;
       this.vx = -side * (5.5 + Math.random() * 3);
       this.vz = -3 - Math.random() * 6;
+      this.vy = 0;
+      if (this.burst) {
+        // aufgescheucht: vom Wegrand steil nach oben, mit der Figur nach vorn
+        this.x = side * 11;
+        this.y = 4;
+        this.z = cam.z - 40;
+        this.vx = -side * 4.5;
+        this.vz = -15;
+        this.vy = 4.2;
+        this.burst = false;
+      }
       this.place = Array.from({ length: BIRDS }, (_, i) => {
         // lockere Keilform
         const row = Math.ceil(i / 2);
@@ -138,6 +160,8 @@ void main() {
       (this.mesh.material.uniforms.uHead.value as Vector3).set(this.vx, 0, this.vz);
     }
     this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vy *= 1 - Math.min(1, dt * 0.35);
     this.z += this.vz * dt;
     if (Math.abs(this.x) > 60 || this.z > cam.z + 10) {
       this.on = false;
@@ -417,6 +441,86 @@ void main() {
   return m;
 }
 
+/** Himmelslaternen: warme Lichter, die abends weit draußen langsam aufsteigen. */
+function skyLanterns(count: number): Mesh<InstancedBufferGeometry, ShaderMaterial> {
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const seed = new Float32Array(count * 4);
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+  g.setAttribute('iSeed', new InstancedBufferAttribute(seed, 4));
+  g.instanceCount = count;
+  const m = new Mesh(
+    g,
+    register(
+      new ShaderMaterial({
+        uniforms: shared({ uGlow: { value: 0 } }),
+        transparent: true,
+        depthWrite: false,
+        blending: CustomBlending,
+        blendSrc: OneFactor,
+        blendDst: OneMinusSrcAlphaFactor,
+        vertexShader: /* glsl */ `
+${BEND_GLSL}
+uniform float uTime;
+attribute vec4 iSeed;
+varying vec2 vQ;
+varying float vA;
+const vec3 BOX = vec3(110.0, 40.0, 96.0);
+void main() {
+  // weit weg: Sie ziehen langsamer vorbei als die Straße
+  vec3 p = iSeed.xyz * BOX;
+  p.y += uTime * (0.5 + 0.35 * iSeed.w);
+  p.x += sin(uTime * 0.17 + iSeed.w * 6.28) * 3.0;
+  p.z += cameraPosition.z * 0.62;
+  vec3 o = vec3(-BOX.x * 0.5, 11.0, cameraPosition.z - 52.0 - BOX.z);
+  vec3 q = mod(p - o, BOX);
+  vec3 w = o + q;
+  // über der Strecke bleibt der Himmel frei
+  w.x += sign(w.x) * 9.0;
+  vA = smoothstep(0.0, 6.0, q.y) * smoothstep(BOX.y, BOX.y - 12.0, q.y) * smoothstep(0.0, 14.0, q.z) * smoothstep(BOX.z, BOX.z - 10.0, q.z);
+  vA *= 0.82 + 0.18 * sin(uTime * (2.0 + iSeed.x * 2.0) + iSeed.y * 30.0);
+  vec4 e = viewMatrix * vec4(bendWorld(w), 1.0);
+  vQ = position.xy;
+  e.xy += position.xy * (1.05 + 0.5 * iSeed.w);
+  gl_Position = projectionMatrix * e;
+}`,
+        fragmentShader: /* glsl */ `
+${LIGHT_GLSL}
+uniform float uGlow;
+varying vec2 vQ;
+varying float vA;
+void main() {
+  // Papierhülle: unten schmaler, von innen beleuchtet, dazu ein weicher Hof
+  vec2 q = vQ * 2.6;
+  float w = 0.62 + 0.20 * q.y;
+  float body = smoothstep(w, w - 0.14, abs(q.x)) * smoothstep(-0.95, -0.80, q.y) * smoothstep(1.02, 0.78, q.y + q.x * q.x * 0.35);
+  float hof = max(0.0, exp(-dot(vQ, vQ) * 4.5) - 0.0111);
+  float k = vA * uGlow;
+  vec3 c = mix(vec3(1.5, 0.52, 0.10), vec3(2.3, 1.35, 0.45), smoothstep(0.6, -0.9, q.y)) * body + vec3(0.65, 0.24, 0.05) * hof * 0.5;
+  if (k * (body + hof) < 0.004) discard;
+#ifdef DIRECT
+  c *= 0.6;
+#endif
+  gl_FragColor = vec4(c * (k * steadyAdd()), body * k * 0.9);
+}`,
+      }),
+    ),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 5;
+  m.visible = false;
+  return m;
+}
+
+/** Ballons: Farben der Bahnen und fester Platz am Himmel (seitlich, Höhe, Größe) */
+const BALLOONS = [
+  { tint: [0xd9503a, 0xf3e6cf, 0xe8a33a], x: -34, y: 25, size: 0.92, at: 0.1 },
+  { tint: [0x2f6fae, 0xf3e6cf, 0x58a6c9], x: 40, y: 31, size: 1.05, at: 0.62 },
+] as const;
+/** Abschnitt vor der Kamera, in dem die Ballons stehen (m) */
+const SKY = { near: 62, depth: 120 };
+
 export interface AmbientInput {
   dt: number;
   cam: Vector3;
@@ -430,6 +534,7 @@ const tmpM = new Matrix4();
 const tmpQ = new Quaternion();
 const tmpP = new Vector3();
 const tmpS = new Vector3(1, 1, 1);
+const tmpS2 = new Vector3();
 const UP = new Vector3(0, 1, 0);
 
 export class Ambient {
@@ -440,6 +545,8 @@ export class Ambient {
   private flies = butterflies(26);
   private jungle = false;
   private boats: Batch[];
+  private balloons: Batch[];
+  private lanterns = skyLanterns(30);
   private time = 0;
 
   constructor(mats: PropMaterials, motes = 130) {
@@ -451,8 +558,13 @@ export class Ambient {
       if (k.glass.ni) parts.push([k.glass.build(), mats.glass]);
       return new Batch(parts, 4);
     });
+    this.balloons = BALLOONS.map((b) => {
+      const k = new Kit(6, false);
+      buildBalloon(k, ...(b.tint as unknown as [number, number, number]));
+      return new Batch([[k.g.build(), mats.solid]], 1);
+    });
     this.flies.visible = false;
-    this.group.add(this.flock.mesh, this.motes, this.flakes, this.flies, ...this.boats.flatMap((b) => b.meshes));
+    this.group.add(this.lanterns, ...this.balloons.flatMap((b) => b.meshes), this.flock.mesh, this.motes, this.flakes, this.flies, ...this.boats.flatMap((b) => b.meshes));
   }
 
   setWorld(world: WorldId) {
@@ -464,6 +576,11 @@ export class Ambient {
   setSnow(on: boolean, amount = 1) {
     this.flakes.visible = on;
     this.flakes.geometry.instanceCount = Math.round(FLAKES * amount);
+  }
+
+  /** Großer Erfolg: Am Wegrand fliegt ein Schwarm auf. */
+  startle(dark: boolean) {
+    this.flock.startle(dark);
   }
 
   update(p: AmbientInput) {
@@ -486,5 +603,24 @@ export class Ambient {
       this.boats[kind].add(tmpM);
     }
     for (const b of this.boats) b.end();
+
+    // Ballons bei Tag und Abendlicht über der Stadt; sie ziehen viel langsamer vorbei als die Häuser
+    this.balloons.forEach((b, i) => {
+      b.begin();
+      if (!this.jungle && !p.dark && p.night < 0.6) {
+        const d = BALLOONS[i];
+        const u = (d.at * SKY.depth + p.cam.z * 0.3 + 1e6 * SKY.depth) % SKY.depth;
+        // Rand weich: Sie sinken aus dem Dunst heran und steigen darüber hinweg
+        const near = u / SKY.depth;
+        const z = p.cam.z - SKY.near - SKY.depth + u;
+        tmpQ.setFromAxisAngle(UP, this.time * 0.05 + i);
+        tmpM.compose(tmpP.set(d.x * (1 + 0.25 * near) + Math.sin(this.time * 0.07 + i * 2) * 3, d.y + 34 * Math.max(0, near - 0.8) * 5 + Math.sin(this.time * 0.21 + i) * 1.2, z), tmpQ, tmpS2.setScalar(d.size * smoothstep(0, 0.12, near)));
+        b.add(tmpM);
+      }
+      b.end();
+    });
+    const glow = smoothstep(0.35, 0.9, p.night);
+    this.lanterns.visible = glow > 0.02 && !p.dark;
+    this.lanterns.material.uniforms.uGlow.value = glow;
   }
 }

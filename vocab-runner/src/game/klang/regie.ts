@@ -13,6 +13,18 @@ export function cue(sfx: Sfx, e: SimEvent, s: GameSim) {
     case 'power':
       sfx.power(e.kind);
       break;
+    case 'power-low':
+      sfx.powerLow(e.left);
+      break;
+    case 'focus':
+      sfx.focus();
+      break;
+    case 'comeback':
+      sfx.comeback();
+      break;
+    case 'gold-rain':
+      sfx.goldRain();
+      break;
     case 'power-end':
       if (!e.used) sfx.powerEnd(e.kind);
       break;
@@ -67,7 +79,7 @@ export function cue(sfx: Sfx, e: SimEvent, s: GameSim) {
     }
     case 'combo':
       // große Serien haben ihren eigenen Klang
-      if (!streakMoment(e.bonus.streak)) sfx.combo(e.bonus.level as 1 | 2 | 3);
+      if (!streakMoment(e.bonus.streak)) sfx.combo(e.bonus.level);
       break;
     case 'bump':
       sfx.bump();

@@ -1,6 +1,6 @@
 // Eiswürfel-Timer: würfeln, schmelzen, Pause, Neuladen, im Spiel, Signal am Ende. Dazu alte und beschädigte Spielstände.
 import { readFileSync } from 'node:fs';
-import { PHONE, assert, check, endRun, focus, info, putStored, shiftableClock, shot, shotSettled, skip, sleep, stored, swipe, until, watch, watchHosts } from '../lib.mjs';
+import { PHONE, assert, check, endRun, fits, focus, info, putStored, shiftableClock, shot, shotSettled, skip, sleep, stored, swipe, until, watch, watchHosts } from '../lib.mjs';
 
 const MIN = 60000;
 
@@ -56,6 +56,7 @@ export default async function ({ browser, BASE }) {
     assert(b.min === 35 && b.max === 36, `Bereich ${b.min}–${b.max}`);
     await page.getByRole('button', { name: '1–4 h' }).click();
     await shotSettled(page, '50-timer-einstellen');
+    await fits(page, 'Timer einstellen');
     await page.evaluate(() => {
       window.__random = Math.random;
       Math.random = () => 0.5;
@@ -80,9 +81,8 @@ export default async function ({ browser, BASE }) {
     await page.reload();
     await page.getByRole('button', { name: /angehalten/ }).click();
     assert(Math.abs((await left()) - at) < 2, `Pause zählt mit: ${at} → ${await left()}`);
-    await view.getByRole('button', { name: 'Weiter' }).click();
+    await view.getByRole('button', { name: 'Weiter', exact: true }).click();
     await until(async () => (await left()) < at - 1, 6000, 'läuft nicht weiter');
-    await pass(-(at - (await left())) * 0);
   });
 
   await check('Das Eis schmilzt mit der Zeit', async () => {
@@ -93,7 +93,10 @@ export default async function ({ browser, BASE }) {
       await pass(((await left()) - want) * 1000);
       await sleep(1100);
       tops.push(await iceTop());
-      if (share === 0.35) await shot(page, '51-timer-gross');
+      if (share === 0.35) {
+        await shot(page, '51-timer-gross');
+        await fits(page, 'Timer groß');
+      }
     }
     for (let i = 1; i < tops.length; i++) assert(tops[i] > tops[i - 1] + 0.02, `wird nicht kleiner: ${tops.map((v) => v.toFixed(2)).join(' ')}`);
     return `Oberkante ${tops.map((v) => `${(v * 100).toFixed(0)} %`).join(' → ')}`;

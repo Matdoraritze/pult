@@ -1,8 +1,9 @@
 // Aus der Auswahl (Fach, Modus, Etappe, Duell) wird ein Lauf: Regeln, Fragen, Ort und Vorspann.
 import type { RunRules } from '../game/config';
 import type { Question } from '../game/quiz';
-import { contentOf, createSession, drawExam, fixedSession, practiceSession, type Content } from '../lernen/runde';
+import { contentOf, createSession, drawTest, fixedSession, practiceSession, type Content } from '../lernen/runde';
 import type { QuizSession } from '../lernen/quelle';
+import { testLength, type TestLength } from '../lernen/testarten';
 import { getState } from '../vocab/store';
 import type { Tempo } from '../vocab/types';
 import { chapterOf, stageById, type Region, type Stage } from './abenteuer';
@@ -30,6 +31,9 @@ export interface Plan {
   stage?: Stage;
   duel?: Duel;
   practice?: boolean;
+  practiceTitle?: string;
+  /** Prüfung: gewählte Länge */
+  test?: TestLength;
   /** Name des Gegners */
   guardian?: string;
   /** Freier Lauf: Er wird aufgenommen und kann danach ein Ghost werden */
@@ -41,9 +45,9 @@ export interface Plan {
 }
 
 /** Fragen, die gleich geübt werden sollen (kommt von der Auswertung). */
-let practice: { content: Content; questions: Question[] } | null = null;
-export function setPractice(content: Content, questions: Question[]) {
-  practice = { content, questions };
+let practice: { content: Content; questions: Question[]; title: string } | null = null;
+export function setPractice(content: Content, questions: Question[], title = 'Fehler üben') {
+  practice = { content, questions, title };
 }
 
 /** Laufendes Duell (bleibt bis zum Verlassen der Seite). */
@@ -60,6 +64,7 @@ export const bossStrength = (wins: number) => 120 + 20 * Math.min(8, wins);
 /** Merkt sich nebenbei, welche Fragen gestellt wurden. */
 function remember(session: QuizSession, asked: Question[]): QuizSession {
   return {
+    retry: session.retry,
     get records() {
       return session.records;
     },
@@ -90,7 +95,8 @@ export async function makePlan(target: Target): Promise<Plan | null> {
       rules: { goal: n, lives: Infinity },
       interval: Math.min(8, base.interval),
       world,
-      intro: { eyebrow: 'Fehler üben', title: n === 1 ? 'Eine Frage' : `${n} Fragen`, text: 'Jede Frage kommt so lange wieder, bis du sie einmal richtig hast.' },
+      practiceTitle: practice.title,
+      intro: { eyebrow: practice.title, title: n === 1 ? 'Eine Frage' : `${n} Fragen`, text: 'Jede Frage kommt so lange wieder, bis du sie einmal richtig hast.' },
     };
   }
 
@@ -151,8 +157,9 @@ export async function makePlan(target: Target): Promise<Plan | null> {
   const m = choice.mode === 'abenteuer' || choice.mode === 'duell' ? 'lauf' : choice.mode;
   const def = modeDef(m);
   if (m === 'pruefung') {
-    const questions = await drawExam(content, choice.questions, choice.level);
+    const questions = await drawTest(content, choice.test, choice.testLevel);
     if (questions.length < 3) return null;
+    const sim = choice.test === 'simulation';
     return {
       ...base,
       mode: m,
@@ -163,7 +170,12 @@ export async function makePlan(target: Target): Promise<Plan | null> {
       interval: 5,
       think: 20,
       world,
-      intro: { eyebrow: `Prüfung · ${content.title}`, title: `${questions.length} Fragen`, text: 'Ohne Hindernisse und ohne Lösungen unterwegs. Die Auswertung kommt am Ende.' },
+      test: choice.test,
+      intro: {
+        eyebrow: `${testLength(choice.test).name} · ${content.title}`,
+        title: `${questions.length} Fragen`,
+        text: sim ? 'Von leicht nach schwer. Schwere Fragen bringen mehr Punkte, die Note kommt am Ende.' : 'Ohne Hindernisse und ohne Lösungen unterwegs. Die Auswertung kommt am Ende.',
+      },
     };
   }
   const session = remember(await createSession(content, choice.level), asked);

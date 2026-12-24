@@ -43,6 +43,9 @@ export class CameraRig {
   /** 1 = Figur rutscht */
   private low = 0;
   private lowV = 0;
+  /** Blick voraus beim Spurwechsel (m), weich geführt: Die Seitengeschwindigkeit selbst springt */
+  private lead = 0;
+  private leadV = 0;
   /** Knapp ausgewichen: Stärke (0–1) und freie Seite (−1/1) */
   private near = 0;
   private nearSide = 0;
@@ -204,6 +207,7 @@ export class CameraRig {
     // Sprung: Die Kamera hebt sich mit und sinkt mit weichem An- und Auslauf wieder ab
     [this.y, this.yV] = smoothDamp(this.y, py * (this.calm ? 0.26 : 0.38), this.yV, 0.19, dt);
     [this.low, this.lowV] = smoothDamp(this.low, sliding && !this.calm ? 1 : 0, this.lowV, sliding ? 0.13 : 0.22, dt);
+    [this.lead, this.leadV] = smoothDamp(this.lead, this.calm ? 0 : clamp(this.xV * REACT.lead, -0.45, 0.45), this.leadV, 0.12, dt);
     this.near = damp(this.near, this.calm ? 0 : near, 16, dt);
     // im Menü zügig mitgehen, damit der Kopf beim Sprung nicht oben aus dem Bild läuft
     this.menuY = damp(this.menuY, py, 18, dt);
@@ -218,7 +222,7 @@ export class CameraRig {
     [this.moment, this.momentV] = smoothDamp(this.moment, this.momentGoal, this.momentV, this.momentGoal ? 0.17 : 0.2, dt);
     this.momentX = damp(this.momentX, px, 9, dt);
     // dicht hinter der Figur: bei schnellen Wechseln zügiger mit, sonst liefe sie auf schmalen Handys aus dem Bild
-    this.thinkX = damp(this.thinkX, px, 14 + 44 * smoothstep(0.25, 0.9, Math.abs(px - this.thinkX)), dt);
+    this.thinkX = damp(this.thinkX, px, 24 + 36 * smoothstep(0.2, 0.9, Math.abs(px - this.thinkX)), dt);
     [this.think, this.thinkV] = smoothDamp(this.think, this.thinkTarget, this.thinkV, this.thinkTarget ? 0.36 : 0.3, dt);
     this.aside = damp(this.aside, this.cardSide ? Math.max(0, this.cardSide + 0.03 - this.boardsLeft()) : 0, 6, dt);
     const rush = this.calm ? 0 : this.rush;
@@ -237,7 +241,7 @@ export class CameraRig {
     let gx = this.x + n1 * (sh + 0.012 * rush) + this.nearSide * REACT.near.side * nk;
     let gy = this.height * (1 - 0.1 * rush) + this.y - dip + n2 * (sh * 0.7 + 0.01 * rush) - REACT.slide * slide - REACT.near.down * nk;
     let gz = -s + back;
-    let lx = this.x * 0.85 + (this.calm ? 0 : clamp(this.xV * REACT.lead, -0.45, 0.45) * free);
+    let lx = this.x * 0.85 + this.lead * free;
     let ly = this.lookY + this.y * 0.6 - dip * 0.5 - REACT.slideLook * slide;
     let lz = -s - this.ahead;
 
