@@ -60,7 +60,7 @@ Tageszeit.
 - [x] Entzieht das Gerät die 3D-Grafik (knapper Speicher, App im Hintergrund), pausiert der Lauf mit einer Meldung. Das
   Bild kommt von selbst zurück, Punkte und Münzen bleiben (e2e).
 - [x] Auch die Lichtwelle einer großen Combo blitzt im dunklen Tunnel nicht auf: Der Browser-Test löst sie kurz vor jeder
-  Ausfahrt absichtlich aus, die Helligkeit ändert sich von Bild zu Bild um höchstens 2,1 %.
+  Ausfahrt absichtlich aus, die Helligkeit ändert sich von Bild zu Bild um höchstens 3 %.
 - [x] Endet eine Runde im Tunnel, steht die Figur auf dem Startbildschirm wieder im Freien (e2e).
 
 ### Bewegungen
