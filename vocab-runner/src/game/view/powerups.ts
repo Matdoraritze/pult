@@ -33,6 +33,7 @@ export const POWER_COLOR: Record<PowerKind, number> = {
   shield: 0x2f9bff,
   double: 0xffc21a,
   boost: 0xb45cff,
+  hammer: 0x14b8a6,
 };
 
 /** dieselben Farben als Licht */
@@ -41,6 +42,7 @@ export const POWER_LIGHT: Record<PowerKind, Color> = {
   shield: new Color(0.12, 0.5, 1.15),
   double: new Color(1.15, 0.68, 0.12),
   boost: new Color(0.62, 0.22, 1.15),
+  hammer: new Color(0.06, 0.92, 0.78),
 };
 
 /** Glaskugel: spiegelt den Himmel, färbt den Rand, bleibt in der Mitte klar. */

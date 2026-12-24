@@ -107,6 +107,22 @@ export const IconDouble = (p: P) =>
   );
 export const IconBoost = (p: P) =>
   base(<path d="M13.6 2.6 5.4 13.2h5.3l-1.3 8.2 8.2-10.6h-5.3l1.3-8.2Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" />, p);
+export const IconHammer = (p: P) =>
+  base(
+    [
+      <path d="m13.2 10.2 6.9 6.9a1.9 1.9 0 0 1-2.7 2.7l-6.9-6.9" fill="currentColor" stroke="none" />,
+      <path d="M3.9 9.7 9.9 3.7c.5-.5 1.2-.6 1.8-.2l1 .7c1 .7 2 .7 3.1.4l1-.3c.6-.2 1 .5.6.9l-6.5 6.7c-.3.3-.8.3-1.1 0l-.6-.6-1.7 1.7c-.5.5-1.2.5-1.7 0l-1.9-1.8c-.5-.4-.5-1.1 0-1.5Z" fill="currentColor" stroke="none" />,
+    ],
+    p,
+  );
+export const IconGhost = (p: P) =>
+  base(
+    [
+      <path d="M12 3a7 7 0 0 0-7 7v9.6c0 .9 1 1.3 1.6.7l1.5-1.4 1.8 1.6c.3.3.8.3 1.1 0l1-1 1 1c.3.3.8.3 1.1 0l1.8-1.6 1.5 1.4c.6.6 1.6.2 1.6-.7V10a7 7 0 0 0-7-7Z" />,
+      <path d="M9.5 10.2v.9M14.5 10.2v.9" stroke-width="2.2" />,
+    ],
+    p,
+  );
 export const IconFlame = (p: P) =>
   base(
     [
@@ -131,6 +147,8 @@ export const IconChest = (p: P) =>
   base([<path d="M4 11h16v7.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11Z" />, <path d="M4 11V9.2A4.2 4.2 0 0 1 8.2 5h7.6A4.2 4.2 0 0 1 20 9.2V11" />, <path d="M10.3 11v2.7h3.4V11" />], p);
 export const IconKey = (p: P) =>
   base([<circle cx="8" cy="12" r="4.2" fill="none" stroke-width="2.4" />, <path d="M12.2 12H21M18 12v3.2M14.9 12v2.4" stroke-width="2.4" />], p);
+export const IconGlobe = (p: P) => base([<circle cx="12" cy="12" r="8.5" />, <path d="M3.5 12h17" />, <path d="M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5Z" />], p);
+export const IconCube = (p: P) => base([<path d="M12 3.2 19.5 7.4v9.2L12 20.8l-7.5-4.2V7.4L12 3.2Z" />, <path d="M4.8 7.6 12 11.6l7.2-4M12 11.6v8.8" />], p);
 export const IconClock = (p: P) => base([<circle cx="12" cy="12.5" r="8" />, <path d="M12 8v4.5l3 1.8" />], p);
 export const IconShare = (p: P) => base([<path d="M12 14.5V4" />, <path d="m8 7.5 4-4 4 4" />, <path d="M7 11H5.5c-.6 0-1 .4-1 1v7.5c0 .6.4 1 1 1h13c.6 0 1-.4 1-1V12c0-.6-.4-1-1-1H17" />], p);
 export const IconStar = (p: P) => base(<path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8L12 3.2Z" />, p, true);

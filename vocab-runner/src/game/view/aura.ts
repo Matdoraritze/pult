@@ -1,11 +1,12 @@
 // Sichtbare Wirkung der Power-ups an der Figur: Energiehülle (Schild), Feldlinien (Magnet), kreisende Münzen
-// (Verdoppler), Leuchtspuren (Boost). Jede Wirkung ist nur so lange zu sehen, wie das Power-up wirklich arbeitet.
+// (Verdoppler), Leuchtspuren (Boost), ein schwebender Hammer. Jede Wirkung ist nur so lange zu sehen, wie das Power-up wirklich arbeitet.
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
   CustomBlending,
+  Euler,
   Group,
   Matrix4,
   Mesh,
@@ -22,6 +23,7 @@ import { clamp, damp, smoothstep } from '../util';
 import { Batch } from './batch';
 import type { Halos } from './halos';
 import { coinGeo } from './models/coin';
+import { buildPower } from './models/powerups';
 import { BEND_GLSL, LIGHT_GLSL, register, shared } from './shading';
 import { Trails } from './trails';
 
@@ -293,6 +295,9 @@ const tmpQ = new Quaternion();
 const tmpP = new Vector3();
 const tmpS = new Vector3();
 const UP = new Vector3(0, 1, 0);
+const tmpE = new Euler();
+/** So lange dauert ein Hammerschlag (s) */
+const SWING = 0.34;
 
 export class PowerAura {
   readonly group = new Group();
@@ -302,6 +307,12 @@ export class PowerAura {
   private fu = { uOn: { value: 0 }, uWarn: { value: 1 }, uSpin: { value: 0 } };
   private coins: Batch;
   private coinOn = 0;
+  private hammer: Batch;
+  private hammerOn = 0;
+  /** läuft bei einem Schlag von 0 bis SWING */
+  private swing = 9;
+  /** Seite, auf der der Hammer schwebt: immer die mit mehr Platz */
+  private hammerSide = 1;
   readonly trails = new Trails(4);
   private wind: Mesh;
   private wu = { uOn: { value: 0 } };
@@ -313,21 +324,22 @@ export class PowerAura {
   private size = new Vector3(0.9, 1.16, 0.9);
 
   constructor(
-    gold: Material,
+    mats: { gold: Material; solid: Material },
     private halos: Halos,
   ) {
     this.shield = new Mesh(new SphereGeometry(1, 36, 24), shieldMaterial(this.su));
     this.shield.renderOrder = 9;
     this.field = new Mesh(fieldGeometry(8, 26), fieldMaterial(this.fu));
     this.field.renderOrder = 7;
-    this.coins = new Batch([[coinGeo(true).build(), gold]], 6);
+    this.coins = new Batch([[coinGeo(true).build(), mats.gold]], 6);
+    this.hammer = new Batch([[buildPower('hammer').solid!.build(), mats.solid]], 1);
     this.wind = new Mesh(windGeometry(), windMaterial(this.wu));
     this.wind.renderOrder = 7;
     for (const m of [this.shield, this.field, this.wind]) {
       m.visible = false;
       m.frustumCulled = false;
     }
-    this.group.add(this.shield, this.field, this.wind, ...this.coins.meshes, this.trails.mesh);
+    this.group.add(this.shield, this.field, this.wind, ...this.coins.meshes, ...this.hammer.meshes, this.trails.mesh);
   }
 
   /** Schild hat einen Aufprall abgefangen: Welle über die Hülle, dann zerspringt sie. */
@@ -335,6 +347,11 @@ export class PowerAura {
     this.breaking = 0.0001;
     this.su.uHit.value = 1;
     this.su.uHitDir.value.set(0, 0.1, -1).normalize();
+  }
+
+  /** Der Hammer schlägt zu. */
+  strike() {
+    this.swing = 0;
   }
 
   update(p: AuraInput) {
@@ -398,6 +415,26 @@ export class PowerAura {
       this.halos.add(p.x, p.y + 1, p.z + 0.1, 1.3, 0.16 * k * w, 0.1 * k * w, 0.02 * k);
     }
     this.coins.end();
+
+    // Hammer: schwebt schräg über der Schulter und schwingt bei jedem Treffer nach vorn
+    const hm = p.power.hammer;
+    this.hammerOn = damp(this.hammerOn, hm > 0 ? 1 : 0, 8, dt);
+    this.swing += dt;
+    this.hammer.begin();
+    if (this.hammerOn > 0.02) {
+      const w = warn(hm);
+      const k = this.hammerOn * (hm > 0 && hm < 3 ? 0.7 + 0.3 * w : 1);
+      this.hammerSide = damp(this.hammerSide, p.x > 0.8 ? -1 : p.x < -0.8 ? 1 : Math.sign(this.hammerSide) || 1, 7, dt);
+      const hit = this.swing < SWING ? Math.sin((this.swing / SWING) * Math.PI) : 0;
+      const low = p.sliding ? 0.75 : 0;
+      tmpP.set(p.x + this.hammerSide * (0.78 - 0.5 * hit), p.y + 1.72 - low - 0.45 * hit + Math.sin(t * 2.6) * 0.05, p.z + 0.1 - 0.85 * hit);
+      tmpE.set(-1.9 * hit + 0.12 * Math.sin(t * 1.9), Math.sin(t * 1.3) * 0.35 * (1 - hit), -0.25 * this.hammerSide * (1 - hit));
+      this.hammer.add(tmpM.compose(tmpP, tmpQ.setFromEuler(tmpE), tmpS.setScalar(1.12 * k)));
+      const l = k * w;
+      this.halos.add(tmpP.x, tmpP.y + 0.1, tmpP.z, 0.8, 0.03 * l, 0.5 * l, 0.42 * l);
+      this.halos.add(p.x, p.y + 1, p.z + 0.1, 1.3, 0.01 * l, 0.14 * l, 0.12 * l);
+    }
+    this.hammer.end();
 
     // Boost: Bänder an Schuhen und Händen
     const bo = p.power.boost;

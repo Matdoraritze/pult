@@ -5,9 +5,10 @@ import { LOCAL_OCR_MB, localOcrCached, localOcrSupported, preloadLocalOcr } from
 import type { Engine } from '../../game/engine';
 import type { QualityName } from '../../game/view/quality';
 import { lang } from '../../vocab/languages';
-import { activeList, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
-import type { Direction, Graphics, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
-import { IconDownload, IconSound, IconSoundLow, IconUpload } from '../icons';
+import { activeList, backupBeforeUpdate, damagedData, dismissDamage, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
+import type { Direction, Graphics, MotionChoice, Settings as Values, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
+import { useCalm } from '../bewegung';
+import { IconClock, IconDownload, IconInfo, IconSound, IconSoundLow, IconUpload } from '../icons';
 import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
 import { back } from '../router';
 
@@ -186,6 +187,8 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
           : 'Niedrig spart Akku und läuft auf älteren Geräten flüssiger. Hoch zeigt weiche Schatten, Reliefs und Sonnenstrahlen.'}
       </p>
 
+      <MotionSettings settings={settings} />
+
       <OcrSection />
 
       <h2 class="section-title">Daten</h2>
@@ -209,8 +212,11 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
           <span class="row-main row-title">Sicherung importieren</span>
           <input type="file" accept="application/json,.json" class="sr-only" onChange={upload} />
         </label>
+        <OldData />
       </div>
-      <p class="section-note">Alles bleibt in diesem Browser – kein Konto, kein Server. Mit einer Sicherung kannst du deine Listen auf ein anderes Gerät mitnehmen.</p>
+      <p class="section-note">
+        Alles bleibt in diesem Browser – kein Konto, kein Server. In der Sicherung stecken Listen, Material, Fortschritt, Ghosts und Lernreisen. Damit ziehst du auch auf ein anderes Gerät um. Importieren ergänzt nur und löscht nichts.
+      </p>
 
       <h2 class="section-title">Über</h2>
       <div class="group">
@@ -221,7 +227,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         <a class="row" href="ocr/LIZENZEN.txt" target="_blank" rel="noopener">
           <span class="row-main">
             <span class="row-title">Lizenzen</span>
-            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, meshoptimizer, Preact, Inter, CSTR VCTK Corpus (Stimme)</span>
+            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, meshoptimizer, Preact, Inter, CSTR VCTK Corpus (Stimme), Natural Earth (Weltkarte)</span>
           </span>
         </a>
       </div>
@@ -237,13 +243,116 @@ function storageText(s: string) {
   return 'Wird geöffnet …';
 }
 
+/** Kamera, Zeitlupe, Effekte. Steht „Bewegung reduzieren“ am Gerät oder hier, ruhen Kamera und Zeitlupe ohnehin. */
+function MotionSettings({ settings }: { settings: Values }) {
+  const calm = useCalm();
+  return (
+    <>
+      <h2 class="section-title">Bewegung und Effekte</h2>
+      <div class="group">
+        <div class="row row-stack">
+          <span class="row-title">Bewegung</span>
+          <Segmented<MotionChoice>
+            label="Bewegung"
+            value={settings.motion}
+            onChange={(v) => updateSettings({ motion: v })}
+            options={[
+              { value: 'auto', label: 'Wie am Gerät' },
+              { value: 'less', label: 'Reduziert' },
+            ]}
+          />
+        </div>
+        <label class="row" for="set-camera">
+          <span class="row-main">
+            <span class="row-title">Kamera geht mit</span>
+            <span class="row-sub wrap">Bei Sprung, Rutschen, Spurwechsel und Turbo</span>
+          </span>
+          <Switch id="set-camera" label="Kamera geht mit" checked={settings.camera && !calm} disabled={calm} onChange={(v) => updateSettings({ camera: v })} />
+        </label>
+        <label class="row" for="set-dodge">
+          <span class="row-main">
+            <span class="row-title">Zeitlupe beim Ausweichen</span>
+            <span class="row-sub wrap">Kurz, wenn es richtig knapp war – mit Bonus</span>
+          </span>
+          <Switch id="set-dodge" label="Zeitlupe beim Ausweichen" checked={settings.dodge && !calm} disabled={calm} onChange={(v) => updateSettings({ dodge: v })} />
+        </label>
+        <div class="row row-stack">
+          <span class="row-title">Splitter, Funken und Staub</span>
+          <Segmented<Values['effects']>
+            label="Splitter, Funken und Staub"
+            value={settings.effects}
+            onChange={(v) => updateSettings({ effects: v })}
+            options={[
+              { value: 'full', label: 'Alle' },
+              { value: 'less', label: 'Weniger' },
+            ]}
+          />
+        </div>
+      </div>
+      <p class="section-note">{calm ? 'Bewegung ist reduziert: Die Kamera bleibt ruhig, und es gibt keine Zeitlupe.' : 'Zeitlupe und Kamera gelten ab der nächsten Runde.'}</p>
+    </>
+  );
+}
+
+/** Was beim Update oder nach einem Schaden aufgehoben wurde – nur zu sehen, wenn es so etwas gibt */
+function OldData() {
+  const [before, setBefore] = useState<string | null>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([backupBeforeUpdate(), damagedData()]).then(
+      ([b, d]) => {
+        if (!alive) return;
+        setBefore(b);
+        setBroken(d === '{}' ? null : d);
+      },
+      (err) => console.warn('Aufgehobene Stände nicht lesbar', err),
+    );
+    // Wer hier war, hat den Hinweis auf der Startseite gesehen
+    return () => {
+      alive = false;
+      dismissDamage();
+    };
+  }, []);
+  return (
+    <>
+      {before && (
+        <button class="row" onClick={() => save(before, 'vocab-runner-vor-dem-update')}>
+          <span class="row-icon" style="background: var(--text-3)">
+            <IconClock />
+          </span>
+          <span class="row-main">
+            <span class="row-title">Stand vor dem Update</span>
+            <span class="row-sub wrap">Automatisch aufgehoben, lässt sich wieder importieren</span>
+          </span>
+        </button>
+      )}
+      {broken && (
+        <button class="row" onClick={() => save(broken, 'vocab-runner-unlesbare-daten')}>
+          <span class="row-icon" style="background: var(--red)">
+            <IconInfo />
+          </span>
+          <span class="row-main">
+            <span class="row-title">Unlesbare Daten</span>
+            <span class="row-sub wrap">Beiseitegelegt statt gelöscht. Hier als Datei speichern</span>
+          </span>
+        </button>
+      )}
+    </>
+  );
+}
+
 async function download() {
   await flush();
-  const blob = new Blob([exportBackup()], { type: 'application/json' });
+  save(exportBackup(), 'vocab-runner-sicherung');
+}
+
+function save(text: string, name: string) {
+  const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `vocab-runner-sicherung-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();

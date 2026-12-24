@@ -23,6 +23,9 @@
 //   desktop    Tastatur und dunkle Darstellung
 //   hoeren     Hörmodus: eingebaute Stimme wirklich hörbar, Gerätestimme, Ausfall, ohne Netz, Einstellungen, kleine Handys
 //   winter     Licht nach Tageszeit, Schnee nach Kalender und Wahl, trockene Tunnel und Halle
+//   ghost      Ghost Runner, Hammer und Kisten, knappes Ausweichen mit Zeitlupe, Kamera, Schalter dafür
+//   reise      Lernreise planen und über Tage fortsetzen, Lernuhr, Globus mit Fingern, Maus und Tastatur, ohne Netz
+//   wuerfel    Eiswürfel-Timer im Menü und im Spiel, Neuladen, Signal; alte und beschädigte Spielstände
 // Bildschirmfotos landen in test-results/e2e/.
 import { fork } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -34,7 +37,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 

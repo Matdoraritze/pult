@@ -11,6 +11,8 @@ export type Route =
   | { name: 'play'; what?: PlayWhat }
   | { name: 'learn'; subject?: SubjectId }
   | { name: 'modes' }
+  | { name: 'ghosts' }
+  | { name: 'travel' }
   | { name: 'adventure' }
   | { name: 'duel'; code?: string }
   | { name: 'treasures' }
@@ -50,6 +52,10 @@ export function parse(hash: string): Route {
       return { name: 'learn', ...(isSubject(parts[1]) ? { subject: parts[1] } : {}) };
     case 'modus':
       return { name: 'modes' };
+    case 'ghost':
+      return { name: 'ghosts' };
+    case 'reise':
+      return { name: 'travel' };
     case 'abenteuer':
       return { name: 'adventure' };
     case 'duell':
@@ -90,6 +96,10 @@ export function href(r: Route): string {
       return r.subject ? `#/lernen/${r.subject}` : '#/lernen';
     case 'modes':
       return '#/modus';
+    case 'ghosts':
+      return '#/ghost';
+    case 'travel':
+      return '#/reise';
     case 'adventure':
       return '#/abenteuer';
     case 'duel':

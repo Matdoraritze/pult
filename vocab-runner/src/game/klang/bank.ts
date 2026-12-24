@@ -368,6 +368,21 @@ const SOUNDS = {
     },
     -19,
   ],
+  hammer: [
+    () => {
+      const s = wide(1.3, 185, (b, r, side) => {
+        // Amboss: heller Stahl über einem tiefen Schlag
+        for (const [f, a, t] of [[587, 0.5, 0.8], [1480, 0.42, 0.7], [2217, 0.3, 0.5], [3322, 0.2, 0.34], [4699, 0.1, 0.2]] as const) partial(b, 0.09, f * (1 + side * 0.0016), a, t, { attack: 0.0015 });
+        noise(b, 0, 0.12, 0.5, r, { kind: 'band', f: (u) => 700 + 2600 * u, q: 0.9, env: swell(0.85, 2) });
+        noise(b, 0.09, 0.05, 0.6, r, { kind: 'high', f: 3200, env: swell(0.05, 2.4) });
+      });
+      return add(s, (b) => {
+        partial(b, 0.09, 150, 1.0, 0.34, { to: 73, glide: 0.05, attack: 0.002 });
+        saturate(b, 0.8);
+      });
+    },
+    -20,
+  ],
   powerdown: [
     () =>
       wide(0.7, 191, (b, r, side) => {
@@ -388,6 +403,34 @@ const SOUNDS = {
       return s;
     },
     -19,
+  ],
+
+  // ---- Zerschlagen mit dem Hammer
+  crate0: [
+    () => {
+      const s = wide(0.75, 221, (b, r) => {
+        partial(b, 0, 175, 1, 0.16, { to: 84, glide: 0.03, attack: 0.002 });
+        for (const [f, a, t] of [[392, 0.5, 0.09], [713, 0.42, 0.07], [1120, 0.28, 0.05]] as const) partial(b, 0.004, f, a, t);
+        noise(b, 0, 0.14, 1, r, { kind: 'band', f: 1500, q: 0.6, env: swell(0.03, 2.4) });
+        // Splittern: kurze, trockene Knackser
+        for (let i = 0; i < 9; i++) noise(b, 0.03 + r() * 0.24, 0.012 + r() * 0.02, 0.35 + 0.4 * r(), r, { kind: 'band', f: 900 + r() * 2200, q: 1.4, env: swell(0.08, 2.2) });
+      });
+      grains(s, makeRng(222), { from: 0.12, dur: 0.45, count: 14, f: [420, 1300], t60: [0.02, 0.07], amp: 0.24, early: 1.6 });
+      return s;
+    },
+    -22,
+  ],
+  jar0: [
+    () => {
+      const s = wide(0.85, 231, (b, r) => {
+        partial(b, 0, 260, 0.9, 0.12, { to: 120, glide: 0.03, attack: 0.002 });
+        for (const [f, a, t] of [[880, 0.4, 0.1], [1430, 0.34, 0.08], [2350, 0.22, 0.05]] as const) partial(b, 0.002, f, a, t);
+        noise(b, 0, 0.1, 0.9, r, { kind: 'band', f: 2300, q: 0.6, env: swell(0.03, 2.4) });
+      });
+      grains(s, makeRng(232), { from: 0.02, dur: 0.6, count: 40, f: [900, 3600], t60: [0.02, 0.09], amp: 0.26, early: 2 });
+      return s;
+    },
+    -22,
   ],
 
   // ---- Zusammenstöße
@@ -613,7 +656,7 @@ export const ROOMS = {
 /** Klänge, die nur die Musik braucht: Ist sie aus, werden sie gar nicht erst berechnet. */
 const MUSIC = /^(kick|snap|hat|shaker|open|tom|pad:|bass:|pluck:)/;
 /** Kommt zuletzt dran: Umgebung und Seltenes */
-const LATE = /^(bird|firework|wind|tunnel|water|crickets|drip|glass|crash|powerdown)/;
+const LATE = /^(bird|firework|wind|tunnel|water|crickets|drip|glass|crash|powerdown|crate|jar)/;
 
 /** Alle Klänge in der Reihenfolge, in der sie gebraucht werden: Bewegung und Antworten, Räume, Musik, Umgebung. */
 export function bankKeys(music = true): string[] {

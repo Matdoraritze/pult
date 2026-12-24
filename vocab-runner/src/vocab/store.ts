@@ -10,6 +10,7 @@ import { isOpen, reached, stageById, starReward } from '../modi/abenteuer';
 import { MODES, type ModeId } from '../modi/modi';
 import { duplicateCoins, treasureById } from '../modi/schaetze';
 import { WORLDS, type WorldId } from '../modi/welten';
+import { exportShelves, flushShelves, importShelves, loadShelves, readChecked, setAside, shelvesEmpty } from './ablage';
 import { newlyReached, progressOf, type AchievementDef, type RunProgress } from './achievements';
 import { openKv, type KV } from './kv';
 import { sampleList } from './sample';
@@ -26,8 +27,12 @@ export interface State {
   tasks: Record<string, WordStats>;
   profile: Profile;
   storage: KV['kind'] | 'pending';
+  /** Einträge, die beim Start nicht zu lesen waren (das Original liegt unter „<schlüssel>.defekt“) */
+  damaged: string[];
 }
 
+/** Stand des Speichers. Wird er höher, legt der erste Start eine Sicherung des alten Stands an. */
+const SCHEMA = 5;
 const MAX_TEXT = 160;
 const MAX_MISTAKES = 150;
 const MAX_HIGHSCORES = 10;
@@ -36,7 +41,7 @@ const MAX_EXAMS = 30;
 const MAX_TASKS = 3000;
 
 let kv: KV | null = null;
-let state: State = { ready: false, lists: [], materials: [], tasks: {}, profile: defaultProfile(), storage: 'pending' };
+let state: State = { ready: false, lists: [], materials: [], tasks: {}, profile: defaultProfile(), storage: 'pending', damaged: [] };
 const listeners = new Set<() => void>();
 const dirty = new Set<string>();
 let flushing = false;
@@ -65,7 +70,8 @@ function scheduleFlush() {
 /** Ausstehende Änderungen sofort schreiben (z. B. beim Verlassen der Seite). */
 export async function flush(): Promise<void> {
   flushing = false;
-  if (!kv || !dirty.size) return;
+  const shelves = flushShelves();
+  if (!kv || !dirty.size) return shelves;
   const keys = [...dirty];
   dirty.clear();
   const writes: Promise<void>[] = [];
@@ -84,7 +90,7 @@ export async function flush(): Promise<void> {
     }
   }
   try {
-    await Promise.all(writes);
+    await Promise.all([...writes, shelves]);
   } catch (err) {
     // z. B. Speicher voll: Schlüssel wieder vormerken und später erneut versuchen
     for (const k of keys) dirty.add(k);
@@ -107,7 +113,7 @@ function sanitizeEntry(e: Partial<VocabEntry>, now: number): VocabEntry | null {
 
 function sanitizeList(l: Partial<VocabList>, now: number): VocabList | null {
   if (!l || typeof l !== 'object' || !Array.isArray(l.entries)) return null;
-  const entries = l.entries.map((e) => sanitizeEntry(e, now)).filter((e): e is VocabEntry => !!e);
+  const entries = l.entries.filter(isObject).map((e) => sanitizeEntry(e, now)).filter((e): e is VocabEntry => !!e);
   return {
     id: typeof l.id === 'string' && l.id ? l.id : uid('l'),
     name: tidy(String(l.name ?? 'Vokabeln')).slice(0, 60) || 'Vokabeln',
@@ -146,6 +152,10 @@ function cleanSettings(s: Partial<Settings> | undefined): Settings {
     voices: Object.fromEntries(Object.entries(m.voices && typeof m.voices === 'object' ? m.voices : {}).filter(([, v]) => typeof v === 'string')),
     daytime: oneOf(m.daytime, ['auto', 'morning', 'day', 'evening', 'night'], d.daytime),
     season: oneOf(m.season, ['auto', 'winter', 'none'], d.season),
+    motion: oneOf(m.motion, ['auto', 'less'], d.motion),
+    camera: m.camera !== false,
+    dodge: m.dodge !== false,
+    effects: oneOf(m.effects, ['full', 'less'], d.effects),
   };
 }
 
@@ -206,6 +216,8 @@ const cleanExams = (v: unknown): ExamResult[] =>
     }))
     .slice(0, MAX_EXAMS);
 
+const isAnswer = (a: AnswerRecord | null): a is AnswerRecord => !!a && typeof a.prompt === 'string' && typeof a.correctAnswer === 'string';
+
 /** Gespeichertes Profil mit den Standardwerten auffüllen – ältere Spielstände bleiben gültig. */
 function mergeProfile(p: Partial<Profile> | undefined): Profile {
   const d = defaultProfile();
@@ -243,7 +255,8 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
     modes: MODE_IDS.filter((m) => strings(p.modes).includes(m)),
     subjects: SUBJECT_IDS.filter((m) => strings(p.subjects).includes(m)),
     settings: cleanSettings(p.settings),
-    mistakes: Array.isArray(p.mistakes) ? p.mistakes : [],
+    mistakes: (Array.isArray(p.mistakes) ? p.mistakes : []).filter(isAnswer),
+    lastRun: p.lastRun && typeof p.lastRun === 'object' && Array.isArray(p.lastRun.answers) ? { ...p.lastRun, answers: p.lastRun.answers.filter(isAnswer) } : null,
     characters: [...new Set(characters)],
     character,
     achievements,
@@ -300,24 +313,50 @@ function cleanTasks(v: unknown): Record<string, WordStats> {
   return out;
 }
 
+const isObject = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
+
 /** Beim Start einmal aufrufen. */
 export async function initStore(backend?: KV): Promise<void> {
-  kv = backend ?? (await openKv());
+  const db = backend ?? (await openKv());
+  kv = null;
   const now = Date.now();
-  const profile = mergeProfile(await kv.get<Profile>('profile'));
-  const ids = (await kv.get<string[]>('lists')) ?? [];
+  const damaged: string[] = [];
+  const read = <T>(key: string, ok: (v: unknown) => boolean = isObject) => readChecked<T>(db, key, ok, damaged);
+  /** Verzeichnis lesen. Ist es hin, verrät der Speicher selbst, was da ist. */
+  const index = async (key: string, prefix: string) => {
+    const ids = await read<string[]>(key, Array.isArray);
+    if (ids || !damaged.includes(key)) return strings(ids);
+    return (await db.keys()).filter((k) => k.startsWith(prefix) && !k.endsWith('.defekt')).map((k) => k.slice(prefix.length));
+  };
+  const rawProfile = await read<Profile>('profile');
+  const profile = mergeProfile(rawProfile);
+  const rawLists: VocabList[] = [];
   const lists: VocabList[] = [];
-  for (const id of ids) {
-    const l = sanitizeList((await kv.get<VocabList>(`list:${id}`)) as VocabList, now);
-    if (l) lists.push(l);
+  for (const id of await index('lists', 'list:')) {
+    const raw = await read<VocabList>(`list:${id}`, (v) => isObject(v) && Array.isArray((v as VocabList).entries));
+    const l = raw && sanitizeList(raw, now);
+    if (!l) continue;
+    rawLists.push(raw);
+    lists.push(l);
   }
+  const rawMaterials: Material[] = [];
   const materials: Material[] = [];
-  for (const id of (await kv.get<string[]>('materials')) ?? []) {
-    const m = cleanMaterial(await kv.get<Material>(`material:${id}`), now);
-    if (m) materials.push(m);
+  for (const id of await index('materials', 'material:')) {
+    const raw = await read<Material>(`material:${id}`);
+    const m = cleanMaterial(raw, now);
+    if (!m) {
+      if (raw) await setAside(db, `material:${id}`, raw);
+      continue;
+    }
+    rawMaterials.push(raw!);
+    materials.push(m);
   }
-  const tasks = cleanTasks(await kv.get('tasks'));
-  const keys: string[] = [];
+  const rawTasks = await read<Record<string, WordStats>>('tasks');
+  const tasks = cleanTasks(rawTasks);
+  damaged.push(...(await loadShelves(db)));
+  if (rawProfile) await keepOld(db, { profile: rawProfile, lists: rawLists, materials: rawMaterials, tasks: rawTasks });
+  kv = db;
+  const keys: string[] = damaged.length ? ['profile', 'index', 'materials', 'tasks'] : [];
   if (!lists.length && !profile.onboarded) {
     const s = sampleList(now);
     lists.push(s);
@@ -325,7 +364,7 @@ export async function initStore(backend?: KV): Promise<void> {
     keys.push('index', `list:${s.id}`, 'profile');
   }
   if (profile.activeListId && !lists.some((l) => l.id === profile.activeListId)) profile.activeListId = lists[0]?.id ?? null;
-  commit({ ready: true, lists, materials, tasks, profile, storage: kv.kind }, keys);
+  commit({ ready: true, lists, materials, tasks, profile, storage: db.kind, damaged }, keys);
 
   if (typeof window !== 'undefined') {
     const bye = () => void flush();
@@ -334,11 +373,42 @@ export async function initStore(backend?: KV): Promise<void> {
   }
 }
 
+/** Vor dem ersten Start einer neuen Fassung den alten Stand unverändert aufheben (herunterladbar in den Einstellungen). */
+async function keepOld(db: KV, old: Pick<Backup, 'profile' | 'lists' | 'materials' | 'tasks'>): Promise<void> {
+  try {
+    const was = await db.get<number>('fassung');
+    if (was === SCHEMA) return;
+    const from = typeof was === 'number' ? was : 4;
+    await db.set(`sicherung:${from}`, { app: 'vocab-runner', version: 1, exportedAt: new Date().toISOString(), ...old } satisfies Backup);
+    await db.set('fassung', SCHEMA);
+  } catch (err) {
+    // z. B. Speicher voll: Der Spielstand selbst bleibt unberührt, beim nächsten Start noch einmal
+    console.warn('Sicherung vor dem Update nicht möglich', err);
+  }
+}
+
+/** Die Sicherung, die vor dem Update angelegt wurde, als Dateiinhalt. null: Es gab keinen alten Stand. */
+export async function backupBeforeUpdate(): Promise<string | null> {
+  const old = await kv?.get<Backup>(`sicherung:${SCHEMA - 1}`);
+  return old ? JSON.stringify(old) : null;
+}
+
+/** Alles Unlesbare als Text, damit es sich aufheben oder weitergeben lässt. */
+export async function damagedData(): Promise<string> {
+  const out: Record<string, unknown> = {};
+  for (const k of (await kv?.keys()) ?? []) if (k.endsWith('.defekt')) out[k] = await kv!.get(k);
+  return JSON.stringify(out, null, 1);
+}
+
+export function dismissDamage() {
+  commit({ damaged: [] }, []);
+}
+
 /** Noch nichts gespeichert, das beim Wechsel der Adresse verloren ginge: keine Runde, Liste und Einstellungen wie ab Werk. */
 export function isUntouched(): boolean {
   const { profile: p, lists } = state;
   const onlySample = lists.length === 1 && !!lists[0].sample && pristine(lists[0]);
-  return !p.onboarded && !p.gamesPlayed && !p.correct && !p.wrong && onlySample && !state.materials.length && JSON.stringify(p.settings) === JSON.stringify(DEFAULT_SETTINGS);
+  return !p.onboarded && !p.gamesPlayed && !p.correct && !p.wrong && onlySample && !state.materials.length && shelvesEmpty() && JSON.stringify(p.settings) === JSON.stringify(DEFAULT_SETTINGS);
 }
 
 /** Browser bitten, die Daten nicht bei Speicherknappheit zu löschen (wirkt v. a. auf Android/Chrome). */
@@ -750,10 +820,12 @@ interface Backup {
   /** ab Fassung 4 dabei */
   materials?: Material[];
   tasks?: Record<string, WordStats>;
+  /** ab Fassung 5: Ghosts, Lernreise, Würfeltimer */
+  extras?: ReturnType<typeof exportShelves>;
 }
 
 export function exportBackup(): string {
-  const b: Backup = { app: 'vocab-runner', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, lists: state.lists, materials: state.materials, tasks: state.tasks };
+  const b: Backup = { app: 'vocab-runner', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, lists: state.lists, materials: state.materials, tasks: state.tasks, extras: exportShelves() };
   return JSON.stringify(b);
 }
 
@@ -804,6 +876,7 @@ export function importBackup(text: string): { lists: number; materials: number }
   if (imported && imported.gamesPlayed > profile.gamesPlayed) profile = { ...imported, settings: profile.settings };
   if (!profile.activeListId || !lists.some((l) => l.id === profile.activeListId)) profile = { ...profile, activeListId: lists[0]?.id ?? null };
   commit({ lists, materials, tasks, profile }, ['index', 'profile', 'materials', 'tasks', ...incoming.map((l) => `list:${l.id}`), ...arrived.map((m) => `material:${m.id}`)]);
+  importShelves(data.extras);
   return { lists: n, materials: arrived.length };
 }
 

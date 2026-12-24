@@ -2,30 +2,48 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { CHARACTERS } from '../../game/characters';
+import type { Duel, Tape } from '../../game/ghost';
 import { subject } from '../../lernen/faecher';
 import { recentRate, levelInfo, levelOf, levelReward } from '../../lernen/stand';
 import { STAGES, isOpen, starReward, stageById } from '../../modi/abenteuer';
+import type { NewBest, TrackKey } from '../../modi/geister';
 import { setPractice, type Plan } from '../../modi/plan';
 import { GRADE_NAMES, SAFE, missedOf } from '../../modi/pruefung';
 import { duplicateCoins, treasureById } from '../../modi/schaetze';
 import { worldDef } from '../../modi/welten';
 import type { AchievementDef } from '../../vocab/achievements';
 import { setChoice, useStore } from '../../vocab/store';
+import type { Booked } from '../../reise/reise';
 import type { AnswerRecord, ExamResult, RunSummary } from '../../vocab/types';
 import { IconCheck, IconFlame, IconStar, IconX } from '../icons';
 import { num, plural } from '../kit';
 import { Badge } from '../parts/Badge';
 import { LevelRing } from '../parts/Level';
+import { GhostResult } from '../parts/Ghost';
+import { TripLine } from '../parts/Reise';
 import { PlacePicture } from '../parts/Orte';
 import { Treasure } from '../parts/Schatz';
 import { back, go } from '../router';
 
+/** Aufnahme eines freien Laufs */
+export interface RaceExtras {
+  tape: Tape;
+  key: Omit<TrackKey, 'track'>;
+  character: string;
+  best: NewBest | null;
+  /** gegen den Ghost gelaufen */
+  duel: Duel | null;
+}
+
 export interface RunExtras {
   plan: Plan;
+  race?: RaceExtras;
   unlocks: AchievementDef[];
   xpBefore: number;
   /** In dieser Runde hat sich eine neue Welt geöffnet */
   newWorld: boolean;
+  /** auf der Lernreise gutgeschrieben */
+  trip?: Booked | null;
 }
 
 interface Props {
@@ -100,6 +118,8 @@ export function Summary({ s, extras, onAgain, onDone }: Props) {
           </div>
         </div>
       )}
+      {extras.race && <GhostResult race={extras.race} plan={plan} score={s.score} correct={s.correct} />}
+      {extras.trip && <TripLine booked={extras.trip} />}
       <Experience s={s} extras={extras} />
       <Rewards s={s} extras={extras} />
 
@@ -456,6 +476,7 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
         </>
       )}
 
+      {extras.trip && <TripLine booked={extras.trip} />}
       <Experience s={s} extras={extras} />
       <Rewards s={s} extras={extras} />
 

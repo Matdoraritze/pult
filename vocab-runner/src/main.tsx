@@ -3,19 +3,22 @@ import '@fontsource-variable/inter';
 import { render } from 'preact';
 import './ui/styles.css';
 import './ui/plattform.css';
+import './ui/extras.css';
 import { preferHttps } from './https';
 import { App } from './ui/App';
+import { bootDone } from './ui/parts/Ladebild';
 import { initStore } from './vocab/store';
 
 const root = document.getElementById('app')!;
 
 function fatal(err: unknown) {
   console.error(err);
+  bootDone();
   root.innerHTML = '';
   const box = document.createElement('div');
   box.className = 'fatal';
-  box.innerHTML = '<div><h2>Vocab Runner konnte nicht starten</h2><p class="muted"></p><button class="btn btn-primary">Neu laden</button></div>';
-  box.querySelector('p')!.textContent = String((err as Error)?.message || err);
+  box.innerHTML = '<div><h2>Vocab Runner konnte nicht starten</h2><p>Deine Daten wurden nicht verändert.</p><p class="muted"></p><button class="btn btn-primary">Noch einmal versuchen</button></div>';
+  box.querySelector('.muted')!.textContent = String((err as Error)?.message || err);
   box.querySelector('button')!.addEventListener('click', () => location.reload());
   root.appendChild(box);
 }
@@ -23,7 +26,6 @@ function fatal(err: unknown) {
 // Schrift für die Tor-Beschriftungen (Canvas) vorab laden, damit sie nicht in der Ersatzschrift erscheinen
 void document.fonts?.load('700 64px "Inter Variable"').catch(() => {});
 
-root.textContent = '';
 initStore().then(preferHttps).catch(fatal);
 try {
   render(<App />, root);

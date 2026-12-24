@@ -1,0 +1,855 @@
+/* Ergänzungen ab Fassung 5: Ghost, Ladebild, Eiswürfel. Die Lernreise hat ihre eigene Datei (reise.css). */
+
+/* „Bewegung reduzieren“ im Spiel wirkt wie die Einstellung des Geräts */
+:root[data-motion='less'] *,
+:root[data-motion='less'] *::before,
+:root[data-motion='less'] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* ------------------------------------------------------------------ Ghost */
+
+:root {
+  --ghost: #3d6df2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ghost: #7fa6ff;
+  }
+}
+
+.ghost-pill {
+  height: 32px;
+  padding: 0 12px 0 9px;
+  font-size: 15px;
+  animation: chip-in 0.45s var(--ease) both;
+}
+
+.ghost-pill svg {
+  width: 19px;
+  height: 19px;
+  color: #a9c6ff;
+}
+
+.ghost-pill small {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.ghost-pill.ahead {
+  box-shadow: inset 0 0 0 1.5px rgba(94, 226, 140, 0.75);
+}
+
+.ghost-pill.behind {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 179, 87, 0.75);
+}
+
+.ghost-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--bg);
+  text-align: left;
+}
+
+.ghost-entry > svg:first-child,
+.ghost-none svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: var(--ghost);
+}
+
+.ghost-entry .row-main > span {
+  display: block;
+}
+
+.ghost-list .pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.ghost-row .pick {
+  flex: 1;
+  min-height: 44px;
+}
+
+.ghost-row .pick:disabled {
+  opacity: 0.45;
+}
+
+.ghost-row {
+  flex-wrap: wrap;
+}
+
+.ghost-row .icon-btn {
+  flex: none;
+  margin-right: -8px;
+  color: var(--text-2);
+}
+
+.ghost-list .avatar {
+  flex: none;
+}
+
+.pick.on .radio {
+  box-shadow: inset 0 0 0 7.5px var(--accent);
+}
+
+.ghost-none {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.ghost-old {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.ghost-empty svg {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  color: var(--ghost);
+}
+
+.ghost-times {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ghost-times dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px 12px;
+  width: 100%;
+  margin: 0;
+}
+
+.ghost-times dt {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.ghost-times dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Auswertung */
+.ghost-icon {
+  background: var(--ghost);
+}
+
+.ghost-save {
+  flex-wrap: wrap;
+}
+
+.ghost-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-basis: 100%;
+}
+
+.ghost-btns .btn {
+  flex: 1 1 150px;
+}
+
+.ghost-ok {
+  width: 22px;
+  height: 22px;
+  color: var(--green);
+}
+
+.race {
+  padding: 14px 16px 12px;
+}
+
+.race + .row {
+  border-top: 0.5px solid var(--sep);
+}
+
+.sheet-group {
+  margin-top: 12px;
+  background: var(--bg-fill);
+}
+
+.race h4 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.race p {
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+.race-bar {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-bar i {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--bg-fill);
+}
+
+.race-bar i::before {
+  content: '';
+  display: block;
+  width: var(--w);
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+}
+
+.race-bar.me i {
+  color: var(--accent);
+}
+
+.race-bar.ghost i {
+  color: var(--ghost);
+}
+
+.race-bar b {
+  min-width: 62px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.lead {
+  margin: 12px 0 0;
+}
+
+.lead svg {
+  display: block;
+  width: 100%;
+  height: 60px;
+}
+
+.lead path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.lead .up {
+  fill: var(--green);
+  opacity: 0.22;
+}
+
+.lead .down {
+  fill: var(--ghost);
+  opacity: 0.22;
+}
+
+.lead .zero {
+  stroke: var(--text-3);
+  stroke-dasharray: 3 4;
+}
+
+.lead .line {
+  stroke: var(--text);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+
+.lead figcaption {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ Ladebild */
+
+.load-text {
+  margin: 14px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
+.load-steps {
+  display: flex;
+  gap: 5px;
+  margin-top: 12px;
+}
+
+.load-steps i {
+  width: 30px;
+  height: 5px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.16;
+  transition: opacity 0.3s, background 0.3s;
+}
+
+.load-steps i.on {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.load-tip {
+  max-width: 340px;
+  min-height: 3em;
+  margin: 26px 0 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: center;
+  animation: fade-in 0.4s both;
+}
+
+.load-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 20px;
+  background: var(--bg);
+  color: var(--text);
+  animation: fade-in 0.2s both;
+}
+
+/* Auf der Startseite steht die Szene dort, wo gleich die Figur läuft */
+.home-loading {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  min-height: 0;
+  color: #1d1d1f;
+}
+
+@media (max-aspect-ratio: 5/4) and (max-height: 700px) {
+  .home-loading .lauf {
+    margin: -14px 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .home-loading {
+    position: absolute;
+    inset: 0 0 0 clamp(340px, 46vw, 600px);
+  }
+}
+
+@media (max-height: 480px) {
+  .load-tip {
+    min-height: 0;
+    margin-top: 12px;
+  }
+}
+
+.busy {
+  display: grid;
+  justify-items: center;
+  padding-top: 20px;
+}
+
+.busy .progress {
+  width: min(280px, 80%);
+  margin-top: 12px;
+}
+
+.busy .load-tip {
+  margin-top: 10px;
+}
+
+/* ------------------------------------------------------------------ Lernreise außerhalb ihrer Seite */
+
+.page-loading {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 18vh;
+  color: var(--text-2);
+}
+
+.trip-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  text-align: left;
+}
+
+.trip-line > svg:first-child {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.trip-line .row-main > * {
+  display: block;
+}
+
+.trip-line .row-main > span {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.trip-line-bar {
+  height: 5px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--bg-fill);
+}
+
+.trip-line-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.home-nav.five {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.home-nav.five button {
+  font-size: 12px;
+}
+
+@container (max-width: 330px) {
+  .home-card .home-nav.five button {
+    font-size: 10.5px;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* fünf Knöpfe nebeneinander: Die kleinen Zähler brauchen Platz neben dem Symbol */
+@container (max-width: 460px) {
+  .home-nav.five .nav-count {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Eiswürfel-Timer */
+
+.home-top .home-timer {
+  margin: 0 10px 0 auto;
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .home-top .home-timer {
+    margin: 0;
+  }
+}
+
+/* Kleiner Würfel am Rand */
+.cube {
+  position: fixed;
+  right: calc(var(--safe-r) + 6px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 60px;
+  height: 60px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  animation: cube-in 0.5s var(--ease) both;
+}
+
+@keyframes cube-in {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+/* Im Spiel über Serienanzeige und Steuerhinweisen: Dort liegt nur, woran die Figur schon vorbei ist */
+.cube.spiel {
+  bottom: calc(var(--safe-b) + 118px);
+}
+
+.cube.buehne {
+  top: 24%;
+}
+
+.cube.seite {
+  bottom: calc(var(--safe-b) + 92px);
+}
+
+.cube-ice {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 54px;
+  height: 54px;
+  padding: 3px 2px 1px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  transition: transform 0.2s var(--ease);
+}
+
+.cube.spiel .cube-ice {
+  background: rgba(28, 28, 30, 0.42);
+  box-shadow: none;
+}
+
+.cube:active .cube-ice {
+  transform: scale(0.93);
+}
+
+.ice,
+.ice-drawn {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Ab und zu fällt ein Tropfen */
+.cube-drip {
+  position: absolute;
+  top: 78%;
+  left: 44%;
+  width: 5px;
+  height: 6px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: #cfeafa;
+  box-shadow: 0 0 0 0.5px rgba(40, 100, 140, 0.4);
+  opacity: 0;
+  animation: cube-drip 7s 2s ease-in infinite;
+}
+
+@keyframes cube-drip {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.3);
+  }
+  7% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  14% {
+    opacity: 0.9;
+    transform: translateY(20px) scale(1);
+  }
+  16%,
+  100% {
+    opacity: 0;
+    transform: translateY(22px) scale(1.4, 0.3);
+  }
+}
+
+.cube-halt {
+  position: absolute;
+  right: 1px;
+  bottom: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border-radius: 50%;
+  background: rgba(20, 30, 38, 0.72);
+  color: #fff;
+}
+
+.cube-call {
+  position: absolute;
+  right: 54px;
+  padding: 7px 14px;
+  border-radius: 18px;
+  background: rgba(20, 30, 38, 0.86);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: cube-call 0.45s var(--ease) both;
+}
+
+/* Im Spiel über dem Würfel statt daneben: Dort läuft die Figur */
+.cube.spiel .cube-call {
+  right: 0;
+  bottom: 62px;
+}
+
+@keyframes cube-call {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+.cube.calling .cube-ice::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 2px solid #8fd0f0;
+  border-radius: 50%;
+  animation: cube-ring 1.5s ease-out 3 both;
+}
+
+@keyframes cube-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* Große Ansicht: deckt alles ab, damit kein Tippen im Spiel landet */
+.cube-view {
+  --back: #e6eef3;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow-y: auto;
+  padding: calc(var(--safe-t) + 16px) calc(var(--safe-r) + 20px) calc(var(--safe-b) + 20px) calc(var(--safe-l) + 20px);
+  background: var(--back);
+  outline: none;
+  overscroll-behavior: contain;
+  animation: fade-in 0.28s var(--ease) both;
+}
+
+.cube-close {
+  position: fixed;
+  top: calc(var(--safe-t) + 12px);
+  right: calc(var(--safe-r) + 14px);
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+}
+
+.cube-stage {
+  flex: 0 1 auto;
+  width: min(84vw, 52vh, 460px);
+  aspect-ratio: 1;
+  animation: cube-grow 0.5s var(--ease) both;
+}
+
+@keyframes cube-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+}
+
+.cube-info {
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+}
+
+.cube-time {
+  font-size: clamp(44px, 15vw, 68px);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+.cube-time.halted {
+  color: var(--text-3);
+}
+
+.cube-text {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 16px;
+}
+
+.cube-text b {
+  color: var(--text);
+}
+
+.cube-text span {
+  white-space: nowrap;
+}
+
+.cube-text.faint {
+  margin-top: 2px;
+  font-size: 15px;
+}
+
+.cube-info .btn-row {
+  margin-top: 22px;
+}
+
+.cube-info .btn-secondary {
+  background: rgba(118, 138, 150, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  .cube-view {
+    --back: #13222e;
+  }
+}
+
+/* Quer: Eis links, Zeit rechts */
+@media (min-aspect-ratio: 5/4) and (max-height: 560px) {
+  .cube-view {
+    flex-direction: row;
+    gap: 4vw;
+  }
+
+  .cube-stage {
+    width: min(44vw, 82vh);
+  }
+}
+
+.quick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 14px 0 12px;
+}
+
+.quick button {
+  min-height: 44px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: var(--bg-fill);
+  font-size: 14.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.quick button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.timer-sheet .group {
+  background: var(--bg);
+}
+
+@media (max-width: 370px) {
+  .quick {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 371px) {
+  .timer-sheet .row.stackable {
+    flex-wrap: nowrap;
+  }
+
+  .timer-sheet .row.stackable .row-main {
+    flex-basis: 0;
+  }
+}
+
+.timer-sheet .btn-lg {
+  margin-top: 4px;
+}
+
+/* Dauer eingeben (Lernreise, Timer) */
+.dur {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border-radius: 11px;
+  background: var(--bg-fill);
+}
+
+.dur > button {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.dur > button:disabled {
+  opacity: 0.3;
+}
+
+.dur-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+
+.dur-field input {
+  width: 32px;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  /* 16 px: Sonst zoomt Safari beim Antippen in die Seite */
+  font: 600 16px var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dur-field input:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+.dur-field + .dur-field {
+  margin-left: 6px;
+}
+
+@media (max-width: 400px) {
+  .row.stackable {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .row.stackable .row-main {
+    flex-basis: 100%;
+  }
+}
+
+/* Hinweis auf unlesbare Daten: führt zu den Einstellungen */
+.damage-notice {
+  width: 100%;
+  text-align: left;
+}

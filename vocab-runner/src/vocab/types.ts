@@ -47,6 +47,9 @@ export type Graphics = 'auto' | 'low' | 'medium' | 'high';
 export type Season = 'auto' | 'winter' | 'none';
 export type Daytime = 'auto' | 'morning' | 'day' | 'evening' | 'night';
 
+/** Bewegung der Oberfläche und der Kamera: wie am Gerät eingestellt oder immer reduziert */
+export type MotionChoice = 'auto' | 'less';
+
 /** Üblich sind sieben Sekunden; zwölf geben mehr Zeit zum Lesen. */
 export type ThinkTime = 0 | 7 | 12;
 
@@ -74,6 +77,13 @@ export interface Settings {
   daytime: Daytime;
   /** Schnee in der Wortstadt: nach Kalender, immer oder nie */
   season: Season;
+  motion: MotionChoice;
+  /** Kamera geht bei Sprung, Rutschen, Spurwechsel und Turbo mit */
+  camera: boolean;
+  /** kurze Zeitlupe, wenn ein Ausweichen knapp gelingt */
+  dodge: boolean;
+  /** Splitter, Funken und Staub: volle oder halbe Menge */
+  effects: 'full' | 'less';
 }
 
 /** Zuletzt gewähltes Fach, Thema und Spielmodus (Startseite). */
@@ -249,6 +259,10 @@ export const DEFAULT_SETTINGS: Settings = {
   voices: {},
   daytime: 'auto',
   season: 'auto',
+  motion: 'auto',
+  camera: true,
+  dodge: true,
+  effects: 'full',
 };
 
 export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, questions: 15 };

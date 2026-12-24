@@ -367,3 +367,78 @@ export const PAGE_HTML = `<!doctype html><meta charset="utf-8"><style>
   table{width:100%;border-collapse:collapse} td{padding:14px 8px;border-bottom:1.5px solid #d8d4c8}
   td:first-child{font-weight:700;width:42%} td.i{color:#666;font:24px 'DejaVu Sans',sans-serif;width:22%}
 </style><div class="p" id="p"><h1>Unit 4 · Vocabulary</h1><table>${PAGE_PAIRS.map(([a, b], i) => `<tr><td>${a}</td><td class="i">${i % 3 ? '' : '[ˈ' + a.slice(0, 4) + ']'}</td><td>${b}</td></tr>`).join('')}</table></div>`;
+
+/** Uhr der Seite vorstellen: laufen(ms) wirkt auf Date.now() und bleibt über Neuladen erhalten. */
+export const shiftableClock = () => {
+  const real = Date.now.bind(Date);
+  Date.now = () => real() + Number(localStorage.getItem('__skip') ?? 0);
+};
+export const skip = (page, ms) => page.evaluate((ms) => localStorage.setItem('__skip', String(Number(localStorage.getItem('__skip') ?? 0) + ms)), ms);
+
+/** Eintrag im Speicher der App lesen oder schreiben (undefined: löschen). */
+export const stored = (page, key) =>
+  page.evaluate(
+    (key) =>
+      new Promise((ok, no) => {
+        const r = indexedDB.open('vocab-runner');
+        r.onerror = () => no(r.error);
+        r.onsuccess = () => (r.result.transaction('kv').objectStore('kv').get(key).onsuccess = (ev) => (r.result.close(), ok(ev.target.result)));
+      }),
+    key,
+  );
+export const putStored = (page, key, value) =>
+  page.evaluate(
+    ([key, value]) =>
+      new Promise((ok, no) => {
+        const r = indexedDB.open('vocab-runner');
+        r.onerror = () => no(r.error);
+        r.onsuccess = () => {
+          const t = r.result.transaction('kv', 'readwrite');
+          if (value === undefined) t.objectStore('kv').delete(key);
+          else t.objectStore('kv').put(value, key);
+          t.oncomplete = () => (r.result.close(), ok());
+        };
+      }),
+    [key, value],
+  );
+
+/** Anfragen an fremde Adressen sammeln: Die App soll ohne sie auskommen. */
+export function watchHosts(page, problems) {
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    if (/^https?:$/.test(u.protocol) && u.hostname !== '127.0.0.1') problems.push(`Anfrage nach außen: ${r.url()}`);
+  });
+}
+
+/** Runde ohne Zeichnen im festen Takt spielen (sekunden Spielzeit). free: ohne Hindernisse geradeaus statt mit Autopilot. */
+export const playFast = (page, seconds, { free = false } = {}) =>
+  page.evaluate(
+    ([seconds, free]) => {
+      const e = window.__engine;
+      e.setActive(false);
+      window.__draw(false);
+      e.autopilot = free ? null : 'correct';
+      const track = [];
+      for (let i = 0; i < seconds * 60 && e.sim.state === 'running'; i++) {
+        if (free) e.sim.spawner.obstacles.length = 0;
+        if (e.sim.hold) e.tap();
+        e.frame(1 / 60);
+        const d = e.debugInfo();
+        track.push({ t: e.sim.t, P: d.P, x: d.x, lane: d.lane, lives: d.lives, ghost: d.ghost });
+      }
+      window.__draw(true);
+      e.autopilot = null;
+      return track;
+    },
+    [seconds, free],
+  );
+
+/** Laufende Runde über das Pausenmenü beenden, die Auswertung bleibt offen. */
+export async function endRun(page) {
+  await page.evaluate(() => {
+    window.__engine.setActive(true);
+    window.__engine.pause();
+  });
+  await page.getByRole('button', { name: 'Runde beenden' }).click();
+  await page.locator('.summary-sheet').waitFor();
+}

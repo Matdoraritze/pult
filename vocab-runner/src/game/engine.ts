@@ -3,6 +3,7 @@ import { Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, NoToneMap
 import { Sfx, haptic } from './audio';
 import { autopilotStep } from './autopilot';
 import { BOOST, LANE_X, POWER, POWER_KINDS, SCORE, TEMPO, THINK, brakeDistance, nextComboAt, prevComboAt, streakMoment, type ComboBonus, type PowerKind, type RunRules, type StreakMoment } from './config';
+import { GhostPlayer, type Tape } from './ghost';
 import { Controls } from './input';
 import type { GateSlot, QuizProvider } from './quiz';
 import type { Action } from './runner';
@@ -19,6 +20,7 @@ import { CameraRig } from './view/camera';
 import { Character } from './view/figur/figur';
 import { Fx } from './view/fx';
 import { Gates, READ_PX } from './view/gates';
+import { GhostFigure } from './view/geist';
 import { Halos } from './view/halos';
 import { moodFor, snowFor } from './view/moods';
 import { MomentShow } from './view/moment';
@@ -63,6 +65,8 @@ export interface HudState {
   boss: number | null;
   keys: number;
   chests: number;
+  /** Gegen den Ghost: Meter Vorsprung (+) oder Rückstand (−); done = seine Aufnahme ist zu Ende */
+  ghost: { metres: number; done: boolean } | null;
 }
 
 export interface RunResult {
@@ -88,6 +92,8 @@ export interface RunResult {
   /** Schaden am Wächter in Lebenspunkten */
   damage: number;
   livesLeft: number;
+  /** Zerschlagene Kisten und Krüge */
+  smashed: number;
 }
 
 export interface EngineCallbacks {
@@ -107,6 +113,10 @@ export interface EngineCallbacks {
   /** Die Figur steht vor den Toren (true) bzw. läuft weiter. */
   onHold?(g: GateSlot, waiting: boolean): void;
   onKey?(keys: number): void;
+  /** Kiste zerschlagen: das wievielte mit diesem Hammer */
+  onSmash?(coins: number, n: number): void;
+  /** Weiter gekommen als der Ghost am Ende seiner Aufnahme */
+  onGhostBeaten?(): void;
   /** Truhe geöffnet (Ergebnis: Name des Fundstücks für die Anzeige) oder mangels Schlüssel verschlossen */
   onChest?(open: boolean, count: number): void;
   onBossHit?(damage: number, left: number, crit: boolean): void;
@@ -129,13 +139,32 @@ export interface RunOptions {
   /** Überlegungszeit vor den Toren (s), 0 = nicht anhalten */
   think?: number;
   rules?: RunRules;
+  /** Dieselbe Zahl (seed) ergibt dieselbe Strecke, und der Lauf wird aufgenommen (für den Ghost) */
+  record?: boolean;
+  /** Gegen diese Aufnahme laufen. Vorher prepareGhost() aufrufen, damit die Figur da ist. */
+  ghost?: Tape;
+}
+
+/** Schritte beim Aufbau der Bühne, in keiner festen Reihenfolge */
+export type LoadStep = 'programm' | 'bilder' | 'strecke' | 'figur' | 'grafik';
+
+/** Bewegung und Effekte, wie eingestellt */
+export interface Feel {
+  /** ruhige Kamera, keine Zeitlupe beim Ausweichen */
+  calm: boolean;
+  /** Kamera geht mit Sprung, Rutschen und Spurwechsel mit */
+  camera: boolean;
+  /** Zeitlupe bei knappem Ausweichen */
+  dodge: boolean;
+  /** Anteil der Teilchen (0–1) */
+  effects: number;
 }
 
 /** Hintergrund, bis das erste Bild steht: heller Dunst wie am Horizont */
 const CLEAR = 0xf2e2d2;
 
 /** Farbe des Lichtsaums beim Einsammeln */
-const POWER_GLOW: Record<PowerKind, [number, number, number]> = { magnet: [1.0, 0.32, 0.26], shield: [0.35, 0.75, 1.0], double: [1.0, 0.72, 0.2], boost: [0.72, 0.42, 1.0] };
+const POWER_GLOW: Record<PowerKind, [number, number, number]> = { magnet: [1.0, 0.32, 0.26], shield: [0.35, 0.75, 1.0], double: [1.0, 0.72, 0.2], boost: [0.72, 0.42, 1.0], hammer: [0.2, 1.0, 0.86] };
 
 const MOMENT_GLOW: Record<1 | 2 | 3, [number, number, number]> = { 1: [1.0, 0.7, 0.2], 2: [0.45, 0.8, 1.1], 3: [1.1, 0.5, 0.8] };
 
@@ -194,6 +223,7 @@ export class Engine {
   readonly ambient: Ambient;
   readonly treasure: TreasureItems;
   readonly boss: BossShow;
+  readonly ghostFigure = new GhostFigure();
   readonly controls: Controls;
   sim: GameSim;
   mode: Mode = 'attract';
@@ -224,6 +254,11 @@ export class Engine {
   /** Alle Arten, zuletzt eingesammelte zuerst (Reihenfolge der Anzeige). */
   private powerOrder: readonly PowerKind[] = POWER_KINDS;
   private fxT = 0;
+  private feel: Feel = { calm: false, camera: true, dodge: true, effects: 1 };
+  private ghost: GhostPlayer | null = null;
+  /** Rennzeit beim letzten Bild (treibt den Ghost an) */
+  private raceT = 0;
+  private ghostBeaten = false;
   /** Zeitlupe hat ihren langsamsten Punkt erreicht */
   private peak = false;
   /** Schuhe und Hände: Anfangspunkte der Leuchtspuren */
@@ -277,7 +312,7 @@ export class Engine {
     this.gates = new Gates(FONT_STACK, aniso, world);
     this.fx = new Fx();
     this.powerItems = new PowerItems(mats, this.halos);
-    this.powerAura = new PowerAura(mats.gold, this.halos);
+    this.powerAura = new PowerAura(mats, this.halos);
     this.moments = new MomentShow(this.fx, this.halos);
     this.moments.onBurst = (side) => this.sfx.firework(side);
     this.ambient = new Ambient(mats);
@@ -291,7 +326,7 @@ export class Engine {
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
     this.shadow.frustumCulled = false;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.treasure.group, this.boss.group, this.moments.group, this.fx.group, this.halos.mesh);
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.ghostFigure.group, this.treasure.group, this.boss.group, this.moments.group, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
     this.stage.casters = this.world.casters;
     this.stage.movers = [this.simRoot];
@@ -306,7 +341,7 @@ export class Engine {
       },
     });
     this.controls.enabled = false;
-    this.rig.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.setFeel({ ...this.feel, calm: matchMedia('(prefers-reduced-motion: reduce)').matches });
 
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(container);
@@ -359,8 +394,14 @@ export class Engine {
   };
 
   /** Einmalig: Welt vorbauen und alle Shader übersetzen, damit beim Spielen nichts ruckelt. */
-  async init(character: string) {
-    await Promise.all([this.stage.load(), this.world.prepare(this.offset + this.sim.P), this.setCharacter(character)]);
+  /** @param done meldet jeden Schritt, sobald er wirklich fertig ist (für die Ladeanzeige) */
+  async init(character: string, done: (step: LoadStep) => void = () => {}) {
+    const report = (step: LoadStep) => () => done(step);
+    await Promise.all([
+      this.stage.load().then(report('bilder')),
+      this.world.prepare(this.offset + this.sim.P).then(report('strecke')),
+      this.setCharacter(character).then(report('figur')),
+    ]);
     const warm = this.gates.warm();
     warm.position.set(0, -500, 0);
     this.scene.add(warm);
@@ -375,6 +416,7 @@ export class Engine {
     }
     this.upload();
     this.scene.remove(warm);
+    done('grafik');
     await this.calibrate();
     this.stage.render(this.rig.cam);
     this.loop(performance.now());
@@ -488,6 +530,32 @@ export class Engine {
     }
   }
 
+  /** Bewegung und Effekte aus den Einstellungen – wirkt sofort. */
+  setFeel(f: Feel) {
+    this.feel = f;
+    this.rig.calm = f.calm || !f.camera;
+    this.fx.amount = this.stage.quality.particles * f.effects;
+  }
+
+  /** Figur des Ghosts laden und auf die Grafikkarte bringen, damit der Lauf ohne Ruckler beginnt. */
+  async prepareGhost(character: string): Promise<void> {
+    await this.ghostFigure.load(character);
+    if (this.lost) return;
+    const { group } = this.ghostFigure;
+    group.visible = true;
+    try {
+      await this.renderer.compileAsync(this.scene, this.rig.cam);
+    } catch {
+      this.renderer.compile(this.scene, this.rig.cam);
+    }
+    this.ghostFigure.hide();
+  }
+
+  /** Aufnahme des letzten Laufs (null: Er wurde nicht aufgenommen) */
+  tape(): Tape | null {
+    return this.sim.recorder?.finish() ?? null;
+  }
+
   /** Tageszeit aus den Einstellungen. Im laufenden Lauf wirkt sie erst beim nächsten Start. */
   setDaytime(daytime: Daytime, instant = false) {
     this.daytime = daytime;
@@ -544,6 +612,8 @@ export class Engine {
     this.rig.cardSide = 0;
     this.controls.enabled = false;
     this.clearGates();
+    this.ghost = null;
+    this.ghostFigure.hide();
     this.boss.stop();
     this.treasure.clear();
     this.sfx.resume();
@@ -561,7 +631,12 @@ export class Engine {
     this.moments.stop();
     this.rig.endMoment();
     const lane = this.nearLane();
-    this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz, think: o.think, rules: o.rules });
+    this.sim = new GameSim({ tempo: o.tempo, interval: o.interval, seed, quiz: o.quiz, think: o.think, rules: o.rules, fixed: o.record, record: o.record, dodge: this.feel.dodge && !this.feel.calm });
+    this.runSeed = seed;
+    this.ghost = o.ghost ? new GhostPlayer(o.ghost) : null;
+    this.raceT = 0;
+    this.ghostBeaten = false;
+    this.ghostFigure.hide();
     this.sim.runner.reset(lane);
     this.treasure.clear();
     if (this.sim.bossMax) this.boss.start();
@@ -579,6 +654,9 @@ export class Engine {
     this.emitHud();
   }
 
+  /** Kennzahl der Strecke im letzten Lauf */
+  runSeed = 0;
+
   private nearLane() {
     const x = this.sim.runner.x;
     let best = 1;
@@ -589,6 +667,11 @@ export class Engine {
   private clearGates() {
     for (const g of this.sim.plan.gates) g.state = 'passed';
     this.gates.update(0, Number.POSITIVE_INFINITY);
+  }
+
+  /** Läuft gerade eine Runde (nicht angehalten, nicht vorbei)? */
+  get running() {
+    return this.mode === 'run';
   }
 
   pause() {
@@ -715,6 +798,7 @@ export class Engine {
       chests: s.chestsOpened,
       damage: s.bossMax - s.bossHp,
       livesLeft: s.lives,
+      smashed: s.smashed,
     };
   }
 
@@ -775,7 +859,8 @@ export class Engine {
     this.shadow.scale.set(1.15 * hs * (r.sliding ? 1.3 : 1), 1, 1.15 * hs * (r.sliding ? 1.9 : 1.15));
 
     this.halos.begin();
-    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, r, this.stage.mood.lamps);
+    this.props.update(sdt, P, s.spawner.obstacles, s.spawner.coins, this.hidden, r, this.stage.mood.lamps, s.power.hammer <= 0 ? 0 : s.power.hammer < 3 ? 0.55 + 0.45 * Math.cos(s.power.hammer * 12) : 1);
+    this.moveGhost(sdt);
     this.powerItems.update(sdt, P, s.spawner.powerups, r);
     for (let i = 0; i < 4; i++) this.character.point(i, this.heads[i]);
     this.powerAura.update({ dt: sdt, x: r.x, y: up, z: -P, sliding: r.sliding, power: s.power, heads: this.heads, gold: golden ? 1 : 0, moment: s.moment ? s.momentK : 0 });
@@ -803,7 +888,7 @@ export class Engine {
     // Große Serie: Die Kamera fährt zurück, sobald die Zeit wieder anläuft
     if (s.momentK > 0.99) this.peak = true;
     if (!s.moment || (this.peak && s.momentK < 0.97)) this.rig.endMoment();
-    this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed');
+    this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed', r.sliding && this.mode === 'run', s.nearK);
     const cam = this.rig.cam;
     cam.updateMatrixWorld();
     this.world.keep = this.mode === 'attract' ? 130 : 30;
@@ -823,6 +908,22 @@ export class Engine {
     this.stage.render(cam);
   }
 
+  /** Der Ghost läuft nach der Rennzeit: Pausen halten ihn an, eine Zeitlupe bremst ihn ebenso wie die Figur. */
+  private moveGhost(sdt: number) {
+    const g = this.ghost;
+    if (!g) return;
+    const s = this.sim;
+    const dt = Math.max(0, s.raceT - this.raceT);
+    this.raceT = s.raceT;
+    g.advance(dt);
+    // Nach dem Ziel oder dem letzten Sturz steht die Rennzeit still, seine Bewegung läuft aus
+    this.ghostFigure.update(dt || sdt, g, { x: s.runner.x, P: s.P });
+    if (g.done && !this.ghostBeaten && s.P > g.P && this.mode === 'run') {
+      this.ghostBeaten = true;
+      this.cb.onGhostBeaten?.();
+    }
+  }
+
   private setting: GraphicsSetting = 'auto';
   /** Grafikstufe aus der Adresse (?grafik=…), für Tests und Bilder */
   private get forced(): QualityName | null {
@@ -840,7 +941,7 @@ export class Engine {
     this.governor.reset(this.maxRatio, q.minRatio, q.bloom);
     this.world.near = q.near;
     this.props.reach = q.near * 0.62;
-    this.fx.amount = q.particles;
+    this.fx.amount = q.particles * this.feel.effects;
     this.applySeason();
     this.sfx.dry = q.name === 'low';
     this.stage.frugal = false;
@@ -976,6 +1077,7 @@ export class Engine {
       boss: s.bossMax ? s.bossHp / s.bossMax : null,
       keys: s.keys,
       chests: s.chestsOpened,
+      ghost: this.ghost && { metres: s.P - this.ghost.P, done: this.ghost.done },
     });
   }
 
@@ -1057,6 +1159,24 @@ export class Engine {
           this.fx.puff(LANE_X[e.o.lane], 1.0, -Math.max(e.o.s, s.P + 1));
           this.rig.shake(0.22);
           if (this.haptics) haptic([20, 30, 40]);
+          break;
+        case 'smash':
+          this.fx.smash(LANE_X[e.o.lane], -Math.max(e.o.s, s.P), this.world.theme === 'tempel', s.speed, e.n);
+          this.powerAura.strike();
+          this.character.play('hammer');
+          this.rig.shake(0.09);
+          this.rig.fovKick(0.35);
+          if (this.haptics) haptic([16, 20, 26]);
+          this.cb.onSmash?.(e.coins, e.n);
+          this.emitHud();
+          break;
+        case 'near':
+          // Das Hindernis liegt auf der anderen Seite; beim Springen und Rutschen darunter bzw. darüber
+          this.fx.near(s.runner.x, e.how === 'jump' ? s.runner.y + 0.1 : e.how === 'slide' ? 1.0 : 1.05, -s.P, -e.dir, s.speed, e.slow);
+          if (!e.slow) break;
+          this.rig.dodge(e.dir);
+          this.character.glow(0.6, 0.85, 1.0, 0.7);
+          if (this.haptics) haptic(14);
           break;
         case 'combo': {
           const big = streakMoment(e.bonus.streak);
@@ -1337,6 +1457,11 @@ export class Engine {
       powerups: s.spawner.powerups.filter((p) => !p.taken).map((p) => ({ s: p.s, lane: p.lane, kind: p.kind })),
       powerupsCollected: s.powerupsCollected,
       shieldSaves: s.shieldSaves,
+      smashed: s.smashed,
+      timeScale: s.timeScale,
+      near: s.nearK,
+      seed: this.runSeed,
+      ghost: this.ghost && { P: this.ghost.P, x: this.ghost.runner.x, t: this.ghost.t, done: this.ghost.done, visible: this.ghostFigure.group.visible },
       character: this.character.lookId,
       pixelRatio: this.renderer.getPixelRatio(),
       quality: this.stage.quality.name,

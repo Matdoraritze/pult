@@ -49,7 +49,7 @@ describe('Bewegungen', () => {
   it.each(CHARACTERS.map((c) => c.id))('%s: ein ganzer Lauf mit Sprüngen, Rutschen, Spurwechseln und Gesten', async (id) => {
     const rig = await rigOf(id);
     const acts = ['jump', 'left', 'slide', 'right', 'jump', 'slide', 'right', 'jump', 'left', 'slide'] as const;
-    const gestures: Gesture[] = ['fist', 'magnet', 'shield', 'double', 'boost', 'wrong', 'both', 'wave', 'leap', 'spin'];
+    const gestures: Gesture[] = ['fist', 'magnet', 'shield', 'double', 'boost', 'hammer', 'wrong', 'both', 'wave', 'leap', 'spin'];
     for (const fps of [30, 60, 120]) {
       const m = new Motion(rig);
       m.reset();

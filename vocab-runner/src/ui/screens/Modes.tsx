@@ -1,4 +1,5 @@
 // Spielmodus und Welt wählen. Der gewählte Modus klappt auf und zeigt, wie er funktioniert und was sich einstellen lässt.
+import { ghostBook, rival } from '../../modi/geister';
 import { STAGES, nextStage, totalStars } from '../../modi/abenteuer';
 import { EXAM_CHOICES, MODES, TIME_CHOICES, type ModeId } from '../../modi/modi';
 import { bossStrength } from '../../modi/plan';
@@ -6,10 +7,12 @@ import { GRADE_NAMES } from '../../modi/pruefung';
 import { TREASURES } from '../../modi/schaetze';
 import { setChoice, useStore } from '../../vocab/store';
 import type { Profile } from '../../vocab/types';
+import { IconChevron, IconGhost } from '../icons';
 import { Screen, Segmented, num, plural } from '../kit';
+import { ghostTitle } from '../parts/Ghost';
 import { WorldPicker } from '../parts/Orte';
 import { StartBar } from '../parts/Start';
-import { back } from '../router';
+import { back, go } from '../router';
 import { MODE_COLORS, ModeTile } from '../symbole';
 import type { EngineState } from './Home';
 
@@ -51,11 +54,34 @@ export function Modes({ engineState }: { engineState: EngineState }) {
   );
 }
 
+/** Weg zu den Ghosts, mit dem Gegner des nächsten Laufs */
+function GhostEntry() {
+  const worlds = useStore((s) => s.profile.worlds);
+  const n = ghostBook.use((b) => b.ghosts.length);
+  ghostBook.use((b) => b.rival);
+  const g = rival(worlds);
+  return (
+    <button class="ghost-entry" onClick={() => go({ name: 'ghosts' })}>
+      <IconGhost />
+      <span class="row-main">
+        <span class="row-title">Ghost</span>
+        <span class="row-sub">{g ? `Dabei: ${ghostTitle(g)}` : n ? `Aus · ${n} gespeichert` : 'Gegen einen eigenen Lauf antreten'}</span>
+      </span>
+      <IconChevron />
+    </button>
+  );
+}
+
 function Options({ id, profile }: { id: ModeId; profile: Profile }) {
   const { choice } = profile;
   switch (id) {
     case 'lauf':
-      return <Facts items={[['Rekord', profile.highscore ? `${num(profile.highscore)} Punkte` : 'noch keiner'], ['Weitester Lauf', `${num(profile.bestDistance)} m`]]} />;
+      return (
+        <>
+          <GhostEntry />
+          <Facts items={[['Rekord', profile.highscore ? `${num(profile.highscore)} Punkte` : 'noch keiner'], ['Weitester Lauf', `${num(profile.bestDistance)} m`]]} />
+        </>
+      );
     case 'abenteuer':
       return (
         <Facts

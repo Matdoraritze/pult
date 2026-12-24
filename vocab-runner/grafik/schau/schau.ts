@@ -22,6 +22,7 @@ import { buildTunnel } from '../../src/game/view/world/tunnel';
 import { Kit } from '../../src/game/view/world/kit';
 import { goldMaterial } from '../../src/game/view/materials';
 import { coinGeo } from '../../src/game/view/models/coin';
+import { buildCrates, buildJars } from '../../src/game/view/models/kisten';
 import { buildBarrier, buildCart, buildOverhead, buildTarp } from '../../src/game/view/models/obstacles';
 import { SERPENTS, buildBlock, buildDrum, buildLintel, buildSerpent, buildTempleGate, buildTemplePanels, buildTrunk } from '../../src/game/view/models/tempel';
 import { mat4 } from '../../src/game/view/mesh';
@@ -155,6 +156,8 @@ function modelle(scene: Scene) {
     const v = parseInt(name.replace(/\D/g, '')) || 0;
     const n = name.replace(/\d/g, '');
     if (n === 'bahn') buildTram(k, LIVERIES[v]);
+    if (n === 'kisten') buildCrates(k);
+    if (n === 'kruege') buildJars(k);
     if (n === 'sperre') buildBarrier(k);
     if (n === 'wagen') buildCart(k);
     if (n === 'balken') buildOverhead(k);

@@ -17,8 +17,8 @@ const L = 16, R = 29;
 const HIP = 0, ABD = 1, TURN = 2, KNEE = 3, ANKLE = 4, TOE = 5, SH = 6, OUT = 7, TWIST = 8, ELBOW = 9, WRIST = 10, CLAV = 11, PLANT = 12;
 export const CHANNELS = 42;
 
-export type Gesture = 'fist' | 'both' | 'leap' | 'spin' | 'magnet' | 'shield' | 'double' | 'boost' | 'wave' | 'wrong';
-const GESTURE_TIME: Record<Gesture, number> = { fist: 0.72, both: 1.05, leap: 1.08, spin: 1.14, magnet: 0.62, shield: 0.72, double: 0.7, boost: 0.5, wave: 2.1, wrong: 0.85 };
+export type Gesture = 'fist' | 'both' | 'leap' | 'spin' | 'magnet' | 'shield' | 'double' | 'boost' | 'hammer' | 'wave' | 'wrong';
+const GESTURE_TIME: Record<Gesture, number> = { fist: 0.72, both: 1.05, leap: 1.08, spin: 1.14, magnet: 0.62, shield: 0.72, double: 0.7, boost: 0.5, hammer: 0.56, wave: 2.1, wrong: 0.85 };
 /** Freudensprung: Absprung, Landung (Spielzeit) und Höhe. Er ist nur zu sehen – die Steuerung merkt nichts davon. */
 const LEAP = { up: 0.12, down: 0.86, high: 0.62 };
 
@@ -1000,6 +1000,17 @@ export class Motion {
         o[C_PITCH] += 10 * load - 4 * go;
         o[H_PITCH] -= 18 * load + 10 * go;
         for (const s of [L, R]) arm(s, lerp(40, -72, go), lerp(18, 24, go), 0, lerp(110, 12, go), w * Math.max(load, go));
+        break;
+      }
+      case 'hammer': {
+        // ausholen über den Kopf, dann mit Schwung nach vorn unten
+        const up = smoothstep(0, 0.12, t);
+        const hit = smoothstep(0.16, 0.28, t);
+        arm(R, lerp(lerp(40, 172, up), 38, hit), lerp(14, 4, up), 8, lerp(lerp(90, 62, up), 16, hit));
+        arm(L, lerp(-20, 26, hit), 26, 0, 70, w * 0.6);
+        o[C_YAW] += (12 * up - 24 * hit) * w;
+        o[C_PITCH] += (-10 * up + 24 * hit) * w;
+        o[H_PITCH] -= 8 * hit * w;
         break;
       }
       case 'wave': {

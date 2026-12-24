@@ -20,6 +20,12 @@ const MAX_SHARE = 0.72;
 const MOMENT = { fov: 46, half: 2.6, turn: [15, 21, 27] };
 /** Überlegungsphase: So viel Breite muss ins Bild (drei Tafeln mit Rand), Höhe und Mitte der Tafeln (m) */
 const THINK_VIEW = { width: 8.1, board: 1.42, mid: 4.55, half: 3.95 };
+/**
+ * Kleine Antworten der Kamera auf das, was die Figur tut: beim Rutschen etwas tiefer, beim Spurwechsel ein Blick voraus,
+ * bei einem knappen Ausweichen kurz näher heran und zur freien Seite. Meter bzw. Grad – bewusst klein: Tore, Hindernisse
+ * und Figur bleiben immer ganz im Bild.
+ */
+const REACT = { slide: 0.42, slideLook: 0.16, lead: 0.05, near: { fov: 4.2, side: 0.3, down: 0.28, roll: 0.02 } };
 /** So weit neben die Gleismitte darf die Kamera im Menü – daneben stehen Laternen, Bäume und Bahnsteige. */
 const MENU_SIDE = 3.3;
 
@@ -33,6 +39,13 @@ export class CameraRig {
   private x = 0;
   private xV = 0;
   private y = 0;
+  private yV = 0;
+  /** 1 = Figur rutscht */
+  private low = 0;
+  private lowV = 0;
+  /** Knapp ausgewichen: Stärke (0–1) und freie Seite (−1/1) */
+  private near = 0;
+  private nearSide = 0;
   /** Kurvenlage beim Spurwechsel (rad) und Nachfedern nach der Landung */
   private roll = 0;
   private dipT = 9;
@@ -84,7 +97,7 @@ export class CameraRig {
   private wide = 0;
   private thinkX = 0;
   private thinkFov = 50;
-  /** Bewegung reduzieren: kein Schwenk, kein Rütteln, kein Rausch */
+  /** Ruhige Kamera (Bewegung reduzieren oder so eingestellt): kein Schwenk, kein Rütteln, kein Rausch */
   calm = false;
   /** Höhe der Figur, der die Kamera im Menü folgt – ein Sprung bleibt so ganz im Bild. */
   private menuY = 0;
@@ -170,7 +183,16 @@ export class CameraRig {
     this.kick = Math.max(this.kick, k);
   }
 
-  update(dt: number, px: number, py: number, s: number, speedFrac: number, crashed: boolean) {
+  /** Knapp ausgewichen. @param side freie Seite: −1 links, 1 rechts, 0 = darüber oder darunter hinweg */
+  dodge(side: number) {
+    this.nearSide = side;
+  }
+
+  /**
+   * @param sliding Figur rutscht
+   * @param near    knappes Ausweichen läuft (0–1, von der Zeitlupe vorgegeben)
+   */
+  update(dt: number, px: number, py: number, s: number, speedFrac: number, crashed: boolean, sliding = false, near = 0) {
     this.attract = damp(this.attract, this.attractTarget, this.attractTarget > this.attract ? 3 : 2.2, dt);
     this.showcase = damp(this.showcase, this.showcaseTarget, 3.2, dt);
     // bei schnellen (doppelten) Spurwechseln zügiger mitgehen: Die Figur bleibt auch im schmalen Hochformat ganz im Bild
@@ -179,7 +201,10 @@ export class CameraRig {
     this.roll = damp(this.roll, this.calm ? 0 : clamp(-this.xV * 0.0036, -0.024, 0.024), 11, dt);
     this.dipT += dt;
     const dip = this.dipK * 0.17 * Math.sin(Math.min(Math.PI * 2, this.dipT * 13)) * Math.exp(-this.dipT * 6.5);
-    this.y = damp(this.y, py * 0.32, 5, dt);
+    // Sprung: Die Kamera hebt sich mit und sinkt mit weichem An- und Auslauf wieder ab
+    [this.y, this.yV] = smoothDamp(this.y, py * (this.calm ? 0.26 : 0.38), this.yV, 0.19, dt);
+    [this.low, this.lowV] = smoothDamp(this.low, sliding && !this.calm ? 1 : 0, this.lowV, sliding ? 0.13 : 0.22, dt);
+    this.near = damp(this.near, this.calm ? 0 : near, 16, dt);
     // im Menü zügig mitgehen, damit der Kopf beim Sprung nicht oben aus dem Bild läuft
     this.menuY = damp(this.menuY, py, 18, dt);
     this.focus = damp(this.focus, this.focusTarget, 5, dt);
@@ -205,17 +230,21 @@ export class CameraRig {
 
     // Spielansicht
     const back = this.back + (crashed ? 1.2 : 0) + 1.5 * surge;
-    let gx = this.x + n1 * (sh + 0.012 * rush);
-    let gy = this.height * (1 - 0.1 * rush) + this.y - dip + n2 * (sh * 0.7 + 0.01 * rush);
+    // Beim Lesen der Tore halten sich die kleinen Bewegungen zurück
+    const free = 1 - this.focus;
+    const nk = this.near * free;
+    const slide = this.low * free;
+    let gx = this.x + n1 * (sh + 0.012 * rush) + this.nearSide * REACT.near.side * nk;
+    let gy = this.height * (1 - 0.1 * rush) + this.y - dip + n2 * (sh * 0.7 + 0.01 * rush) - REACT.slide * slide - REACT.near.down * nk;
     let gz = -s + back;
-    let lx = this.x * 0.85;
-    let ly = this.lookY + this.y * 0.6 - dip * 0.5;
+    let lx = this.x * 0.85 + (this.calm ? 0 : clamp(this.xV * REACT.lead, -0.45, 0.45) * free);
+    let ly = this.lookY + this.y * 0.6 - dip * 0.5 - REACT.slideLook * slide;
     let lz = -s - this.ahead;
 
     // das Tempo öffnet den Blick etwas, beim Lesen der Tore nur halb so viel
     const a = smoothstep(0, 1, this.attract);
     this.followDistance = back;
-    let fov = this.fovBase + speedFrac * 5 * (1 - this.focus * 0.5) - this.focus * this.focusZoom + (this.kick * 4 + rush * 5 * (1 - this.focus) + surge * 4) * (1 - a) - a * 14;
+    let fov = this.fovBase + speedFrac * 5 * (1 - this.focus * 0.5) - this.focus * this.focusZoom + ((this.calm ? this.kick * 0.25 : this.kick) * 4 + rush * 5 * (1 - this.focus) + surge * 4 - REACT.near.fov * nk) * (1 - a) - a * 14;
 
     // Überlegungsphase: Alle drei Tafeln füllen die Breite (Handy) bzw. gut die halbe Breite (Computer) unter der Karte
     const q = clamp(this.think, 0, 1) * (1 - a);
@@ -288,7 +317,7 @@ export class CameraRig {
       else this.cam.updateProjectionMatrix();
     }
     this.cam.lookAt(this.look);
-    const tilt = this.roll * (1 - a) * (1 - m1);
+    const tilt = (this.roll - this.nearSide * REACT.near.roll * nk) * (1 - a) * (1 - m1);
     if (Math.abs(tilt) > 1e-5) this.cam.rotateZ(tilt);
   }
 }

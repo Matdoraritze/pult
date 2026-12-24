@@ -1,22 +1,26 @@
 // Startbildschirm: Die Figur joggt im Hintergrund durch die gewählte Welt, unten liegt die Karte mit Fach, Modus und Start.
 import { useRef, useState } from 'preact/hooks';
-import type { Engine } from '../../game/engine';
+import type { Engine, LoadStep } from '../../game/engine';
 import { dayStreak, levelInfo } from '../../lernen/stand';
 import { subject } from '../../lernen/faecher';
 import { totalStars, STAGES } from '../../modi/abenteuer';
+import { ghostBook, rival } from '../../modi/geister';
 import { mode } from '../../modi/modi';
 import { TREASURES } from '../../modi/schaetze';
 import { worldDef } from '../../modi/welten';
+import { travel } from '../../reise/reise';
 import { lang } from '../../vocab/languages';
 import { flush, useStore } from '../../vocab/store';
 import type { VocabList } from '../../vocab/types';
 import { CHARACTERS } from '../../game/characters';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
-import { IconChart, IconChest, IconChevron, IconFlame, IconGear, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
+import { IconChart, IconChest, IconChevron, IconCube, IconFlame, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
 import { Sheet, num, plural } from '../kit';
+import { Runway, Steps } from '../parts/Ladebild';
 import { LevelRing } from '../parts/Level';
 import { WorldPicker } from '../parts/Orte';
 import { StartButton, useContent } from '../parts/Start';
+import { openTimer } from '../parts/Wuerfel';
 import { go } from '../router';
 import { useStageSlot } from '../stage';
 import { ModeTile, SubjectTile } from '../symbole';
@@ -31,12 +35,13 @@ export function listSummary(l: VocabList) {
 /** Kurzform für schmale Karten: „48 Vokabeln · EN → DE“. */
 export const listSummaryShort = (l: VocabList) => `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).short}\u00a0→\u00a0${lang(l.targetLang).short}`;
 
-export function Home(props: { engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
+export function Home(props: { engine: Engine | null; engineState: EngineState; loaded: readonly LoadStep[]; graphicsLost: boolean }) {
   const bar = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   useStageSlot(props.engine, card, bar);
   const profile = useStore((s) => s.profile);
   const listen = useStore((st) => st.profile.settings.listen);
+  const damaged = useStore((st) => st.damaged.length > 0);
   const content = useContent();
   const [worlds, setWorlds] = useState(false);
   const loading = props.engineState === 'loading';
@@ -50,6 +55,8 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
   // Hinweis-Punkt: eine neue Figur ist bezahlbar
   const canUnlock = CHARACTERS.some((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
   const m = mode(profile.choice.mode);
+  ghostBook.use((b) => b.rival);
+  const ghost = m.id === 'lauf' ? rival(profile.worlds) : null;
   const modeSub =
     m.id === 'abenteuer'
       ? `${totalStars(profile.adventure)} von ${STAGES.length * 3} Sternen`
@@ -57,9 +64,13 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
         ? `${profile.choice.seconds} Sekunden${profile.bests[`zeit.${profile.choice.seconds}`] ? ` · Bestwert ${profile.bests[`zeit.${profile.choice.seconds}`]}` : ''}`
         : m.id === 'pruefung'
           ? `${profile.choice.questions} Fragen mit Note`
-          : m.id === 'lauf' && profile.highscore
+          : ghost
+            ? `Gegen deinen Ghost · ${num(ghost.tape.distance)} m`
+            : m.id === 'lauf' && profile.highscore
             ? `Rekord ${num(profile.highscore)} Punkte`
             : m.tagline;
+
+  const trip = travel.use((b) => b.trip);
 
   return (
     <main class="home" aria-label="Start">
@@ -80,10 +91,20 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
             </span>
           )}
         </div>
+        <button class="round-btn light home-timer" onClick={openTimer} aria-label="Eiswürfel-Timer">
+          <IconCube />
+        </button>
         <button class="round-btn light" onClick={() => go({ name: 'settings' })} aria-label="Einstellungen">
           <IconGear />
         </button>
       </div>
+
+      {loading && (
+        <div class="home-loading" role="status">
+          <Runway />
+          <Steps done={props.loaded} />
+        </div>
+      )}
 
       <div class="home-bottom">
         <div class="home-card" ref={card}>
@@ -119,6 +140,14 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
             </button>
           </div>
 
+          {damaged && (
+            <button class="notice home-notice damage-notice" onClick={() => go({ name: 'settings' })}>
+              <IconInfo />
+              <span>
+                <b>Ein Teil deiner Daten war nicht lesbar.</b> Alles andere ist da. Das Unlesbare ist aufgehoben, du findest es in den Einstellungen unter „Daten“.
+              </span>
+            </button>
+          )}
           {failed && (
             <p class="notice home-notice">
               <IconInfo />
@@ -158,7 +187,7 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
             <StartButton loading={loading} disabled={failed} />
           )}
 
-          <nav class="home-nav" aria-label="Bereiche">
+          <nav class="home-nav five" aria-label="Bereiche">
             <button onClick={() => go({ name: 'characters' })} aria-label={canUnlock ? 'Figuren – neue Figur verfügbar' : 'Figuren'}>
               <IconPerson />
               Figuren
@@ -170,6 +199,11 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; g
               <small class="nav-count">
                 {found}/{TREASURES.length}
               </small>
+            </button>
+            <button onClick={() => go({ name: 'travel' })} aria-label={trip ? `Lernreise nach ${trip.to.name}, ${Math.floor((trip.done / trip.total) * 100)} Prozent` : 'Lernreise'}>
+              <IconGlobe />
+              Reise
+              {trip && <small class="nav-count">{Math.floor((trip.done / trip.total) * 100)} %</small>}
             </button>
             <button onClick={() => go({ name: 'trophies' })} aria-label={`Erfolge – ${trophies} von ${ACHIEVEMENTS.length}`}>
               <IconTrophy />

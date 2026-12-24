@@ -1,7 +1,8 @@
 // Anzeigen im Spiel: Combo, Lebenskraft des Wächters, Titelkarte vor dem Start und Ergebnisruf am Ziel.
 import type { HudState } from '../../game/engine';
 import type { Plan } from '../../modi/plan';
-import { IconFlame } from '../icons';
+import { IconFlame, IconGhost } from '../icons';
+import { num } from '../kit';
 import { MODE_COLORS, ModeTile } from '../symbole';
 
 export interface Toast<T> {
@@ -37,6 +38,19 @@ export function Combo({ hud, lost }: { hud: HudState; lost: Toast<number> | null
         {!showLost && <span class="combo-next">noch {hud.comboNext - streak} bis Combo {hud.comboNext}</span>}
       </span>
     </div>
+  );
+}
+
+/** Abstand zum Ghost: vorn, gleichauf oder zurück */
+export function GhostPill({ of: g }: { of: NonNullable<HudState['ghost']> }) {
+  const m = Math.round(g.metres);
+  const state = m > 0 ? 'ahead' : m < 0 ? 'behind' : 'even';
+  return (
+    <span class={`hud-pill ghost-pill ${state}`} aria-label={m ? `${Math.abs(m)} Meter ${m > 0 ? 'vor' : 'hinter'} dem Ghost` : 'gleichauf mit dem Ghost'}>
+      <IconGhost />
+      {m ? `${num(Math.abs(m))} m` : 'gleichauf'}
+      {!!m && <small>{m > 0 ? 'vorn' : 'zurück'}</small>}
+    </span>
   );
 }
 
