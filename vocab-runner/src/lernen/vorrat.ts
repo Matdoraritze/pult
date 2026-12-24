@@ -156,8 +156,19 @@ const SIGNS: readonly [SubjectId, RegExp][] = [
 ];
 /** Das Fach, dessen Wortschatz deutlich überwiegt – sonst keins */
 export function guessSubject(text: string): SubjectId | undefined {
-  const n = SIGNS.map(([id, re]) => ({ id, n: text.match(re)?.length ?? 0 })).sort((x, y) => y.n - x.n);
+  const n = signs(text);
   return n[0].n >= 2 && n[0].n >= n[1].n * 1.4 ? n[0].id : undefined;
+}
+const signs = (text: string) => SIGNS.map(([id, re]) => ({ id, n: text.match(re)?.length ?? 0 })).sort((x, y) => y.n - x.n);
+/**
+ * Aus welchem Fach Begriffe ergänzt werden dürfen, wenn das Material selbst nicht genug hergibt. Ist der Text eindeutig,
+ * zählt er mehr als das gewählte Fach: Ein Klimatext unter Biologie bekommt sonst „Antikörper“ als falsche Antwort.
+ */
+export function reserveSubject(text: string, chosen?: SubjectId): SubjectId | undefined {
+  if (!chosen) return guessSubject(text);
+  const n = signs(text);
+  const own = n.find((x) => x.id === chosen)?.n ?? 0;
+  return n[0].n >= 4 && n[0].n >= own * 2 ? n[0].id : chosen;
 }
 
 /** Gegensätze: Ein ausgetauschtes Wort macht aus einer richtigen Aussage eine falsche, die trotzdem glaubhaft klingt. */

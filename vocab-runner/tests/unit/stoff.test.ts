@@ -7,10 +7,10 @@ import { mayBeTrue, shape } from '../../src/lernen/ablenker';
 import { fromSubclause, toPurpose, toStatement, toSubclause } from '../../src/lernen/bau';
 import { tangled } from '../../src/lernen/formen';
 import { candidates, makeCards, moreFor } from '../../src/lernen/fragen';
-import { outline, readPage } from '../../src/lernen/gliederung';
+import { outline, readPage, titleOf } from '../../src/lernen/gliederung';
 import { review, usable } from '../../src/lernen/guete';
 import { analyse, key, stems } from '../../src/lernen/inhalte';
-import { guessSubject, opposites } from '../../src/lernen/vorrat';
+import { guessSubject, opposites, reserveSubject, termPool } from '../../src/lernen/vorrat';
 import type { SourcePage } from '../../src/lernen/inhalte';
 
 const DIR = `${import.meta.dirname}/material/`;
@@ -32,6 +32,19 @@ describe('Material gliedern', () => {
   it('hält Einträge und Zeittafeln nicht für Überschriften', () => {
     const a = analyse(page('1789: Sturm auf die Bastille\n\n1914–1918: Erster Weltkrieg in Europa\n\nInflation: rascher Wertverlust des Geldes'));
     expect(a.facts.map((f) => f.kind)).toEqual(['zeit', 'zeit', 'eintrag']);
+  });
+});
+
+describe('Name des Materials', () => {
+  it('ist die Überschrift, nicht die Kopfzeile des Arbeitsblatts', () => {
+    expect(titleOf(text('verdauung'))).toBe('Die Verdauung des Menschen');
+    expect(titleOf(text('klima'))).toBe('Klimazonen der Erde');
+    expect(titleOf(text('zelle'))).toBe('Pflanzenzelle und Tierzelle');
+  });
+  it('sonst der Dateiname oder das Datum', () => {
+    const plain = 'Der Magen ist ein muskulöser Hohlraum. Er speichert die Nahrung.';
+    expect(titleOf([{ text: plain, name: 'Arbeitsblatt Magen · S. 2' }])).toBe('Arbeitsblatt Magen');
+    expect(titleOf([{ text: plain, name: 'Seite 1' }])).toMatch(/^Material vom \d+\. \p{L}+$/u);
   });
 });
 
@@ -107,6 +120,34 @@ describe('Falsche Antworten', () => {
         if (shape(c.answer) === 'weil') expect(c.wrong.every((w) => shape(w) === 'weil'), c.prompt).toBe(true);
       }
     }
+  });
+});
+
+describe('Begriffe als falsche Antworten', () => {
+  const terms = (name: string, subject: 'bio' | 'geschichte' | 'geo' | 'chemie') => makeCards(text(name), subject).filter((c) => c.kind === 'begriff' && c.prompt.startsWith('Welcher Begriff'));
+
+  it('kommen zuerst aus dem Material', () => {
+    const klima = terms('klima', 'geo').find((c) => c.answer === 'Klima')!;
+    expect(klima.wrong.slice(0, 2)).toEqual(expect.arrayContaining(['Permafrost', 'Wetter']));
+    const magen = terms('verdauung', 'bio').find((c) => c.answer === 'Magen')!;
+    expect(magen.wrong).toEqual(expect.arrayContaining(['Dünndarm']));
+  });
+
+  it('stammen nie aus einem anderen Fach, auch wenn das falsche gewählt ist', () => {
+    expect(reserveSubject(text('klima')[0].text, 'bio')).toBe('geo');
+    expect(reserveSubject(text('zelle')[0].text, 'geschichte')).toBe('bio');
+    // ohne klaren Befund zählt das gewählte Fach
+    expect(reserveSubject('Ein kurzer Text über den Alltag.', 'bio')).toBe('bio');
+    const bio = new Set(termPool('bio').flatMap((t) => [t.term, t.text]).map(key));
+    for (const c of makeCards(text('klima'), 'bio')) for (const w of c.wrong) expect(bio.has(key(w)), `${c.prompt} – ${w}`).toBe(false);
+  });
+
+  it('eine falsche Erklärung enthält nie das gefragte Wort', () => {
+    for (const t of texts)
+      for (const c of makeCards(t.pages)) {
+        const word = /^Was (?:bedeutet „|ist (?:der|die|das) |sind |versteht man unter )(\p{Lu}[\p{L}-]+)/u.exec(c.prompt)?.[1];
+        if (word) for (const w of c.wrong) expect(key(w).split(' '), `${c.prompt} – ${w}`).not.toContain(key(word));
+      }
   });
 });
 

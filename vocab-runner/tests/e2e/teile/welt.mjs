@@ -15,6 +15,7 @@ export default async function ({ browser, BASE }) {
     await until(async () => (await info(page)).mode === 'run', 10000, 'Spiel läuft nicht');
     const r = await throughTunnels(page, 3, 0.5);
     assert(r.exits === 3, `nur ${r.exits} Ausfahrten`);
+    assert(r.waves === 3, `nur ${r.waves} Lichtwellen im Tunnel`);
     assert(r.plain < 0.5, `ein Bild besteht zu ${Math.round(r.plain * 100)} % aus einer Farbe`);
     assert(r.step < 0.05, `Helligkeit springt um ${Math.round(r.step * 100)} % (${r.at})`);
     return `${r.exits} Ausfahrten, ${r.frames} Bilder, höchster Anteil einer Farbe ${Math.round(r.plain * 100)} %, größter Helligkeitsschritt ${(r.step * 100).toFixed(1)} % (${r.at})`;

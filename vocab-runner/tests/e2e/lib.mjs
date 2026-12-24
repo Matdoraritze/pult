@@ -230,6 +230,7 @@ export const throughTunnels = (page, n, ratio) =>
       let inside = false;
       let after = 0;
       let last = null;
+      let wave = -1;
       for (let i = 0; i < 9000 && (out.exits < n || after > 0); i++) {
         e.sim.spawner.obstacles.length = 0;
         // mitten im Tunnel jedes fünfte Bild ansehen, draußen nur rechnen
@@ -237,6 +238,12 @@ export const throughTunnels = (page, n, ratio) =>
         const here = e.world.isTunnel(s0);
         const edge = after > 0 || e.world.isTunnel(s0 + (here ? 40 : 15)) !== here || e.world.isTunnel(s0 - 15) !== here;
         const look = edge || (here && i % 5 === 0);
+        // kurz vor jeder Ausfahrt die stärkste Lichtwelle (große Combo): Auch sie darf nicht aufblitzen
+        if (here && edge && wave < out.exits && !e.world.isTunnel(s0 + 40) && last !== null) {
+          wave = out.exits;
+          e.sendPulse(1, 0.62, 0.2, 2.6);
+          out.waves = (out.waves ?? 0) + 1;
+        }
         window.__draw(look);
         e.frame(1 / 60);
         const camS = -e.rig.cam.position.z;

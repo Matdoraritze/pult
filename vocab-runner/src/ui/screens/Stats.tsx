@@ -385,7 +385,7 @@ export function Stats() {
         <div class="stat-card">
           <div class="k">Lerntage</div>
           <div class="v">{num(learned)}</div>
-          <div class="k-sub">{`${week} der letzten 7`}</div>
+          <div class="k-sub">{`${week} in 7 Tagen`}</div>
         </div>
         <button class="stat-card" onClick={() => go({ name: 'trophies' })} aria-label={`${trophies} von ${ACHIEVEMENTS.length} Erfolgen. Ansehen`}>
           <div class="k">Erfolge</div>

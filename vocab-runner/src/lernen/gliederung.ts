@@ -332,3 +332,13 @@ const continues = (s: Section, b: Block) => {
   const last = s.blocks[s.blocks.length - 1];
   return !!last && last.type === 'text' && b.type === 'text' && !/[.!?:]["')]?$/.test(last.text) && /^\p{Ll}/u.test(b.text) && last.page < b.page;
 };
+
+/** Name des Materials: erste echte Überschrift, sonst Dateiname, sonst Datum. Kopfzeilen („Name: ____“) zählen nicht. */
+export function titleOf(pages: readonly { text: string; name?: string }[]): string {
+  const first = outline(pages).find((s) => !s.unnamed);
+  const head = (first?.parent || first?.title || '').replace(/^(?:M ?)?\d+(?:\.\d+)*\.?\s+/, '').trim();
+  if (head.length >= 4 && head.length <= 48 && !/[.!?;,:]$/.test(head) && /\p{L}{3}/u.test(head)) return head;
+  const file = pages[0]?.name ?? '';
+  if (file && !/^(?:Seite|Text) \d+$/.test(file)) return file.replace(/ · S\. \d+$/, '');
+  return `Material vom ${new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`;
+}

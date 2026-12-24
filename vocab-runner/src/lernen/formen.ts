@@ -25,7 +25,7 @@ const DANGLING = /\b(?:dies(?:er|e|es|em|en)?|jene[rsnm]?|dort|dabei|daran|darin
 const goodSubject = (s: string) => s.length > 1 && s.length <= 70 && !vague(s) && (!/,/.test(s) || takeList(s.split(' '))?.size === s.split(' ').length);
 const removeAt = (s: string, at: number, len: number) => squeeze(`${s.slice(0, at)} ${s.slice(at + len)}`);
 /** Subjekte, nach denen zu fragen nichts bringt */
-const TOO_WIDE = /^(?:(?:Der|Die|Das|Viele|Alle|Manche|Einige|Etwa|Rund|Fast) )*(?:Mensch(?:en)?|Leute|Dinge|Sache|Teil|Zahl|Prozent|Drittel|Hälfte|Beispiel|Personen|\d.*)(?: |$)/;
+export const TOO_WIDE = /^(?:(?:Der|Die|Das|Viele|Alle|Manche|Einige|Etwa|Rund|Fast) )*(?:Mensch(?:en)?|Leute|Dinge|Sache|Teil|Zahl|Prozent|Drittel|Hälfte|Beispiel|Personen|\d.*)(?: |$)/;
 /** „Ursachen der Revolution waren …“ zählt auf und wird anders abgefragt */
 const LISTING = /^(?:(?:Ein|Eine) (?:weitere|wesentliche|wichtige|zentrale|andere|große)[rs]? |(?:Wichtige|Weitere|Zentrale|Die|Die wichtigsten) )?(?:Ursachen?|Folgen?|Gründe?|Auswirkungen|Ziele?|Forderungen|Merkmale|Aufgaben|Vorteile|Nachteile)\b/;
 /** Wer? statt Was? */
@@ -51,7 +51,7 @@ const clean = (s: string) => trimTail(squeeze(s), MAX_ANSWER);
 
 const TERM = /^(?:(?:Der|Die|Das|Ein|Eine|Den|Dem|der|die|das|dem|den|einer|einem|ein|eine) )?"?(?:\p{Lu}[\p{L}-]+|pH-Werte?|[\p{Ll}]+(?:e|er|es|en) \p{Lu}[\p{L}-]+)(?: (?:und|von|der|des|im|in) \p{Lu}[\p{L}-]+| \p{Lu}[\p{L}-]+| \p{Ll}{4,9}$)*"?$/u;
 /** Begriffe, die keine sind („Der Grund ist …“) */
-const VAGUE = /^(?:(?:Der|Die|Das|Ein|Eine|Wichtige|Weitere|Zentrale|Typisch[es]?) ?)?(?:wichtigste[nr]? )?(?:Grund|Gründe|Ursachen?|Folgen?|Ziel|Ziele|Forderungen|Auswirkungen|Ergebnis|Problem|Anlass|Auslöser|Situation|Menschen|Mensch|Folge|Lage|Zahl|Idee|Rest|Text|Bild|Abbildung|Quelle|Winter|Sommer|Temperatur(?:en)?|Löhne|Preise)(?: .*)?$/;
+export const VAGUE = /^(?:(?:Der|Die|Das|Ein|Eine|Wichtige|Weitere|Zentrale|Typisch[es]?) ?)?(?:wichtigste[nr]? )?(?:Grund|Gründe|Ursachen?|Folgen?|Ziel|Ziele|Forderungen|Auswirkungen|Ergebnis|Problem|Anlass|Auslöser|Situation|Menschen|Mensch|Folge|Lage|Zahl|Idee|Rest|Text|Bild|Abbildung|Quelle|Winter|Sommer|Temperatur(?:en)?|Löhne|Preise)(?: .*)?$/;
 const ADVERBIAL = /^(?:Vor|Nach|In|Im|An|Am|Auf|Aus|Bei|Mit|Von|Durch|Für|Zu|Zur|Zum|Um|Seit|Unter|Während|Wegen|Trotz|Zwischen|Gegen|Ohne|Als|Damals|Heute|Dort|Später|Zuerst|Schließlich|Besonders|Auch|Nur|Typisch|Weiter)\s/;
 
 /** Artikel weglassen und das Eigenschaftswort anpassen: „Der Dritte Stand“ → „Dritter Stand“ */

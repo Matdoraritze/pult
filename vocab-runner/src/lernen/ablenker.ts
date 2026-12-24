@@ -247,6 +247,8 @@ export interface Pool {
   places: readonly string[];
   /** alles, was im Material vorkommt (Wortstämme) */
   known: ReadonlySet<string>;
+  /** Dinge, von denen das Material handelt → Abschnitt und ob es dessen Überschrift ist */
+  things: Map<string, { section: string; title: boolean }>;
 }
 
 /** Zu jeder Frage bis zu vier falsche Antworten, die beste zuerst. Weniger als zwei heißt: Frage verwerfen. */
@@ -353,15 +355,26 @@ export function addWrong(d: Draft, p: Pool): string[] {
         if (p.subject === 'geschichte' || p.subject === 'geo') shuffled(PLACE_POOL, seed).forEach((t) => push(t, 1));
       }
       if (d.group === 'begriff') {
+        // Begriffe aus dem Material gehen dem Wortschatz des Fachs vor
+        const plural = /(?:en|n|e|s)$/.test(d.answer) && !p.a.dets.get(d.answer)?.has('das') && !p.a.dets.get(d.answer)?.has('der');
+        const topic = !!p.things.get(d.answer)?.title;
+        for (const [w, { section, title }] of p.things) {
+          if (related(w, d.answer) || main.stems.has(stem(w)) || mayBeTrue(p.a, w, d.prompt, main)) continue;
+          push(w, 2.2 + (nounClass(w) === nounClass(d.answer) ? 1 : 0) + (section === main.section ? 0.4 : 0) + (title && topic ? 1.2 : 0) + closeness(w, d.answer) * 0.4 + (plural === /(?:en|n)$/.test(w) ? 0.2 : 0));
+        }
         const terms = shuffled(termPool(p.subject), seed).filter((t) => t.term !== d.answer && overlap(t.text, d.prompt) < 0.4);
         terms.slice(0, 6).forEach((t) => push(t.term, 1.5 + (p.known.has(stem(t.term)) ? 0.5 : 0)));
       }
       if (d.group === 'rolle' && p.subject === 'geschichte') shuffled(PERSON_ROLES, seed).forEach((t) => push(t, 1 + closeness(t, d.answer)));
       if (d.group === 'erklaerung' && shape(d.answer) === 'nomen')
         shuffled(termPool(p.subject), seed)
-          .filter((t) => !inPrompt.includes(key(t.term)) && overlap(t.text, d.answer) < 0.5)
-          .slice(0, 8)
-          .forEach((t) => push(t.text, 1 + closeness(t.text, d.answer) + (opener(t.text) === opener(d.answer) ? 0.6 : 0)));
+          .filter((t) => !inPrompt.includes(key(t.term)) && overlap(t.text, d.answer) < 0.5 && overlap(t.text, d.owner ?? d.prompt) === 0)
+          .forEach((t) => {
+            // was mit Wörtern aus dem Material auskommt, klingt am ehesten danach
+            const near = nounStems(t.text);
+            const fits = near.length ? near.filter((s) => p.known.has(s)).length / near.length : 0;
+            push(t.text, 0.6 + closeness(t.text, d.answer) + fits * 1.4 + (opener(t.text) === opener(d.answer) ? 0.9 : 0));
+          });
     }
   }
 

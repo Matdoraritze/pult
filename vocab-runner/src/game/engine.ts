@@ -236,8 +236,8 @@ export class Engine {
   private powerOrder: readonly EffectKind[] = EFFECT_KINDS;
   /** gewählte Laufspur */
   trail: TrailId = 'keine';
-  /** Lichtwelle entlang der Strecke: Weg der Front (m) und Stärke */
-  private pulse = { s: 0, k: 0 };
+  /** Lichtwelle entlang der Strecke: Weg der Front (m), Stärke und Anschwellen (0–1) */
+  private pulse = { s: 0, k: 0, rise: 0 };
   private fxT = 0;
   /** Zeitlupe hat ihren langsamsten Punkt erreicht */
   private peak = false;
@@ -1028,9 +1028,17 @@ export class Engine {
     }
   }
 
-  /** Lichtwelle starten: Sie läuft von der Figur aus die Strecke entlang, über Gleise, Häuser und Bäume. */
+  /**
+   * Lichtwelle starten: Sie läuft von der Figur aus die Strecke entlang, über Gleise, Häuser und Bäume. Sie schwillt an,
+   * statt aufzublitzen – im dunklen Tunnel würde das Bild sonst von einem Bild zum nächsten springen.
+   */
   private sendPulse(r: number, g: number, b: number, strength: number) {
-    this.pulse = { s: this.offset + this.sim.P, k: strength };
+    const at = this.offset + this.sim.P;
+    const k = strength * (1 - 0.55 * this.world.tunnelFactor(at));
+    // läuft noch eine, geht die neue von der Helligkeit aus, die deren Schweif bei der Figur noch hat
+    const p = this.pulse;
+    const left = p.k * p.rise * Math.exp(-Math.max(0, p.s - at) / 15);
+    this.pulse = { s: at, k, rise: Math.min(1, left / k) };
     U.uPulseCol.value.setRGB(r, g, b);
   }
   private runPulse(dt: number) {
@@ -1038,8 +1046,9 @@ export class Engine {
     if (p.k > 0) {
       p.s += dt * 74;
       p.k = Math.max(0, p.k - dt * 0.75);
+      p.rise = Math.min(1, p.rise + dt * 3.2);
     }
-    U.uPulse.value.set(-p.s, p.k, 15);
+    U.uPulse.value.set(-p.s, p.k * p.rise * p.rise * (3 - 2 * p.rise), 15);
   }
 
   /** 10, 20, 30 … richtige Antworten in Folge: Kamerafahrt, goldene Zahl, Freudensprung. */

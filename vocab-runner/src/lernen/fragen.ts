@@ -6,14 +6,14 @@
 import { addWrong, type Draft, type Group, type Option, type Pool } from './ablenker';
 import { choose, factsOf, nearTwin, type Candidate } from './abdeckung';
 import { toSubclause, textOf } from './bau';
-import { composites, draftsOf, isPerson, MAX_ANSWER, MAX_PROMPT, predicate } from './formen';
+import { composites, draftsOf, isPerson, MAX_ANSWER, MAX_PROMPT, predicate, TOO_WIDE, VAGUE } from './formen';
 import { hash } from './gliederung';
 import { usable } from './guete';
 import { analyse, cap, key, words, stem, type Analysis, type Fact, type SourcePage } from './inhalte';
 import { findPeople } from './namen';
 import type { Card, MaterialTopic } from './material';
 import type { SubjectId } from './typen';
-import { guessSubject } from './vorrat';
+import { reserveSubject } from './vorrat';
 import { PLACES } from './woerter';
 
 export { MAX_ANSWER, MAX_PROMPT };
@@ -49,6 +49,14 @@ function poolOf(a: Analysis, drafts: readonly Draft[], subject?: SubjectId): Poo
     if (st.front.length <= 45 && !/^(?:Auch|Nur|Man|Es|Er|Sie|Etwa|Rund|Fast|Kein|Keine) ?\b/.test(st.front) && !/[,"]/.test(st.front)) add({ text: st.front, group: 'subjekt', owner: st.front, fact: f, ...(isPerson(st.front) ? { match: 'wer' } : {}) });
     if (p) add({ text: p, group: 'praedikat', owner: st.front, fact: f, match: st.plural ? 'pl' : 'sg' });
   }
+  // Wovon das Material handelt: Überschriften und Satzanfänge aus einem einzigen Hauptwort („Der Dünndarm …“)
+  const things: Pool['things'] = new Map();
+  const thing = (s: string, section: string, title = false) => {
+    const w = /^(?:(?:der|die|das) )?(\p{Lu}[\p{L}-]{3,})$/iu.exec(s.trim())?.[1];
+    if (w && /^\p{Lu}/u.test(w) && !TOO_WIDE.test(w) && !VAGUE.test(w) && !isPerson(s) && !PLACES.has(w) && !a.names.has(w) && !things.has(w)) things.set(w, { section, title });
+  };
+  for (const s of a.sections) s.title.split(/ und |, /).forEach((t) => thing(t, s.id, true));
+  for (const o of options) if (o.group === 'subjekt' && !o.match) thing(o.text, o.fact.section);
   const text = a.facts.map((f) => f.plain).join('. ');
   const byGroup = new Map<Group, Option[]>();
   for (const o of options) byGroup.set(o.group, [...(byGroup.get(o.group) ?? []), o]);
@@ -60,6 +68,7 @@ function poolOf(a: Analysis, drafts: readonly Draft[], subject?: SubjectId): Poo
     people: [...new Set(findPeople(text).map((p) => p.name))],
     places: [...new Set((text.match(/\p{Lu}[\p{L}-]+/gu) ?? []).filter((w) => PLACES.has(w)))],
     known: new Set(words(text).map(stem)),
+    things,
   };
 }
 
@@ -73,7 +82,7 @@ export function candidates(pages: readonly SourcePage[], subject?: SubjectId): C
   if (known && known.subject === subject) return known.all;
   const a = analyse(pages);
   const drafts = [...a.facts.flatMap((f) => draftsOf(a, f)), ...composites(a)];
-  const pool = poolOf(a, drafts, subject ?? guessSubject(pages.map((p) => p.text).join(' ')));
+  const pool = poolOf(a, drafts, reserveSubject(pages.map((p) => p.text).join(' '), subject));
   const out: Candidate[] = [];
   const ids = new Set<string>();
   for (const d of drafts) {

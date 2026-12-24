@@ -4,6 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { subject as subjectOf } from '../../lernen/faecher';
 import { makeCards, renewCards, topicsOf } from '../../lernen/fragen';
+import { titleOf } from '../../lernen/gliederung';
 import { KIND_NAMES, type Card, type CardKind, type Page } from '../../lernen/material';
 import type { SubjectId } from '../../lernen/typen';
 import { openPdf, type Pdf } from '../../ocr/pdf';
@@ -235,7 +236,7 @@ export function Upload({ subject, id }: { subject: SubjectId; id?: string }) {
       go({ name: 'material', id: existing.id }, true);
       return;
     }
-    const m = createMaterial(titleFor(pages), subject, pages, cards, topicsOf(pages));
+    const m = createMaterial(titleOf(pages), subject, pages, cards, topicsOf(pages));
     go({ name: 'material', id: m.id }, true);
   };
 
@@ -451,14 +452,6 @@ export function Upload({ subject, id }: { subject: SubjectId; id?: string }) {
       </Sheet>
     </Screen>
   );
-}
-
-/** Name des Materials: erste Überschrift, sonst Dateiname, sonst Datum */
-function titleFor(pages: Page[]): string {
-  const head = pages[0]?.text.split('\n').find((l) => l.trim())?.trim() ?? '';
-  if (head.length >= 4 && head.length <= 48 && !/[.!?;,:]$/.test(head) && /\p{L}{3}/u.test(head)) return head.replace(/^\d+(?:\.\d+)*\.?\s+/, '');
-  if (!/^Seite \d+$/.test(pages[0]?.name ?? '')) return pages[0].name.replace(/ · S\. \d+$/, '');
-  return `Material vom ${new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`;
 }
 
 function Thumb({ item }: { item: Item }) {
