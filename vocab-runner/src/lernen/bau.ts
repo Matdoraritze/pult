@@ -18,8 +18,8 @@ export interface Phrase {
   gender?: Gender;
 }
 
-const DET = /^(?:der|die|das|ein|eine|den|dem|des|einen|einem|einer|eines|kein|keine|keinen|sein|seine|ihr|ihre|unser|unsere|viele|einige|mehrere|alle|beide|zahlreiche|manche|wenige|genügend|genug|mehr|weniger|verschiedene|andere|weitere|bestimmte|solche|jeder|jede|jedes|dieser|diese|dieses|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|zwölf|etwa|rund|fast|nur|auch)$/i;
-const ADJ = /^\p{Ll}[\p{L}-]*(?:e|er|es|en|em)$/u;
+const DET = /^(?:der|die|das|ein|eine|den|dem|des|einen|einem|einer|eines|kein|keine|keinen|sein|seine|ihr|ihre|unser|unsere|viele|einige|mehrere|alle|beide|zahlreiche|manche|wenige|genügend|genug|viel|wenig|mehr|weniger|verschiedene|andere|weitere|bestimmte|solche|jeder|jede|jedes|dieser|diese|dieses|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|zwölf|etwa|rund|fast|nur|auch)$/i;
+const ADJ = /^(?:\p{Ll}[\p{L}-]*(?:e|er|es|en|em)|rosa|lila|orange)$/u;
 const NOT_ADJ = /^(?:der|die|das|den|dem|des|einer|eines|und|oder|aber|in|an|auf|aus|bei|mit|von|vor|zu|nach|über|unter|neben|zwischen|gegen|ohne|wegen|während|seit|durch|für|um|sowie|wie|als|unter|hier|dabei|daher|immer|wieder|später|weiter|gegenüber|besonders|er|sie|es|außer|entweder|weder|mehr|gerne?|heute|unten|oben|außen|innen|hinten|vorne|sehr)$/;
 const UPPER = /^["'(]?\p{Lu}[\p{L}\d.'-]*[)"',]?$/u;
 const bare = (w: string) => w.replace(/^["'(]+/, '').replace(/[,;:.!?"')]+$/, '');
@@ -40,9 +40,20 @@ export function takePhrase(words: readonly string[]): Phrase | null {
   if (i >= words.length || !UPPER.test(words[i]) || /^\d/.test(words[i])) return null;
   // „die Böhmische Reformation“, „der Westfälische Friede“
   if (det && UPPER.test(words[i + 1] ?? '') && (/^\p{Lu}\p{Ll}+ische[nrs]?$/u.test(words[i]) || NAMED_ADJ.test(words[i]) || PLACES.has(words[i].replace(/er$/, '')) || (/^\p{Lu}\p{Ll}{3,}er$/u.test(words[i]) && !isNameStart(bare(words[i + 1])) && !/^(?:Kaiser|Meister|Bruder|Vater|Dichter|Physiker|Chemiker|Philosoph|Herrscher|Politiker|Forscher|Erfinder|Maler)$/.test(words[i])))) i++;
+  // „Französische und belgische Truppen“
+  if (!det && /^\p{Lu}\p{Ll}+(?:e|er|es|en)$/u.test(words[i]) && /^(?:und|oder)$/.test(words[i + 1] ?? '') && ADJ.test(bare(words[i + 2] ?? '')) && !NOT_ADJ.test(bare(words[i + 2])) && UPPER.test(words[i + 3] ?? '')) i += 3;
   let head = bare(words[i]);
   const first = i;
   i++;
+  // „rund 126 Millionen lichtempfindliche Sehzellen“: Die Mengenangabe ist nicht das Hauptwort
+  if (QUANTITY.test(head) && !/[,;]$/.test(words[i - 1])) {
+    let k = i;
+    while (k < words.length && ADJ.test(bare(words[k])) && !NOT_ADJ.test(bare(words[k])) && !/[,;]$/.test(words[k]) && k - i < 3) k++;
+    if (UPPER.test(words[k] ?? '')) {
+      head = bare(words[k]);
+      i = k + 1;
+    }
+  }
   // Eigennamen: „Otto von Bismarck“, „Ludwig XVI.“, „Erster Weltkrieg“
   while (i < words.length && !/[,;]$/.test(words[i - 1])) {
     const w = bare(words[i]);
@@ -67,12 +78,22 @@ export function takePhrase(words: readonly string[]): Phrase | null {
         continue;
       }
     }
+    // „die Sahelzone südlich der Sahara“
+    if (/^(?:nördlich|südlich|östlich|westlich|oberhalb|unterhalb|innerhalb|außerhalb|jenseits)$/.test(w) && /^(?:des|der|von)$/.test(words[i + 1] ?? '')) {
+      const q = takePhrase(words.slice(i + (words[i + 1] === 'von' ? 2 : 1)));
+      if (q) {
+        i += (words[i + 1] === 'von' ? 2 : 1) + q.size;
+        continue;
+      }
+    }
     break;
   }
   const text = words.slice(0, i).join(' ').replace(/,$/, '');
   const gender: Gender | undefined = det === 'der' ? 'm' : det === 'das' ? 'n' : det === 'die' ? undefined : det === 'eine' || det === 'keine' ? 'f' : undefined;
   return { text, size: i, det, head, gender };
 }
+
+const QUANTITY = /^(?:Millionen?|Milliarden?|Tausend|Tausende|Hunderte|Prozent|Dutzend|Paar|Liter|Tonnen|Gramm|Kilogramm|Meter|Kilometer|Hektar|Quadratkilometer)$/;
 
 /** großgeschriebene Eigenschaftswörter in Namen: „das Deutsche Kaiserreich“, „der Kalte Krieg“ */
 const NAMED_ADJ = /^(?:Deutsch|Erst|Zweit|Dritt|Viert|Groß|Alt|Neu|Kalt|Sozial|Heilig|Schwarz|Rot|Weiß|Industriell|Golden|Vereint|Vereinigt|Nah|Fern|Eisern|Gelb|Blau|Grün|Nord|Süd)e[nrs]?$/;
@@ -101,6 +122,17 @@ export interface Statement extends Clause {
   subject: string;
 }
 
+/** „Angetrieben“, „Vorherrschend“, „Besonders betroffen“: Das Vorfeld gehört zur Satzaussage */
+const predicative = (front: string) => {
+  const w = front.split(' ');
+  const last = w[w.length - 1].toLowerCase();
+  if (w.length > 3 || (w.length > 1 && !w.slice(1).every((x) => /^\p{Ll}/u.test(x))) || (w.length > 1 && !/^(?:Besonders|Sehr|Stark|Weit|Gut|Eng|Am|Nicht|Vor)$/.test(w[0]))) return '';
+  if (/^Am /.test(front) && !/sten$/.test(last)) return '';
+  if (isParticiple(last)) return 'partizip';
+  return NOUNS_LIKE_ADJ.test(w[0]) || !/(?:ig|lich|isch|sam|bar|haft|end|los|voll|reich|arm|sten)$/.test(last) || /^(?:schließlich|endlich|nämlich|letztlich|ursprünglich|allmählich|plötzlich|gleichzeitig|ständig|häufig|nördlich|südlich|östlich|westlich|zusätzlich|während|ausreichend|anschließend)$/.test(last) ? '' : 'adjektiv';
+};
+const NOUNS_LIKE_ADJ = /^(?:Nachbar|Barbar|Honig|König|Käfig|Pfennig|Tisch|Fisch|Jugend|Abend|Tugend|Gegend|Haft|Wirtschaft|Kaisertum|Betisch)$/;
+
 const NOMINATIVE = /^(?:der|die|das|ein|eine|kein|keine|sein|seine|ihr|ihre|viele|einige|mehrere|alle|beide|zahlreiche|manche|wenige|verschiedene|andere|weitere|bestimmte|jeder|jede|jedes|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|zwölf|etwa|rund|fast|nur|auch)?$/;
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
@@ -119,6 +151,10 @@ export function toStatement(sentence: string): Statement | null {
   }
   // „Die Thesen hatte Luther verfasst“: Das Vorfeld ist das Objekt
   if (!isAdverbial(c.front) && isNameStart(c.rest.split(' ')[0]) && /^(?:Die|Das|Den)\b/.test(c.front) && !/^(?:ist|sind|war|waren|heißt|hieß|heißen)$/.test(c.verb)) return null;
+  // „Eine klare Definition gibt Polybios“: ebenso
+  if (/^(?:Eine?|Die|Das) (?:\p{Ll}+ )?(?:Definition|Erklärung|Beschreibung|Darstellung|Antwort|Überblick|Beispiel|Beispiele|Hinweise?|Auskunft)$/u.test(c.front) && /^(?:gibt|geben|gab|gaben|liefert|liefern|lieferte|bietet|bieten|nennt|nannte)$/.test(c.verb)) return null;
+  // „Geografischen Gliederung …“: Der Anfang des Satzes fehlt
+  if (/^\p{Lu}\p{Ll}+(?:isch|lich|ig)en \p{Lu}/u.test(c.front) && !isPlural(c.verb)) return null;
   // „… wurden verbilligt und die Verzinsung … reduziert“: zwei Aussagen in einer
   if (/^(?:wird|werden|wurde|wurden)$/.test(c.verb) && /(?:,| und) (?:die |der |das )?\p{Lu}[^,]* \p{Ll}+(?:t|en)$/u.test(c.rest) && /\p{Ll}(?:t|en)(?:,| und) (?:die |der |das )?\p{Lu}/u.test(c.rest)) return null;
   const plural = isPlural(c.verb);
@@ -163,6 +199,13 @@ export function toStatement(sentence: string): Statement | null {
   // Nachtrag zum Subjekt: „der Klerus, also die Geistlichen“ – so umgestellt wäre der Satz schief
   if (/,$/.test(rest[size - 1])) return null;
   const after = rest.slice(size).join(' ');
+  const own1 = /^(?:ist|sind|war|waren|wird|werden|wurde|wurden|bleibt|blieb)$/.test(c.verb) ? predicative(c.front) : '';
+  if (own1) {
+    // „Angetrieben werden die Platten durch …“ → „Die Platten werden durch … angetrieben“
+    const said = c.front[0].toLowerCase() + c.front.slice(1);
+    const all = squeeze(own1 === 'partizip' && !/,/.test(after) ? `${after} ${said}` : `${said} ${after}`);
+    return { front: cap(subject), verb: c.verb, rest: all, plural, subject: cap(subject) };
+  }
   const where = lowerFront(c.front);
   const [own, ...more] = after.split(' ');
   const all = !reflexive && own === 'sich' ? squeeze(`sich ${where} ${more.join(' ')}`) : squeeze(`${reflexive ? 'sich ' : ''}${where} ${after}`);
@@ -172,7 +215,7 @@ export function toStatement(sentence: string): Statement | null {
 /** „Im Magen“ → „im Magen“; „Januar“ und Namen bleiben groß */
 export const lowerFront = (front: string) => {
   const [a] = front.split(' ');
-  return PREP.test(a) || ADVERB.test(a) || /^(?:Weil|Wenn|Obwohl|Nachdem|Bevor|Als|Damit|Sobald|Falls|Indem|Da)$/.test(a) ? front[0].toLowerCase() + front.slice(1) : lowerFirst(front);
+  return PREP.test(a) || ADVERB.test(a) || (a === front && ADVERB_END.test(a) && !NOUNS_LIKE_ADJ.test(a)) || /^(?:Weil|Wenn|Obwohl|Nachdem|Bevor|Als|Damit|Sobald|Falls|Indem|Da)$/.test(a) ? front[0].toLowerCase() + front.slice(1) : lowerFirst(front);
 };
 
 export const textOf = (c: Clause) => squeeze(`${c.front} ${c.verb} ${c.rest}`);

@@ -18,7 +18,8 @@ export type Route =
   | { name: 'duel'; code?: string }
   | { name: 'treasures' }
   | { name: 'material'; id: string }
-  | { name: 'upload'; subject: SubjectId; id?: string }
+  /** step: die Vorschau der Fragen vor dem Speichern */
+  | { name: 'upload'; subject: SubjectId; id?: string; step?: 'check' }
   | { name: 'lists' }
   | { name: 'list'; id: string }
   | { name: 'import'; id: string }
@@ -87,7 +88,7 @@ export function parse(hash: string): Route {
     case 'material':
       return parts[1] ? { name: 'material', id: parts[1] } : { name: 'learn' };
     case 'hochladen':
-      return { name: 'upload', subject: isSubject(parts[1]) ? parts[1] : 'geschichte', ...(parts[2] ? { id: parts[2] } : {}) };
+      return { name: 'upload', subject: isSubject(parts[1]) ? parts[1] : 'geschichte', ...(parts[2] && parts[2] !== 'neu' ? { id: parts[2] } : {}), ...(parts[3] === 'pruefen' ? { step: 'check' as const } : {}) };
     case 'listen':
       return parts[1] ? { name: 'list', id: parts[1] } : { name: 'lists' };
     case 'scan':
@@ -149,7 +150,7 @@ export function href(r: Route): string {
     case 'material':
       return `#/material/${encodeURIComponent(r.id)}`;
     case 'upload':
-      return `#/hochladen/${r.subject}${r.id ? `/${encodeURIComponent(r.id)}` : ''}`;
+      return `#/hochladen/${r.subject}${r.id ? `/${encodeURIComponent(r.id)}` : r.step ? '/neu' : ''}${r.step ? '/pruefen' : ''}`;
     case 'lists':
       return '#/listen';
     case 'list':
@@ -192,6 +193,8 @@ export function href(r: Route): string {
 const stack: string[] = [location.hash || '#/'];
 /** Zurück ist unterwegs: Ein zweites Tippen darf nicht noch eine Seite weiter zurückspringen */
 let returning = 0;
+/** Eben kam `go`: Führt es auf die vorletzte Seite, ist das trotzdem ein Schritt nach vorn */
+let ahead = false;
 
 export function go(r: Route, replace = false) {
   const h = href(r);
@@ -202,7 +205,19 @@ export function go(r: Route, replace = false) {
     stack[stack.length - 1] = h;
     leave(parse(from), r, from, false);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-  } else location.hash = h;
+  } else {
+    ahead = true;
+    location.hash = h;
+  }
+}
+
+/** Abschluss eines Ablaufs aus zwei Seiten (z. B. hochladen, dann Fragen prüfen): Beide weichen der neuen Seite, damit „Zurück“ nicht in den erledigten Ablauf führt. */
+let landing: Route | null = null;
+export function finishWith(start: Route, r: Route) {
+  if (stack.length > 1 && stack[stack.length - 2] === href(start)) {
+    landing = r;
+    history.back();
+  } else go(r, true);
 }
 
 /** Zur übergeordneten Seite: per Browser-Zurück, wenn wir von dort kamen – sonst direkt ersetzen. */
@@ -215,10 +230,50 @@ export function back(parent: Route) {
   } else go(parent, true);
 }
 
+/** Adresse derselben Seite anpassen (z. B. anderes Fach), ohne Seitenwechsel */
+export function rename(r: Route) {
+  const h = href(r);
+  if (h === stack[stack.length - 1]) return;
+  history.replaceState(null, '', h);
+  stack[stack.length - 1] = h;
+}
+
+/** Wie der Rückweg heißt */
+const SHORT: Partial<Record<Route['name'], string>> = {
+  home: 'Start',
+  learn: 'Lernen',
+  exams: 'Prüfen',
+  stats: 'Fortschritt',
+  collection: 'Sammlung',
+  modes: 'Spielmodus',
+  cards: 'Karten',
+  maps: 'Mindmaps',
+  lists: 'Listen',
+  trophies: 'Trophäen',
+  mistakes: 'Fehlerliste',
+  material: 'Material',
+  deck: 'Stapel',
+  map: 'Mindmap',
+  adventure: 'Abenteuer',
+};
+/** Eine bestimmte Seite oder jede Seite dieser Art, egal mit welchem Fach oder welcher Kennung */
+type Parent = Route | 'learn' | 'material' | 'deck' | 'map';
+
+function parentOf([first, ...more]: readonly [Route, ...Parent[]]): Route {
+  const h = stack[stack.length - 2];
+  if (h === undefined) return first;
+  const from = parse(h);
+  return [first, ...more].some((p) => (typeof p === 'string' ? p === from.name : href(p) === h)) ? from : first;
+}
+
 /** Seiten, die von mehreren Stellen aus erreichbar sind: zurück dorthin, woher man kam, sonst zur ersten. */
-export function backTo(...parents: [Route, ...Route[]]) {
-  const from = stack[stack.length - 2];
-  back(parents.find((p) => href(p) === from) ?? parents[0]);
+export function backTo(...parents: [Route, ...Parent[]]) {
+  back(parentOf(parents));
+}
+
+/** Dasselbe für die Leiste einer Seite: Der Knopf nennt die Seite, zu der er führt. */
+export function wayBack(...parents: [Route, ...Parent[]]): { back: () => void; backLabel: string } {
+  return { back: () => backTo(...parents), backLabel: SHORT[parentOf(parents).name] ?? 'Zurück' };
 }
 
 export function useRoute(): Route {
@@ -227,13 +282,24 @@ export function useRoute(): Route {
   useLayoutEffect(() => {
     const on = () => {
       returning = 0;
+      const forward = ahead;
+      ahead = false;
+      if (landing) {
+        const [to, from] = [landing, stack.pop()!];
+        landing = null;
+        stack[stack.length - 1] = href(to);
+        history.replaceState(null, '', href(to));
+        leave(parse(from), to, from, false);
+        remember(null);
+        return setR(to);
+      }
       const h = location.hash || '#/';
       const from = stack[stack.length - 1];
       if (from !== h) {
         const isBack = stack.length > 1 && stack[stack.length - 2] === h;
         leave(parse(from), parse(h), from, isBack);
         remember(isBack ? scrollFor(h) : null);
-        if (isBack) stack.pop();
+        if (isBack && !forward) stack.pop();
         else stack.push(h);
       }
       setR(parse(h));

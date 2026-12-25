@@ -1,4 +1,4 @@
-// Einstellungen: Fragen, Spiel, Ton, Grafik, Texterkennung, Daten (Sicherung), Über.
+// Einstellungen: Fragen, Spiel, Serie und Noten, Ton, Grafik, Texterkennung, Daten (Sicherung), Über.
 import { ListenSettings } from '../parts/Hoeren';
 import { useEffect, useState } from 'preact/hooks';
 import { LOCAL_OCR_MB, localOcrCached, localOcrSupported, preloadLocalOcr } from '../../ocr/handschrift/local-ocr.js';
@@ -9,12 +9,12 @@ import { activeList, backupBeforeUpdate, damagedData, dismissDamage, exportBacku
 import type { Direction, GlassChoice, Graphics, MotionChoice, Settings as Values, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
 import { BONUS, MILESTONES, STREAK_SHOWS } from '../../lernen/serie';
 import { gradeKey } from '../../pruefung/schluessel';
-import { useCalm } from '../bewegung';
+import { isCalm, useCalm } from '../bewegung';
 import { saveFile } from '../datei';
 import { IconChevron, IconClock, IconDownload, IconInfo, IconSound, IconSoundLow, IconUpload } from '../icons';
 import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
 import { KeySheet, percentText } from '../parts/Schluessel';
-import { backTo } from '../router';
+import { wayBack } from '../router';
 
 declare const __APP_VERSION__: string;
 
@@ -28,6 +28,7 @@ const GRAPHICS_NAME = { low: 'Niedrig', medium: 'Mittel', high: 'Hoch' } as cons
 export function Settings({ engine, quality }: { engine: Engine | null; quality: QualityName | null }) {
   const settings = useStore((s) => s.profile.settings);
   const storage = useStore((s) => s.storage);
+  const unsaved = useStore((s) => s.unsaved);
   useStore((s) => s.profile.activeListId);
   const list = activeList();
   const src = lang(list?.sourceLang ?? 'en').short, tgt = lang(list?.targetLang ?? 'de').short;
@@ -41,7 +42,8 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
   };
 
   return (
-    <Screen title="Einstellungen" back={() => backTo({ name: 'home' }, { name: 'collection' }, { name: 'stats' }, { name: 'exams' }, { name: 'learn' })} backLabel="Zurück">
+    <Screen title="Einstellungen" {...wayBack({ name: 'home' }, { name: 'collection' }, { name: 'stats' }, { name: 'exams' }, 'learn')}>
+      <Jump />
       <h2 class="section-title">Fragen</h2>
       <div class="group">
         <div class="row">
@@ -66,8 +68,6 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         </div>
       </div>
       <p class="section-note">Gefragt wird das Wort oben im Bild, die drei möglichen Antworten stehen auf den Toren.</p>
-
-      <LearnSettings settings={settings} />
 
       <h2 class="section-title">Spiel</h2>
       <div class="group">
@@ -99,6 +99,8 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         </div>
       </div>
       <p class="section-note">{settings.think ? 'Die Figur hält vor den Toren an. Ein Tippen beendet die Zeit sofort, sonst läuft sie von selbst weiter.' : 'Die Figur läuft ohne Halt durch die Tore. Du entscheidest dich unterwegs.'}</p>
+
+      <LearnSettings settings={settings} />
 
       <h2 class="section-title">Ton</h2>
       <div class="group">
@@ -153,6 +155,11 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
           />
         </div>
       </div>
+      <p class="section-note">
+        {settings.graphics === 'auto' && quality
+          ? `Auto richtet sich nach deinem Gerät, gerade: ${GRAPHICS_NAME[quality]}. Wird es zu langsam, schaltet das Spiel von selbst zurück.`
+          : 'Niedrig spart Akku und läuft auf älteren Geräten flüssiger. Hoch zeigt weiche Schatten, Reliefs und Sonnenstrahlen.'}
+      </p>
       <div class="group section-gap-sm">
         <div class="row row-stack">
           <span class="row-title">Tageszeit</span>
@@ -188,11 +195,6 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         </div>
       </div>
       <p class="section-note">Bei „Auto“ regnet es ab und zu hinter einem Tunnel. Von Dezember bis Februar liegt im Bahnhofsviertel stattdessen Schnee, in der Tempelstadt schneit es nie.</p>
-      <p class="section-note">
-        {settings.graphics === 'auto' && quality
-          ? `Auto richtet sich nach deinem Gerät, gerade: ${GRAPHICS_NAME[quality]}. Wird es zu langsam, schaltet das Spiel von selbst zurück.`
-          : 'Niedrig spart Akku und läuft auf älteren Geräten flüssiger. Hoch zeigt weiche Schatten, Reliefs und Sonnenstrahlen.'}
-      </p>
 
       <div class="group section-gap-sm">
         <div class="row row-stack">
@@ -216,6 +218,14 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
       <OcrSection />
 
       <h2 class="section-title">Daten</h2>
+      {unsaved && (
+        <div class="notice notice-error" role="alert">
+          <IconInfo />
+          <span>
+            <b>Die letzten Änderungen sind noch nicht gespeichert.</b> Der Browser-Speicher ist voll oder gesperrt. Lass diesen Tab offen, exportiere jetzt eine Sicherung und schaff dann Platz auf dem Gerät. Gespeichert wird von selbst, sobald es wieder geht.
+          </span>
+        </div>
+      )}
       <div class="group">
         <div class="row">
           <span class="row-main">
@@ -257,6 +267,40 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
       </div>
       <p class="section-note">Die Texterkennung stammt aus dem Projekt Handschrift und läuft vollständig auf dem Gerät.</p>
     </Screen>
+  );
+}
+
+/** Zu diesen Abschnitten springt die Leiste oben: Überschrift und kurzer Name */
+const PARTS: readonly (readonly [title: string, short: string])[] = [
+  ['Fragen', 'Fragen'],
+  ['Spiel', 'Spiel'],
+  ['Serie und Noten', 'Noten'],
+  ['Ton', 'Ton'],
+  ['Hörmodus', 'Hörmodus'],
+  ['Grafik', 'Grafik'],
+  ['Bewegung und Effekte', 'Bewegung'],
+  ['Texterkennung', 'Texterkennung'],
+  ['Daten', 'Daten'],
+  ['Über', 'Über'],
+];
+
+/** Direkt zu einem Abschnitt, statt die ganze Seite abzusuchen */
+function Jump() {
+  const jump = (e: Event, title: string) => {
+    const at = [...((e.currentTarget as HTMLElement).closest('.screen')?.querySelectorAll<HTMLElement>('h2.section-title') ?? [])].find((h) => h.textContent === title);
+    if (!at) return;
+    at.scrollIntoView({ block: 'start', behavior: isCalm() ? 'auto' : 'smooth' });
+    at.tabIndex = -1;
+    at.focus({ preventScroll: true });
+  };
+  return (
+    <nav class="filters" aria-label="Zum Abschnitt">
+      {PARTS.map(([title, short]) => (
+        <button key={title} class="filter" onClick={(e) => jump(e, title)}>
+          {short}
+        </button>
+      ))}
+    </nav>
   );
 }
 

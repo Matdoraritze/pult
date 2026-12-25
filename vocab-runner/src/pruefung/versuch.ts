@@ -123,7 +123,9 @@ export const exams = shelf<ExamBook>({
   },
   merge(mine, theirs) {
     const by = new Map([...theirs.done, ...mine.done].map((a) => [a.id, a]));
-    return { running: mine.running ?? theirs.running, done: newest([...by.values()]), wish: mine.wish };
+    // Eine ältere Sicherung kann eine Prüfung noch offen zeigen, die hier längst abgegeben ist
+    const open = theirs.running && !by.has(theirs.running.id) ? theirs.running : null;
+    return { running: mine.running ?? open, done: newest([...by.values()]), wish: mine.wish };
   },
   isEmpty: (b) => !b.running && !b.done.length,
 });
@@ -202,9 +204,11 @@ export function review(id: string, item: string, change: Pick<Reply, 'self' | 'a
   const a = find(id);
   const it = a?.items.find((i) => i.id === item);
   if (!a || !it) return;
+  const was = a.replies[item]?.self;
   const r: Reply = { ...a.replies[item], ...change };
   put({ ...a, replies: { ...a.replies, [item]: r } });
-  if (it.kind === 'offen' && change.self) {
+  // Umentschieden zählt nur, wenn sich dadurch etwas ändert: Hin- und Hertippen macht aus einem Fehler nicht drei
+  if (it.kind === 'offen' && change.self && (!was || (was === 'sicher') !== (change.self === 'sicher'))) {
     const p = it.parts[0];
     noteOpen({ id: p.id, subject: a.subject, topic: it.topic, prompt: it.prompt, model: it.model, terms: it.terms, level: it.level, ...(p.where ? { where: p.where } : {}) }, r.text ?? '', change.self === 'sicher', 'pruefung');
   }

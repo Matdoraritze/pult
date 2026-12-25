@@ -30,6 +30,7 @@ import { ExamReport, Summary, type RaceExtras, type RunExtras } from '../play/Au
 import { isLongCard, QuestionCard, Think, type Hearing, type QView } from '../play/Karte';
 import { Badge } from '../parts/Badge';
 import { LoadScreen, useHold } from '../parts/Ladebild';
+import { noQuestions } from '../parts/Nachladen';
 import { GoalMark } from '../parts/Lernziel';
 import { Treasure } from '../parts/Schatz';
 import { useBigCube } from '../parts/Wuerfel';
@@ -340,7 +341,12 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     const turn = ++starts.current;
     const stale = () => turn !== starts.current || !mounted.current;
     clearTimers();
-    const p = await makePlan(what);
+    let p: Plan | null = null;
+    try {
+      p = await makePlan(what);
+    } catch (err) {
+      if (!stale()) noQuestions(err);
+    }
     if (stale()) return;
     if (!p) {
       go(what.kind === 'stage' ? { name: 'adventure' } : what.kind === 'duel' ? { name: 'duel' } : { name: 'home' }, true);
@@ -474,6 +480,8 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       },
     };
     engine.startRun({ tempo: p.tempo, interval: p.interval, quiz: p.session, haptics: settings.haptics, think: p.think, rules: settings.streak === 'aus' ? { ...p.rules, plain: true } : p.rules, seed: p.seed, record: p.record, ghost: p.ghost?.tape });
+    // Während der Titelkarte in eine andere App gewechselt: Der Lauf wartet, bis jemand da ist
+    if (document.visibilityState === 'hidden') engine.pause();
   };
 
   useEffect(() => {

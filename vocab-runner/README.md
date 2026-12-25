@@ -34,8 +34,17 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 - **Eigenes Lernmaterial** (Geschichte, Chemie, Biologie, Geografie): Fotos, Scans, PDFs oder Text hinzufügen, mehrere
   Seiten auf einmal. Die App liest den Text auf dem Gerät, ordnet ihn nach Überschriften und sucht darin Lerninhalte:
   Definitionen, Daten, Personen, Orte, Zahlen, Ursachen und Folgen, Abläufe, Vergleiche, Aufzählungen und Tabellen.
+  - **Dateien:** Bilder (JPG, PNG, WebP, GIF, HEIC, wo der Browser es kann), PDFs mit Text, gescannte und gemischte PDFs,
+    Textdateien (`.txt`, `.md`) auch aus älteren Windows-, Mac- und DOS-Programmen. Bei Word, PowerPoint und anderen
+    Formaten steht da, welcher Weg stattdessen klappt.
+  - **Lesen:** Quer oder kopfüber fotografierte Seiten werden aufgerichtet, unlesbare PDF-Texte mit der Texterkennung
+    nachgelesen. Eine Seite, auf der nichts zu erkennen war, wird genannt und lässt sich erneut lesen. Übersprungen wird
+    nichts stillschweigend, doppelte Seiten werden gemeldet.
+  - **Ablauf:** Seiten hinzufügen, erkannten Text prüfen, Fragen ansehen, ändern, löschen oder ergänzen, dann bestätigen.
+    Erst danach wird gespeichert. Der Fortschritt nennt den Schritt, der gerade wirklich läuft.
   - **Fragen:** Wissen, Begriffe in beide Richtungen, Ursache und Folge, Reihenfolge, Vergleich, „Welche Aussage
-    stimmt?“, Anwendung und Verneinung. Jede hat genau eine richtige Antwort und zwei plausible falsche aus demselben Text.
+    stimmt?“, Anwendung und Verneinung. Jede hat genau eine richtige Antwort und zwei plausible falsche, zuerst aus demselben
+    Text, sonst aus demselben Fachgebiet. Finden sich keine zwei guten falschen, entfällt die Frage.
   - **Qualitätskontrolle:** Mehrdeutige, unbelegte und doppelte Fragen fallen weg. Unsichere sind markiert, schlecht
     lesbare Stellen werden genannt.
   - **Abdeckung:** Je Thema steht da, wie viele der gefundenen Inhalte abgefragt werden und welche fehlen. Gemessen wird
@@ -44,7 +53,7 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
     Start lässt sich jede Frage ansehen, ändern, abwählen oder durch eigene ergänzen.
   - Die Fragen entstehen nach festen Regeln, ohne KI. Das klappt gut bei Sachtexten mit ganzen Sätzen, Stichpunkten mit
     Doppelpunkt und einfachen Tabellen, weniger gut bei Handschrift und losen Notizen. Ein Blick in die Liste lohnt sich
-    deshalb immer.
+    deshalb immer. Die Regeln sind für deutsche Texte gemacht, aus englischen entstehen keine Fragen.
 
 ### Lernkarten
 
@@ -82,7 +91,7 @@ Zu finden auf der Startseite und unter **Lernen**.
 | Schatzsuche | Schlüssel sammeln, richtig antworten, Truhe öffnen: zwölf Schätze für die Sammlung |
 | Zeitrennen | 60, 120 oder 180 Sekunden, eine falsche Antwort kostet fünf |
 | Duell | zwei Personen, dieselben zehn Fragen und dieselbe Strecke: am selben Gerät oder über einen Link |
-| Prüfung | Test in vier Längen ohne Lösungen unterwegs, danach Note, Stärken, Lücken, Ergebnis je Thema und die Fehler zum Üben |
+| Test | vier Längen ohne Lösungen unterwegs, danach Note, Stärken, Lücken, Ergebnis je Thema und die Fehler zum Üben |
 
 Ein Duell über einen Link braucht keinen Server: Fragen, Strecke und Ergebnis stecken im Link selbst. Deshalb läuft man
 nacheinander, nicht gleichzeitig.
@@ -173,7 +182,7 @@ Gibt der Stoff nicht genug her, wird die Runde kürzer. Erfunden wird nichts.
   - Tauben und Papageien am Wegrand fliegen auf, wenn die Figur kommt. Im Regen spritzt die Landung, im Winter stäubt sie.
   - Bei großen Serien fliegen Vogelschwärme auf, über der Stadt fahren tagsüber Heißluftballons, abends steigen
     Himmelslaternen.
-  - In der Prüfung bleibt die Welt neutral, damit sie nichts verrät. „Bewegung reduzieren“ schaltet die Reaktionen ab, die
+  - Im Test bleibt die Welt neutral, damit sie nichts verrät. „Bewegung reduzieren“ schaltet die Reaktionen ab, die
     niedrigste Grafikstufe vereinfacht sie.
 - **Zeitlupe:** Bei 10, 20 und 30 richtigen Antworten in Folge läuft das Spiel einen Moment langsamer: Die Kamera geht
   nah heran, die Zahl erscheint in Gold, und die Figur springt vor Freude. Jede Stufe ist größer als die vorige.
@@ -269,7 +278,8 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 
 ### Vokabeln
 
-- Listen anlegen und Sprachen wählen. Vokabeln ansehen, bearbeiten, löschen (mit Widerrufen) und Seiten tauschen.
+- Listen anlegen und Sprachen wählen. Vokabeln ansehen, bearbeiten und Seiten tauschen. Gelöschte Vokabeln und Listen lassen sich
+  widerrufen, samt Lernstand.
 - Vokabeln eintippen, eine pro Zeile („Apple – Apfel“, „apple = Apfel“, Tab oder Punktlinie als Trenner).
 - Foto aufnehmen oder Bilder hochladen.
 - **Texterkennung:** übernommen aus dem Handschrift-Repository, siehe `src/ocr/handschrift/HERKUNFT.md`. Sie
@@ -285,12 +295,16 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
   früheren Versionen werden übernommen.
 - Hochgeladene Seiten verlassen das Gerät nicht. Gespeichert werden nur der erkannte Text und die Fragen.
 - Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren. Lernkarten, Mindmaps, Ghosts,
-  Lernreisen, Fehlerliste, Prüfungen und Notenschlüssel sind dabei.
+  Lernreisen, Fehlerliste, Prüfungen und Notenschlüssel sind dabei. Der Import ergänzt nur: Münzen, Figuren, Rekorde,
+  Prüfungen, Vokabeln und eigene Fragen beider Stände bleiben, bei Zahlen gilt der höhere Wert.
+- Ist der Speicher voll oder gesperrt, sagt die App das und versucht es von selbst weiter. In zwei offenen Tabs gleicht sich
+  der Stand ab.
 - Vor dem ersten Start einer neuen Fassung des Speichers wird der alte Stand aufgehoben. Er lässt sich unter
   **Einstellungen → Daten** herunterladen.
 - Beschädigte Einträge werden beiseitegelegt, nicht gelöscht. Der Rest lädt normal, und die Startseite sagt Bescheid.
 - Nach dem ersten Besuch startet die App auch ohne Netz (Service Worker), einschließlich PDF und Texterkennung,
-  sobald die Modelle einmal geladen sind. Sie lässt sich zum Home-Bildschirm hinzufügen.
+  sobald die Modelle einmal geladen sind. Antwortet der Server nicht, öffnet sich nach vier Sekunden die gespeicherte Fassung. Die
+  App lässt sich zum Home-Bildschirm hinzufügen.
 - Eine neue Version erscheint beim nächsten Öffnen von selbst.
 - **Browser:** ausgelegt für Safari ab iOS 15.4 und andere Browser ab etwa 2021, mit WebGL 2.
 
@@ -327,6 +341,10 @@ Der Browser-Test spielt die App wirklich durch:
 - Alle Fächer und Spielmodi bis zur Auswertung, Überlegungszeit, Duell am selben Gerät und über einen Link
 - Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Abdeckung, Fragen ändern, Test zusammenstellen, damit spielen, auch
   ohne Netz
+- Schwierige Dateien: gescannte, gemischte und geschützte PDFs, gedrehte und unscharfe Fotos, leere und beschädigte Dateien, alte
+  Zeichensätze, doppelte Seiten; dazu Vorschau, Abbruch und Speichern erst nach der Bestätigung
+- Wege: Material, Tests und Ergebnisse finden, Suche und Filter bei vielen Einträgen, richtige Rückwege
+- Ausfälle: voller Speicher, zwei offene Tabs, fehlende Fragenpakete, ein Server, der nicht antwortet
 - Hörmodus: Ton der eingebauten Stimme am Ausgang gemessen, Gerätestimme, ohne Netz, ganz ohne Stimme, kleine Bildschirme
 - Licht nach Uhrzeit, Schnee und Regen
 - Ghosts, Hammer und Kisten, Kamera und Zeitlupe, Lernreise, Eiswürfel-Timer, beschädigte und alte Spielstände
@@ -340,7 +358,7 @@ Der Browser-Test spielt die App wirklich durch:
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
 Mit `--monat=0` läuft alles im verschneiten Januar statt im Juni, mit `--wetter=regen` alles im Regen.
-Er besteht aus zweiundzwanzig unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Er besteht aus sechsundzwanzig unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)
@@ -382,7 +400,7 @@ Inhalt von `dist/` hochzuladen.
 | `src/reise/` | Lernreise: Orte, Länder, Fortschritt (`reise.ts`), Globus und Karte (`weltbild.ts`), Kartendaten (`daten/`) |
 | `src/timer/` | Eiswürfel-Timer: Zeitrechnung (`timer.ts`) und das schmelzende Eis (`eis.ts`) |
 | `src/vocab/` | Vokabellisten, Speicher (`store.ts`, `ablage.ts`), Trophäen, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
-| `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare), `lesen.ts` (Zeilen → Fließtext), `pdf.ts` |
+| `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare), `lesen.ts` (Zeilen → Fließtext), `dateien.ts` (Dateiart, Zeichensätze), `ausrichtung.ts` (gedrehte Seiten), `pdf.ts`, `seite.ts` (PDF-Text oder Texterkennung) |
 | `src/ui/` | Oberfläche (Preact); Aussehen, Glas und Übergänge in `design/` |
 | `scripts/` | `prepare-ocr-assets.mjs`: Erkennungsmodelle bereitstellen |
 | `stimme/` | Werkstatt: hat die Aufnahmen der eingebauten Stimme erzeugt (nur für die Entwicklung) |

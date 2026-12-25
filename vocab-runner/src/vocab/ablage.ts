@@ -83,6 +83,24 @@ export function shelf<T>(def: Def<T>): Shelf<T> {
   };
 }
 
+// ---------------------------------------------------------------- Hat das Speichern geklappt?
+
+const failing = new Set<string>();
+let onSaves: (bad: boolean) => void = () => {};
+/** Wird gerufen, sobald etwas nicht gespeichert werden konnte (true) und wenn wieder alles gesichert ist (false). */
+export const watchSaves = (fn: (bad: boolean) => void) => void (onSaves = fn);
+export function noteSave(key: string, ok: boolean) {
+  const before = failing.size > 0;
+  if (ok) failing.delete(key);
+  else failing.add(key);
+  if (failing.size > 0 !== before || !ok) onSaves(failing.size > 0);
+}
+
+/** Meldet, was gerade geschrieben wurde – für andere offene Tabs */
+let onWritten: (keys: readonly string[]) => void = () => {};
+export const watchWrites = (fn: (keys: readonly string[]) => void) => void (onWritten = fn);
+export const noteWritten = (keys: readonly string[]) => onWritten(keys);
+
 /** Unlesbares unter „<schlüssel>.defekt“ aufheben (ein zweiter Fund überschreibt den ersten nicht). */
 export async function setAside(store: KV, key: string, value: unknown): Promise<void> {
   const text = JSON.stringify(value ?? null);
@@ -126,6 +144,7 @@ export async function readChecked<T>(store: KV, key: string, ok: (v: unknown) =>
 export async function loadShelves(store: KV): Promise<string[]> {
   kv = store;
   const damaged: string[] = [];
+  failing.clear();
   for (const [key, s] of all) {
     s.dirty = false;
     s.value = s.def.empty();
@@ -160,12 +179,31 @@ export async function flushShelves(): Promise<void> {
       s.dirty = false;
       try {
         await store.set(key, { v: s.def.version, data: s.value });
+        noteSave(key, true);
+        noteWritten([key]);
       } catch (err) {
         s.dirty = true;
+        noteSave(key, false);
         console.warn('Speichern fehlgeschlagen', key, err);
       }
     }),
   );
+}
+
+/** Ein anderer Tab hat diese Ablage geändert: seinen Stand übernehmen. Was hier noch ungesichert ist, geht vor. */
+export async function reloadShelf(key: string): Promise<void> {
+  const s = all.get(key);
+  if (!s || !kv || s.dirty) return;
+  try {
+    const box = await kv.get<{ v: number; data: unknown }>(key);
+    if (!box || typeof box !== 'object' || s.dirty || box.v !== s.def.version) return;
+    const got = s.def.clean(box.data, box.v);
+    if (got === null) return;
+    s.value = got;
+    s.tell();
+  } catch (err) {
+    console.warn('Ablage nicht lesbar', key, err);
+  }
 }
 
 export const shelvesEmpty = () => [...all.values()].every((s) => s.def.isEmpty(s.value));

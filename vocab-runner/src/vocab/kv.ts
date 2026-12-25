@@ -21,14 +21,28 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
-async function openIdb(): Promise<KV> {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+function openDb(): Promise<IDBDatabase> {
+  return new Promise<IDBDatabase>((resolve, reject) => {
     const r = indexedDB.open(DB_NAME, 1);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE);
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
     r.onblocked = () => reject(new Error('IndexedDB blockiert'));
   });
+}
+
+async function openIdb(): Promise<KV> {
+  let db = await openDb();
+  /** Safari trennt die Verbindung manchmal, wenn die Seite lange im Hintergrund lag: neu öffnen und noch einmal versuchen */
+  const retry = async <T>(act: () => Promise<T>): Promise<T> => {
+    try {
+      return await act();
+    } catch (err) {
+      if (!['InvalidStateError', 'UnknownError'].includes((err as DOMException | null)?.name ?? '')) throw err;
+      db = await openDb();
+      return act();
+    }
+  };
   const read = () => db.transaction(STORE, 'readonly').objectStore(STORE);
   /** Schreiben und gleich abschließen: So bleibt es auch erhalten, wenn die Seite im selben Moment geschlossen wird. */
   const write = (act: (s: IDBObjectStore) => void) =>
@@ -41,10 +55,10 @@ async function openIdb(): Promise<KV> {
     });
   return {
     kind: 'indexeddb',
-    get: <T>(key: string) => req(read().get(key)) as Promise<T | undefined>,
-    set: (key, value) => write((s) => s.put(value, key)),
-    del: (key) => write((s) => s.delete(key)),
-    keys: async () => (await req(read().getAllKeys())).map(String),
+    get: <T>(key: string) => retry(async () => (await req(read().get(key))) as T | undefined),
+    set: (key, value) => retry(() => write((s) => s.put(value, key))),
+    del: (key) => retry(() => write((s) => s.delete(key))),
+    keys: () => retry(async () => (await req(read().getAllKeys())).map(String)),
   };
 }
 

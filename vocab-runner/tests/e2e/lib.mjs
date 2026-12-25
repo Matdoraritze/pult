@@ -75,7 +75,10 @@ export async function check(name, fn) {
     console.log(`  ✓ ${name}${note ? `  (${note})` : ''}  ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   } catch (err) {
     results.push({ name, ok: false, err });
-    console.log(`  ✗ ${name}\n      ${String(err.message || err).split('\n')[0]}`);
+    // Dazu, worauf gewartet wurde und wo im Test
+    const text = String(err.stack || err);
+    const more = [text.match(/waiting for [^\n]+|[^\n]*intercepts pointer events/)?.[0], text.match(/teile\/\w+\.mjs:\d+/)?.[0]].filter(Boolean).join(' · ');
+    console.log(`  ✗ ${name}\n      ${String(err.message || err).split('\n')[0]}${more ? `\n      ${more}` : ''}`);
     if (current) await current.screenshot({ path: join(OUT, `FEHLER-${name.replace(/[^a-z0-9äöüß]+/gi, '-')}.png`) }).catch(() => {});
   }
 }
@@ -281,7 +284,7 @@ export async function offlineReady(page) {
   assert(ok, 'Der Service Worker wird nicht fertig – fehlt eine Datei aus seiner Liste?');
 }
 
-/** Liefert dist/ aus. In server.replace (Pfad → Inhalt) lassen sich einzelne Dateien austauschen. */
+/** Liefert dist/ aus. In server.replace (Pfad → Inhalt) lassen sich einzelne Dateien austauschen, server.hang und server.fail stören die Seite selbst. */
 export function serve() {
   const replace = new Map();
   const server = createServer((req, res) => {
@@ -298,6 +301,12 @@ export function serve() {
     if (other !== undefined) {
       res.writeHead(200, { 'Content-Type': MIME[extname(path)] ?? 'application/octet-stream' });
       return res.end(other);
+    }
+    // Störungen nachstellen: Der Server antwortet auf die Seite gar nicht oder mit einem Fehler
+    if (server.hang && path === SUB) return;
+    if (server.fail && path === SUB) {
+      res.writeHead(503);
+      return res.end('gerade nicht');
     }
     let file = normalize(join(DIST, path.slice(SUB.length)));
     if (!file.startsWith(DIST)) {

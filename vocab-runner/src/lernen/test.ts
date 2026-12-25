@@ -16,6 +16,21 @@ function shuffle<T>(list: readonly T[], rng: () => number): T[] {
   return a;
 }
 
+/** Gibt es zu wenige Fragen einer Stufe, rückt die nächstgelegene nach: Ein schwerer Test füllt sich mit mittleren, nicht mit leichten. */
+export function fitPlan(plan: readonly number[], have: readonly number[]): number[] {
+  const need = [...plan];
+  for (const [i, order] of [[2, [1, 0]], [0, [1, 2]], [1, plan[2] > plan[0] ? [2, 0] : [0, 2]]] as const) {
+    let over = Math.max(0, need[i] - have[i]);
+    for (const k of order) {
+      const move = Math.min(over, Math.max(0, have[k] - need[k]));
+      need[i] -= move;
+      need[k] += move;
+      over -= move;
+    }
+  }
+  return need;
+}
+
 /**
  * Fragen für einen Test aus dem eigenen Material. Jede Runde nimmt die Frage, die am meisten beiträgt: neue Inhalte,
  * ein Thema, das noch zu kurz kommt, die gewünschte Stufe, eine andere Bauart als zuletzt.
@@ -29,7 +44,7 @@ export function composeTest(m: Material, count: number, level: TestLevel, rng: (
   const gewicht = (id: string) => Math.max(1, size.get(id) || pool.filter((c) => topicOf(c) === id).length);
   const all = ids.reduce((n, id) => n + gewicht(id), 0);
   const quota = new Map(ids.map((id) => [id, Math.max(0.7, (gewicht(id) / all) * count)]));
-  const need = levelPlan(count, level);
+  const need = fitPlan(levelPlan(count, level), [1, 2, 3].map((l) => pool.filter((c) => c.level === l).length));
   const newest = Math.max(0, ...pool.map(last));
   const noise = new Map(pool.map((c) => [c, rng() * 1.6]));
   const chosen: Card[] = [];

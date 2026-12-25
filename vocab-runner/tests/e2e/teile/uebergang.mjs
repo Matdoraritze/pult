@@ -30,16 +30,16 @@ export default async function ({ browser, BASE }) {
     const s = await page.evaluate(() => {
       const w = document.getElementById('startwelt');
       const r = w.getBoundingClientRect();
-      return { full: r.width >= innerWidth && r.height >= innerHeight, shown: getComputedStyle(w).visibility === 'visible' && !w.hidden, images: performance.getEntriesByType('resource').filter((e) => /\/start\//.test(e.name)).length, busy: document.querySelector('.home .steps, .home [role=status]')?.textContent ?? '' };
+      return { full: r.width >= innerWidth && r.height >= innerHeight, shown: getComputedStyle(w).visibility === 'visible' && !w.hidden, images: performance.getEntriesByType('resource').filter((e) => /\/start\//.test(e.name)).map((e) => `${e.name.split('/').pop()} (${e.initiatorType})`), busy: document.querySelector('.home .steps, .home [role=status]')?.textContent ?? '' };
     });
     assert(s.full && s.shown, 'Szene fehlt');
-    assert(s.images <= 2, `${s.images} Bilder geladen statt höchstens zwei`);
+    assert(s.images.length <= 2, `${s.images.length} Bilder geladen statt höchstens zwei: ${s.images.join(', ')}`);
     await shotSettled(page, 'startwelt');
     go();
     await page.locator('.play-btn:not([disabled])').waitFor({ timeout: 60000 });
     await until(() => page.evaluate(() => { const w = document.getElementById('startwelt'); return w.hidden || getComputedStyle(w).visibility === 'hidden' || getComputedStyle(w).display === 'none'; }), 5000, 'Startwelt bleibt stehen');
     await context.close();
-    return `${s.images} Bilder`;
+    return `${s.images.length} Bilder`;
   });
 
   await check('Bühne nicht erreichbar: Hinweis und erneuter Versuch, Lernkarten gehen trotzdem', async () => {

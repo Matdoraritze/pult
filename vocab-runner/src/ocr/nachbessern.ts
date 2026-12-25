@@ -1,6 +1,6 @@
 // Verschluckte Leerzeichen in erkanntem Text wieder einsetzen („undwurdemit nur 24Jahren“ → „und wurde mit nur 24 Jahren“).
 // Bei Blocksatz stehen Wörter manchmal so eng, dass die Texterkennung keine Lücke sieht. Geändert wird nur, was
-// eindeutig ist: Es werden nie Buchstaben ausgetauscht, nur Leerzeichen ergänzt.
+// eindeutig ist. Ausgetauscht wird nur, was mitten in einem Wort kein Buchstabe ist („Bevö1kerung“, „erk|ärte“).
 
 /** Kleine Wörter, an denen getrennt werden darf */
 const SMALL = new Set(
@@ -24,6 +24,21 @@ function split(s: string): string[] | null {
   }
   return best[s.length];
 }
+
+/**
+ * Ziffern und Striche mitten im Wort sind verlesene Buchstaben: „Bevö1kerung“, „erk|ärte“, „Revo1ution“, „R0hstoff“.
+ * Nur zwischen Kleinbuchstaben (oder nach dem Anfangsbuchstaben), damit Formeln („H2O“), Maße und Nummern unangetastet bleiben.
+ */
+export const letters = (text: string) =>
+  text
+    // „d|e“, „s|e“
+    .replace(/(^|[^\p{L}\d])([DdSsWw])\|e(?!\p{L})/gu, '$1$2ie')
+    .replace(/(\p{L}\p{Ll})[1|!](?=\p{Ll}{2})/gu, '$1l')
+    .replace(/(\p{L})\|(?=\p{Ll})/gu, '$1l')
+    .replace(/(\p{Ll}{2})0(?=\p{Ll}{2})/gu, '$1o')
+    .replace(/(^|[^\p{L}\d])(\p{Lu})0(?=\p{Ll}{3})/gu, '$1$2o')
+    // „|m Jahr“, „|n Paris“, „|hre“
+    .replace(/(^|[^\p{L}\d|])\|(?=(?:m|n|st|hre?[nmrs]?)(?!\p{L}))/gu, '$1I');
 
 /** Am Zeilenende getrennte Wörter zusammenfügen („Napo-⏎leon“), „Vor- und Nachteile“ bleibt stehen */
 export const unhyphen = (text: string) => text.replace(/(\p{Ll})[-\u2010\u2011\u00ad]\n(?!(?:und|oder|bzw)\b)(\p{Ll}+[,.;:!?]?)[ \n]?/gu, '$1$2\n');

@@ -29,6 +29,7 @@ import { LevelRing } from '../parts/Level';
 import { WorldPicker } from '../parts/Orte';
 import { StreakGates } from '../parts/Serie';
 import { StartButton, useContent } from '../parts/Start';
+import { MaterialList, MaterialRow, byDate } from '../parts/Wahl';
 import { openTimer } from '../parts/Wuerfel';
 import { go } from '../router';
 import { useStageSlot } from '../stage';
@@ -61,6 +62,7 @@ export function Home(props: {
   useGlassDepth(props.engine, props.engineState === 'ready', card, `${profile.choice.world} ${profile.settings.daytime} ${profile.settings.season}`);
   const listen = useStore((st) => st.profile.settings.listen);
   const damaged = useStore((st) => st.damaged.length > 0);
+  const unsaved = useStore((st) => st.unsaved);
   const content = useContent();
   const [worlds, setWorlds] = useState(false);
   const loading = props.engineState === 'loading';
@@ -176,6 +178,14 @@ export function Home(props: {
               </span>
             </button>
           )}
+          {unsaved && (
+            <button class="notice home-notice damage-notice" onClick={() => go({ name: 'settings' })}>
+              <IconInfo />
+              <span>
+                <b>Die letzten Änderungen sind noch nicht gespeichert.</b> Der Browser-Speicher ist voll oder gesperrt. Lass diesen Tab offen und exportiere in den Einstellungen unter „Daten“ eine Sicherung.
+              </span>
+            </button>
+          )}
           {failed && (
             <p class="notice home-notice">
               <IconInfo />
@@ -218,13 +228,13 @@ export function Home(props: {
       </section>
 
       <div class="home-page">
+        <Continue profile={profile} />
+        <Own />
         <h2 class="section-title">Karten und Mindmaps</h2>
         <Tools />
         <h2 class="section-title">Prüfen und üben</h2>
         <Areas />
-        <Continue profile={profile} />
         <Standing profile={profile} />
-        <Own />
       </div>
 
       <Sheet open={worlds} onClose={() => setWorlds(false)} title="Spielwelt">
@@ -368,24 +378,48 @@ function Standing({ profile }: { profile: Profile }) {
   );
 }
 
-/** Eigene Buchseiten und Arbeitsblätter */
+/** Eigene Buchseiten und Arbeitsblätter: zuletzt bearbeitete, alle und neue */
 function Own() {
   const chosen = useStore((s) => s.profile.choice.subject);
-  const count = useStore((s) => s.materials.length);
-  const to = MATERIAL_SUBJECTS.includes(chosen) ? chosen : 'geschichte';
+  const materials = useStore((s) => s.materials);
+  const [all, setAll] = useState(false);
+  const latest = byDate(materials);
+  // Das Fach lässt sich beim Hochladen noch ändern
+  const to = MATERIAL_SUBJECTS.includes(chosen) ? chosen : (latest[0]?.subject ?? 'geschichte');
   return (
-    <button class="own" onClick={() => go({ name: 'upload', subject: to })}>
-      <span class="own-icon">
-        <IconUpload />
-      </span>
-      <span class="row-main">
-        <b>Aus deinen Seiten werden Aufgaben</b>
-        <small>Foto, Scan, PDF oder Text. Gelesen wird nur auf diesem Gerät.{count > 0 ? ` Bisher ${plural(count, 'Material', 'Materialien')}.` : ''}</small>
-      </span>
-      <IconChevron />
-    </button>
+    <>
+      <h2 class="section-title">Eigenes Material</h2>
+      {latest.length > 0 && (
+        <div class="group">
+          {latest.slice(0, OWN).map((m) => (
+            <MaterialRow key={m.id} m={m} />
+          ))}
+          {latest.length > OWN && (
+            <button class="row board-more" onClick={() => setAll(true)}>
+              Alle {num(latest.length)} anzeigen
+            </button>
+          )}
+        </div>
+      )}
+      <button class="own" onClick={() => go({ name: 'upload', subject: to })}>
+        <span class="own-icon">
+          <IconUpload />
+        </span>
+        <span class="row-main">
+          <b>Neues Material hochladen</b>
+          <small>Aus Fotos, Scans, PDFs und Texten werden Fragen. Gelesen wird nur auf diesem Gerät.</small>
+        </span>
+        <IconChevron />
+      </button>
+      <Sheet open={all} onClose={() => setAll(false)} title="Eigenes Material">
+        <MaterialList materials={latest} />
+      </Sheet>
+    </>
   );
 }
+
+/** So viele Materialien stehen direkt auf der Startseite */
+const OWN = 3;
 
 function missingText(c: ReturnType<typeof useContent>) {
   if (c.subject === 'vokabeln')

@@ -2,11 +2,12 @@
 // dieselbe Aussage ins Gegenteil verkehrt, vergleichbare Angaben aus dem Material, Begriffe desselben Fachs.
 import type { CardKind } from './material';
 import { toPurpose, toSubclause } from './bau';
-import { stem, stems, words, key, type Analysis, type Fact } from './inhalte';
+import { stem, stems, words, key, keyOf, type Analysis, type Fact } from './inhalte';
 import { hash } from './gliederung';
 import { findVerb, MONTHS } from './satz';
 import { isAux, verbForm } from './verben';
 import { dative, effects, opposites, siblings, termPool } from './vorrat';
+import { ACTORS, PERSONS } from './namen';
 import { PERSON_POOL, PERSON_ROLES, PLACE_POOL } from './woerter';
 import type { Level, SubjectId } from './typen';
 
@@ -148,6 +149,8 @@ export function shape(s: string): string {
   if (/^(?:Wegen|Aufgrund|Infolge)$/i.test(w)) return 'wegen';
   if (/^(?:Zur?|Zum)$/i.test(w)) return 'zu';
   if (/^(?:In|Im|An|Am|Auf|Aus|Bei|Beim|Unter|Über|Zwischen|Vor|Nach|Von|Vom)$/i.test(w)) return 'lage';
+  // „welche Strecke ein Körper zurücklegt“ fiele zwischen lauter Hauptwörtern auf
+  if (/^(?:welche[rsmn]?|wie|wann|wo|woher|wohin|ob|wer|was)$/.test(w)) return 'frage';
   if (/^\d/.test(w)) return 'zahl';
   if (/^\p{Ll}/u.test(w) && verbForm(w)) return isAux(w) ? `verb-${w}` : 'verb';
   return 'nomen';
@@ -160,10 +163,12 @@ const numberOf = (s: string) => Number(/\d+/.exec(s)?.[0] ?? NaN);
 
 function yearTraps(answer: string, others: string[], seed: number, rough: boolean): string[] {
   const n = numberOf(answer);
+  // „1948/49“: ebenso geschriebene Doppeljahre
+  if (/^\d{4}\/\d{2}$/.test(answer)) return shuffled([-3, 4, -7, 6], seed).map((d) => `${n + d}/${String((n + d + 1) % 100).padStart(2, '0')}`);
   const tail = / [vn]\. Chr\.$/.exec(answer)?.[0] ?? '';
   // Jahre aus demselben Material sind die besten Ablenker – sofern sie in der Nähe liegen
   const span = n < 1500 || tail ? 150 : 45;
-  const near = others.filter((o) => /Chr/.test(o) === !!tail && Math.abs(numberOf(o) - n) <= span && Math.abs(numberOf(o) - n) >= (rough ? 15 : 1));
+  const near = others.filter((o) => !o.includes('/') && /Chr/.test(o) === !!tail && Math.abs(numberOf(o) - n) <= span && Math.abs(numberOf(o) - n) >= (rough ? 15 : 1));
   // „um 1770“: Ein Jahr daneben wäre nicht falsch
   const far = rough || n < 1500 || tail ? [30, -30, 50, -50, 70, -80] : n % 10 === 0 ? [10, -10, 20, -20, 5, -5] : [4, -4, 7, -7, 11, -11, 3, -6];
   const limit = new Date().getFullYear();
@@ -205,7 +210,8 @@ export function wrongNumbers(s: string, seed: number): string[] {
   if (span) return shuffled([-4, 3, 6, -7], seed).slice(0, 2).map((d) => s.replace(span[0], `${Number(span[1]) + d} ${span[2]} ${Number(span[3]) + d}`));
   const range = /(\d+(?:,\d+)?) bis (\d+(?:,\d+)?)(?= \p{L}| ?%|°)/u.exec(s);
   if (range) return numberTraps(range[0], '', seed).slice(0, 2).map((t) => s.replace(range[0], t));
-  const word = new RegExp(`(^|\\s)(${WORDS.join('|')})(?=\\s)`).exec(s);
+  // „in zwei Hälften“ lässt sich nicht sinnvoll verändern
+  const word = new RegExp(`(^|\\s)(${WORDS.join('|')})(?=\\s(?!\\p{L}*[Hh]älften))`, 'u').exec(s);
   if (word && !/\d/.test(s)) return shuffled(WORDS.slice(0, 5).filter((w) => w !== word[2]), seed).slice(0, 2).map((w) => s.replace(word[0], word[1] + w));
   const m = /(?:^|\s)((?:\d{1,3}(?:[. ]\d{3})+|\d+(?:,\d+)?))(?=[\s.,%]|$)(?!\. )/.exec(s);
   if (!m) return [];
@@ -255,7 +261,7 @@ export interface Pool {
 export function addWrong(d: Draft, p: Pool): string[] {
   const seed = hash(d.prompt + d.answer);
   const main = d.facts[0];
-  const right = key(d.answer);
+  const right = keyOf(d.answer);
   const inPrompt = key(d.prompt);
   const avoid = new Set((d.avoid ?? []).map(key));
   const same = (p.byGroup.get(d.group) ?? []).filter((o) => !d.facts.includes(o.fact) && o.match === d.match);
@@ -267,7 +273,8 @@ export function addWrong(d: Draft, p: Pool): string[] {
 
   switch (d.group) {
     case 'jahr':
-      yearTraps(d.answer, texts, seed, /\b(?:um|etwa|rund|ungefähr|gegen|circa|ca\.) \d/i.test(main.plain)).forEach((t, i) => push(t, 10 - i));
+      // Ungefähr ist nur gemeint, was direkt vor dem Jahr steht – „rund 200 Milliarden“ im selben Satz zählt nicht
+      yearTraps(d.answer, texts, seed, new RegExp(`(?:^|[\\s(])(?:um|etwa|rund|ungefähr|gegen|circa|ca\\.) (?:das Jahr |im Jahr )?${d.answer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(`${main.plain} ${main.text}`)).forEach((t, i) => push(t, 10 - i));
       break;
     case 'zeitraum':
       spanTraps(d.answer, texts, seed).forEach((t, i) => push(t, 10 - i));
@@ -283,6 +290,8 @@ export function addWrong(d: Draft, p: Pool): string[] {
       // Vergleiche und Beurteilungen bringen ihre geprüften Gegenstücke selbst mit
       if ((d.group === 'aussage' && d.wrong) || d.form === 'luecke' || d.form === 'nicht') break;
       if (/^(?:praedikat|ergaenzung|grund|folge|aussage|umstand)$/.test(d.group) && !d.wrong?.length) [...opposites(d.answer).slice(0, 2), ...wrongNumbers(d.answer, seed).slice(0, opposites(d.answer).length ? 1 : 2)].forEach((t, i) => push(t, 7.5 - i * 2.2));
+      // „hoher Schmelzpunkt“ – „niedriger Schmelzpunkt“
+      if (d.group === 'punkt' && !d.wrong?.length) opposites(d.answer).slice(0, 2).forEach((t, i) => push(t, 6 - i));
       // „Produzenten“ – „Konsumenten“, „Destruenten“
       if (/^(?:begriff|erklaerung|ergaenzung|subjekt|punkt)$/.test(d.group))
         siblings(d.answer).filter((t) => !main.stems.has(stem(t)) && !mayBeTrue(p.a, t, d.prompt, main)).forEach((t, i) => push(t, 6.6 - i * 0.4));
@@ -290,6 +299,8 @@ export function addWrong(d: Draft, p: Pool): string[] {
       const mixed = shuffled(same, seed);
       const near = [...mixed.filter((o) => o.fact.section === main.section).slice(0, 40), ...mixed.filter((o) => o.fact.section !== main.section).slice(0, 40)];
       for (const o of near) {
+        // „Industrialisierung“ ist auch das Thema der anderen Aufzählungen auf diesem Blatt: Deren Punkte wären nicht falsch
+        if (d.group === 'punkt' && d.owner && o.fact.section === main.section && (covers(p.a, main.section, d.owner) || covers(p.a, main.section, o.owner))) continue;
         if (d.owner && (related(d.owner, o.owner) || (d.group !== 'begriff' && belongs(p.a, d.owner, o.owner)) || (d.group !== 'begriff' && mayBeTrue(p.a, d.owner, o.text, main)))) continue;
         // „Was zerlegt …?“: Trifft das laut Material auch auf den Ablenker zu?
         if (d.group === 'subjekt' && mayBeTrue(p.a, o.text, d.prompt, main)) continue;
@@ -304,10 +315,13 @@ export function addWrong(d: Draft, p: Pool): string[] {
         else if (looseShape(o.text) !== looseShape(d.answer)) s -= 3;
         // „Zum Zusammenbruch …“ neben einem ganzen Satz fällt sofort auf
         if (d.group === 'folge' && sentence(o.text) !== sentence(d.answer)) continue;
-        // Menschen, Vorgänge, Messwerte und Dinge nicht mischen
-        if (d.group === 'subjekt' && nounClass(o.text) !== nounClass(d.answer)) s -= 2;
+        // Menschen, Vorgänge, Messwerte und Dinge nicht mischen: „Wer durfte wählen? – Kredite aus den USA“ schließt jeder aus
+        if (d.group === 'subjekt') {
+          if (person(p, o.text) !== person(p, d.answer) || named(p, o.text) !== named(p, d.answer)) continue;
+          if (nounClass(o.text) !== nounClass(d.answer)) s -= 2;
+        }
         // „dankte 1918 ab“ sagt man nur von Menschen
-        if (d.group === 'praedikat' && person(p, o.owner) !== person(p, d.owner ?? '')) s -= 3;
+        if (d.group === 'praedikat' && person(p, o.owner) !== person(p, d.owner ?? '')) continue;
         // Verneintes fällt auf und lässt sich oft ohne Wissen ausschließen
         if (/\b(?:kein|keine|keinen|nicht|nie)\b/.test(o.text) !== /\b(?:kein|keine|keinen|nicht|nie)\b/.test(d.answer)) s -= 1.5;
         push(o.text, s);
@@ -327,6 +341,11 @@ export function addWrong(d: Draft, p: Pool): string[] {
         shuffled(effects(p.subject), seed)
           .filter((t) => !nounStems(t).some((s) => p.known.has(s)))
           .forEach((t) => push(shape(d.answer) === 'zu' ? `Zu ${dative(t)}` : cap(t), 4.4 + closeness(t, d.answer)));
+      // „Was nennt das Material als Ursache …?“: ebenso
+      if (d.group === 'grund' && d.match === 'nennt')
+        shuffled(effects(p.subject), seed)
+          .filter((t) => !nounStems(t).some((s) => p.known.has(s)))
+          .forEach((t) => push(cap(/^\p{Lu}\p{L}*$/u.test(d.answer) || !/^(?:eine?|der|die|das) /i.test(d.answer) ? t.replace(/^eine? /, '') : t), 3 + closeness(t, d.answer)));
       // „in den Mitochondrien“: dieselbe Fügung mit einem anderen Hauptwort des Materials
       const pp = d.group === 'umstand' && /^(\p{Ll}+ (?:(der|die|das|den|dem|einer|einem|eine|einen) )?)(\p{Lu}[\p{L}-]+)$/u.exec(d.answer);
       if (pp) {
@@ -346,6 +365,14 @@ export function addWrong(d: Draft, p: Pool): string[] {
         shuffled([...p.a.dets].filter(([w, seen]) => seen.has(np[1]) && !related(w, np[2]) && !main.stems.has(stem(w)) && nounClass(w) === nounClass(np[2]) && !(d.owner && mayBeTrue(p.a, d.owner, w, main))).map(([w]) => w), seed)
           .slice(0, 6)
           .forEach((t) => push(`${np[1]} ${t}`, 1.6 + closeness(t, np[2])));
+      // „Arten von Sehzellen: Stäbchen und Zapfen“ – ohne zweite Aufzählung helfen andere Dinge, von denen das Material handelt
+      const single = d.group === 'punkt' && d.match !== 'pfeil' && /^\p{Lu}[\p{L}-]+$/u.test(d.answer);
+      if (single)
+        for (const [w, { section }] of p.things) {
+          if (related(w, d.answer) || (d.avoid ?? []).some((x) => related(x, w)) || (d.owner && (related(w, d.owner) || mayBeTrue(p.a, w, d.owner, main))) || covers(p.a, main.section, d.owner ?? '')) continue;
+          if (p.a.number.get(w) && p.a.number.get(d.answer) && p.a.number.get(w) !== p.a.number.get(d.answer)) continue;
+          push(w, 2 + (section === main.section ? 0.5 : 0) + (nounClass(w) === nounClass(d.answer) ? 0.5 : -1) + closeness(w, d.answer) * 0.4);
+        }
       if (d.group === 'person') {
         shuffled(p.people, seed).forEach((t) => push(t, 3));
         if (p.subject === 'geschichte') shuffled(PERSON_POOL, seed).forEach((t) => push(t, 1));
@@ -384,8 +411,10 @@ export function addWrong(d: Draft, p: Pool): string[] {
   for (const c of cands.sort((x, y) => y.score - x.score)) {
     if (c.score < 0) break;
     const text = /^(?:ergaenzung|umstand|punkt|zelle|praedikat)$/.test(d.group) ? c.text : matchCase(c.text, d.answer);
-    const k = key(text);
+    const k = keyOf(text);
     if (!k || seen.has(k) || avoid.has(k)) continue;
+    // „Weil …“ neben „Um … zu …“ fiele auf: nur, wenn sonst nichts da ist
+    if (d.group === 'grund' && out.length >= 2 && shape(text) !== shape(d.answer)) continue;
     if (!/^(?:jahr|zeitraum|datum|zahl)$/.test(d.group)) {
       // Teilstücke der richtigen Antwort („Napoleon“ / „Napoleon Bonaparte“) und Wörter aus der Frage scheiden aus
       if (right.includes(k) || k.includes(right)) continue;
@@ -405,7 +434,7 @@ export function addWrong(d: Draft, p: Pool): string[] {
 }
 
 const CLASSES: readonly [RegExp, string][] = [
-  [/(?:Menschen?|leute|Bauern?|Adel|Klerus|König(?:e|in)?|Kaiser(?:in)?|Kinder|Frauen|Männer|Soldaten|Truppen|Bürger|[Hh]err(?:en)?|Fürst(?:en)?|Papst|Mönche|Geistlichen?|[Aa]rbeiter|Handwerker|Händler|Ritter|Sklaven|Römer|Griechen|Franzosen|Deutschen)$/, 'mensch'],
+  [/(?:Menschen?|leute|Bauern?|Adel|Klerus|König(?:e|in)?|Kaiser(?:in)?|Kinder|Frauen|Männer|Soldaten|Truppen|Bürger|[Hh]err(?:en)?|Fürst(?:en)?|Papst|Mönche|Geistlichen?|[Aa]rbeiter|Handwerker|Händler|Ritter|Sklaven|Römer|Griechen|Franzosen|Deutschen|[Pp]räsident(?:en)?|[Kk]anzler|[Mm]inister|[Kk]önige?|[Kk]aiser|[Rr]egierung|Reichstag|[Vv]ersammlung|Partei(?:en)?|Armee|[Tt]ruppen|[Ss]oldaten|Wähler|Politiker|Abgeordneten|Siegermächte|Alliierten|Unternehmer|Nationalsozialisten|Sozialdemokraten|Kommunisten)$/, 'mensch'],
   [/(?:Temperatur(?:en)?|[Ww]ert(?:e)?|Skala|Zahl|Dichte|Höhe|Anteil|Löhne|Preise|Kosten|[Tt]ag|Jahr|Druck|Geschwindigkeit|Menge|Rate|Größe|Wärme|Energie)$/, 'mass'],
   [/(?:ung|these|lyse|ose|tion|sion|ismus|[Kk]rieg|Krise|Pest|Hunger|bau|klima|Klima|Wetter)$/, 'vorgang'],
 ];
@@ -413,9 +442,17 @@ const CLASSES: readonly [RegExp, string][] = [
 export function nounClass(front: string): string {
   const part = front.split(/ (?:des|der|von|mit|in|im|aus|bei|für|an|am|wie|unter|über) /)[0];
   const head = (part.match(/\p{Lu}[\p{L}-]+/gu) ?? []).pop() ?? '';
-  return CLASSES.find(([re]) => re.test(head))?.[1] ?? 'ding';
+  return PERSONS.test(head) || ACTORS.test(head) ? 'mensch' : (CLASSES.find(([re]) => re.test(head))?.[1] ?? 'ding');
 }
 
+/** Eigenname einer Person (nicht „der König“ oder „die Bauern“) */
+const named = (p: Pool, front: string) => p.a.names.has(front) || p.people.some((n) => front.endsWith(n));
+/** Ist das Stichwort selbst die Überschrift des Abschnitts? */
+const covers = (a: Analysis, section: string, label: string) => {
+  const s = a.sections.find((x) => x.id === section);
+  // „Folgen – Industrialisierung“ ist nur ein Teil davon
+  return !!s && !!label && !label.includes(' – ') && (key(s.title) === key(label) || (!s.unnamed && related(s.title, label)));
+};
 const person = (p: Pool, front: string) => nounClass(front) === 'mensch' || p.a.names.has(front) || p.people.some((n) => front.endsWith(n));
 
 /** ganzer Satz oder nur ein Satzglied? */

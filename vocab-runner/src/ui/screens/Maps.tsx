@@ -13,7 +13,7 @@ import { Screen, Segmented, Sheet, num, plural } from '../kit';
 import { useDecks } from '../karten/daten';
 import { MiniMap } from '../mindmap/Flaeche';
 import { MAX_PAGES, readFiles, type Step } from '../mindmap/lesen';
-import { back, backTo, go } from '../router';
+import { back, go, wayBack } from '../router';
 import { SubjectTile } from '../symbole';
 
 const when = (at: number) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
@@ -26,8 +26,7 @@ export function Maps() {
   return (
     <Screen
       title="Mindmaps"
-      back={() => backTo({ name: 'learn' }, { name: 'home' })}
-      backLabel="Zurück"
+      {...wayBack({ name: 'learn' }, 'learn', { name: 'home' })}
       right={
         maps.length > 0 && (
           <button class="nav-btn" onClick={() => go({ name: 'maps', new: true })} aria-label="Neue Mindmap">

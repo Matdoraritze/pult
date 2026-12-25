@@ -1,8 +1,9 @@
 // Lerninhalte: Der Text wird in einzelne prüfbare Aussagen zerlegt. Jede bekommt ein Thema, eine Gewichtung und merkt
 // sich, wo sie steht. An diesen Aussagen misst die Abdeckung, was schon gefragt wird und was noch fehlt.
 import { bySuffix, genderOf, isAdverbial, mentioned, pointsBack, splitPredicates, takePhrase, textOf, toStatement, type Gender, type Statement } from './bau';
-import { hash, outline, readPage, type Block, type Section } from './gliederung';
-import { sentences, splitClause, squeeze } from './satz';
+import { foreignTongue } from './sprache';
+import { entryLine, hash, LOST, outline, readPage, type Block, type Section, withoutRunning } from './gliederung';
+import { MONTHS, sentences, splitClause, squeeze } from './satz';
 import { FIRST_NAMES } from './woerter';
 import { findPeople, surnames, useNames } from './namen';
 import { isPlural, verbForm } from './verben';
@@ -22,18 +23,29 @@ export interface Fact {
   weight: 1 | 2 | 3;
   /** Satz davor, wenn dieser ohne ihn nicht zu verstehen ist */
   context?: string;
+  /** steht in einer anderen Sprache: Daraus lassen sich keine deutschen Fragen bilden */
+  foreign?: boolean;
   /** Fürwort durch Namen ersetzt – ist das Bezugswort unsicher, wird die Frage zum Prüfen markiert */
   resolved?: 'sicher' | 'person';
   /** weist auf etwas zurück, das sich nicht auflösen ließ */
   dangling?: boolean;
+  /** … und zwar nur mit „deshalb“ oder „daher“: Ohne dieses Wort steht die Aussage für sich */
+  linked?: boolean;
   /** unsicher gelesen (Texterkennung) */
   unsure?: boolean;
   /** Eintrag „Begriff: Erklärung“ */
   term?: string;
   value?: string;
+  /** Notiz mit Pfeil („Dampfmaschine → mehr Fabriken“): Der Zusammenhang ist nicht benannt */
+  arrow?: boolean;
+  /** „F = m · a“ */
+  formula?: boolean;
   /** Punkt einer Aufzählung: Überschrift und alle Geschwister */
   group?: string;
   siblings?: string[];
+  /** Schritt eines nummerierten Ablaufs: wovon und der wievielte */
+  chain?: string;
+  step?: number;
   /** Tabelle: Zeilenname, Spaltenname */
   row?: string;
   column?: string;
@@ -55,7 +67,7 @@ export interface TableData {
 /** Eine Stelle, die sich nicht zuverlässig auswerten ließ. */
 export interface Trouble {
   page: number;
-  kind: 'unleserlich' | 'unsicher' | 'abbruch' | 'abbildung' | 'leer';
+  kind: 'unleserlich' | 'unsicher' | 'abbruch' | 'abbildung' | 'leer' | 'sprache';
   text: string;
 }
 
@@ -72,6 +84,8 @@ export interface Analysis {
   names: Map<string, string>;
   /** Wortstamm → Aussagen, in denen er vorkommt */
   index: Map<string, Fact[]>;
+  /** Hauptwort → Einzahl oder Mehrzahl, soweit Artikel und Verben im Material es verraten */
+  number: Map<string, 'sg' | 'pl'>;
 }
 
 export interface SourcePage {
@@ -90,15 +104,27 @@ const STOP = new Set(
     ' ',
   ),
 );
+/** Dieselben Wörter werden beim Vergleichen tausendfach gebraucht: Ergebnis merken (begrenzt, damit der Speicher nicht wächst) */
+function remember(fn: (s: string) => string): (s: string) => string {
+  const known = new Map<string, string>();
+  return (s) => {
+    let v = known.get(s);
+    if (v === undefined) {
+      if (known.size > 30000) known.clear();
+      known.set(s, (v = fn(s)));
+    }
+    return v;
+  };
+}
 const fold = (w: string) => w.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
 /** grober Wortstamm: „Säuren“, „Säure“ → „saur“ */
-export function stem(w: string): string {
+export const stem = remember((w: string): string => {
   let s = fold(w);
   if (/^\d/.test(s)) return s;
   s = s.replace(/^ge(?=\p{L}{4,}(?:t|en)$)/u, '');
   for (let k = 0; k < 2 && s.length > 4; k++) s = s.replace(/(?:ern|em|er|en|es|et|te|st|e|n|s|t)$/, (m, at: number) => (at >= 3 ? '' : m));
   return s;
-}
+});
 export const words = (s: string) => s.match(/[\p{L}\d]+(?:[-.,][\p{L}\d]+)*/gu) ?? [];
 const stemCache = new Map<string, Set<string>>();
 export function stems(s: string): Set<string> {
@@ -115,6 +141,21 @@ const NOUN = /\p{Lu}[\p{L}-]{3,}/gu;
 
 // ---------------------------------------------------------------- Unleserliches
 
+const ELEMENTS = new Set(
+  'H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce W Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th U Pu'.split(' '),
+);
+/** Chemische Formel aus echten Elementzeichen: „NaCl“, „C6H12O6“, „Ca(OH)2“, „SO₄²⁻“ */
+export function isFormula(w: string): boolean {
+  const t = w.replace(/^\d{1,2}(?=\p{Lu})/u, '').replace(/[₀-₉⁰¹²³⁴-⁹⁺⁻+()[\]-]/g, '');
+  if (!/^(?:\p{Lu}\p{Ll}?\d{0,3})+$/u.test(t)) return false;
+  const parts = t.match(/\p{Lu}\p{Ll}?/gu)!;
+  return parts.every((x) => ELEMENTS.has(x)) && (parts.length > 1 || /\d|[₀-₉⁺⁻+]/.test(w));
+}
+
+/** Wort mit eingestreuten Ziffern oder Strichen („Bev01kerung“, „erk|ärte“) – so steht es sicher nicht im Buch */
+export const brokenWord = (s: string): boolean =>
+  s.includes(LOST) || s.split(/[\s„“"()]+/).some((w) => !isFormula(w) && /\p{Ll}[\d|]\p{Ll}|\p{Ll}\|\p{L}|[~¦¬\\{}]/u.test(w) && !/^\p{L}+\d+\p{L}?$/u.test(w));
+
 /** Sieht der Satz nach misslungener Texterkennung aus? */
 export function garbled(s: string): boolean {
   const list = s.split(/\s+/).filter(Boolean);
@@ -123,7 +164,9 @@ export function garbled(s: string): boolean {
   for (const raw of list) {
     const w = raw.replace(/^[("'[]+|[.,;:!?)"'\]]+$/g, '');
     if (!w || /^[–-]$/.test(w)) continue;
-    // Formeln und Maße: H2O, CO₂, pH-Wert, 20°C
+    if (w.includes(LOST)) return true;
+    // Formeln und Maße: H2O, CO₂, NaCl, pH-Wert, 20°C
+    if (isFormula(w)) continue;
     if (/^[A-Z][A-Za-z\d₀-₉⁺⁻+-]*$/.test(w) && w.length <= 8 && /\d|[₀-₉]/.test(w)) continue;
     if (/^\d+(?:[.,:/-]\d+)*(?:%|°C?|km|cm|mm|m|kg|g|l|ml|€)?$/.test(w)) continue;
     if (/\p{L}\d\p{L}|\d\p{L}{2,}\d|[|\\{}<>~^_#@¦¬]/u.test(w)) odd += 1;
@@ -140,7 +183,7 @@ export function garbled(s: string): boolean {
 const strip = (s: string) => squeeze(s.replace(/[.!]+["']?$/, ''));
 const noParens = (s: string) => squeeze(s.replace(/\s*\([^)]*\)/g, '').replace(/\s*\[[^\]]*\]/g, ''));
 const MONTH_DAY = /^\d{1,2}\. ?\p{L}+$/u;
-const YEARISH = /^(?:\d{1,2}\. ?\p{L}+ )?(?:\d{1,4} [vn]\. Chr\.|1\d{3}|20\d{2})(?: ?(?:–|-|—|bis) ?(?:\d{1,4}(?: [vn]\. Chr\.)?|heute))?$/u;
+const YEARISH = /^(?:\d{1,2}\. ?\p{L}+ )?(?:\d{1,4} [vn]\. Chr\.|1\d{3}|20\d{2})(?:\/\d{2}| ?(?:–|-|—|bis) ?(?:\d{1,4}(?: [vn]\. Chr\.)?|heute))?$/u;
 /** Beiwerk am Satzanfang, das für die Frage nichts beiträgt */
 /** „Der König sei …“, „Das Gesetz müsse …“: wiedergegebene Meinung, keine Tatsache */
 const REPORTED = /^(?:sei|seien|habe|werde|komme|könne|müsse|solle|dürfe|wolle|gebe|gehe|stehe|lasse|bestehe|widerspreche|bedeute|führe|bringe)$/;
@@ -159,6 +202,8 @@ interface Memory {
   previous: string;
   /** voriger Satz war selbst verständlich (oder aufgelöst) */
   clear: boolean;
+  /** … benannt als „Diesen Vorgang nennt man …“: „Er“ ist dann der Vorgang, also der Fachbegriff */
+  namedAs?: Gender;
   /** eben eingeführter Fachbegriff, dessen Geschlecht erst das Fürwort verrät */
   named?: string;
   /** zuletzt genannter Vorgang („Die Zellatmung“) für „dieser Vorgang“ */
@@ -167,11 +212,20 @@ interface Memory {
   men?: boolean;
   women?: boolean;
   names: ReadonlyMap<string, string>;
+  /** Geschlecht der Hauptwörter, soweit der Text es verrät */
+  articles: ReadonlyMap<string, Gender>;
 }
-const fresh = (names: ReadonlyMap<string, string>): Memory => ({ names, subject: '', gender: null, person: '', previous: '', clear: false });
+const fresh = (names: ReadonlyMap<string, string>, articles: ReadonlyMap<string, Gender>): Memory => ({ names, articles, subject: '', gender: null, person: '', previous: '', clear: false });
 const PROCESS = /(?:ung|these|lyse|ose|tion|ismus|vorgang|prozess|reaktion|verfahren|kreislauf)$/i;
 
 const lower = (s: string) => (/^(?:Der|Die|Das|Ein|Eine)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
+/** „Diesen Vorgang nennt man Adaptation. Er schützt …“: „Er“ ist der Vorgang, nicht „der Adaptation“ */
+const fitsGender = (m: Memory, want: Gender) => {
+  const g = m.articles.get(m.named!) ?? bySuffix(m.named!);
+  return !g || g === want || m.namedAs === want;
+};
+const AT: Record<Gender, string> = { m: 'Beim', n: 'Beim', f: 'Bei der', pl: 'Bei den' };
 
 /** Fürwörter am Satzanfang und in der Satzmitte ersetzen, wenn das Bezugswort eindeutig ist. */
 function resolve(plain: string, m: Memory): { plain: string; resolved?: 'sicher' | 'person'; dangling: boolean } {
@@ -182,6 +236,12 @@ function resolve(plain: string, m: Memory): { plain: string; resolved?: 'sicher'
     s = `${m.process} ${s.slice(event[0].length)}`;
     resolved = 'sicher';
   }
+  // „Diesen Vorgang nennt man Subduktion. Dabei entstehen …“ → „Bei der Subduktion entstehen …“
+  const during = m.named && /^Dabei (?=\p{Ll})/u.test(s) ? (m.articles.get(m.named) ?? bySuffix(m.named)) : null;
+  if (during && during !== 'pl') {
+    s = `${AT[during]} ${m.named} ${s.slice(6)}`;
+    resolved = 'sicher';
+  }
   const c = splitClause(s);
   const plural = c ? isPlural(c.verb) : false;
   const unclear = (want: Gender) => (want === 'm' && !!m.men) || (want === 'f' && !!m.women);
@@ -189,8 +249,9 @@ function resolve(plain: string, m: Memory): { plain: string; resolved?: 'sicher'
   if (c && c.front === first && /^(?:Er|Sie|Es|Diese|Dieser)$/.test(first)) {
     const want: Gender = plural ? 'pl' : first === 'Es' ? 'n' : /^Er|^Dieser/.test(first) ? 'm' : 'f';
     const loose = first === 'Es' && /^(?:gibt|gab|kommt|kam|kommen|entsteht|entstehen|handelt|ist|war|sind|waren|bildet|entstand|fehlt|regnet|folgt|folgte)$/.test(c.verb);
-    if (m.named && !plural && !loose && /^(?:Er|Sie|Es)$/.test(first)) {
-      s = `${first === 'Er' ? 'Der' : first === 'Es' ? 'Das' : 'Die'} ${m.named} ${s.slice(first.length + 1)}`;
+    if (m.named && !plural && !loose && /^(?:Er|Sie|Es)$/.test(first) && fitsGender(m, want)) {
+      const own = m.articles.get(m.named) ?? bySuffix(m.named);
+      s = `${(own ?? want) === 'm' ? 'Der' : (own ?? want) === 'n' ? 'Das' : 'Die'} ${m.named} ${s.slice(first.length + 1)}`;
       resolved = 'sicher';
     } else if (m.subject && m.gender === want && !loose && !unclear(want)) {
       s = `${m.subject} ${s.slice(first.length + 1)}`;
@@ -206,7 +267,7 @@ function resolve(plain: string, m: Memory): { plain: string; resolved?: 'sicher'
     // „Im Jahr 1799 stürzte er die Regierung“: Fürwort hinter dem Verb
     const pro = c.rest.split(' ')[0];
     const want: Gender = plural ? 'pl' : pro === 'es' ? 'n' : pro === 'er' ? 'm' : 'f';
-    if (m.named && !plural && pro !== 'es') {
+    if (m.named && !plural && pro !== 'es' && fitsGender(m, want)) {
       s = `${c.front} ${c.verb} ${pro === 'er' ? 'der' : 'die'} ${m.named} ${c.rest.slice(pro.length + 1)}`;
       resolved = 'sicher';
     } else if (ADDS.test(c.front) && m.subject && m.gender === want) {
@@ -214,7 +275,9 @@ function resolve(plain: string, m: Memory): { plain: string; resolved?: 'sicher'
       s = `${m.subject} ${c.verb} ${c.rest.slice(pro.length + 1)}`;
       resolved = 'sicher';
     } else if (m.subject && m.gender === want && pro !== 'es' && !unclear(want)) {
-      s = `${c.front} ${c.verb} ${lower(m.subject)} ${c.rest.slice(pro.length + 1)}`;
+      const left = c.rest.slice(pro.length + 1);
+      // „weitet sie sich“ → „weitet sich die Pupille“
+      s = /^sich(?: |$)/.test(left) ? `${c.front} ${c.verb} sich ${lower(m.subject)} ${left.slice(5)}` : `${c.front} ${c.verb} ${lower(m.subject)} ${left}`;
       resolved = 'sicher';
     } else if (pro === 'er' && m.person && !plural) {
       s = `${c.front} ${c.verb} ${m.person} ${c.rest.slice(3)}`;
@@ -240,7 +303,9 @@ function resolve(plain: string, m: Memory): { plain: string; resolved?: 'sicher'
   // „die sie in Fabriken investierten“ steht im Nebensatz und bezieht sich auf das Subjekt davor: unproblematisch
   const main = s.split(/, (?=(?:der|die|das|den|dem|weil|da|wenn|dass|sodass|damit|obwohl|während|um|in|wo|wie|als|bevor|nachdem) )/)[0];
   const open = MID_PRONOUN.test(e ? `${e.front === 'Man' ? '' : e.front} ${e.rest}`.split(/, /)[0] : main) || (!!e && /^(?:er|sie|es) /.test(`${e.rest} `) && !/^(?:gibt|gab|kommt|kam|entsteht|entstand|handelt|gelingt|gelang|heißt|geht|ging|dauert|dauerte)$/.test(e.verb));
-  return { plain: squeeze(s), resolved, dangling: (back && e!.front !== 'Man') || open };
+  // Kein Verb erkannt, aber ein Fürwort dicht am Anfang („Bei Dunkelheit weitet sie sich“)
+  const lost = !e && /^(?:[^\s,]+ ){1,5}(?:er|sie|es|ihn|ihm|ihr|ihnen)(?: |$)/.test(s) && !/^(?:[^\s,]+ ){1,5}es (?:gibt|gab)/.test(s);
+  return { plain: squeeze(s), resolved, dangling: (back && e!.front !== 'Man') || open || lost };
 }
 
 /** Das einzige Hauptwort in der Mehrzahl, auf das sich „Sie“ beziehen kann („in den Chloroplasten“) */
@@ -273,7 +338,7 @@ export function analyse(pages: readonly SourcePage[]): Analysis {
 
   const add = (f: Omit<Fact, 'id' | 'stems' | 'order' | 'weight'> & { weight?: 1 | 2 | 3 }) => {
     if (garbled(f.text)) {
-      troubles.push({ page: f.page, kind: 'unleserlich', text: f.text.slice(0, 160) });
+      troubles.push({ page: f.page, kind: 'unleserlich', text: f.text.slice(0, 160).replaceAll(LOST, '[…]') });
       return;
     }
     const k = key(f.text);
@@ -283,8 +348,10 @@ export function analyse(pages: readonly SourcePage[]): Analysis {
       twin.weight = Math.min(3, twin.weight + 1) as 2 | 3;
       return;
     }
-    const unsure = f.unsure || doubt[f.page]?.some((l) => k.includes(l) || l.includes(k));
-    facts.push({ weight: 1, ...f, ...(unsure ? { unsure } : {}), id: `i${hash(`${f.section}|${key(f.plain)}`).toString(36)}`, stems: stems(f.plain), order: order++ });
+    if (brokenWord(f.text)) troubles.push({ page: f.page, kind: 'unsicher', text: f.text.slice(0, 160) });
+    const foreign = f.kind === 'satz' && !!foreignTongue(f.text);
+    const unsure = f.unsure || brokenWord(f.text) || doubt[f.page]?.some((l) => k.includes(l) || l.includes(k));
+    facts.push({ weight: 1, ...f, ...(unsure ? { unsure } : {}), ...(foreign ? { foreign } : {}), id: `i${hash(`${f.section}|${key(f.plain)}`).toString(36)}`, stems: stems(f.plain), order: order++ });
   };
 
   for (const sec of sections) {
@@ -294,41 +361,77 @@ export function analyse(pages: readonly SourcePage[]): Analysis {
         troubles.push({ page: b.page, kind: 'abbildung', text: b.text });
         continue;
       }
+      if (b.type === 'noise') {
+        troubles.push({ page: b.page, kind: 'unleserlich', text: b.text });
+        continue;
+      }
       if (b.type === 'table') tableFacts(sec, b, tables, add);
       else if (b.type === 'list') listFacts(sec, b, add, articles, names);
-      else prose(sec, b, add, names);
+      else if (b.entry) noteFacts(sec, b, add);
+      else prose(sec, b, add, names, articles);
     }
   }
+  const plain = withoutRunning(pages);
   pages.forEach((p, page) => {
     const n = p.text.match(/\p{L}{2,}/gu)?.length ?? 0;
+    const tongue = n >= 12 ? foreignTongue(p.text) : null;
+    if (tongue) troubles.push({ page, kind: 'sprache', text: tongue });
     if (n < 12) troubles.push({ page, kind: 'leer', text: p.text.trim().slice(0, 80) });
     if (p.pictures) troubles.push({ page, kind: 'abbildung', text: p.pictures === 1 ? 'Eine Abbildung' : `${p.pictures} Abbildungen` });
     for (const l of p.doubt ?? []) if (l.trim().length > 3) troubles.push({ page, kind: 'unsicher', text: l.trim() });
-    const last = readPage(p.text, page).pop();
-    const next = pages[page + 1]?.text.trim() ?? '';
+    const last = readPage(plain[page].text, page).pop();
+    const next = plain[page + 1]?.text.trim() ?? '';
     if (n >= 12 && last?.type === 'text' && last.text.length > 60 && !/[.!?:"')]$/.test(last.text) && !/^\p{Ll}/u.test(next)) troubles.push({ page, kind: 'abbruch', text: `… ${last.text.slice(-70)}` });
   });
 
   const terms = new Map<string, number>();
   for (const f of facts) for (const m of f.plain.matchAll(NOUN)) if (m.index! > 0 || f.kind !== 'satz') terms.set(m[0], (terms.get(m[0]) ?? 0) + 1);
   const dets = new Map<string, Set<string>>();
-  for (const f of facts)
-    for (const m of f.plain.matchAll(/(?:(?:^|\s)(der|die|das|den|dem|des|ein|eine|einen|einem|einer|im|am|zum|zur|vom|beim)\s(?:\p{Ll}+(?:e|en|er|es)\s)?)?(\p{Lu}[\p{L}-]{3,})(?!\s\p{Lu})/gu))
-      if ((m.index! > 0 || m[1]) && !FIRST_NAMES.has(m[2]) && !names.has(m[2]) && !/^\p{Lu}\p{Ll}+(?:ischen?|ische[rs]|lichen?)$/u.test(m[2])) dets.set(m[2], (dets.get(m[2]) ?? new Set()).add((m[1] ?? '').toLowerCase()));
+  for (const f of facts.filter((x) => !brokenWord(x.plain)))
+    for (const m of f.plain.matchAll(WITH_DET))
+      if ((m.index! > 0 || m[1]) && !FIRST_NAMES.has(m[2]) && !names.has(m[2]) && !/^\p{Lu}\p{Ll}+(?:ischen?|ische[rs]|lichen?)$/u.test(m[2])) {
+        // „aus Atomrümpfen“: Beugung nach dem Verhältniswort, passt sonst nirgends
+        const bent = !m[1] && /n$/.test(m[2]) && /(?:^|\s)(?:mit|von|aus|bei|zu|nach|seit|außer|gegenüber|in|an|auf|unter|über|vor|zwischen|neben)(?:\s\p{Ll}+){0,3}\s?$/iu.test(f.plain.slice(0, m.index! + m[0].length - m[2].length));
+        dets.set(m[2], (dets.get(m[2]) ?? new Set()).add(bent ? 'dativ' : (m[1] ?? '').toLowerCase()));
+      }
+  const number = numbersOf(facts, dets);
   const index = new Map<string, Fact[]>();
   for (const f of facts) for (const st of f.stems) index.set(st, [...(index.get(st) ?? []), f]);
   weigh(sections, facts, index);
-  const result: Analysis = { sections: sections.filter((s) => facts.some((f) => f.section === s.id)), facts, tables, troubles, terms, dets, names, index };
+  const result: Analysis = { sections: sections.filter((s) => facts.some((f) => f.section === s.id)), facts, tables, troubles, terms, dets, names, index, number };
   cache.set(pages, result);
   return result;
 }
 
-export const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim();
+/** Hauptwort mit seinem Artikel. Das Ende des Wortes muss erreicht sein, sonst entstünde „Millione“ aus „Millionen Menschen“. */
+const WITH_DET = /(?:(?:^|\s)(der|die|das|den|dem|des|ein|eine|einen|einem|einer|im|am|zum|zur|vom|beim)\s(?:\p{Ll}+(?:e|en|er|es)\s)?)?(\p{Lu}[\p{L}-]{3,})(?![\p{L}\d|-]|\s\p{Lu})/gu;
+
+/** Einzahl oder Mehrzahl: aus dem Verb des Satzes, aus Mengenwörtern und Artikeln, zuletzt aus der Endung */
+function numbersOf(facts: readonly Fact[], dets: ReadonlyMap<string, ReadonlySet<string>>): Map<string, 'sg' | 'pl'> {
+  const out = new Map<string, 'sg' | 'pl'>();
+  for (const f of facts) {
+    const st = f.statement;
+    const p = st && !/ (?:und|sowie|oder) |,/.test(st.front) ? takePhrase(st.front.split(' ')) : null;
+    if (p && st && !out.has(p.head)) out.set(p.head, st.plural ? 'pl' : 'sg');
+    for (const m of f.plain.matchAll(/(?:^|\s)(?:viele|alle|einige|mehrere|zahlreiche|manche|wenige|beide|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|\d+)n?\s(?:\p{Ll}+en?\s)?(\p{Lu}[\p{L}-]{3,})/giu)) if (/^\p{Lu}/u.test(m[1]) && !out.has(m[1])) out.set(m[1], 'pl');
+  }
+  for (const [w, seen] of dets) {
+    if (out.has(w)) continue;
+    if (['das', 'ein', 'eine', 'einen', 'einem', 'einer', 'dem', 'des', 'im', 'am', 'zum', 'zur', 'vom', 'beim'].some((d) => seen.has(d)) || /(?:ung|heit|keit|schaft|tion|sion|tät|ismus)$/.test(w)) out.set(w, 'sg');
+    else if (seen.has('dativ') || /(?:ungen|heiten|keiten|schaften|ionen|täten|ismen|innen)$/.test(w)) out.set(w, 'pl');
+  }
+  return out;
+}
+
+export const key = remember((s: string) => s.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim());
+
+/** Wie `key`, aber Formeln bleiben unterscheidbar: „m · a“ ist nicht „m / a“ */
+export const keyOf = (s: string) => (/\S [·*×/:+−-] \S/.test(s) && !/\p{L}{4,}/u.test(s) ? s.toLowerCase().replace(/\s+/g, '') : key(s));
 
 type Add = (f: Omit<Fact, 'id' | 'stems' | 'order' | 'weight'> & { weight?: 1 | 2 | 3 }) => void;
 
-function prose(sec: Section, b: Block, add: Add, names: ReadonlyMap<string, string>) {
-  const mem = fresh(names);
+function prose(sec: Section, b: Block, add: Add, names: ReadonlyMap<string, string>, articles: ReadonlyMap<string, Gender>) {
+  const mem = fresh(names, articles);
   for (const { text: raw } of sentences(b.text)) sentence(sec, b, raw, mem, add);
 }
 
@@ -344,6 +447,86 @@ export function halves(plain: string): [string, string] | null {
       return [cap(`${p.text} ${during[2]} ${during[1].split(' ').slice(p.size).join(' ')}`), cap(`${q.text} ${during[3]} ${during[4].split(' ').slice(q.size).join(' ')}`)];
   }
   return null;
+}
+
+// ---------------------------------------------------------------- Notizen und Aufzählungen
+
+const GENERIC = /^(?:(?:Wichtige|Mögliche|Weitere) )?(?:Ursachen?|Folgen?|Gründe?|Merkmale?|Vorteile?|Nachteile?|Beispiele?|Eigenschaften?|Kennzeichen|Aufgaben?|Ziele?|Bestandteile?|Bedeutung|Auswirkungen?|Maßnahmen?|Arten|Formen|Funktion(?:en)?|Ort|Zeit|Lage|Aufbau|Verlauf|Ablauf|Ergebnisse?|Anlass|Auslöser|Lösung(?:en)?|Probleme?|Forderungen?)$/;
+/** Angaben zum Blatt, nicht zum Stoff */
+const META = /^(?:Zeittafel|Hinweise?|Tipps?|Quellen?|Aufgabe|Thema|Kapitel|Name|Datum|Klasse|Fach|Weiter|Lösung|Frage|Antwort|Material|Seite|Hausaufgabe|Merke)$/i;
+
+/** „viele Kleinstaaten, Zölle, wenig Kapital“ → einzelne Punkte; null, wenn es eine Erklärung oder ein Satz ist */
+export function itemsOf(value: string, least = 3): string[] | null {
+  const t = value.replace(/\s*(?:,? ?(?:usw|etc|u\. ?a)\.?|…|\.{2,}|\.)$/, '');
+  if (/[.;:!?]/.test(t) || /\p{L}- (?:und|oder|bzw)/u.test(t)) return null;
+  const parts = t.split(/\s*,\s*(?:und |sowie |oder )?|\s(?:und|sowie|oder)\s/).map((x) => squeeze(x));
+  if (parts.length < least || parts.some((x) => x.length < 3 || x.length > 46 || x.split(' ').length > 5)) return null;
+  if (parts.some((x) => /^(?:z\. ?B|also|etwa|zum Beispiel|weil|wenn|wobei|welche[rsn]?|dessen|deren|um|bei|in|auf|an|mit)\b/i.test(x) || /^(?:der|die|das|dem|den) (?!(?:\p{Ll}+ )?\p{Lu})/u.test(x) || splitClause(`Sie ${x}`))) return null;
+  const nouns = parts.filter((x) => /\p{Lu}\p{L}{2,}/u.test(x)).length;
+  // „rascher, anhaltender Wertverlust“ zählt nichts auf, „hart, spröde, glänzend“ schon
+  if (nouns !== parts.length && !(nouns === 0 && parts.every((x) => !x.includes(' ')))) return null;
+  return [...new Set(parts)].length === parts.length ? parts : null;
+}
+
+/** Wovon eine Aufzählung handelt: „Man unterscheidet drei Arten von Vulkanen“ → „Arten von Vulkanen“ */
+export function labelOf(intro: string, topic = ''): string {
+  const t = squeeze(intro.replace(/:$/, ''));
+  const counted = /(?:^|\s)(?:[Zz]wei|[Dd]rei|[Vv]ier|[Ff]ünf|[Ss]echs|[Ss]ieben|[Aa]cht|[Nn]eun|[Zz]ehn|[Mm]ehrere|[Vv]erschiedene|[Ff]olgende|\d{1,2}) ((?:\p{Ll}+e[rn]? )?\p{Lu}[\p{L}-]+(?: (?:von|der|des|für|im|in|bei) (?:(?:der|die|das|den|dem) )?(?:\p{Ll}+ )?\p{Lu}[\p{L}-]+)*)/u.exec(t);
+  const verb = !!splitClause(t);
+  if (counted && /^(?:\p{Ll}+ )?\p{Lu}/u.test(counted[1]) && (verb || t.split(' ').length > 4)) return cap(counted[1]);
+  const to = /^Zu[mr]?(?: den| der| dem)? (.{3,50}?) (?:gehören|zählen|gehört|zählt)$/.exec(t.replace(/ (?:unter anderem|vor allem|auch)$/, ''));
+  if (to) return cap(to[1]);
+  if (GENERIC.test(t) && topic) return `${t} – ${topic}`;
+  return t;
+}
+
+/** Eine Zeile aus Zeittafel, Glossar oder Notizen */
+function noteFacts(sec: Section, b: Block, add: Add) {
+  const { left, right, sign } = b.entry!;
+  const term = left.replace(/^["']|["']$/g, '').trim();
+  if (META.test(term)) return;
+  const value = strip(noParens(right));
+  if (datedFacts(sec, b, term, right, add)) return;
+  if (sign === 'pfeil') {
+    if (value.length >= 3) add({ kind: 'eintrag', text: b.text, plain: `${term} → ${value}`, page: b.page, section: sec.id, term, value, arrow: true, weight: 2 });
+    return;
+  }
+  if (sign === 'formel') {
+    add({ kind: 'eintrag', text: b.text, plain: `${term} = ${value}`, page: b.page, section: sec.id, term, value, formula: true, weight: 2 });
+    return;
+  }
+  if (!pointFacts(sec, b, b.text, term, right, add)) termFacts(sec, b, b.text, term, right, add);
+}
+
+/** „Bismarck: 1883 Krankenversicherung, 1884 Unfallversicherung“: einzelne Ereignisse mit Jahr */
+function datedFacts(sec: Section, b: Block, term: string, right: string, add: Add): boolean {
+  const list = right.replace(/^[^:\d]{3,30}: (?=\d)/, '').split(/, | und (?=\d{4})/).map((x) => /^(\d{3,4}(?:[–-]\d{2,4})?):? (\p{Lu}.{3,60})$/u.exec(squeeze(x)));
+  if (list.length < 2 || list.some((m) => !m) || YEARISH.test(term)) return false;
+  for (const m of list) entryFact(sec, b, b.text, m![1], m![2], add);
+  return true;
+}
+
+/** „Organellen: Zellkern, Mitochondrien, Vakuole“: jeder Teil ein eigener Punkt */
+function pointFacts(sec: Section, b: Block, text: string, left: string, right: string, add: Add, least = 3): boolean {
+  const items = YEARISH.test(left) ? null : itemsOf(right, least);
+  if (!items) return false;
+  const group = labelOf(left, sec.unnamed ? '' : sec.title);
+  for (const x of items) add({ kind: 'punkt', text, plain: cap(strip(noParens(x))), page: b.page, section: sec.id, group, siblings: items.filter((y) => y !== x).map((y) => cap(strip(y))) });
+  return true;
+}
+
+/** „Begriff: Erklärung. Weiterer Satz.“ – auch die weiteren Sätze gehören zum Begriff */
+function termFacts(sec: Section, b: Block, text: string, left: string, right: string, add: Add) {
+  const [head = '', ...more] = sentences(right).map((s) => s.text);
+  if (!head) return;
+  const term = GENERIC.test(left) && !sec.unnamed ? labelOf(left, sec.title) : left;
+  entryFact(sec, b, more.length ? `${left}: ${head}` : text, term, head, add);
+  const context = `${term}: ${strip(head)}`;
+  for (const s of more) {
+    const plain = strip(noParens(s));
+    const open = pointsBack(splitClause(plain)?.front ?? '') || MID_PRONOUN.test(plain.split(/, /)[0]);
+    add({ kind: 'satz', text: s, plain, page: b.page, section: sec.id, context, term, ...(open ? { dangling: true } : {}), ...(open ? {} : { statement: toStatement(plain) ?? undefined }) });
+  }
 }
 
 /** Einträge wie „1789: …“ und „Inflation: …“ */
@@ -362,8 +545,24 @@ function sentence(sec: Section, b: Block, raw: string, mem: Memory, add: Add) {
     mem.clear = false;
     return;
   }
+  // „Man unterscheidet zwei Arten von Sinneszellen: Stäbchen und Zapfen“
+  const colon = /^([^:"]{3,90}): (.{5,})$/.exec(strip(text));
+  if (colon && !YEARISH.test(colon[1])) {
+    const told = splitClause(colon[1]) ? labelOf(colon[1]) !== colon[1] : colon[1].split(' ').length <= 5;
+    if (told && pointFacts(sec, b, text, colon[1], colon[2], add, labelOf(colon[1]) !== colon[1] ? 2 : 3)) {
+      mem.previous = '';
+      return;
+    }
+  }
   const entry = ENTRY.exec(strip(text));
   if (entry && isTerm(entry[1])) {
+    // „Elektronenpaarbindung: Bei der Elektronenpaarbindung teilen sich …“: Das Stichwort ist nur eine Zwischenüberschrift
+    const again = /^\p{Lu}[\p{L}-]+$/u.test(entry[1]) && new RegExp(`(?:^|[^\\p{L}-])${entry[1]}(?![\\p{L}-])`, 'u').test(entry[2]) && splitClause(entry[2]);
+    if (again) {
+      sentence(sec, b, cap(entry[2]), mem, add);
+      mem.named = entry[1];
+      return;
+    }
     entryFact(sec, b, text, entry[1], entry[2], add);
     mem.previous = '';
     return;
@@ -388,7 +587,10 @@ function sentence(sec: Section, b: Block, raw: string, mem: Memory, add: Add) {
     return;
   }
   const r = resolve(plain, mem);
-  const st = toStatement(r.plain) ?? undefined;
+  const st0 = toStatement(r.plain);
+  // „berief deshalb die Generalstände ein“: Die Aussage gilt auch ohne das Bindewort
+  const st = st0 && CONNECT.test(st0.rest) ? { ...st0, rest: squeeze(st0.rest.replace(CONNECT, ' ')) } : (st0 ?? undefined);
+  const linked = r.dangling && !!st && LINK_FRONT.test(r.plain) && !pointsBack(st.front) && !MID_PRONOUN.test(textOf(st)) && !/(?:^| )(?:er|sie|es|ihre?[nmrs]?|seine?[nmrs]?)(?: |$)/.test(st.rest);
   // „besteht aus … und gibt …“: zwei Aussagen über dasselbe, einzeln prüfbar
   const parts = st && !r.dangling ? splitPredicates(st) : null;
   if (parts) for (const s of parts) add({ kind: 'satz', text, plain: textOf(s), page: b.page, section: sec.id, statement: s, ...(r.resolved ? { resolved: r.resolved } : {}), ...(b.key ? { weight: 3 as const } : {}) });
@@ -400,7 +602,8 @@ function sentence(sec: Section, b: Block, raw: string, mem: Memory, add: Add) {
     section: sec.id,
     ...(r.resolved ? { resolved: r.resolved } : {}),
     ...(r.dangling ? { dangling: true } : {}),
-    ...(r.dangling && mem.previous && mem.clear ? { context: mem.previous } : {}),
+    ...(linked ? { linked: true } : {}),
+    ...((r.dangling || /^(?:Das|Dies) (?:führt|führte|hat|hatte) /.test(r.plain)) && mem.previous && mem.clear ? { context: mem.previous } : {}),
     ...(st ? { statement: st } : {}),
     ...(b.key ? { weight: 3 as const } : {}),
   });
@@ -410,6 +613,7 @@ function sentence(sec: Section, b: Block, raw: string, mem: Memory, add: Add) {
   // „Diese Reaktion heißt Neutralisation. Dabei …“: Ab hier ist der Name das Thema
   const named = /^(?:Diese[nrsm]? .{3,40}?|Dies) (?:heißt|heißen|nennt man|bezeichnet man als) (?:(?:die|der|das|eine?) )?(\p{Lu}[\p{L}-]+)$/u.exec(r.plain);
   mem.named = named?.[1];
+  mem.namedAs = named ? (/^Diese[nrm]? (?:Vorgang|Prozess|Ablauf|Effekt|Bereich|Punkt|Stoff|Zustand)\b/.test(r.plain) ? 'm' : /^Diese[rs]? (?:Reaktion|Methode|Anpassung|Bewegung|Phase|Schicht|Zeit)\b/.test(r.plain) ? 'f' : undefined) : undefined;
   if (named) {
     mem.previous = `Thema: ${named[1]}`;
     mem.clear = true;
@@ -436,6 +640,9 @@ function sentence(sec: Section, b: Block, raw: string, mem: Memory, add: Add) {
   }
 }
 
+const CONNECT = /(?:^| )(?:deshalb|daher|darum|deswegen|somit|folglich|demnach)(?= |$)/;
+const LINK_FRONT = /^(?:Deshalb|Daher|Darum|Deswegen|Somit|Folglich) /;
+
 /** „wuchs die Bevölkerung stark“ (nach entferntem „Außerdem“) → „Die Bevölkerung wuchs stark“ */
 function reorder(s: string): string {
   const st = toStatement(`Dort ${s}`);
@@ -451,39 +658,60 @@ export function isTerm(t: string): boolean {
   return !splitClause(`${s} x`);
 }
 
+const MONTH_NAMES = MONTHS.split('|');
+/** „09.11.1918“ → „9. November 1918“, „1914-18“ → „1914–1918“, „um 1500“ → „1500“ */
+function yearTerm(left: string): string {
+  const t = left.trim().replace(/^(?:um|ca\.|ab|seit) (?=\d)/, '');
+  const d = /^(\d{1,2})\. ?(\d{1,2})\. ?(\d{4})$/.exec(t);
+  if (d && Number(d[2]) >= 1 && Number(d[2]) <= 12) return `${Number(d[1])}. ${MONTH_NAMES[Number(d[2]) - 1]} ${d[3]}`;
+  const r = /^(\d{2})(\d{2}) ?[–-] ?(\d{2})$/.exec(t);
+  return r ? `${r[1]}${r[2]}–${r[1]}${r[3]}` : t;
+}
+
 function entryFact(sec: Section, b: Block, text: string, left: string, right: string, add: Add) {
-  const term = left.trim().replace(/^["']|["']$/g, '');
+  const own = left.trim().replace(/^["']|["']$/g, '');
+  const dated = yearTerm(own);
+  const year = YEARISH.test(dated);
+  const term = year ? dated : own;
   const value = strip(noParens(right));
-  const year = YEARISH.test(term);
   add({ kind: year ? 'zeit' : 'eintrag', text, plain: `${term}: ${value}`, page: b.page, section: sec.id, term, value, weight: 2 });
 }
 
+/** Hier zählt die Nummer: „Ablauf der Verdauung“, „Schritte beim …“ – „Organe“ sind nur durchgezählt */
+const SEQUENCE = /(?:^|\P{L})(?:Abfolge|Reihenfolge|Schritte?n?|Phasen?|Stationen|Stufen|Stadien|Weg|Vorgehen|Durchführung|Anleitung|Entstehung|Entwicklung)(?!\p{L})|\p{L}*(?:[Aa]blauf|schritte|phasen|stationen|stufen|stadien|[Vv]erlauf|[Kk]reislauf|vorgang|[Pp]rozess)(?:s|es)?(?!\p{L})/u;
+
 function listFacts(sec: Section, b: Block, add: Add, articles: ReadonlyMap<string, Gender>, names: ReadonlyMap<string, string>) {
   const items = b.items!.map((i) => i.trim()).filter(Boolean);
-  const mem = fresh(names);
-  const label = b.text || sec.title;
+  const mem = fresh(names, articles);
+  const label = b.text ? labelOf(b.text, sec.unnamed ? '' : sec.title) : sec.title;
   // kurze Punkte ohne Verb gehören zusammen: „Ausgangsstoffe: Wasser, Kohlenstoffdioxid“
-  const short = items.filter((i) => i.length <= 62 && !ENTRY.test(strip(i)) && !splitClause(i) && !/[.!?]$/.test(i));
+  const short = items.filter((i) => i.length <= 62 && !entryLine(i)?.sure && !ENTRY.test(strip(i)) && !splitClause(i) && !/[.!?]$/.test(i));
   const gender = (n: string) => articles.get(n) ?? bySuffix(n);
   let before = '';
-  for (const item of items) {
+  const chain = b.ordered && items.length >= 3 && [b.text, sec.title].find((x) => x && SEQUENCE.test(x));
+  const plainAdd = add;
+  for (const [n, item] of items.entries()) {
+    let first = true;
+    if (chain)
+      add = (f) => {
+        plainAdd(first ? { ...f, chain, step: n + 1 } : f);
+        first = false;
+      };
     const entry = ENTRY.exec(strip(item));
     // „Begriff: Erklärung. Weiterer Satz.“
     const long = /^([^:.,?!]{2,46}?)\s?(?::|\s–)\s(.+)$/.exec(item);
     if (long && isTerm(long[1])) {
-      const [head, ...more] = sentences(long[2]).map((s) => s.text);
-      entryFact(sec, b, more.length ? `${long[1]}: ${head}` : item, long[1], head, add);
-      // weitere Sätze gehören zum selben Begriff
-      const context = `${long[1]}: ${strip(head)}`;
-      for (const s of more) {
-        const plain = strip(noParens(s));
-        const open = pointsBack(splitClause(plain)?.front ?? '') || MID_PRONOUN.test(plain.split(/, /)[0]);
-        add({ kind: 'satz', text: s, plain, page: b.page, section: sec.id, context, term: long[1], ...(open ? { dangling: true } : {}), ...(open ? {} : { statement: toStatement(plain) ?? undefined }) });
-      }
+      if (!pointFacts(sec, b, item, long[1], long[2], add)) termFacts(sec, b, item, long[1], long[2], add);
       continue;
     }
     if (entry && isTerm(entry[1])) {
       entryFact(sec, b, item, entry[1], entry[2], add);
+      continue;
+    }
+    // „1834 Zollverein → gemeinsamer Markt“, „Kirche → Kolping“
+    const note = entryLine(item);
+    if (note && (note.sure || (note.type === 'jahr' && !splitClause(item)))) {
+      noteFacts(sec, { ...b, text: item, entry: note }, add);
       continue;
     }
     if (short.includes(item) && short.length >= 2) {

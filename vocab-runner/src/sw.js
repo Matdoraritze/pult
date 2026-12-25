@@ -11,6 +11,8 @@ const SCOPE = new URL('./', self.location.href).pathname;
 const full = (f) => new URL(f, self.location.href).href;
 // Die Dateinamen enthalten Prüfsummen: Gleiche Adresse heißt gleicher Inhalt, egal welche Kopfzeilen der Server schickt
 const ANY = { ignoreVary: true };
+/** So lange (ms) darf die Seite aus dem Netz auf sich warten lassen, bevor die gespeicherte Fassung öffnet */
+const PATIENCE = 4000;
 
 /** Figuren und Aufnahmen aus dem Vorrat der vorigen Fassung übernehmen (nur unveränderte Dateien, der Name enthält ihre Prüfsumme). */
 async function carryOver(to) {
@@ -61,15 +63,21 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith(`${SCOPE}ocr/`)) return;
 
   if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          if (res.ok) void caches.open(CACHE).then((c) => c.put(new URL('./', self.location.href).href, copy));
-          return res;
-        })
-        .catch(() => caches.match(new URL('./', self.location.href).href, ANY).then((r) => r || Response.error())),
-    );
+    const page = new URL('./', self.location.href).href;
+    const saved = () => caches.match(page, ANY);
+    const net = fetch(req).then(async (res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        void caches.open(CACHE).then((c) => c.put(page, copy));
+      }
+      // Störung beim Anbieter: lieber die gespeicherte Fassung als eine Fehlerseite
+      return res.status >= 500 ? (await saved()) || res : res;
+    });
+    // Zähes Netz (volles WLAN, Funkloch): nicht bis zum Zeitlimit des Browsers warten. Kommt die neue Fassung doch noch,
+    // liegt sie für das nächste Mal bereit.
+    const slow = new Promise((ok) => setTimeout(ok, PATIENCE)).then(saved).then((r) => r || net);
+    event.waitUntil(net.catch(() => {}));
+    event.respondWith(Promise.race([net, slow]).catch(() => saved().then((r) => r || Response.error())));
     return;
   }
 

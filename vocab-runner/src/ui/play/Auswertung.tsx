@@ -21,6 +21,7 @@ import type { Booked } from '../../reise/reise';
 import type { AnswerRecord, ExamResult, RunSummary } from '../../vocab/types';
 import { IconBulb, IconCheck, IconClock, IconFlame, IconFocus, IconRetry, IconStar, IconX } from '../icons';
 import { num, plural } from '../kit';
+import { noQuestions } from '../parts/Nachladen';
 import { Badge } from '../parts/Badge';
 import { Wallet, type Purse } from '../parts/Geldbeutel';
 import { GoalMark } from '../parts/Lernziel';
@@ -543,16 +544,16 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
   const stats = useStore((st) => st.profile.topics);
   const drill = async () => {
     setBusy(true);
-    const list = await topicPractice(content, weak.map((t) => t.id));
+    const list = await topicPractice(content, weak.map((t) => t.id)).catch(noQuestions);
     setBusy(false);
-    if (!list.length) return;
+    if (!list?.length) return;
     setPractice(content, list, weak.length === 1 ? weak[0].name : 'Schwierige Themen');
     go({ name: 'play', what: { kind: 'practice' } }, true);
   };
   return (
     <div class="summary exam">
       <div class="summary-head">
-        <span class="summary-eyebrow">{complete ? `${extras.plan.test ? testLength(extras.plan.test).name : 'Prüfung'} · ${subject(exam.subject).name}` : 'Abgebrochen – ohne Wertung'}</span>
+        <span class="summary-eyebrow">{complete ? `${extras.plan.test ? testLength(extras.plan.test).name : 'Test'} · ${subject(exam.subject).name}` : 'Abgebrochen – ohne Wertung'}</span>
         <div class={`grade g${exam.grade}`}>
           <b>{exam.grade}</b>
           <span>{GRADE_NAMES[exam.grade]}</span>

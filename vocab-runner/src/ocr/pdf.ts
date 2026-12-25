@@ -3,6 +3,7 @@
 // laufen durch dieselbe Texterkennung wie Fotos.
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { readingOrder, type Piece } from './lesen';
+import { tidyText } from './dateien';
 import { unhyphen } from './nachbessern';
 
 type Lib = typeof import('pdfjs-dist');
@@ -38,10 +39,19 @@ function load(): Promise<Lib> {
   return lib;
 }
 
+export interface PdfText {
+  text: string;
+  pictures: number;
+  /** Die Seite besteht fast nur aus einem Bild und hat kaum oder verdorbenen Text: Die Texterkennung sollte nachsehen */
+  scan?: boolean;
+  /** zu wenig Text, um sich darauf zu verlassen – besser als nichts, falls die Texterkennung auch nichts findet */
+  rest?: string;
+}
+
 export interface Pdf {
   pages: number;
   /** Text der Seite (ab 1) in Lesereihenfolge und Zahl der Abbildungen; leer, wenn die Seite ein Scan ist */
-  text(n: number): Promise<{ text: string; pictures: number }>;
+  text(n: number): Promise<PdfText>;
   /** Seite als Bild, lange Kante höchstens `edge` Pixel */
   picture(n: number, edge: number): Promise<HTMLCanvasElement>;
   close(): void;
@@ -66,8 +76,9 @@ export async function openPdf(file: Blob): Promise<Pdf> {
     pages: doc.numPages,
     async text(n) {
       const page = await doc.getPage(n);
-      const view = page.getViewport({ scale: 1 });
       const content = await page.getTextContent();
+      // Quer eingelegte Seiten: Steht der meiste Text senkrecht, wird die Seite dafür gedreht
+      const view = page.getViewport({ scale: 1, rotation: (page.rotate + turnOf(content.items, page.rotate)) % 360 });
       const pieces: Piece[] = [];
       let last: (Piece & { h: number }) | null = null;
       for (const it of content.items) {
@@ -91,11 +102,14 @@ export async function openPdf(file: Blob): Promise<Pdf> {
           pieces.push(piece);
         }
       }
-      const text = unhyphen(readingOrder(pieces));
+      const text = tidyText(unhyphen(readingOrder(pieces)));
       const ok = legible(text);
-      const pictures = ok ? await countPictures(page, pdf.OPS) : 0;
+      const { count, cover } = ok ? await imagesOn(page, pdf.OPS) : { count: 0, cover: 0 };
       page.cleanup();
-      return { text: ok ? text : '', pictures };
+      if (!ok) return { text: '', pictures: 0, ...(text.trim() && !/[\ue000-\uf8ff\ufffd]/.test(text) ? { rest: text } : {}) };
+      // Eingescannte Seite mit digitaler Kopfzeile oder schlechter Texterkennung des Scanners
+      const scan = cover > 0.5 && ((text.match(/\p{L}/gu)?.length ?? 0) < 500 || garbage(text) > 0.06);
+      return { text, pictures: scan ? 0 : count, ...(scan ? { scan } : {}) };
     },
     async picture(n, edge) {
       const page = await doc.getPage(n);
@@ -113,18 +127,59 @@ export async function openPdf(file: Blob): Promise<Pdf> {
   };
 }
 
-/** Abbildungen ab Daumennagelgröße; Logos, Linien und Schmuck zählen nicht. Ihr Inhalt wird nicht ausgewertet. */
-async function countPictures(page: PDFPageProxy, OPS: Lib['OPS']): Promise<number> {
+/** Um wie viel Grad muss die Seite gedreht werden, damit der meiste Text waagerecht steht? */
+function turnOf(items: readonly unknown[], rotate: number): number {
+  const n = [0, 0, 0, 0];
+  for (const it of items as { str?: string; transform?: number[] }[]) {
+    if (!it.str?.trim() || !it.transform) continue;
+    const [a, b] = it.transform;
+    // Schreibrichtung in der gezeigten Seite (PDF zählt gegen den Uhrzeigersinn, `rotate` im Uhrzeigersinn)
+    const angle = (((Math.round((Math.atan2(b, a) * 2) / Math.PI) * 90 - rotate) % 360) + 360) % 360;
+    n[angle / 90] += it.str.trim().length;
+  }
+  const best = n.indexOf(Math.max(...n));
+  return best && n[best] > n[0] * 3 && n[best] >= 40 ? best * 90 : 0;
+}
+
+/** Anteil der Wörter, in denen Ziffern oder Sonderzeichen stecken („Bevö1kerung“, „d|e“) */
+function garbage(text: string): number {
+  const list = text.match(/\S*\p{L}{2}\S*/gu) ?? [];
+  return list.length ? list.filter((w) => /\p{Ll}[\d|{}<>~^_#@¦¬]\p{Ll}|\p{Ll}\p{Lu}\p{Ll}/u.test(w)).length / list.length : 0;
+}
+
+/**
+ * Abbildungen ab Daumennagelgröße; Logos, Linien und Schmuck zählen nicht. Ihr Inhalt wird nicht ausgewertet.
+ * `cover`: Anteil der Seite, den das größte Bild einnimmt – bei Scans fast die ganze.
+ */
+async function imagesOn(page: PDFPageProxy, OPS: Lib['OPS']): Promise<{ count: number; cover: number }> {
   try {
     const list = await page.getOperatorList();
+    const [x0, y0, x1, y1] = page.view;
+    const area = Math.max(1, Math.abs((x1 - x0) * (y1 - y0)));
     const seen = new Set<string>();
+    // Wie groß ein Bild erscheint, steckt in den Umrechnungen davor
+    let size = 1;
+    let cover = 0;
+    const stack: number[] = [];
+    const det = (m: ArrayLike<number> | null | undefined) => (m && m.length >= 4 ? Math.abs(m[0] * m[3] - m[1] * m[2]) : 1);
     list.fnArray.forEach((fn, i) => {
-      const [id, w, h] = (list.argsArray[i] ?? []) as [unknown, number, number];
-      if (fn === OPS.paintImageXObject && w >= 140 && h >= 100) seen.add(String(id));
+      const args = (list.argsArray[i] ?? []) as unknown[];
+      if (fn === OPS.save) stack.push(size);
+      else if (fn === OPS.restore) size = stack.pop() ?? 1;
+      else if (fn === OPS.transform) size *= det(args as number[]);
+      else if (fn === OPS.paintFormXObjectBegin) {
+        stack.push(size);
+        size *= det(args[0] as number[] | null);
+      } else if (fn === OPS.paintFormXObjectEnd) size = stack.pop() ?? 1;
+      else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject) {
+        cover = Math.max(cover, Math.min(1, size / area));
+        const [id, w, h] = args as [unknown, number, number];
+        if (fn === OPS.paintImageXObject && w >= 140 && h >= 100) seen.add(String(id));
+      }
     });
-    return seen.size;
+    return { count: seen.size, cover };
   } catch {
-    return 0;
+    return { count: 0, cover: 0 };
   }
 }
 

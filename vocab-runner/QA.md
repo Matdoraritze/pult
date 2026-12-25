@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 25.12.2026, Version 7.0.0
+**Stand:** 25.12.2026, Version 7.1.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 51 Dateien) | 814 von 814 bestanden |
-| Build (`npm run build`) | bestanden: JS beim Start 1,94 MB (632 kB gzip, 49 kB mehr als 6.0.0), CSS 184 kB (39 kB gzip); Lernkarten und Mindmaps sind darin enthalten; Prüfungen, Quiz, Fehlerliste, die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | 165 Prüfungen in 22 Teilen auf zufälligen Strecken: 162 im Gesamtlauf bestanden. Drei in zwei Teilen liefen in ein Zeitlimit von 3 bis 5 s, während nebenher zwei weitere 3D-Durchgänge rechneten (eine davon als Folge der anderen). Beide Teile bestanden danach vollständig, der eine zusätzlich zwölfmal unter vierfacher Last. An den zwei Stellen wartet der Test jetzt so lange auf das Laden wie überall sonst |
+| Unit-Tests (`npm test`, 54 Dateien) | 871 von 871 bestanden |
+| Build (`npm run build`) | bestanden: JS beim Start 2,0 MB (655 kB gzip, 22 kB mehr als 7.0.0), CSS 184 kB (39 kB gzip); Lernkarten und Mindmaps sind darin enthalten; Prüfungen, Quiz, Fehlerliste, die Lernreise (162 kB, 84 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | 198 Prüfungen in 26 Teilen auf zufälligen Strecken: 197 im Gesamtlauf bestanden. Eine Prüfung am Globus drückte die Eingabetaste, als das Wischen gerade über dem Atlantik ausgelaufen war, wo es nichts auszuwählen gibt. Der Test dreht jetzt mit den Pfeiltasten weiter bis zum nächsten Land; der ganze Teil bestand danach zweimal, einmal davon absichtlich vom offenen Meer aus |
 
 ## Grafik
 
@@ -186,8 +186,24 @@ ein Viertel gedrosselt, 10 Mbit/s, Dateien ungepackt) steht die Startwelt nach 1
 - [x] Ohne Netz: Seite neu laden, Foto und PDF lesen (e2e, nachdem die Modelle einmal geladen waren).
 - [x] Zeittafeln, Glossare, Lebensdaten, Abkürzungen und Silbentrennung am Zeilenende werden verstanden. Arbeitsaufträge
   und Bruchstücke ergeben keine Fragen (Unit-Tests).
+- [x] Textdateien in UTF-8, UTF-16, Windows-, Mac- und DOS-Zeichensatz sowie doppelt umgewandelte Umlaute kommen richtig an, vom ersten
+  bis zum letzten Satz (Unit-Tests, die ersten drei auch e2e).
+- [x] Erzeugte Seitenfotos, quer nach beiden Seiten, kopfüber, schief mit Schatten, unscharf und dunkel, zwei Spalten, eine Tabelle:
+  98 bis 100 % der Wörter der Vorlage gelesen (e2e, jeweils ein Blatt).
+- [x] Stärker verwackelte Fotos tragen den Hinweis „Teilweise schwer lesbar“ oder „Nur wenig Text erkannt“, ganz unlesbare werden als
+  fehlend genannt (e2e). Ein einzelnes schlecht gelesenes Wort reicht, damit die Zeile zum Nachsehen vorgelegt wird (Unit-Test).
+- [x] Gemischte PDF mit Text, Scan, quer eingelegter und leerer Seite: alles gelesen, die leere Seite wird genannt (e2e).
+- [x] Leere, beschädigte, mit Passwort geschützte und unpassende Dateien werden einzeln genannt, mit einem Weg, der klappt. Die guten
+  Dateien aus derselben Auswahl bleiben (e2e), zu große ebenso (Unit-Test). PDFs mit Kopierschutz lassen sich lesen (e2e).
+- [x] Vor dem Bestätigen ist nichts gespeichert, auch nicht nach dem Neuladen. Doppeltippen ergibt genau ein Material. Dieselben
+  Seiten noch einmal gibt es nur nach Rückfrage (e2e).
+- [x] Text in der Vorschau ändern: neue Fragen, eigene Änderungen an anderen Fragen bleiben (e2e).
+- [x] Lange Texte und große PDFs: in Teile gegliedert, Seitenbereich wählbar, aus Anfang, Mitte und Ende entstehen Fragen (e2e).
+- [x] Falsche Antworten, die im Text ebenfalls stimmen, Gegenbeispiele aus fremden Fächern und Fragen, die ihre Antwort nennen, fallen
+  weg (Unit-Tests an eigens dafür geschriebenen Texten).
 - [ ] Grenze: Die Fragen entstehen nach Regeln, nicht durch Verstehen. Verschachtelte Sätze und lose Stichpunkte ergeben
-  wenige oder schiefe Fragen, Bilder und Diagramme gar keine. Deshalb steht die Durchsicht vor dem Spielen.
+  wenige oder schiefe Fragen, Bilder und Diagramme gar keine. Deshalb steht die Durchsicht vor dem Speichern. Sehr kurze Texte
+  geben oft keine zwei guten falschen Antworten her, dann entfällt die Frage. Aus englischen Texten entsteht nichts, das steht dann da.
 - [ ] Grenze: Die Abdeckung misst nur, was die App im Text gefunden hat. Überlesene Inhalte kann sie nicht melden.
 - [ ] Offen: echte Schulbuchseiten mit der Handykamera. Geprüft wurde mit selbst erzeugten Seiten.
 
@@ -455,6 +471,8 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Kontrast: Auf 23 Seiten hell und dunkel, mit vollem und leichtem Glas am fertigen Bild nachgemessen (je 812 Texte). Jeder Text hat
   mindestens 4,5 : 1 (große Schrift 3 : 1). Ausgenommen sind Text auf Bildern, gesperrte Knöpfe und Zeilen, die gerade unter eine
   Leiste rollen.
+- [x] Rückwege: Von Material, Karten, Mindmap und Sammlung führt „Zurück“ dorthin, woher man kam, und der Knopf heißt so (e2e).
+- [x] Viele Listen, Materialien und Ergebnisse: gekürzt, nach Fach gefiltert und durchsuchbar, keins fehlt (e2e).
 
 ### Glas, Übergänge und Startwelt
 
@@ -503,7 +521,9 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 
 - [x] Eintippen, einzeln und mehrere auf einmal (e2e). Als Trenner gehen `–`, `=`, `:`, Tab und Punktlinie
   (Unit-Tests).
-- [x] Bearbeiten, Löschen und Widerrufen (e2e). Seiten tauschen und Erkennen von Duplikaten (Unit-Tests).
+- [x] Bearbeiten, Löschen und Widerrufen (e2e). Seiten tauschen, Erkennen von Duplikaten und das Widerrufen einer gelöschten Liste
+  samt Lernstand (Unit-Tests).
+- [x] „Mit dieser Liste spielen“ fragt aus dieser Liste, auch wenn vorher ein anderes Fach gewählt war (e2e).
 - [x] Die Sprachen der Liste sind wählbar. Der Fragetext passt zur Sprache und unterscheidet Wort und Ausdruck
   (Unit-Test).
 
@@ -526,12 +546,20 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Umstieg von der veröffentlichten 6.0.0 auf 7.0.0 mit einem dort erspielten Stand samt eigenem Material und angefangener
   Prüfung: kein gespeicherter Wert hat sich geändert. Die Prüfung lässt sich fortsetzen, alle sieben dort verdienten Trophäen stehen im
   Trophäenraum, und aus dem alten Material entstehen Lernkarten und eine Mindmap (mit beiden fertigen Versionen im Browser geprüft).
+- [x] Umstieg von der veröffentlichten 7.0.0 auf 7.1.0 mit dort angelegtem Material, Quizantworten, Lernkarten, Vokabel, geänderter
+  Einstellung und angefangener Prüfung: kein gespeicherter Wert hat sich geändert, das Material öffnet sich mit allen Fragen, die
+  Prüfung läuft noch (mit beiden fertigen Versionen im Browser geprüft).
+- [x] Voller Speicher: Es steht sofort da, der offene Tab behält alles, und sobald wieder Platz ist, wird von selbst gespeichert
+  (Unit-Tests und e2e).
+- [x] Zwei offene Tabs überschreiben sich nicht (Unit-Tests und e2e).
 - [x] Beschädigte Einträge halten die App nicht auf: Alles andere lädt, das Unlesbare wird beiseitegelegt und lässt sich in den
   Einstellungen als Datei speichern (Unit-Tests und e2e).
 - [x] Umstieg von 3.0.0 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
   Einstellungen sind Feld für Feld gleich. Die neue Version erscheint schon beim ersten Öffnen (mit beiden fertigen
   Versionen im Browser geprüft).
-- [x] Sicherung exportieren und importieren, auch auf einem neuen Gerät (Unit-Test, Import auch e2e).
+- [x] Sicherung exportieren und importieren, auch auf einem neuen Gerät (Unit-Test, Import auch e2e). Auf einem benutzten Gerät bleiben
+  Münzen, Figuren, Rekorde, Prüfungen, Vokabeln und eigene Fragen beider Stände. Eine ältere Sicherung öffnet keine abgeschlossene
+  Prüfung oder Reise wieder (Unit-Tests).
 
 ## Texterkennung
 
@@ -569,6 +597,8 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [x] Die App läuft unter einem Unterpfad (`/pult/vocab-runner/`), alle Pfade sind relativ (e2e).
 - [x] Start ohne Netz über den Service Worker, auch Prüfung, Quiz und Fehlerliste (e2e). Beim ersten Besuch werden 6,8 MB vorgeladen,
   weitere Figuren und PDF.js erst, wenn man sie braucht.
+- [x] Fehlt eine Fragendatei, antwortet der Server nicht oder mit einem Fehler, steht eine Meldung da oder die gespeicherte Fassung
+  öffnet sich (e2e).
 - [x] Eine neue Version erscheint beim nächsten Öffnen, und die App tauscht ihre gespeicherten Dateien sofort aus (e2e).
 - [x] Über `http://` geöffnet: Beim ersten Besuch wechselt die App auf `https://`, wenn es dort erreichbar ist.
   Vorhandene Spielstände bleiben, wo sie sind (e2e).
@@ -584,6 +614,36 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 7.1 gefundene und behobene Fehler
+
+Lernmaterial:
+
+- Textdateien aus älteren Programmen kamen mit kaputten Umlauten an, zu lange Texte wurden abgeschnitten.
+- Quer oder kopfüber fotografierte Seiten ergaben keinen Text. PDFs mit unbrauchbarer Textebene wurden trotzdem übernommen.
+- Seiten ohne erkannten Text verschwanden, ohne dass es auffiel. Einzelne falsch gelesene Wörter und fast leer gelesene Fotos blieben
+  ohne Hinweis.
+- Absätze vor Aufzählungen gingen verloren, Kopf- und Fußzeilen zerschnitten Sätze.
+- Manche falsche Antwort war laut Text auch richtig, oder sie stammte aus einem fremden Fach.
+- Material wurde gespeichert, bevor man die Fragen gesehen hatte.
+
+Bedienung:
+
+- „Zurück“ führte öfter auf eine andere Seite als die, von der man kam.
+- „Prüfung“ hieß sowohl die geschriebene Prüfung als auch der Lauf mit Note. Der Lauf heißt jetzt „Test“.
+- „Mit dieser Liste spielen“ fragte aus einem anderen Fach, wenn dort zuletzt gespielt wurde.
+- Ein Filter im Kartenstapel ließ sich nicht mehr abwählen, wenn seine letzte Karte gelöscht war.
+
+Speicher und Ausfälle:
+
+- War der Speicher voll, ging Fortschritt ohne Hinweis verloren.
+- Zwei offene Tabs überschrieben sich gegenseitig.
+- Eine Sicherung ersetzte den ganzen Spielstand, wenn sie mehr Runden hatte: Münzen, Figuren und Rekorde vom Gerät waren weg. Hatte sie
+  weniger, wurde der Spielstand darin übergangen.
+- Fehlten die Fragen eines Fachs, blieben Lauf, Duell und Üben ohne Meldung stehen. Antwortete der Server nicht, öffnete sich die App nicht.
+- In der Fehlerliste war eine Frage erst zur Uhrzeit der letzten Übung wieder dran, nicht am Morgen des Tages.
+- „Widerrufen“ brachte gelöschtes Material ohne Lernstand zurück.
+- Wer bei einer offenen Frage die Einschätzung mehrmals antippte, zählte denselben Fehler mehrmals.
 
 ## In Version 7 gefundene und behobene Fehler
 

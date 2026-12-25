@@ -132,6 +132,8 @@ export function gapsOf(troubles: readonly Trouble[], pages: readonly Pick<Page, 
     const unsure = of('unsicher', 'unleserlich');
     const cut = of('abbruch');
     const pics = of('abbildung');
+    const tongue = of('sprache')[0];
+    if (tongue) add(`Text auf ${tongue.text}`, 'Fragen bilde ich nur aus deutschen Sätzen. Eigene Fragen oder Vokabeln kannst du trotzdem anlegen.');
     if (empty.length) add('kaum Text', 'Auf dieser Seite habe ich fast nichts erkannt.');
     if (unsure.length) add(plural(unsure.length, 'unsichere Stelle', 'unsichere Stellen'), `${quote(unsure)} – bitte mit dem Original vergleichen.`);
     if (cut.length) add('endet mitten im Satz', 'Fehlt danach eine Seite?');

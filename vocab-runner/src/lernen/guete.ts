@@ -1,10 +1,10 @@
 // Qualitätskontrolle: Jede Frage muss eindeutig, belegt und fair sein. Was eine schwere Beanstandung bekommt, wird gar
 // nicht erst angeboten. Bei eigenen und bearbeiteten Fragen erscheinen dieselben Prüfungen als Hinweis.
 import { overlap, shape } from './ablenker';
-import { key, stems } from './inhalte';
+import { brokenWord, key, keyOf, stems } from './inhalte';
 
 export interface Finding {
-  code: 'leer' | 'lang' | 'ablenker' | 'gleich' | 'verraet' | 'auffaellig' | 'bauart' | 'beleg' | 'bezug' | 'sammel';
+  code: 'leer' | 'lang' | 'ablenker' | 'gleich' | 'verraet' | 'auffaellig' | 'bauart' | 'beleg' | 'bezug' | 'sammel' | 'unleserlich' | 'abgeschnitten';
   text: string;
   /** schwer: Die Frage ist so nicht brauchbar */
   severe: boolean;
@@ -26,6 +26,9 @@ const STATEMENTS = /^(?:richtig|falsch|vergleich|reihenfolge|anwenden|umkehrung|
 /** Verweise, die ohne den Text daneben niemand versteht */
 const LOOSE = /\b(?:diese[rsnm]?|jene[rsnm]?|dort|dabei|daran|darin|davon|dafür|dadurch|dazu|letztere[rsn]?)\b/i;
 
+/** Antworten, die mit einem Artikel, Verhältnis- oder Bindewort enden */
+const CUT_OFF = /(?:\s(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|und|oder|sowie|in|im|am|aus|von|vom|mit|für|durch|zwischen|gegen|als|wie|z\. ?B\.?)|[:,;–-])$/;
+
 export function review(c: Checked): Finding[] {
   const out: Finding[] = [];
   const add = (code: Finding['code'], text: string, severe = false) => out.push({ code, text, severe });
@@ -33,13 +36,16 @@ export function review(c: Checked): Finding[] {
   const answer = c.answer.trim();
   const wrong = c.wrong.map((w) => w.trim()).filter(Boolean);
   const P = key(prompt);
-  const A = key(answer);
+  const A = keyOf(answer);
   if (!prompt || !answer) add('leer', 'Frage und richtige Antwort dürfen nicht leer sein.', true);
   if (prompt.length > LONG_PROMPT) add('lang', 'Die Frage ist lang – im Lauf bleibt wenig Zeit zum Lesen.');
   if ([answer, ...wrong].some((w) => w.length > LONG_ANSWER)) add('lang', 'Eine Antwort ist sehr lang und lässt sich im Lauf schwer erfassen.');
   if (wrong.length < 2) add('ablenker', 'Es braucht zwei falsche Antworten.', true);
-  const keys = wrong.map((w) => key(w) || w);
+  const keys = wrong.map((w) => keyOf(w) || w);
   if (keys.includes(A || answer) || new Set(keys).size < keys.length) add('gleich', 'Zwei Antworten sind gleich.', true);
+
+  if ([prompt, answer, ...wrong].some(brokenWord)) add('unleserlich', 'Ein Wort sieht nach einem Lesefehler aus.', !!c.source);
+  if ([answer, ...wrong].some((w) => CUT_OFF.test(w) || (w.match(/[("„]/g)?.length ?? 0) !== (w.match(/[)"“]/g)?.length ?? 0) && /[()„“]/.test(w))) add('abgeschnitten', 'Eine Antwort bricht mitten im Satz ab.', !!c.source);
 
   if (A && !STATEMENTS.test(c.form ?? '')) {
     if (A.length > 3 && ` ${P} `.includes(` ${A} `)) add('verraet', 'Die Antwort steht schon in der Frage.', true);

@@ -17,7 +17,7 @@ import { Compare, SelfButtons } from '../parts/Selbst';
 import { fixRoute, useContent } from '../parts/Start';
 import { ContentRow } from '../parts/Wahl';
 import { SubjectTile } from '../symbole';
-import { back, backTo, go } from '../router';
+import { back, go, wayBack } from '../router';
 
 const COUNTS = [3, 5, 8];
 
@@ -69,7 +69,7 @@ function Einstieg() {
   };
 
   return (
-    <Screen title="Mündlich" back={() => backTo({ name: 'exams' }, { name: 'home' })} backLabel="Zurück" class="tone-muendlich has-bar">
+    <Screen title="Mündlich" {...wayBack({ name: 'exams' }, { name: 'home' }, 'material')} class="tone-muendlich has-bar">
       <p class="subtitle">Offene Fragen, deine eigenen Worte. Danach siehst du eine Musterantwort und schätzt dich selbst ein.</p>
       {running && (
         <div class="resume">

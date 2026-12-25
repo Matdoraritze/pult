@@ -3,11 +3,12 @@
 // Blatt finden, Perspektive entzerren, gerade drehen → PaddleOCR (PP-OCRv6), Ersatzweg Tesseract.
 import { tesseractLangs } from '../vocab/languages';
 import type { LangCode } from '../vocab/types';
+import { onlySpecks, poorlyRead, shaky, sureLetters, turnsFor, type Turn } from './ausrichtung';
 import { detectBoard, loadPhoto, processBoard } from './handschrift/board-image.js';
 import { PADDLE_UNSURE_BELOW, readBoard } from './handschrift/board-ocr.js';
 import { straighten } from './handschrift/sheet-prep.js';
 import { readingOrder } from './lesen';
-import { spaceOut, unhyphen } from './nachbessern';
+import { letters, spaceOut, unhyphen } from './nachbessern';
 import { extractVocab, segmentsOf, type Extracted, type OcrLine } from './vocab-extract';
 
 export type Point = [number, number];
@@ -112,27 +113,74 @@ async function readLines(photo: Photo, langs: string[], o: ReadOptions): Promise
   await frame();
   const { canvas } = photo;
   const full = isFull(photo.quad, canvas.width, canvas.height);
-  type Proc = { canvas: HTMLCanvasElement; rawCanvas: HTMLCanvasElement | null; ocrCanvas: HTMLCanvasElement | null; dark: boolean };
-  let proc = (await processBoard(canvas, full ? null : photo.quad, { forAI: false, keepRaw: true, enhance: true, maxEdge: 2600 })) as Proc;
+  const proc = (await processBoard(canvas, full ? null : photo.quad, { forAI: false, keepRaw: true, enhance: true, maxEdge: 2600 })) as Proc;
   if (o.signal?.aborted) throw aborted();
-  if (full) {
-    // Ohne Blattkanten: wenigstens die Schräglage ausgleichen (Scan, Screenshot, Foto ganz nah)
-    const raw = proc.rawCanvas ?? proc.canvas;
-    const st = straighten(raw, raw === proc.canvas ? [] : [proc.canvas]) as { canvas: HTMLCanvasElement; extra: HTMLCanvasElement[]; angle: number };
-    if (st.angle) proc = { ...proc, rawCanvas: st.canvas, canvas: raw === proc.canvas ? st.canvas : st.extra[0] };
-  }
-  await frame();
-  const r = (await readBoard(proc, {
-    signal: o.signal,
-    engine: o.engine ?? 'auto',
-    langs,
-    onProgress: (p: { engine: Engine; phase: 'load' | 'init' | 'read'; loaded?: number; total?: number; cached?: boolean; progress?: number }) => {
-      if (p.phase === 'load') report({ stage: 'download', engine: p.engine, progress: p.total ? (p.loaded ?? 0) / p.total : (p.progress ?? null) });
-      else if (p.phase === 'init') report({ stage: 'init', engine: p.engine, progress: null });
-      else report({ stage: 'read', engine: p.engine, progress: typeof p.progress === 'number' ? p.progress : null });
-    },
-  })) as { lines: OcrLine[]; info: { engine: Engine; fallback?: string } };
-  return { lines: r.lines || [], engine: r.info.engine, fallback: r.info.fallback };
+  const attempt = async (p: Proc) => {
+    await frame();
+    const r = (await readBoard(full ? level(p) : p, {
+      signal: o.signal,
+      engine: o.engine ?? 'auto',
+      langs,
+      onProgress: (p: { engine: Engine; phase: 'load' | 'init' | 'read'; loaded?: number; total?: number; cached?: boolean; progress?: number }) => {
+        if (p.phase === 'load') report({ stage: 'download', engine: p.engine, progress: p.total ? (p.loaded ?? 0) / p.total : (p.progress ?? null) });
+        else if (p.phase === 'init') report({ stage: 'init', engine: p.engine, progress: null });
+        else report({ stage: 'read', engine: p.engine, progress: typeof p.progress === 'number' ? p.progress : null });
+      },
+    })) as { lines: OcrLine[]; info: { engine: Engine; fallback?: string } };
+    const { engine, fallback } = r.info;
+    const lines = r.lines || [];
+    return { lines, engine, fallback, sure: sureLetters(lines, unsureBelow(engine)), poor: poorlyRead(lines, unsureBelow(engine)) };
+  };
+  let best = await attempt(proc);
+  if (best.poor)
+    for (const turn of turnsOf(proc.canvas)) {
+      if (o.signal?.aborted) throw aborted();
+      report({ stage: 'prepare', progress: null });
+      const r = await attempt(turned(proc, turn));
+      // Nur deutlich Besseres zählt: Eine kaum lesbare Handschrift soll nicht kopfüber geraten werden
+      if (r.sure > best.sure * 1.5 + 20) best = r;
+      if (!best.poor) break;
+    }
+  return { lines: best.lines, engine: best.engine, fallback: best.fallback };
+}
+
+type Proc = { canvas: HTMLCanvasElement; rawCanvas: HTMLCanvasElement | null; ocrCanvas: HTMLCanvasElement | null; dark: boolean };
+
+/** Ohne Blattkanten: wenigstens die Schräglage ausgleichen (Scan, Screenshot, Foto ganz nah) */
+function level(proc: Proc): Proc {
+  const raw = proc.rawCanvas ?? proc.canvas;
+  const st = straighten(raw, raw === proc.canvas ? [] : [proc.canvas]) as { canvas: HTMLCanvasElement; extra: HTMLCanvasElement[]; angle: number };
+  return st.angle ? { ...proc, rawCanvas: st.canvas, canvas: raw === proc.canvas ? st.canvas : st.extra[0] } : proc;
+}
+
+function turnsOf(canvas: HTMLCanvasElement): Turn[] {
+  const k = Math.min(1, 800 / Math.max(canvas.width, canvas.height));
+  const small = document.createElement('canvas');
+  small.width = Math.max(1, Math.round(canvas.width * k));
+  small.height = Math.max(1, Math.round(canvas.height * k));
+  const ctx = small.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(canvas, 0, 0, small.width, small.height);
+  const { data } = ctx.getImageData(0, 0, small.width, small.height);
+  const gray = new Uint8Array(small.width * small.height);
+  for (let i = 0; i < gray.length; i++) gray[i] = (data[4 * i] * 77 + data[4 * i + 1] * 150 + data[4 * i + 2] * 29) >> 8;
+  // Tinte ist, was sich deutlich vom Papier (dem häufigen Ton) abhebt – auf Tafeln ist sie heller
+  const paper = gray.slice().sort()[gray.length >> 1];
+  return turnsFor(gray.map((g) => (Math.abs(g - paper) > 48 ? 1 : 0)), small.width, small.height);
+}
+
+function turned(proc: Proc, turn: Turn): Proc {
+  const rot = (c: HTMLCanvasElement | null) => {
+    if (!c) return null;
+    const out = document.createElement('canvas');
+    [out.width, out.height] = turn === 180 ? [c.width, c.height] : [c.height, c.width];
+    const ctx = out.getContext('2d')!;
+    ctx.translate(out.width / 2, out.height / 2);
+    ctx.rotate((turn * Math.PI) / 180);
+    ctx.drawImage(c, -c.width / 2, -c.height / 2);
+    return out;
+  };
+  return { ...proc, canvas: rot(proc.canvas)!, rawCanvas: rot(proc.rawCanvas), ocrCanvas: rot(proc.ocrCanvas) };
 }
 
 /** Darunter gilt eine Zeile als unsicher gelesen (0–100) */
@@ -159,8 +207,10 @@ export interface PageResult {
 export async function scanPage(photo: Photo, o: ReadOptions = {}): Promise<PageResult> {
   const { lines, engine } = await readLines(photo, tesseractLangs('de', 'de'), o);
   const real = lines.filter((l) => /\p{L}{2}/u.test(l.text));
-  const low = real.filter((l) => l.conf < unsureBelow(engine));
-  return { text: spaceOut(unhyphen(readingOrder(segmentsOf(lines, 1.6)))), unsure: real.length ? low.length / real.length : 0, doubt: low.map((l) => spaceOut(l.text.trim())), engine };
+  const low = real.filter((l) => shaky(l, unsureBelow(engine)));
+  const text = spaceOut(letters(unhyphen(readingOrder(segmentsOf(lines, 1.6)))));
+  // Ohne Text fehlt die Seite, und das steht dann auch da
+  return { text: onlySpecks(text) ? '' : text, unsure: real.length ? low.length / real.length : 0, doubt: low.map((l) => spaceOut(letters(l.text.trim()))), engine };
 }
 
 const aborted = () => Object.assign(new Error('abgebrochen'), { code: 'aborted' });

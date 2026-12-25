@@ -280,7 +280,7 @@ export function fromPages(pages: readonly SourcePage[], detail: Detail, name?: s
       if (free.size) fill(b.add(root.id, 'Weiteres', { unsure: GROUPED }), [...free], limit.concepts);
     }
   }
-  return finish(b, title, a.troubles.filter((t) => t.kind !== 'abbildung' && t.kind !== 'leer').length, grouped);
+  return finish(b, title, a.troubles.filter((t) => t.kind !== 'abbildung' && t.kind !== 'leer' && t.kind !== 'sprache').length, grouped);
 }
 
 function finish(b: Builder, title: string, unread: number, grouped: boolean): Draft {
