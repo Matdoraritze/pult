@@ -203,7 +203,8 @@ export function seedMistakes(old: readonly AnswerRecord[], open: (r: AnswerRecor
 
 // ---------------------------------------------------------------- Liste lesen und verwalten
 
-export const isDue = (m: Mistake, now: number) => !m.done && m.due <= now;
+/** Termine gelten für den ganzen Tag: Wer gestern Abend geübt hat, ist heute Mittag schon wieder dran. */
+export const isDue = (m: Mistake, now: number) => !m.done && (m.due <= now || startOfDay(m.due) <= startOfDay(now));
 export const openMistakes = (items: readonly Mistake[]) => items.filter((m) => !m.done);
 /** Was jetzt dran ist: am häufigsten falsch zuerst */
 export const dueMistakes = (items: readonly Mistake[], now: number) => items.filter((m) => isDue(m, now)).sort((a, b) => b.count - b.right - (a.count - a.right) || b.last - a.last);
@@ -211,7 +212,7 @@ export const dueMistakes = (items: readonly Mistake[], now: number) => items.fil
 /** „heute“, „morgen“, „in 3 Tagen“ */
 export function dueText(m: Mistake, now: number): string {
   if (m.done) return 'gelernt';
-  if (m.due <= now) return 'jetzt dran';
+  if (isDue(m, now)) return 'jetzt dran';
   const days = Math.max(1, Math.round((startOfDay(m.due) - startOfDay(now)) / DAY));
   return days === 1 ? 'morgen wieder' : `in ${days} Tagen`;
 }

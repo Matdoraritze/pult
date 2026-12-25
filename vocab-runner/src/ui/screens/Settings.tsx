@@ -28,6 +28,7 @@ const GRAPHICS_NAME = { low: 'Niedrig', medium: 'Mittel', high: 'Hoch' } as cons
 export function Settings({ engine, quality }: { engine: Engine | null; quality: QualityName | null }) {
   const settings = useStore((s) => s.profile.settings);
   const storage = useStore((s) => s.storage);
+  const unsaved = useStore((s) => s.unsaved);
   useStore((s) => s.profile.activeListId);
   const list = activeList();
   const src = lang(list?.sourceLang ?? 'en').short, tgt = lang(list?.targetLang ?? 'de').short;
@@ -217,6 +218,14 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
       <OcrSection />
 
       <h2 class="section-title">Daten</h2>
+      {unsaved && (
+        <div class="notice notice-error" role="alert">
+          <IconInfo />
+          <span>
+            <b>Die letzten Änderungen sind noch nicht gespeichert.</b> Der Browser-Speicher ist voll oder gesperrt. Lass diesen Tab offen, exportiere jetzt eine Sicherung und schaff dann Platz auf dem Gerät. Gespeichert wird von selbst, sobald es wieder geht.
+          </span>
+        </div>
+      )}
       <div class="group">
         <div class="row">
           <span class="row-main">

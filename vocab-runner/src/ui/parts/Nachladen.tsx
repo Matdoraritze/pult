@@ -2,7 +2,7 @@
 import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { flush } from '../../vocab/store';
-import { Screen } from '../kit';
+import { Screen, toast } from '../kit';
 import { back, type Route } from '../router';
 import { ArtGate } from '../bilder';
 import { useHold } from './Ladebild';
@@ -50,6 +50,12 @@ export function later<P extends object>(title: string, parent: Route, load: () =
     );
   };
   return { Page: Later, prefetch: () => void fetchPage().catch(() => {}) };
+}
+
+/** Die Fragen eines Fachs kommen als eigene Datei. Fehlt sie (Netz weg, gerade eine neue Fassung), steht das da, statt dass nichts passiert. */
+export function noQuestions(err: unknown) {
+  console.warn('Fragen nicht geladen', err);
+  toast('Die Fragen konnten nicht geladen werden. Mit Internetverbindung klappt es.', { label: 'Neu laden', run: () => void flush().finally(() => location.reload()) }, 9000);
 }
 
 export const Placeholder = ({ children }: { children?: ComponentChildren }) => (

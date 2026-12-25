@@ -4,7 +4,7 @@ import { softHyphens } from '../../game/view/silben';
 import { htmlLang, lang } from '../../vocab/languages';
 import { parseVocabText } from '../../vocab/parse';
 import { isMastered } from '../../vocab/srs';
-import { addEntries, deleteEntries, deleteList, restoreEntries, setActiveList, swapListSides, updateEntry, updateList, useStore } from '../../vocab/store';
+import { addEntries, deleteEntries, deleteList, restoreEntries, restoreList, setActiveList, swapListSides, updateEntry, updateList, useStore } from '../../vocab/store';
 import { fold } from '../../vocab/text';
 import type { LangCode, VocabEntry, VocabList } from '../../vocab/types';
 import { IconCamera, IconKeyboard, IconPhoto, IconPlay, IconSearch, IconSwap, IconTrash } from '../icons';
@@ -442,13 +442,14 @@ function ListSettingsSheet(props: { list: VocabList; open: boolean; onClose: () 
       <Confirm
         open={confirmDelete}
         title="Liste löschen?"
-        text={`„${list.name}“ mit ${plural(list.entries.length, 'Vokabel', 'Vokabeln')} wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.`}
+        text={`„${list.name}“ mit ${plural(list.entries.length, 'Vokabel', 'Vokabeln')} wird mit ihrem Lernstand von diesem Gerät gelöscht.`}
         confirm="Löschen"
         danger
         onConfirm={() => {
-          deleteList(list.id);
+          const gone = deleteList(list.id);
           props.onClose();
           go({ name: 'lists' }, true);
+          if (gone) toast(`„${gone.list.name}“ gelöscht`, { label: 'Widerrufen', run: () => restoreList(gone) });
         }}
         onClose={() => setConfirmDelete(false)}
       />

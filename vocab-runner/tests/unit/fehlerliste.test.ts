@@ -53,6 +53,16 @@ describe('Fehlerliste', () => {
     expect(mistakes.get().items).toHaveLength(0);
   });
 
+  it('abends geübt: am nächsten Tag ist die Frage schon mittags dran, nicht erst zur selben Uhrzeit', () => {
+    const evening = new Date(2026, 4, 4, 20).getTime();
+    const items = withSuccess(withMistake([], rec({ at: evening }), 'lauf'), mistakeKey(rec()), evening + 60_000)!;
+    expect(dueText(items[0], new Date(2026, 4, 4, 23, 59).getTime())).toBe('morgen wieder');
+    const noon = new Date(2026, 4, 5, 12).getTime();
+    expect(isDue(items[0], noon)).toBe(true);
+    expect(dueText(items[0], noon)).toBe('jetzt dran');
+    expect(dueMistakes(items, noon)).toHaveLength(1);
+  });
+
   it('nach drei richtigen Wiederholungen an verschiedenen Tagen ist die Frage gelernt', () => {
     let items = withMistake([], rec(), 'lauf');
     const key = items[0].key;

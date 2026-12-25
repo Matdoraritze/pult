@@ -62,6 +62,7 @@ export function Home(props: {
   useGlassDepth(props.engine, props.engineState === 'ready', card, `${profile.choice.world} ${profile.settings.daytime} ${profile.settings.season}`);
   const listen = useStore((st) => st.profile.settings.listen);
   const damaged = useStore((st) => st.damaged.length > 0);
+  const unsaved = useStore((st) => st.unsaved);
   const content = useContent();
   const [worlds, setWorlds] = useState(false);
   const loading = props.engineState === 'loading';
@@ -174,6 +175,14 @@ export function Home(props: {
               <IconInfo />
               <span>
                 <b>Ein Teil deiner Daten war nicht lesbar.</b> Alles andere ist da. Das Unlesbare ist aufgehoben, du findest es in den Einstellungen unter „Daten“.
+              </span>
+            </button>
+          )}
+          {unsaved && (
+            <button class="notice home-notice damage-notice" onClick={() => go({ name: 'settings' })}>
+              <IconInfo />
+              <span>
+                <b>Die letzten Änderungen sind noch nicht gespeichert.</b> Der Browser-Speicher ist voll oder gesperrt. Lass diesen Tab offen und exportiere in den Einstellungen unter „Daten“ eine Sicherung.
               </span>
             </button>
           )}

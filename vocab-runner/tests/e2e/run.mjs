@@ -35,6 +35,7 @@
 //   spielwelt  Laub, Lichter und Vögel antworten auf den Lauf, ohne ihn zu verändern; Prüfung bleibt geheim, Speicher gleich
 //   karten     Lernkarten drehen, bewerten, schreiben, löschen; Mindmap aus Text, bearbeiten, sichern, daraus Karten und Fragen
 //   uebergang  Start- und Ladewelt, Fehlerwege, Seitenwechsel, reduzierte Bewegung, Ersatz ohne Unschärfe, alle Größen
+//   ausfall    fehlende Dateien, voller Speicher, zwei Tabs, zähes Netz: nichts hängt stumm, nichts geht verloren
 // Bildschirmfotos landen in test-results/e2e/.
 import { fork } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -46,7 +47,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'modi', 'lernen', 'erkennung', 'hochladen', 'wege', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel', 'pruefung', 'muendlich', 'fehler', 'spielwelt', 'karten', 'uebergang'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'erkennung', 'hochladen', 'wege', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel', 'pruefung', 'muendlich', 'fehler', 'spielwelt', 'karten', 'uebergang', 'ausfall'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 

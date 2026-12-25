@@ -12,8 +12,8 @@ import { hintOf, keepHint, showScene } from './startwelt';
 import { useGlass, useSheen } from './design/glanz';
 import { Kulisse } from './design/Kulisse';
 import { usePassage } from './design/passage';
-import { ToastHost } from './kit';
-import { href, useRoute } from './router';
+import { ToastHost, toast } from './kit';
+import { go, href, useRoute } from './router';
 import { bootDone } from './parts/Ladebild';
 import { Dock, hasDock } from './parts/Dock';
 import { UnlockHost } from './parts/Freischaltung';
@@ -261,7 +261,20 @@ export function App() {
       {ready && <IceCube engine={engine} place={route.name === 'play' ? 'spiel' : route.name === 'home' || route.name === 'characters' ? 'buehne' : 'seite'} />}
       {/* Im Raum selbst enthüllt sich eine neue Trophäe an ihrem Platz, in einer Prüfung stört nichts */}
       <UnlockHost quiet={route.name === 'play' || route.name === 'trophies' || ((route.name === 'exam' || route.name === 'oral') && route.step === 'run')} />
+      {ready && <SaveWatch />}
       <ToastHost />
     </>
   );
+}
+
+/** Lässt sich etwas nicht speichern, steht das sofort da. Solange es hakt, versucht der Speicher es von selbst weiter. */
+function SaveWatch() {
+  const unsaved = useStore((s) => s.unsaved);
+  const told = useRef(false);
+  useEffect(() => {
+    if (unsaved) toast('Nicht gespeichert: Der Browser-Speicher ist voll oder gesperrt.', { label: 'Was tun?', run: () => go({ name: 'settings' }) }, 9000);
+    else if (told.current) toast('Jetzt ist alles gespeichert');
+    told.current = unsaved;
+  }, [unsaved]);
+  return null;
 }

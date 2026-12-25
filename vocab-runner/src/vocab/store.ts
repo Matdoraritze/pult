@@ -13,7 +13,7 @@ import { isOpen, reached, stageById, starReward } from '../modi/abenteuer';
 import { MODES, type ModeId } from '../modi/modi';
 import { duplicateCoins, treasureById } from '../modi/schaetze';
 import { WORLDS, type WorldId } from '../modi/welten';
-import { exportShelves, flushShelves, importShelves, loadShelves, readChecked, setAside, shelvesEmpty } from './ablage';
+import { exportShelves, flushShelves, importShelves, loadShelves, noteSave, noteWritten, readChecked, reloadShelf, setAside, shelvesEmpty, watchSaves, watchWrites } from './ablage';
 import { newlyReached, progressOf, type AchievementDef, type RunProgress } from './achievements';
 import { openKv, type KV } from './kv';
 import { sampleList } from './sample';
@@ -32,6 +32,8 @@ export interface State {
   storage: KV['kind'] | 'pending';
   /** Einträge, die beim Start nicht zu lesen waren (das Original liegt unter „<schlüssel>.defekt“) */
   damaged: string[];
+  /** Die letzten Änderungen ließen sich nicht speichern (Speicher voll oder gesperrt) */
+  unsaved: boolean;
 }
 
 /** Stand des Speichers. Wird er höher, legt der erste Start eine Sicherung des alten Stands an. */
@@ -45,7 +47,7 @@ const MAX_RUNS = 30;
 const MAX_TASKS = 3000;
 
 let kv: KV | null = null;
-let state: State = { ready: false, lists: [], materials: [], tasks: {}, profile: defaultProfile(), storage: 'pending', damaged: [] };
+let state: State = { ready: false, lists: [], materials: [], tasks: {}, profile: defaultProfile(), storage: 'pending', damaged: [], unsaved: false };
 const listeners = new Set<() => void>();
 const dirty = new Set<string>();
 let flushing = false;
@@ -71,6 +73,21 @@ function scheduleFlush() {
   queueMicrotask(() => void flush());
 }
 
+/** Speichern fehlgeschlagen: Bescheid geben und in wachsenden Abständen erneut versuchen */
+const RETRY = [3000, 60_000] as const;
+let retryIn: number = RETRY[0];
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+watchSaves((bad) => {
+  if (bad !== state.unsaved) commit({ unsaved: bad }, []);
+  clearTimeout(retryTimer);
+  if (!bad) {
+    retryIn = RETRY[0];
+    return;
+  }
+  retryTimer = setTimeout(() => void flush(), retryIn);
+  retryIn = Math.min(RETRY[1], retryIn * 2);
+});
+
 /** Ausstehende Änderungen sofort schreiben (z. B. beim Verlassen der Seite). */
 export async function flush(): Promise<void> {
   flushing = false;
@@ -95,9 +112,12 @@ export async function flush(): Promise<void> {
   }
   try {
     await Promise.all([...writes, shelves]);
+    noteSave('stand', true);
+    noteWritten(keys);
   } catch (err) {
     // z. B. Speicher voll: Schlüssel wieder vormerken und später erneut versuchen
     for (const k of keys) dirty.add(k);
+    noteSave('stand', false);
     console.warn('Speichern fehlgeschlagen', err);
   }
 }
@@ -349,10 +369,74 @@ function cleanTasks(v: unknown): Record<string, WordStats> {
 
 const isObject = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
 
+// ---------------------------------------------------------------- Mehrere Tabs
+
+/**
+ * Ein anderer Tab hat diese Einträge geschrieben: neu lesen. Sonst würde dieser Tab beim nächsten Speichern dessen
+ * Fortschritt mit seinem alten Stand überschreiben. Was hier selbst noch ungesichert ist, bleibt unangetastet.
+ */
+export async function adopt(keys: readonly string[]): Promise<void> {
+  const db = kv;
+  if (!db) return;
+  const now = Date.now();
+  const fresh = (k: string) => !dirty.has(k);
+  const next: Partial<State> = {};
+  try {
+    for (const k of keys) if (!['profile', 'index', 'materials', 'tasks'].includes(k) && !/^(list|material):/.test(k)) await reloadShelf(k);
+    if (keys.some((k) => k === 'index' || k.startsWith('list:')) && fresh('index')) {
+      const ids = strings(await db.get('lists'));
+      next.lists = (await Promise.all(ids.map(async (id) => (keys.includes(`list:${id}`) || !findList(id)) && fresh(`list:${id}`) ? sanitizeList((await db.get<VocabList>(`list:${id}`)) ?? {}, now) : findList(id)))).filter((l): l is VocabList => !!l);
+    }
+    if (keys.some((k) => k === 'materials' || k.startsWith('material:')) && fresh('materials')) {
+      const ids = strings(await db.get('materials'));
+      next.materials = (await Promise.all(ids.map(async (id) => (keys.includes(`material:${id}`) || !findMaterial(id)) && fresh(`material:${id}`) ? cleanMaterial(await db.get<Material>(`material:${id}`), now) : findMaterial(id)))).filter((m): m is Material => !!m);
+    }
+    if (keys.includes('tasks') && fresh('tasks')) next.tasks = cleanTasks(await db.get('tasks'));
+    if (keys.includes('profile') && fresh('profile')) {
+      const raw = await db.get<Profile>('profile');
+      if (isObject(raw)) next.profile = mergeProfile(raw);
+    }
+  } catch (err) {
+    console.warn('Änderungen aus einem anderen Tab nicht lesbar', err);
+    return;
+  }
+  // Während des Lesens hier geändert? Dann gilt der eigene Stand.
+  if (!fresh('profile')) delete next.profile;
+  if (!fresh('tasks')) delete next.tasks;
+  if (!fresh('index')) delete next.lists;
+  if (!fresh('materials')) delete next.materials;
+  if (Object.keys(next).length) commit(next, []);
+}
+
+/** Tabs derselben Adresse sagen einander, was sie gespeichert haben. */
+function linkTabs() {
+  if (typeof document === 'undefined' || typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel('vocab-runner');
+  let waiting: string[] = [];
+  let running = false;
+  const work = async () => {
+    if (running) return;
+    running = true;
+    while (waiting.length) {
+      const keys = [...new Set(waiting)];
+      waiting = [];
+      await adopt(keys);
+    }
+    running = false;
+  };
+  channel.onmessage = (e: MessageEvent<unknown>) => {
+    waiting.push(...strings(e.data));
+    void work();
+  };
+  watchWrites((keys) => channel.postMessage(keys));
+}
+
 /** Beim Start einmal aufrufen. */
 export async function initStore(backend?: KV): Promise<void> {
   const db = backend ?? (await openKv());
   kv = null;
+  clearTimeout(retryTimer);
+  retryIn = RETRY[0];
   const now = Date.now();
   const damaged: string[] = [];
   const read = <T>(key: string, ok: (v: unknown) => boolean = isObject) => readChecked<T>(db, key, ok, damaged);
@@ -400,7 +484,8 @@ export async function initStore(backend?: KV): Promise<void> {
     keys.push('index', `list:${s.id}`, 'profile');
   }
   if (profile.activeListId && !lists.some((l) => l.id === profile.activeListId)) profile.activeListId = lists[0]?.id ?? null;
-  commit({ ready: true, lists, materials, tasks, profile, storage: db.kind, damaged }, keys);
+  commit({ ready: true, lists, materials, tasks, profile, storage: db.kind, damaged, unsaved: false }, keys);
+  if (!backend && db.kind !== 'memory') linkTabs();
 
   if (typeof window !== 'undefined') {
     const bye = () => void flush();
@@ -483,11 +568,21 @@ export function updateList(id: string, patch: Partial<Pick<VocabList, 'name' | '
   replaceList({ ...touch(l), ...patch, name, sample: undefined });
 }
 
-export function deleteList(id: string) {
+export function deleteList(id: string): { list: VocabList; active: boolean } | null {
+  const list = findList(id);
+  if (!list) return null;
+  const active = state.profile.activeListId === id;
   const lists = state.lists.filter((l) => l.id !== id);
   // onboarded: Eine gelöschte Beispielliste kommt beim nächsten Start nicht wieder
   const profile = { ...state.profile, onboarded: true, activeListId: state.profile.activeListId === id ? (lists[0]?.id ?? null) : state.profile.activeListId };
   commit({ lists, profile }, ['index', `list:${id}`, 'profile']);
+  return { list, active };
+}
+
+/** Gelöschte Liste mit ihrem Lernstand zurückholen (Rückgängig). */
+export function restoreList({ list, active }: { list: VocabList; active: boolean }) {
+  if (findList(list.id)) return;
+  commit({ lists: [list, ...state.lists], profile: active ? { ...state.profile, activeListId: list.id } : state.profile }, ['index', `list:${list.id}`, 'profile']);
 }
 
 export interface PairInput {
@@ -861,17 +956,36 @@ export function updateMaterial(id: string, patch: Partial<Pick<Material, 'name' 
   putMaterial({ ...m, ...patch, name, updatedAt: Date.now() });
 }
 
-export function deleteMaterial(id: string) {
+/** Was zu einem gelöschten Material gehört, damit „Widerrufen“ auch den Lernstand zurückbringt */
+export interface DeletedMaterial {
+  material: Material;
+  topics: Profile['topics'];
+  tasks: Record<string, WordStats>;
+  chosen: boolean;
+}
+
+export function deleteMaterial(id: string): DeletedMaterial | null {
+  const material = findMaterial(id);
+  if (!material) return null;
   const c = state.profile.choice;
+  const mine = <T>(all: Record<string, T>, prefix: string) => Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(prefix)));
+  const gone: DeletedMaterial = { material, topics: mine(state.profile.topics, `mat.${id}.`), tasks: mine(state.tasks, `m:${id}:`), chosen: c.materials[material.subject] === id };
   const materials = Object.fromEntries(Object.entries(c.materials).filter(([, v]) => v !== id));
   const topics = Object.fromEntries(Object.entries(state.profile.topics).filter(([k]) => !k.startsWith(`mat.${id}.`)));
   const tasks = Object.fromEntries(Object.entries(state.tasks).filter(([k]) => !k.startsWith(`m:${id}:`)));
   commit({ materials: state.materials.filter((m) => m.id !== id), tasks, profile: { ...state.profile, topics, choice: { ...c, materials } } }, ['materials', `material:${id}`, 'profile', 'tasks']);
+  return gone;
 }
 
-/** Gelöschtes Material zurückholen (Rückgängig). */
-export function restoreMaterial(m: Material) {
-  if (!findMaterial(m.id)) putMaterial(m);
+/** Gelöschtes Material mit seinem Lernstand zurückholen (Rückgängig). */
+export function restoreMaterial({ material: m, topics, tasks, chosen }: DeletedMaterial) {
+  if (findMaterial(m.id)) return;
+  putMaterial(m);
+  const p = state.profile;
+  commit(
+    { tasks: { ...tasks, ...state.tasks }, profile: { ...p, topics: { ...topics, ...p.topics }, choice: chosen && !p.choice.materials[m.subject] ? { ...p.choice, materials: { ...p.choice.materials, [m.subject]: m.id } } : p.choice } },
+    ['profile', 'tasks'],
+  );
 }
 
 // ---------------------------------------------------------------- Figuren
@@ -950,9 +1064,57 @@ export function exportBackup(): string {
 /** Seit dem Anlegen unverändert und nie gespielt (z. B. die Beispielliste auf einem neuen Gerät)? */
 const pristine = (l: VocabList) => l.updatedAt === l.createdAt && !l.entries.some((e) => e.stats);
 
+/** Für jeden Schlüssel den größeren Wert */
+function larger(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = Math.max(out[k] ?? 0, v);
+  return out;
+}
+const union = <T>(a: readonly T[], b: readonly T[]): T[] => [...new Set([...a, ...b])];
+
 /**
- * Listen werden zusammengeführt (neuere Fassung gewinnt; eine unberührte Liste wird immer ersetzt),
- * die Statistik mit mehr Spielen wird übernommen.
+ * Zwei Spielstände zusammenführen. Zähler wie „Runden“ stammen vom Stand mit mehr Runden: Addieren würde doppelt zählen,
+ * wenn beide denselben Ursprung haben. Alles Erspielte bleibt von beiden erhalten.
+ */
+function joinProfiles(base: Profile, other: Profile): Profile {
+  const earliest = { ...other.achievements };
+  for (const [k, v] of Object.entries(base.achievements)) earliest[k] = Math.min(v, earliest[k] ?? v);
+  const topics = { ...other.topics };
+  for (const [k, v] of Object.entries(base.topics)) if (!topics[k] || v.seen >= topics[k].seen) topics[k] = v;
+  const byDay = new Map(other.days.map((d) => [d.day, d]));
+  for (const d of base.days) {
+    const o = byDay.get(d.day);
+    if (!o || d.correct + d.wrong + (d.cards ?? 0) >= o.correct + o.wrong + (o.cards ?? 0)) byDay.set(d.day, d);
+  }
+  const unique = <T>(rows: readonly T[], key: (x: T) => string) => [...new Map(rows.map((x) => [key(x), x])).values()];
+  return {
+    ...base,
+    xp: Math.max(base.xp, other.xp),
+    coins: Math.max(base.coins, other.coins),
+    coinsCollected: Math.max(base.coinsCollected, other.coinsCollected),
+    highscore: Math.max(base.highscore, other.highscore),
+    bestStreak: Math.max(base.bestStreak, other.bestStreak),
+    bestDistance: Math.max(base.bestDistance, other.bestDistance),
+    characters: union(base.characters, other.characters),
+    worlds: WORLD_IDS.filter((w) => base.worlds.includes(w) || other.worlds.includes(w)),
+    trails: TRAIL_IDS.filter((t) => base.trails.includes(t) || other.trails.includes(t)),
+    modes: union(base.modes, other.modes),
+    subjects: union(base.subjects, other.subjects),
+    powerKinds: union(base.powerKinds, other.powerKinds),
+    achievements: earliest,
+    treasures: larger(base.treasures, other.treasures),
+    adventure: larger(base.adventure, other.adventure),
+    bests: larger(base.bests, other.bests),
+    topics,
+    days: [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1)),
+    exams: unique([...base.exams, ...other.exams], (e) => `${e.at}|${e.title}`).sort((a, b) => b.at - a.at).slice(0, MAX_EXAMS),
+    runs: unique([...base.runs, ...other.runs], (r) => `${r.at}|${r.mode}`).sort((a, b) => a.at - b.at).slice(-MAX_RUNS),
+    highscores: unique([...base.highscores, ...other.highscores], (h) => `${h.at}|${h.score}`).sort((a, b) => b.score - a.score).slice(0, MAX_HIGHSCORES),
+  };
+}
+
+/**
+ * Listen werden zusammengeführt (neuere Fassung gewinnt; eine unberührte Liste wird immer ersetzt), ebenso der Spielstand.
  */
 export function importBackup(text: string): { lists: number; materials: number } {
   let data: Partial<Backup>;
@@ -993,7 +1155,8 @@ export function importBackup(text: string): { lists: number; materials: number }
   const imported = data.profile ? mergeProfile(data.profile) : null;
   // Mehr Runden gewinnen; ohne Unterschied zählt, wer mehr mit Karten und Mindmaps gelernt hat
   const more = imported && (imported.gamesPlayed - profile.gamesPlayed || imported.cards + imported.maps - profile.cards - profile.maps);
-  if (imported && more! > 0) profile = { ...imported, settings: profile.settings };
+  // Auswahl, Figur und Einstellungen bleiben, wie sie hier sind, außer dieses Gerät ist noch unbenutzt
+  if (imported) profile = more! > 0 ? { ...joinProfiles(imported, profile), settings: profile.settings, ...(profile.gamesPlayed || profile.correct ? { choice: profile.choice, character: profile.character, trail: profile.trail } : {}) } : joinProfiles(profile, imported);
   if (!profile.activeListId || !lists.some((l) => l.id === profile.activeListId)) profile = { ...profile, activeListId: lists[0]?.id ?? null };
   commit({ lists, materials, tasks, profile }, ['index', 'profile', 'materials', 'tasks', ...incoming.map((l) => `list:${l.id}`), ...arrived.map((m) => `material:${m.id}`)]);
   importShelves(data.extras);

@@ -90,7 +90,9 @@ export const talks = shelf<TalkBook>({
   },
   merge(mine, theirs) {
     const by = new Map([...theirs.done, ...mine.done].map((t) => [t.id, t]));
-    return { running: mine.running ?? theirs.running, done: newest([...by.values()]), dictation: mine.dictation };
+    // Eine ältere Sicherung kann ein Gespräch noch offen zeigen, das hier längst beendet ist
+    const open = theirs.running && !by.has(theirs.running.id) ? theirs.running : null;
+    return { running: mine.running ?? open, done: newest([...by.values()]), dictation: mine.dictation };
   },
   isEmpty: (b) => !b.running && !b.done.length && !b.dictation,
 });
@@ -146,14 +148,19 @@ export const say = (text: string) => patchTurn((t) => (t.shown ? t : { ...t, tex
 export const reveal = () => patchTurn((t) => ({ ...t, shown: true, ...matchTerms(t.text, t.q.terms) }));
 export const judge = (self: SelfCheck) => patchTurn((t) => ({ ...t, self }));
 
+/** Die Einschätzung der offenen Frage in der Fehlerliste verbuchen */
+function noteTurn(r: Talk, now: number) {
+  const t = r.turns[r.at];
+  if (t?.shown && t.self) noteOpen({ id: t.q.id, subject: r.subject, topic: t.q.topic, prompt: t.q.prompt, model: t.q.model, terms: t.q.terms, level: t.q.level, ...(t.q.where ? { where: t.q.where } : {}) }, t.text, t.self === 'sicher', 'muendlich', now);
+}
+
 /** Weiter zur nächsten Frage – nach der letzten ist die Prüfung zu Ende. */
 export function nextTurn(now = Date.now()): Talk | null {
   const b = talks.get();
   const r = b.running;
   if (!r) return null;
-  const t = r.turns[r.at];
-  if (t.self) noteOpen({ id: t.q.id, subject: r.subject, topic: t.q.topic, prompt: t.q.prompt, model: t.q.model, terms: t.q.terms, level: t.q.level, ...(t.q.where ? { where: t.q.where } : {}) }, t.text, t.self === 'sicher', 'muendlich', now);
   if (r.at < r.turns.length - 1) {
+    noteTurn(r, now);
     talks.set({ ...b, running: { ...r, at: r.at + 1 } });
     return null;
   }
@@ -164,6 +171,8 @@ export function nextTurn(now = Date.now()): Talk | null {
 export function finishTalk(now = Date.now()): Talk | null {
   const b = talks.get();
   if (!b.running) return null;
+  // Auch wer gleich nach der Einschätzung aufhört, findet die Frage in der Fehlerliste
+  noteTurn(b.running, now);
   const turns = b.running.turns.filter((t) => t.shown);
   if (!turns.length) {
     talks.set({ ...b, running: null });

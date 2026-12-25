@@ -20,6 +20,7 @@ import { clearExams } from '../../pruefung/versuch';
 import { StreakGates } from '../parts/Serie';
 import { IconChevron, IconTrophy } from '../icons';
 import { Confirm, Screen, Segmented, num, plural } from '../kit';
+import { noQuestions } from '../parts/Nachladen';
 import { Avatar } from '../parts/Avatar';
 import { GoalMark } from '../parts/Lernziel';
 import { LevelRing } from '../parts/Level';
@@ -48,7 +49,8 @@ const practise = async (id: string) => {
   if (!chooseTopic(id)) return;
   if (parseMaterialTopic(id)?.section) {
     const content = contentOf(getState().profile.choice);
-    const list = await topicPractice(content, [id]);
+    const list = await topicPractice(content, [id]).catch(noQuestions);
+    if (!list) return;
     if (list.length) {
       setPractice(content, list, topicName(id)!.name);
       return go({ name: 'play', what: { kind: 'practice' } });

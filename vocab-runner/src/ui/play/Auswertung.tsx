@@ -21,6 +21,7 @@ import type { Booked } from '../../reise/reise';
 import type { AnswerRecord, ExamResult, RunSummary } from '../../vocab/types';
 import { IconBulb, IconCheck, IconClock, IconFlame, IconFocus, IconRetry, IconStar, IconX } from '../icons';
 import { num, plural } from '../kit';
+import { noQuestions } from '../parts/Nachladen';
 import { Badge } from '../parts/Badge';
 import { Wallet, type Purse } from '../parts/Geldbeutel';
 import { GoalMark } from '../parts/Lernziel';
@@ -543,9 +544,9 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
   const stats = useStore((st) => st.profile.topics);
   const drill = async () => {
     setBusy(true);
-    const list = await topicPractice(content, weak.map((t) => t.id));
+    const list = await topicPractice(content, weak.map((t) => t.id)).catch(noQuestions);
     setBusy(false);
-    if (!list.length) return;
+    if (!list?.length) return;
     setPractice(content, list, weak.length === 1 ? weak[0].name : 'Schwierige Themen');
     go({ name: 'play', what: { kind: 'practice' } }, true);
   };

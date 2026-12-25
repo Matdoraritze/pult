@@ -9,6 +9,7 @@ import { subject } from '../../lernen/faecher';
 import { useStore } from '../../vocab/store';
 import { IconCheck, IconChevron, IconInfo, IconPlay, IconShare, IconX } from '../icons';
 import { Screen, Segmented, num, toast } from '../kit';
+import { noQuestions } from '../parts/Nachladen';
 import { useContent, fixRoute } from '../parts/Start';
 import { question } from '../play/Auswertung';
 import { back, go, wayBack } from '../router';
@@ -95,8 +96,9 @@ function Setup({ onReady, ready }: { onReady: (d: Duel) => void; ready: boolean 
 
   const start = async () => {
     setBusy(true);
-    const questions = await drawQuestions(content, DUEL_QUESTIONS, choice.level);
+    const questions = await drawQuestions(content, DUEL_QUESTIONS, choice.level).catch(noQuestions);
     setBusy(false);
+    if (!questions) return;
     if (questions.length < 3) {
       toast('Für ein Duell braucht es mindestens drei verschiedene Fragen');
       return;

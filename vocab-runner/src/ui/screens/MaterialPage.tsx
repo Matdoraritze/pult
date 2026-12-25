@@ -344,11 +344,10 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
         confirm="Löschen"
         danger
         onConfirm={() => {
-          const copy: Material = m;
           setRemove(false);
           go({ name: 'learn', subject: m.subject }, true);
-          deleteMaterial(m.id);
-          toast(`„${copy.name}“ gelöscht`, { label: 'Widerrufen', run: () => restoreMaterial(copy) });
+          const gone = deleteMaterial(m.id);
+          if (gone) toast(`„${gone.material.name}“ gelöscht`, { label: 'Widerrufen', run: () => restoreMaterial(gone) });
         }}
         onClose={() => setRemove(false)}
       />

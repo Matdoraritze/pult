@@ -123,7 +123,9 @@ export const exams = shelf<ExamBook>({
   },
   merge(mine, theirs) {
     const by = new Map([...theirs.done, ...mine.done].map((a) => [a.id, a]));
-    return { running: mine.running ?? theirs.running, done: newest([...by.values()]), wish: mine.wish };
+    // Eine ältere Sicherung kann eine Prüfung noch offen zeigen, die hier längst abgegeben ist
+    const open = theirs.running && !by.has(theirs.running.id) ? theirs.running : null;
+    return { running: mine.running ?? open, done: newest([...by.values()]), wish: mine.wish };
   },
   isEmpty: (b) => !b.running && !b.done.length,
 });

@@ -163,8 +163,10 @@ export const travel = shelf<TravelBook>({
   },
   merge(mine, theirs) {
     const have = new Set(mine.past.map((p) => p.id));
+    // Eine ältere Sicherung kann eine Reise noch offen zeigen, die hier längst beendet ist
+    const open = theirs.trip && !have.has(theirs.trip.id) ? theirs.trip : null;
     // Dieselbe Reise auf zwei Geräten: die weiter gekommene gilt
-    const trip = !mine.trip || (theirs.trip?.id === mine.trip.id && theirs.trip.done > mine.trip.done) ? theirs.trip : mine.trip;
+    const trip = !mine.trip || (open?.id === mine.trip.id && open.done > mine.trip.done) ? open : mine.trip;
     return { ...mine, trip, past: [...mine.past, ...theirs.past.filter((p) => !have.has(p.id))].sort((a, b) => b.endedAt - a.endedAt).slice(0, MAX_PAST) };
   },
   isEmpty: (b) => !b.trip && !b.past.length,
