@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 51 Dateien) | 814 von 814 bestanden |
-| Build (`npm run build`) | bestanden: JS beim Start 1,94 MB (632 kB gzip, 49 kB mehr als 6.0.0), CSS 184 kB (39 kB gzip); Lernkarten und Mindmaps sind darin enthalten; Prüfungen, Quiz, Fehlerliste, die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | 165 Prüfungen in 22 Teilen auf zufälligen Strecken: 162 im Gesamtlauf bestanden. Drei in zwei Teilen liefen in ein Zeitlimit von 3 bis 5 s, während nebenher zwei weitere 3D-Durchgänge rechneten (eine davon als Folge der anderen). Beide Teile bestanden danach vollständig, der eine zusätzlich zwölfmal unter vierfacher Last. An den zwei Stellen wartet der Test jetzt so lange auf das Laden wie überall sonst |
+| Unit-Tests (`npm test`, 54 Dateien) | 871 von 871 bestanden |
+| Build (`npm run build`) | bestanden: JS beim Start 2,0 MB (655 kB gzip, 22 kB mehr als 7.0.0), CSS 184 kB (39 kB gzip); Lernkarten und Mindmaps sind darin enthalten; Prüfungen, Quiz, Fehlerliste, die Lernreise (162 kB, 84 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | 198 Prüfungen in 26 Teilen auf zufälligen Strecken: 197 im Gesamtlauf bestanden. Eine Prüfung am Globus drückte die Eingabetaste, als das Wischen gerade über dem Atlantik ausgelaufen war, wo es nichts auszuwählen gibt. Der Test dreht jetzt mit den Pfeiltasten weiter bis zum nächsten Land; der ganze Teil bestand danach zweimal, einmal davon absichtlich vom offenen Meer aus |
 
 ## Grafik
 

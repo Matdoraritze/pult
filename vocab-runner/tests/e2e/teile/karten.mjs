@@ -245,7 +245,7 @@ export default async function ({ browser, BASE }) {
     await page.goBack();
     await page.goto(`${BASE}#/mindmaps/neu`);
     await files.setInputFiles([{ name: 'Kaputt.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(400) }]);
-    await page.locator('.notice-error', { hasText: 'Kaputt: Diese PDF-Datei' }).waitFor({ timeout: 20000 });
+    await page.locator('.notice-error', { hasText: '„Kaputt.pdf“ ist beschädigt' }).waitFor({ timeout: 20000 });
     return `Knoten: PDF ${a}, Foto ${b}, Datei ${c}`;
   });
 

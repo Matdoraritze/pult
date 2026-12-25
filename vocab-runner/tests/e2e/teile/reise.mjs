@@ -160,8 +160,15 @@ export default async function ({ browser, BASE }) {
     await canvas.focus();
     await page.keyboard.press('ArrowLeft');
     await changed('Pfeiltaste');
-    await page.keyboard.press('Enter');
-    await page.locator('.place').waitFor();
+    // Wie weit das Wischen ausschwingt, hängt vom Tempo ab. Liegt gerade Meer in der Mitte, nach Westen weiter bis zum nächsten Land
+    const place = page.locator('.place');
+    for (let i = 0; i < 24; i++) {
+      await page.keyboard.press('Enter');
+      if (await place.waitFor({ timeout: 1000 }).then(() => true, () => false)) break;
+      await page.keyboard.press('ArrowLeft');
+      await sleep(400);
+    }
+    await place.waitFor({ timeout: 1000 });
     await shotSettled(page, '48-reise-ort');
 
     const desk = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE', colorScheme: 'dark' });
