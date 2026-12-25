@@ -1,9 +1,9 @@
-// Ladebild: die Laufszene aus index.html (dort steht sie schon, bevor dieses Programm da ist), echte Schritte und ein Hinweis.
+// Ladebild: die Startwelt aus index.html (dort steht sie schon, bevor dieses Programm da ist), echte Schritte und ein Hinweis.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { LoadStep } from '../../game/engine';
 import { nextTip } from '../tipps';
 
-const SCENE = typeof document === 'undefined' ? '' : (document.getElementById('laufszene')?.innerHTML ?? '');
+const SCENE = typeof document === 'undefined' ? '' : (document.getElementById('startwelt')?.innerHTML ?? '');
 
 /** Die Oberfläche steht: Startbild ausblenden. */
 export function bootDone() {
@@ -13,7 +13,13 @@ export function bootDone() {
   setTimeout(() => boot.remove(), 400);
 }
 
-export const Runway = ({ class: cls }: { class?: string }) => <div class={`lauf${cls ? ` ${cls}` : ''}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: SCENE }} />;
+/** Dieselbe Szene noch einmal: klein in einer Seite oder groß als eigener Bildschirm. Sie läuft im selben Takt weiter. */
+function Scene({ class: cls }: { class?: string }) {
+  const since = useRef(`--seit:-${Math.round(typeof performance === 'undefined' ? 0 : performance.now())}ms`);
+  return <div class={`welt${cls ? ` ${cls}` : ''}`} style={since.current} aria-hidden="true" dangerouslySetInnerHTML={{ __html: SCENE }} />;
+}
+
+export const Runway = () => <Scene class="klein" />;
 
 const STEPS: readonly [LoadStep, string][] = [
   ['programm', 'Spiel wird geholt'],
@@ -26,6 +32,12 @@ const STEPS: readonly [LoadStep, string][] = [
 /** Fertige Schritte als Striche. Es gibt keinen erfundenen Prozentwert: Ein Strich füllt sich, wenn sein Schritt fertig ist. */
 export function Steps({ done }: { done: readonly LoadStep[] }) {
   const now = STEPS.find(([id]) => !done.includes(id));
+  // Dauert es lange, steht das da – gemessen, nicht geschätzt
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 12000);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <>
       <p class="load-text">{now ? now[1] : 'Gleich geht es los'}</p>
@@ -34,6 +46,7 @@ export function Steps({ done }: { done: readonly LoadStep[] }) {
           <i key={id} class={i < done.length ? 'on' : ''} />
         ))}
       </div>
+      {slow && <p class="load-slow">Das dauert länger als sonst. Bei langsamer Verbindung hilft ein Moment Geduld.</p>}
     </>
   );
 }
@@ -56,14 +69,16 @@ export function Tip() {
 export function LoadScreen({ done, text, onBack }: { done?: readonly LoadStep[]; text?: string; onBack?: () => void }) {
   return (
     <div class="load-screen" role="status">
-      <Runway />
-      {done ? <Steps done={done} /> : <p class="load-text">{text}</p>}
-      <Tip />
-      {onBack && (
-        <button class="btn btn-plain" onClick={onBack}>
-          Zum Start
-        </button>
-      )}
+      <Scene />
+      <div class="load-box">
+        {done ? <Steps done={done} /> : <p class="load-text">{text}</p>}
+        <Tip />
+        {onBack && (
+          <button class="btn btn-plain" onClick={onBack}>
+            Zum Start
+          </button>
+        )}
+      </div>
     </div>
   );
 }

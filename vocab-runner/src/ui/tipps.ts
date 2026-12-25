@@ -8,6 +8,7 @@ interface Tip {
 const TIPS: readonly Tip[] = [
   { text: 'Nach oben wischen: springen. Nach unten: rutschen. Zur Seite: Spur wechseln.', on: 'touch' },
   { text: 'Pfeiltasten oder W A S D steuern die Figur. Mit Esc machst du Pause.', on: 'keys' },
+  { text: 'Tippe auf die Straße, während etwas lädt. Deine Figur springt nach den Münzen.', on: 'touch' },
   { text: 'Vor den Toren hält die Figur an. Bist du sicher, tippe gleich weiter.' },
   { text: 'Türkise Kisten zerspringen nur, solange der Hammer leuchtet. Sonst: ausweichen.' },
   { text: 'Speichere einen guten Lauf als Ghost und tritt gegen dich selbst an.' },

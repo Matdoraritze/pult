@@ -3,9 +3,21 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 import type { Engine } from '../game/engine';
+import { placeScene } from './startwelt';
 
 /** Ab diesem Seitenverhältnis stehen Menü und Figur nebeneinander (gleiche Grenze wie in styles.css). */
 const WIDE = '(min-aspect-ratio: 5/4)';
+
+/** Endlage eines Elements im Fenster: Die Auftritte verschieben es noch, wenn hier gemessen wird. */
+function resting(el: HTMLElement) {
+  let x = 0;
+  let y = 0;
+  for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) {
+    x += e.offsetLeft;
+    y += e.offsetTop;
+  }
+  return { top: y, bottom: y + el.offsetHeight, right: x + el.offsetWidth };
+}
 
 /**
  * @param panel  Bereich mit den Bedienelementen: unten (Hochformat) bzw. links (Querformat)
@@ -13,14 +25,18 @@ const WIDE = '(min-aspect-ratio: 5/4)';
  */
 export function useStageSlot(engine: Engine | null, panel: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
-    if (!engine) return;
     const measure = () => {
-      const p = panel.current?.getBoundingClientRect();
-      const top = (bar.current?.getBoundingClientRect().bottom ?? 0) + 6;
+      const p = panel.current && resting(panel.current);
+      const top = (bar.current ? resting(bar.current).bottom : 0) + 6;
       const w = window.innerWidth;
       const h = window.innerHeight;
       if (!p || !w || !h) return;
-      engine.rig.setSlot(matchMedia(WIDE).matches ? { x0: p.right / w, y0: top / h, x1: 1, y1: 0.97 } : { x0: 0, y0: top / h, x1: 1, y1: Math.max(top / h + 0.15, (p.top - 6) / h) });
+      const wide = matchMedia(WIDE).matches;
+      // Solange die 3D-Welt entsteht, richtet sich die Startwelt nach demselben freien Platz
+      if (wide) placeScene(h * 0.2, (p.right + w) / 2);
+      // auf kleinen Handys steht das Schild mit den Ladeschritten rechts neben der Figur
+      else placeScene(h - p.top + 26, w * (h > 700 ? 0.46 : 0.19));
+      engine?.rig.setSlot(wide ? { x0: p.right / w, y0: top / h, x1: 1, y1: 0.97 } : { x0: 0, y0: top / h, x1: 1, y1: Math.max(top / h + 0.15, (p.top - 6) / h) });
     };
     measure();
     const ro = new ResizeObserver(measure);

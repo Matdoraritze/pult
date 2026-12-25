@@ -68,6 +68,11 @@ button {
   background: #f2e2d2;
 }
 
+/* Solange die 3D-Welt entsteht, scheint die Startwelt (index.html) hindurch */
+.mit-startwelt .stage {
+  background: none;
+}
+
 .stage[hidden] {
   display: block;
   visibility: hidden;

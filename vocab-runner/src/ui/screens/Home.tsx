@@ -19,7 +19,7 @@ import { ACHIEVEMENTS } from '../../vocab/achievements';
 import { useGlassDepth } from '../design/Kulisse';
 import { IconCards, IconMap, IconChart, IconChest, IconChevron, IconCube, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
 import { Sheet, num, plural } from '../kit';
-import { Runway, Steps } from '../parts/Ladebild';
+import { Steps } from '../parts/Ladebild';
 import { LevelRing } from '../parts/Level';
 import { WorldPicker } from '../parts/Orte';
 import { StartButton, useContent } from '../parts/Start';
@@ -107,7 +107,6 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
 
       {loading && (
         <div class="home-loading" role="status">
-          <Runway />
           <Steps done={props.loaded} />
         </div>
       )}

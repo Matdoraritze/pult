@@ -299,38 +299,77 @@
 
 /* ------------------------------------------------------------------ Ladebild */
 
+/* Die Szene selbst (.welt) steht in index.html: Sie ist zu sehen, bevor diese Datei ankommt. */
+.welt.klein {
+  --m: 31px;
+  --boden: 24px;
+  --stelle: 42%;
+  position: relative;
+  inset: auto;
+  width: min(320px, 100%);
+  height: 168px;
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+  /* Safari schneidet bewegte Ebenen nur mit eigener Ebene rund ab */
+  transform: translateZ(0);
+}
+
+.welt.klein .platz {
+  left: 42%;
+  transform: none;
+}
+
 .load-text {
-  margin: 14px 0 0;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 640;
+  letter-spacing: -0.012em;
   text-align: center;
 }
 
 .load-steps {
   display: flex;
+  justify-content: center;
   gap: 5px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .load-steps i {
+  position: relative;
   width: 30px;
-  height: 5px;
+  height: 6px;
+  overflow: hidden;
   border-radius: 3px;
-  background: currentColor;
-  opacity: 0.16;
-  transition: opacity 0.3s, background 0.3s;
+  background: var(--bg-fill-strong);
 }
 
-.load-steps i.on {
+.load-steps i::before {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
   background: var(--accent);
-  opacity: 1;
+  content: '';
+  transform: translateX(-101%);
+  transition: transform 0.4s var(--kommt, ease-out);
+}
+
+.load-steps i.on::before {
+  transform: none;
+}
+
+.load-slow {
+  max-width: 280px;
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .load-tip {
   max-width: 340px;
   min-height: 3em;
-  margin: 26px 0 0;
+  margin: 14px 0 0;
   color: var(--text-2);
   font-size: 15px;
   line-height: 1.45;
@@ -343,42 +382,100 @@
   inset: 0;
   z-index: 8;
   display: grid;
-  place-content: center;
+  align-content: end;
   justify-items: center;
-  padding: 20px;
-  background: var(--bg);
+  padding: 20px calc(var(--safe-r) + 16px) calc(var(--safe-b) + 5vh) calc(var(--safe-l) + 16px);
   color: var(--text);
   animation: fade-in 0.2s both;
 }
 
-/* Auf der Startseite steht die Szene dort, wo gleich die Figur läuft */
+.load-screen .welt {
+  --boden: 40vh;
+}
+
+.load-box,
 .home-loading {
+  position: relative;
+  background: var(--glas-blatt-dicht);
+  box-shadow: var(--schliff), var(--saum), var(--shadow-lg);
+}
+
+.load-box {
   display: grid;
-  flex: 1;
-  place-content: center;
   justify-items: center;
-  min-height: 0;
-  color: #1d1d1f;
+  width: min(380px, 100%);
+  padding: 20px 20px 12px;
+  border-radius: 30px;
+}
+
+.load-box .btn {
+  min-height: 46px;
+}
+
+/* Auf der Startseite steht nur ein kleines Schild am Himmel: Darunter läuft die Figur, gleich dort, wo sie in der Welt läuft */
+.home-loading {
+  align-self: center;
+  flex: none;
+  margin: 14px 16px auto;
+  padding: 12px 20px 14px;
+  border-radius: 24px;
+  color: var(--text);
+  animation: leiste-da 0.45s var(--kommt) backwards;
 }
 
 @media (max-aspect-ratio: 5/4) and (max-height: 700px) {
-  .home-loading .lauf {
-    margin: -14px 0;
-    transform: scale(0.8);
+  .home-loading {
+    align-self: flex-end;
+    max-width: calc(100% - 128px);
+    margin: 12px 14px auto auto;
+    padding: 8px 14px 10px;
+  }
+
+  .home-loading .load-steps i {
+    width: 24px;
+  }
+
+  .home-loading .load-text {
+    font-size: 14px;
+  }
+
+  .home-loading .load-steps {
+    margin-top: 6px;
   }
 }
 
 @media (min-aspect-ratio: 5/4) {
   .home-loading {
     position: absolute;
-    inset: 0 0 0 clamp(340px, 46vw, 600px);
+    top: calc(var(--safe-t) + 76px);
+    left: calc(50% + clamp(170px, 23vw, 300px));
+    margin: 0;
+    transform: translateX(-50%);
+    animation-name: fade-in;
   }
 }
 
 @media (max-height: 480px) {
+  .home-loading {
+    top: auto;
+    bottom: calc(var(--safe-b) + 12px);
+  }
+
   .load-tip {
     min-height: 0;
-    margin-top: 12px;
+    margin-top: 8px;
+  }
+
+  /* Querformat: Die Figur läuft links neben dem Schild */
+  .load-screen {
+    align-content: center;
+    justify-items: end;
+    padding-right: calc(var(--safe-r) + 5vw);
+  }
+
+  .load-screen .welt {
+    --boden: 24vh;
+    --stelle: 26vw;
   }
 }
 

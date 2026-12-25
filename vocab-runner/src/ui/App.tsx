@@ -6,6 +6,7 @@ import { speaker } from '../vocab/speech';
 import { prepareVoice, setVoiceOut, usesBuiltin } from '../vocab/vorlesen';
 import { getState, useStore, openWorlds } from '../vocab/store';
 import { isCalm, useCalm, useFeel } from './bewegung';
+import { hintOf, keepHint, showScene } from './startwelt';
 import { useGlass, useSheen } from './design/glanz';
 import { Kulisse } from './design/Kulisse';
 import { usePassage } from './design/passage';
@@ -135,6 +136,16 @@ export function App() {
   }, [listen, builtin, engineState, list]);
 
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
+  // Startwelt: steht hinter der Oberfläche, bis die 3D-Welt eingeblendet ist – und bleibt, wenn es keine gibt
+  const profile = useStore((s) => s.profile);
+  const hint = JSON.stringify(hintOf(profile));
+  useEffect(() => {
+    if (ready) keepHint(JSON.parse(hint));
+  }, [ready, hint]);
+  const scenery = onStage && engineState !== 'ready';
+  useEffect(() => {
+    if (ready) return showScene(scenery, onStage ? 700 : 0);
+  }, [ready, scenery, onStage]);
   // Die große Eiswürfel-Ansicht verdeckt die Bühne ganz – dann muss sie auch nicht zeichnen
   const covered = useBigCube();
   useEffect(() => {

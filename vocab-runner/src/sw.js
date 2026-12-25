@@ -38,8 +38,9 @@ self.addEventListener('message', (event) => {
   const keep = event.data?.keep;
   if (!Array.isArray(keep)) return;
   const known = new Set([...FILES, ...LATER].map(full));
+  const start = full('start/'); // Bilder der Startwelt: nur Ort und Figur, die gerade gewählt sind
   event.waitUntil(
-    caches.open(CACHE).then((c) => Promise.all(keep.filter((u) => known.has(u)).map(async (u) => (await c.match(u, ANY)) || c.add(u).catch(() => {})))),
+    caches.open(CACHE).then((c) => Promise.all(keep.filter((u) => known.has(u) || String(u).startsWith(start)).map(async (u) => (await c.match(u, ANY)) || c.add(u).catch(() => {})))),
   );
 });
 
