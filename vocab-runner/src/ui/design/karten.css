@@ -17,7 +17,7 @@
   --papier-fuss: #f6f7f6;
   --papier-darunter: #f3f4f4;
   --papier-ganz-unten: #e9eaec;
-  --papier-rand: rgba(40, 46, 66, 0.1);
+  --papier-rand: rgba(var(--ink-rgb), 0.1);
   --papier-hinten: #f1f8f6;
   --papier-hinten-fuss: #daeeeb;
 }
@@ -36,13 +36,13 @@
     --sicher-ink: #7be3b0;
     --unsicher-ink: #ffd27a;
     --wiederholen-ink: #ffa09c;
-    --papier: #333847;
-    --papier-fuss: #303443;
-    --papier-darunter: #2d323f;
-    --papier-ganz-unten: #282c38;
+    --papier: #2c4044;
+    --papier-fuss: #273a3e;
+    --papier-darunter: #233438;
+    --papier-ganz-unten: #1d2c2f;
     --papier-rand: rgba(255, 255, 255, 0.14);
-    --papier-hinten: #243f46;
-    --papier-hinten-fuss: #264c51;
+    --papier-hinten: #1b5257;
+    --papier-hinten-fuss: #1f6066;
   }
 }
 

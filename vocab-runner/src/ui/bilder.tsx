@@ -124,7 +124,7 @@ export const ArtGate = ({ children }: { children?: JSX.Element }) => (
   <svg class="art-gate" viewBox="0 0 120 104" width="120" height="104" aria-hidden="true">
     <path d={gate(14, 2, 92, 102)} fill="var(--tone)" />
     <path d={gate(30, 18, 60, 86)} fill="var(--tone-soft)" />
-    <path d={gate(30, 18, 60, 86)} fill="var(--bg-elev)" opacity=".55" />
+    <path d={gate(30, 18, 60, 86)} fill="var(--deckend)" opacity=".55" />
     <path d="M60 58 36 104h9Zm0 0 24 46h-9Zm0 0-5 46h10Z" fill="var(--tone)" opacity=".55" />
     {children}
   </svg>

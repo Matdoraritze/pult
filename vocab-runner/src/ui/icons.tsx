@@ -188,4 +188,4 @@ export const IconMic = (p: P) => base([<rect x="9" y="3" width="6" height="11.5"
 export const IconAgain = (p: P) => base([<path d="M18.5 20v-6.5a5.5 5.5 0 0 0-11 0V17" stroke-width="2.2" />, <path d="m4 14 3.5 3.7L11 14" stroke-width="2.2" />], p);
 export const IconFlag = (p: P) => base([<path d="M6 21V4" />, <path d="M6 4.5h11.5l-2.5 4 2.5 4H6" />], p);
 export const IconStreak = (p: P) => base([<path d="M3.5 20v-3.5a2.7 2.7 0 0 1 5.4 0V20M9.3 20v-7a2.7 2.7 0 0 1 5.4 0v7M15.1 20V8.5a2.7 2.7 0 0 1 5.4 0V20" />], p);
-export const IconScale = (p: P) => base([<path d="M4 6h16M4 12h16M4 18h16" />, <circle cx="15" cy="6" r="2.2" fill="var(--bg-elev)" />, <circle cx="8.5" cy="12" r="2.2" fill="var(--bg-elev)" />, <circle cx="13" cy="18" r="2.2" fill="var(--bg-elev)" />], p);
+export const IconScale = (p: P) => base([<path d="M4 6h16M4 12h16M4 18h16" />, <circle cx="15" cy="6" r="2.2" fill="var(--deckend)" />, <circle cx="8.5" cy="12" r="2.2" fill="var(--deckend)" />, <circle cx="13" cy="18" r="2.2" fill="var(--deckend)" />], p);

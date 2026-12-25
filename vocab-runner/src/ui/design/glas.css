@@ -183,17 +183,15 @@ a.row:active {
 }
 
 /* Steht der Titel in der Leiste, machen ihm die Beschriftungen der Knöpfe Platz */
-@media (max-width: 360px) {
+@media (max-width: 480px) {
   .nav.scrolled > .nav-btn span {
     display: none;
   }
 
   .nav.scrolled > .nav-btn {
-    padding-right: 9px;
+    padding: 0 16px 0 13px;
   }
-}
 
-@media (max-width: 480px) {
   .nav.scrolled .nav-right .nav-btn:has(svg) span {
     display: none;
   }
@@ -393,6 +391,11 @@ a.row:active {
   box-shadow: var(--mulde);
 }
 
+/* In der Mulde scheint die Umgebung durch: Schrift etwas kräftiger als sonst */
+.segmented button:not([aria-pressed='true']):not([aria-selected='true']) {
+  color: rgba(var(--ink-rgb), 0.82);
+}
+
 .segmented button[aria-pressed='true'],
 .segmented button[aria-selected='true'] {
   background: rgba(255, 255, 255, 0.92);
@@ -400,10 +403,18 @@ a.row:active {
 }
 
 @media (prefers-color-scheme: dark) {
+  .segmented button:not([aria-pressed='true']):not([aria-selected='true']) {
+    color: var(--text-2);
+  }
+
   .segmented button[aria-pressed='true'],
   .segmented button[aria-selected='true'] {
-    background: rgba(196, 230, 230, 0.24);
+    background: rgba(196, 230, 230, 0.18);
     box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.35), 0 4px 10px -4px rgba(0, 0, 0, 0.6);
+  }
+
+  .lang-tag {
+    color: #ffb196;
   }
 }
 
@@ -476,6 +487,16 @@ a.row:active {
   box-shadow: 0 0 0 1px var(--edge), var(--shadow-lg);
 }
 
+/* Schmale Handys: innen genauso viel Platz wie bei einem Blatt über die ganze Breite */
+@media (max-width: 400px) {
+  .sheet {
+    --pad-l: 14px;
+    --pad-r: 14px;
+    right: 6px;
+    left: 6px;
+  }
+}
+
 @media (min-width: 700px) {
   .sheet {
     --pad-l: 28px;
@@ -511,7 +532,7 @@ a.row:active {
 }
 
 .summary > .btn-row:last-child::before {
-  inset: -22px -20px -40px;
+  inset: -22px 0 0;
   height: auto;
   z-index: -1;
   background: linear-gradient(to top, var(--glas-blatt-dicht) 62%, transparent);

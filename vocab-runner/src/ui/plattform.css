@@ -1747,6 +1747,8 @@
 
 .chapter-card .world-text {
   padding: 60px 20px 17px;
+  /* „Kapitel 1“ steht hoch im Bild: der Schatten reicht deshalb weiter hinauf */
+  background: linear-gradient(to top, rgba(10, 14, 12, 0.84), rgba(10, 14, 12, 0.62) 66%, rgba(10, 14, 12, 0));
 }
 
 .chapter-card b {

@@ -3,7 +3,7 @@ import { roundedRect } from '../pfad';
 import { PALETTE, type MindMap } from './mindmap';
 import { layout, linkPath, styleOf, type Box, type Layout, type Measure, type TextStyle } from './layout';
 
-const FONT = (s: TextStyle) => `${s.weight} ${s.size}px ${s.titel ? "'Bricolage Grotesque Variable', " : ''}'Inter Variable', system-ui, sans-serif`;
+const FONT = (s: TextStyle) => `${s.weight} ${s.size}px ${s.titel ? "'Gabarito Variable', " : ''}'Inter Variable', system-ui, sans-serif`;
 
 let pen: CanvasRenderingContext2D | null = null;
 const widths = new Map<string, number>();

@@ -66,7 +66,7 @@ export function showScene(on: boolean, fade = 0): () => void {
 /** Die Straße liegt knapp unter der Oberkante der Karte, die Figur läuft im freien Teil daneben. */
 export function placeScene(ground: number, x: number) {
   const el = scene();
-  if (!el || el.hidden) return;
+  if (!el) return;
   el.style.setProperty('--boden', `${Math.round(ground)}px`);
   el.style.setProperty('--stelle', `${Math.round(x)}px`);
 }

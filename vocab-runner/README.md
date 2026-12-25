@@ -48,6 +48,8 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 
 ### Lernkarten
 
+Zu finden auf der Startseite und unter **Lernen**.
+
 - **Räumliche Karten:** Antippen dreht die Karte um, mit Tiefe, Licht und Schatten. Danach schätzt du ein: Wiederholen,
   Unsicher oder Sicher. Am Handy geht das auch durch Wischen, am Computer mit Leertaste und 1, 2, 3.
 - **Stapel:** Jede Vokabelliste, jedes Thema und jedes eigene Material ist von selbst ein Stapel. Eigene Stapel lassen sich
@@ -57,6 +59,8 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 - Ein angefangener Durchgang geht dort weiter, wo du aufgehört hast. Schwierige Karten lassen sich einzeln wiederholen.
 
 ### Mindmaps
+
+Zu finden auf der Startseite und unter **Lernen**.
 
 - **Aus eigenem Material:** Text, Foto, PDF, vorhandenes Lernmaterial oder ein Kartenstapel wird zu einer Mindmap mit
   Hauptthema, Ästen und Details. Das übernehmen feste Regeln auf dem Gerät: Überschriften werden Äste, Definitionen,
@@ -242,7 +246,7 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 - **Figuren:** acht Läuferinnen und Läufer mit eigenem Aussehen. Juna ist von Anfang an dabei, die anderen
   schaltest du mit Münzen frei: Ben (250), Lia (500), Kenji (800), Zoe (1.200), Flinn (2.000), Robo R7 (3.500) und
   Nova (5.000).
-- **Trophäenraum:** 52 Trophäen in Bronze, Silber und Gold stehen in den Regalen Lernen, Laufen und Entdecken, jede mit
+- **Trophäenraum** (unter **Sammlung**): 52 Trophäen in Bronze, Silber und Gold stehen in den Regalen Lernen, Laufen und Entdecken, jede mit
   Münzen als Belohnung. Neues wird auf dem Podest enthüllt, Fehlendes steht als Umriss da. Bedingung und Stand sind immer
   zu sehen, dazu die nächsten Ziele und die Bestleistungen.
 - **Geldbeutel:** In der Auswertung fliegen die Münzen der Runde hinein, und die Zahl zählt mit. Darunter steht, was gesammelt
@@ -318,7 +322,7 @@ Der Browser-Test spielt die App wirklich durch:
 - Steuerung, Fragen und Tore (richtig und falsch), Kollision, Pause und Auswertung
 - Prüfungsmodus mit und ohne Zeitlimit, Notenschlüssel, mündliche Prüfung schriftlich und mit nachgestellter Spracherkennung,
   Quiz mit Serie, Erklärungen und Fehlerliste, jeweils auch nach dem Neuladen
-- Power-ups, Schild, Serien, zweite Chance, Fokus-Modus, Zeitlupe, Figuren, Laufspuren, Erfolge und Bestenliste
+- Power-ups, Schild, Serien, zweite Chance, Fokus-Modus, Zeitlupe, Figuren, Laufspuren, Trophäenraum und Bestenliste
 - Tunnel hinein und hinaus Bild für Bild, in niedrigster und höchster Grafikstufe
 - Alle Fächer und Spielmodi bis zur Auswertung, Überlegungszeit, Duell am selben Gerät und über einen Link
 - Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Abdeckung, Fragen ändern, Test zusammenstellen, damit spielen, auch
@@ -336,7 +340,7 @@ Der Browser-Test spielt die App wirklich durch:
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
 Mit `--monat=0` läuft alles im verschneiten Januar statt im Juni, mit `--wetter=regen` alles im Regen.
-Er besteht aus neunzehn unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Er besteht aus zweiundzwanzig unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)
@@ -377,7 +381,7 @@ Inhalt von `dist/` hochzuladen.
 | `src/modi/` | Spielmodi: Regeln je Runde (`plan.ts`), Prüfung, Duell, Abenteuer, Schätze, Welten, Ghosts |
 | `src/reise/` | Lernreise: Orte, Länder, Fortschritt (`reise.ts`), Globus und Karte (`weltbild.ts`), Kartendaten (`daten/`) |
 | `src/timer/` | Eiswürfel-Timer: Zeitrechnung (`timer.ts`) und das schmelzende Eis (`eis.ts`) |
-| `src/vocab/` | Vokabellisten, Speicher (`store.ts`, `ablage.ts`), Erfolge, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
+| `src/vocab/` | Vokabellisten, Speicher (`store.ts`, `ablage.ts`), Trophäen, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
 | `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare), `lesen.ts` (Zeilen → Fließtext), `pdf.ts` |
 | `src/ui/` | Oberfläche (Preact); Aussehen, Glas und Übergänge in `design/` |
 | `scripts/` | `prepare-ocr-assets.mjs`: Erkennungsmodelle bereitstellen |

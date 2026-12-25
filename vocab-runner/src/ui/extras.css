@@ -305,6 +305,11 @@
   background: none;
 }
 
+/* Entzieht das Gerät die 3D-Grafik, malt der Browser dort Weiß mit einem Fehlerzeichen */
+.stage.verloren canvas {
+  visibility: hidden;
+}
+
 /* Die Szene selbst (.welt) steht in index.html: Sie ist zu sehen, bevor diese Datei ankommt. */
 .welt.klein {
   --m: 31px;

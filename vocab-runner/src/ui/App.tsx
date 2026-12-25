@@ -180,7 +180,7 @@ export function App() {
   }, [engineState, build]);
 
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
-  // Startwelt: steht hinter der Oberfläche, bis die 3D-Welt eingeblendet ist – und bleibt, wenn es keine gibt
+  // Startwelt: steht hinter der Oberfläche, bis die 3D-Welt eingeblendet ist – und bleibt oder kommt wieder, wenn es keine gibt
   const profile = useStore((s) => s.profile);
   const hint = JSON.stringify(hintOf(profile));
   useEffect(() => {
@@ -190,7 +190,7 @@ export function App() {
   useEffect(() => {
     if (ready) dropImages();
   }, [ready]);
-  const scenery = onStage && engineState !== 'ready';
+  const scenery = onStage && (engineState !== 'ready' || (graphicsLost && route.name !== 'play'));
   useEffect(() => {
     if (ready) return showScene(scenery, onStage ? 700 : 0);
   }, [ready, scenery, onStage]);
@@ -226,7 +226,7 @@ export function App() {
 
   return (
     <>
-      <div class="stage" ref={stage} hidden={!onStage} />
+      <div class={graphicsLost ? 'stage verloren' : 'stage'} ref={stage} hidden={!onStage} />
       <Kulisse engine={engine} on={!onStage} ready={engineState === 'ready'} stamp={`${world} ${daytime} ${season}`} />
       {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} onCover={setScrolled} />}
       {ready && route.name === 'play' && <Play key={href(route)} what={route.what ?? { kind: 'mode' }} engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} />}

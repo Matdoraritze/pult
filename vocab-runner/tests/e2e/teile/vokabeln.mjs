@@ -71,7 +71,7 @@ export default async function ({ browser, server, BASE }) {
     await page.getByRole('button', { name: 'Text erkennen' }).click();
     await page.waitForSelector('.review-list', { timeout: 180000 });
     await shot(page, '08-foto-pruefen');
-    const rows = await page.$$eval('.review-row', (rs) => rs.map((r) => [...r.querySelectorAll('input')].map((i) => i.value)));
+    const rows = await page.$$eval('#app .review-row', (rs) => rs.map((r) => [...r.querySelectorAll('input')].map((i) => i.value)));
     const hits = PAGE_PAIRS.filter(([a, b]) => rows.some(([t, tr]) => t === a && tr === b)).length;
     assert(hits >= PAGE_PAIRS.length - 1, `nur ${hits}/${PAGE_PAIRS.length} richtig erkannt: ${JSON.stringify(rows)}`);
     await page.getByRole('button', { name: /übernehmen/ }).click();
@@ -114,7 +114,7 @@ export default async function ({ browser, server, BASE }) {
     await page.getByRole('button', { name: /Freischalten/ }).click();
     await page.getByRole('button', { name: 'Ausgewählt' }).waitFor({ timeout: 3000 });
     await page.getByText(/Ben ist freigeschaltet/).waitFor({ timeout: 3000 });
-    assert((await wallet()) === 1000 - 250 + 25, `nach dem Kauf ${await wallet()} Münzen`); // Preis, Erfolg „Neuer Look“
+    assert((await wallet()) === 1000 - 250 + 25 + 10, `nach dem Kauf ${await wallet()} Münzen`); // Preis, Trophäen „Neuer Look“ und „Erster Lauf“ (oben gutgeschrieben)
     await sleep(600);
     await shot(page, '18-figuren');
     await page.reload();

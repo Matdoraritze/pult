@@ -57,7 +57,7 @@ export function Flaeche(props: Props) {
   // Mit den richtigen Schriften noch einmal messen
   useEffect(() => {
     let alive = true;
-    Promise.all(["680 18px 'Bricolage Grotesque Variable'", "600 15px 'Inter Variable'"].map((f) => document.fonts.load(f)))
+    Promise.all(["680 18px 'Gabarito Variable'", "600 15px 'Inter Variable'"].map((f) => document.fonts.load(f)))
       .then(() => {
         forgetWidths();
         if (alive) setFonts(1);

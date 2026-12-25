@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 25.12.2026, Version 6.0.0
+**Stand:** 25.12.2026, Version 7.0.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -120,6 +120,30 @@ niedrigen und hohen Stufe, 5.1 gegen sich selbst 0,99. Was der Regen kostet, ste
 - [x] Auf iPhone und iPad erklären die Einstellungen, dass ein stummgeschaltetes Gerät auch das Spiel stumm schaltet (außer
   im Hörmodus, siehe unten).
 - [ ] Offen: Klang über echte Handy-Lautsprecher, Stummschalter am iPhone, Vibration.
+
+## Lernkarten
+
+- [x] Antippen dreht die Karte im Raum, die Rückseite steht richtig herum. Eine Einschätzung bringt die nächste Karte (e2e).
+- [x] Schnelles Tippen, Tasten und Doppeltippen: Jede Karte zählt genau einmal, es bleibt keine halb gedreht liegen (e2e).
+- [x] Eigener Stapel: anlegen, Karten schreiben, ändern, löschen, nach dem Neuladen da (e2e). Bilder werden verkleinert abgelegt und
+  nach dem Löschen aufgeräumt, aber erst beim nächsten Öffnen, damit sich das Löschen widerrufen lässt (Unit-Tests).
+- [x] Karten und Runner teilen sich den Lernstand jeder Aufgabe (Unit-Tests).
+- [x] Ein angefangener Durchgang geht nach dem Schließen weiter, auch wenn sich der Stapel inzwischen geändert hat (Unit-Tests).
+- [ ] Offen: Wie sich das Umdrehen und Wischen auf einem echten Handy anfühlt.
+
+## Mindmaps
+
+- [x] Text, PDF, Foto mit echter Texterkennung und eine abgelegte Datei werden zu einer Mindmap. Unlesbare Dateien werden beim Namen
+  genannt (e2e).
+- [x] Jeder Knoten steht so im Material. Hauptthema, Äste, Definitionen, Tabellen und Aufzählungen werden erkannt, Unsicheres ist
+  markiert (Unit-Tests an den Beispieltexten).
+- [x] Bearbeiten: Verschieben der Fläche und Aufziehen mit zwei Fingern (e2e). Umhängen nur dorthin, wo kein Kreis entsteht,
+  Rückgängig und Wiederholen, Einklappen (Unit-Tests).
+- [x] Als Bild und PDF sichern, Druckansicht auf genau einem Blatt (e2e, Dateien geöffnet und geprüft).
+- [x] Aus der Mindmap werden Fragen für den Runner und Lernkarten. Beim zweiten Mal werden sie aktualisiert, nicht verdoppelt (e2e).
+- [x] Eine Sicherung bringt Lernkarten und Mindmaps auf ein leeres Gerät (e2e).
+- [x] Nichts verlässt das Gerät (e2e, jede Anfrage geprüft).
+- Grenze: Die Mindmap entsteht nach festen Regeln, nicht durch KI. Aus Fließtext ohne Überschriften wird eine flachere Karte.
 
 ## Fächer und Aufgaben
 
@@ -300,6 +324,15 @@ niedrigen und hohen Stufe, 5.1 gegen sich selbst 0,99. Was der Regen kostet, ste
   genauso viel Zeit zum Lesen wie sonst (Unit-Tests).
 - [x] Power-ups liegen regelmäßig auf dem freien Weg, nie hinter einem Hindernis (Unit-Test).
 
+### Lebendige Welt
+
+- [x] Sprung, Landung, Power-ups, Serien und Schub bewegen Laub, Lichter und Vögel, danach beruhigt sich alles wieder (e2e).
+- [x] Der Lauf bleibt derselbe: 40 Sekunden mit und ohne Reaktionen ergeben auf die Tausendstel dieselbe Strecke, dieselben Punkte
+  und Münzen (e2e).
+- [x] Vögel bleiben neben der Strecke und sind weg, bevor die Figur dort ist (e2e).
+- [x] In der Prüfung verrät die Welt nicht, ob eine Antwort stimmt. „Bewegung reduzieren“ schaltet die Reaktionen ab (e2e).
+- [x] Im Lauf entstehen keine neuen Objekte und keine neuen Shader, auch nicht in der niedrigsten Grafikstufe (e2e).
+
 ### Hammer und Kisten
 
 - [x] Ohne Hammer kosten Kisten ein Leben wie jedes Hindernis, mit Hammer zerspringen sie und bringen Münzen und Punkte
@@ -348,7 +381,7 @@ niedrigen und hohen Stufe, 5.1 gegen sich selbst 0,99. Was der Regen kostet, ste
 - [x] In der Zeitlupe lässt sich normal steuern: Ein Spurwechsel dauert 0,18 s statt 0,13 s. Danach läuft das Spiel im
   normalen Tempo weiter, und die nächste Frage zählt richtig (e2e und Unit-Tests).
 
-### Figuren und Erfolge
+### Figuren und Trophäen
 
 - [x] Freischalten mit Münzen: zu teure Figuren bleiben gesperrt, der Preis wird abgezogen (e2e).
 - [x] Die gewählte Figur läuft, springt und rutscht im Spiel und ist nach dem Neuladen noch gewählt (e2e).
@@ -357,10 +390,12 @@ niedrigen und hohen Stufe, 5.1 gegen sich selbst 0,99. Was der Regen kostet, ste
 - [x] Pausenhinweis erst nach 20 Minuten am Stück (Unit-Test).
 - [x] Level, Lerntage, Entwicklung über Tage und Wochen und schwierige Themen stimmen, auch über die Umstellung auf
   Sommerzeit hinweg (Unit-Tests).
-- [x] 45 Erfolge: Name, Beschreibung, eigenes Symbol, Bedingung und Belohnung sind vollständig, alle sind erreichbar
-  (Unit-Test).
-- [x] Erfolge werden schon während der Runde freigeschaltet, genau einmal belohnt und sind nach dem Neuladen noch da
-  (Unit-Test und e2e).
+- [x] 52 Trophäen: Name, Beschreibung, eigenes Bild, Bedingung und Belohnung sind vollständig, alle sind erreichbar
+  (Unit-Test). Die 45 Erfolge aus Version 6 sind dieselben geblieben, sieben sind neu.
+- [x] Trophäen werden schon während der Runde freigeschaltet, genau einmal belohnt und sind nach dem Neuladen noch da, auch
+  nach einer geschriebenen Prüfung, nach Lernkarten und nach der ersten Mindmap (Unit-Tests und e2e).
+- [x] Trophäenraum: Alle Plätze stehen da, Fehlendes als Umriss mit Bedingung und Stand. Bereiche und „Nur freigeschaltete“ wirken,
+  jede Trophäe lässt sich öffnen (e2e). Neues wird auf dem Podest enthüllt, höchstens sechs auf einmal (Unit-Test).
 - [x] Bestenliste mit den zehn besten Läufen (Unit-Test und e2e).
 - [x] Geldbeutel in der Auswertung: Die Zahl zählt nur vorwärts und endet genau beim gespeicherten Stand, auch beim Test. Liegt
   er auf kleinen Bildschirmen unter dem Rand, warten die Münzen, bis man dort ist (Unit-Tests, e2e und angesehen).
@@ -414,6 +449,19 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Helle und dunkle Darstellung (e2e).
 - [x] Kontrast: Auf 20 Seiten hell und dunkel nachgemessen, jeder lesbare Text hat mindestens 4,5 : 1 (große Schrift 3 : 1). Text auf
   Bildern und gesperrte Knöpfe sind davon ausgenommen.
+
+### Glas, Übergänge und Startwelt
+
+- [x] Volles Glas, leichtes Glas und Browser ohne Unschärfe: Ohne Unschärfe werden die Flächen dicht, Text bleibt lesbar (e2e).
+- [x] Seitenwechsel: Die neue Seite ist sofort da und bedienbar, das Abbild der alten fängt keine Eingaben ab und bleibt nicht liegen,
+  nie steht ein leeres Bild da (e2e, jedes Bild geprüft).
+- [x] Mehrfach antippen und mitten im Übergang zurück: Am Ende steht genau eine Seite da, an der Stelle, wo man war (e2e).
+- [x] „Bewegung reduzieren“: Seiten wechseln ohne Bewegung (e2e).
+- [x] Ein Doppeltipp auf „Spielen“ startet genau einen Lauf (e2e).
+- [x] Startwelt: Die Szene steht vor der 3D-Welt da, lädt höchstens zwei Bilder und verschwindet danach. Lädt die 3D-Welt nicht oder
+  nimmt das Gerät sie weg, bleibt die Szene, mit einem Knopf für den nächsten Versuch. Lernkarten gehen auch dann (e2e).
+- [x] 23 Seiten in fünf Größen, hell und dunkel: nichts abgeschnitten, nichts zu breit, jede Tippfläche mindestens 36 Punkte hoch
+  (e2e).
 
 ## Lernreise
 
@@ -469,6 +517,8 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Umstieg von 5.1.0 und von der veröffentlichten 5.2.0 auf 6.0.0 mit einem dort erspielten Stand samt eigenem Material: kein gespeicherter Wert
   hat sich geändert. Was dort zuletzt falsch war, steht in der neuen Fehlerliste (mit beiden fertigen Versionen im Browser
   geprüft).
+- [x] Umstieg von der veröffentlichten 6.0.0 auf 7.0.0 mit einem dort erspielten Stand samt eigenem Material und angefangener
+  Prüfung: UMSTIEG
 - [x] Beschädigte Einträge halten die App nicht auf: Alles andere lädt, das Unlesbare wird beiseitegelegt und lässt sich in den
   Einstellungen als Datei speichern (Unit-Tests und e2e).
 - [x] Umstieg von 3.0.0 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
@@ -527,6 +577,15 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 7 gefundene und behobene Fehler
+
+- Nach einer Prüfung im Prüfungsmodus gab es Trophäen, Level-Münzen und Laufspuren erst nach dem nächsten Lauf. Sie kommen jetzt
+  sofort.
+- Entzog das Gerät die 3D-Grafik, stand die Startseite oben leer. Jetzt springt die Startwelt ein.
+- In der Auswertung ragte ein Verlauf auf kleinen Handys 20 Punkte über das Blatt hinaus.
+- Zwei Bereiche benutzten denselben Klassennamen: Im Trophäenraum zählte dadurch ein Platz zu viel.
+- Drei Hinweisflächen im Glas waren ohne Unschärfe leicht durchsichtig, Text dahinter schien durch. Sie sind jetzt ganz dicht.
 
 ## In Version 6 gefundene und behobene Fehler
 

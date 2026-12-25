@@ -289,7 +289,7 @@
 }
 
 .mm-knoten.t1 b {
-  font-family: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  font-family: 'Gabarito Variable', 'Inter Variable', system-ui, sans-serif;
   font-size: 18px;
   font-weight: 660;
   line-height: 23px;
@@ -307,7 +307,7 @@
 }
 
 .mm-knoten.t0 b {
-  font-family: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  font-family: 'Gabarito Variable', 'Inter Variable', system-ui, sans-serif;
   font-size: 24px;
   font-weight: 720;
   line-height: 29px;
@@ -641,7 +641,7 @@
 }
 
 .mm-farben button[aria-pressed='true']::before {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 2.5px var(--bg-elev), 0 0 0 5px var(--ast);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 2.5px var(--deckend), 0 0 0 5px var(--ast);
 }
 
 .mm-platz {

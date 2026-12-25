@@ -201,6 +201,54 @@ export default async function ({ browser, BASE }) {
     await other.close();
   });
 
+  await check('Mindmap aus PDF, Foto und abgelegter Datei: auf dem Gerät gelesen, Unlesbares wird gemeldet', async () => {
+    const studio = await browser.newPage({ viewport: { width: 1000, height: 1414 } });
+    const sheet = (title, parts) => `<body style="font:27px/1.7 Georgia,serif;margin:70px;color:#161616;background:#fff"><h1 style="font-size:44px">${title}</h1>${parts.map(([h, t]) => `<h2 style="font-size:33px;margin:34px 0 8px">${h}</h2><p style="margin:0">${t}</p>`).join('')}</body>`;
+    await studio.setContent(sheet('Der Wasserkreislauf', [
+      ['Verdunstung', 'Die Sonne erwärmt das Meer. Wasserdampf ist gasförmiges Wasser. Er steigt mit der warmen Luft nach oben.'],
+      ['Kondensation', 'Als Kondensation bezeichnet man den Übergang vom Gas zur Flüssigkeit. In kalter Höhe entstehen Wolken aus kleinen Tropfen.'],
+      ['Niederschlag', 'Niederschlag ist Wasser, das als Regen, Schnee oder Hagel zur Erde fällt.'],
+    ]));
+    const pdf = { name: 'Wasser.pdf', mimeType: 'application/pdf', buffer: await studio.pdf({ width: '1000px', height: '1414px', printBackground: true }) };
+    await studio.setContent(sheet('Der Vulkan', [
+      ['Aufbau', 'Die Magmakammer ist ein Hohlraum mit geschmolzenem Gestein. Der Schlot verbindet sie mit dem Krater.'],
+      ['Ausbruch', 'Lava ist geschmolzenes Gestein an der Oberfläche. Sie kann über 1000 Grad heiß sein.'],
+    ]));
+    const foto = { name: 'Vulkan.jpg', mimeType: 'image/jpeg', buffer: await studio.screenshot({ type: 'jpeg', quality: 88 }) };
+    await studio.close();
+    const from = async (load, words) => {
+      await page.goto(`${BASE}#/mindmaps`);
+      await page.goto(`${BASE}#/mindmaps/neu`);
+      await page.locator('#app .upload').waitFor();
+      await load();
+      await page.locator('.mm-text').waitFor({ timeout: 90000 });
+      const text = await page.inputValue('.mm-text');
+      for (const w of words) assert(text.includes(w), `„${w}“ fehlt in: ${text.slice(0, 200)}`);
+      await button('Mindmap erstellen').click();
+      await page.locator('.mm-vorschau svg').waitFor();
+      return page.locator('.mm-vorschau rect').count();
+    };
+    const files = page.locator('.upload input[type=file]');
+    const a = await from(() => files.setInputFiles([pdf]), ['Verdunstung', 'Kondensation', 'Niederschlag']);
+    const b = await from(() => files.setInputFiles([foto]), ['Magmakammer', 'Lava']);
+    // vom Schreibtisch gezogen: eine Textdatei, daneben etwas, das keine Seite ist
+    const c = await from(
+      () => page.evaluate((text) => {
+        const data = new DataTransfer();
+        data.items.add(new File([text], 'Verdauung.txt', { type: 'text/plain' }));
+        data.items.add(new File([new Uint8Array(400)], 'Kaputt.pdf', { type: 'application/pdf' }));
+        document.querySelector('#app .upload').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+      }, TEXT),
+      ['Verdauung'],
+    );
+    assert(Math.min(a, b, c) >= 4, `zu wenige Knoten: ${a}, ${b}, ${c}`);
+    await page.goBack();
+    await page.goto(`${BASE}#/mindmaps/neu`);
+    await files.setInputFiles([{ name: 'Kaputt.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(400) }]);
+    await page.locator('.notice-error', { hasText: 'Kaputt: Diese PDF-Datei' }).waitFor({ timeout: 20000 });
+    return `Knoten: PDF ${a}, Foto ${b}, Datei ${c}`;
+  });
+
   await check('Keine Fehler, nichts verlässt das Gerät', async () => {
     assert(!problems.length, problems.slice(0, 5).join('\n      '));
   });

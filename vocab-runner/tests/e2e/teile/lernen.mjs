@@ -55,7 +55,7 @@ export default async function ({ browser, BASE }) {
   const read = async (pages, ms) => {
     await until(async () => (await page.locator('.page-row.done').count()) === pages, ms, `nicht alle Seiten gelesen (${await page.locator('.page-row.done').count()} von ${pages})`);
   };
-  const cards = () => page.$$eval('.card-row', (l) => l.map((r) => ({ q: r.querySelector('.card-q').textContent, a: r.querySelector('.card-a').textContent, w: r.querySelector('.card-w').textContent.split(' · ') })));
+  const cards = () => page.$$eval('#app .card-row', (l) => l.map((r) => ({ q: r.querySelector('.card-q').textContent, a: r.querySelector('.card-a').textContent, w: r.querySelector('.card-w').textContent.split(' · ') })));
   let text = '';
   let count = 0;
 
@@ -160,7 +160,7 @@ export default async function ({ browser, BASE }) {
     const list = await cards();
     const amylase = list.find((c) => /Amylase/.test(c.q) && /Bildungsort/.test(c.q));
     assert(amylase?.a === 'Speicheldrüsen' && amylase.w.every((w) => ['Magen', 'Bauchspeicheldrüse'].includes(w)), `Tabelle nicht verstanden: ${JSON.stringify(list.map((c) => c.q))}`);
-    const topics = await page.$$eval('.cover .row-title', (l) => l.map((x) => x.textContent));
+    const topics = await page.$$eval('#app .cover .row-title', (l) => l.map((x) => x.textContent));
     assert(topics.length === 3 && topics.includes('Der Magen'), `Themen: ${topics.join(', ')}`);
     assert(/kann sie nicht garantieren/.test(await page.locator('.screen, main').first().textContent()), 'ehrlicher Hinweis fehlt');
     await shotSettled(page, '43-themen');

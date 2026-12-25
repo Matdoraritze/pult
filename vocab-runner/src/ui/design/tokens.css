@@ -8,7 +8,9 @@
   --glas-innen: rgba(255, 255, 255, 0.56);
   --glas-stark: rgba(255, 255, 255, 0.78);
   --glas-blatt: rgba(243, 248, 246, 0.8);
-  --glas-blatt-dicht: rgba(246, 250, 248, 0.985);
+  --glas-blatt-dicht: #f6faf8;
+  /* deckende Fassung von --bg-elev für Ränder und Zeichen auf Zeichen: Glas ließe sie verschwinden */
+  --deckend: #fff;
   --glas-leiste: rgba(248, 251, 250, 0.7);
   --schleier: rgba(237, 242, 240, 0.74);
 
@@ -53,11 +55,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    /* Glas hellt den Grund auf: Nebenschrift eine Stufe heller, damit sie überall 4,5 : 1 behält */
+    --text-2: #b6c8c8;
     --glas: rgba(190, 226, 226, 0.085);
     --glas-innen: rgba(190, 226, 226, 0.08);
     --glas-stark: rgba(200, 232, 232, 0.15);
     --glas-blatt: rgba(18, 38, 41, 0.78);
-    --glas-blatt-dicht: rgba(18, 38, 41, 0.985);
+    --glas-blatt-dicht: #122629;
+    --deckend: #14282b;
     --glas-leiste: rgba(18, 38, 41, 0.72);
     --schleier: rgba(11, 23, 25, 0.68);
     --schliff: inset 0.5px 1px 0 rgba(255, 255, 255, 0.2), inset -0.5px -1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 0.5px rgba(255, 255, 255, 0.07);

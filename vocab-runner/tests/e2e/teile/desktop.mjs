@@ -33,7 +33,7 @@ export default async function ({ browser, BASE }) {
     await page.getByRole('button', { name: 'Runde beenden' }).click();
     await page.getByRole('button', { name: 'Fertig' }).click();
     await page.goto(`${BASE}#/listen`);
-    await page.getByText('Englisch – Starter').waitFor();
+    await page.locator('#app').getByText('Englisch – Starter').waitFor();
     await shotSettled(page, '12-dunkel-listen');
     await page.goto(`${BASE}#/einstellungen`);
     await page.getByText('Abfragerichtung').waitFor();

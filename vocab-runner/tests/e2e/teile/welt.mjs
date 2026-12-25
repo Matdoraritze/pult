@@ -210,6 +210,7 @@ export default async function ({ browser, BASE }) {
     await page.getByRole('button', { name: 'Runde beenden' }).click();
     await page.getByRole('button', { name: 'Fertig' }).click();
     await page.getByText('3D-Grafik unterbrochen.').waitFor({ timeout: 5000 });
+    assert(await page.evaluate(() => { const s = document.getElementById('startwelt'); return !s.hidden && getComputedStyle(s).visibility === 'visible' && getComputedStyle(document.querySelector('.stage canvas')).visibility === 'hidden'; }), 'ohne 3D-Grafik bleibt die Startseite leer');
     await shotSettled(page, '25-start-ohne-grafik');
     await page.getByRole('button', { name: 'Neu laden' }).click();
     await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });

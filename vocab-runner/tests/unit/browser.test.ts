@@ -37,6 +37,14 @@ describe('ältere Browser', () => {
     expect(found).toEqual([]);
   });
 
+  // --bg-elev ist Glas, also durchscheinend: Als Schrift-, Linien- oder Randfarbe verschwände das Zeichen
+  it('Glas ist nie die Farbe von Schrift, Zeichen oder Rändern', () => {
+    const wrong = /(?:^|[\s;{])(?:color|fill|stroke|border[a-z-]*|outline):[^;]*var\(--(?:bg-elev|glas[a-z-]*)\)|(?:fill|stroke)="var\(--(?:bg-elev|glas[a-z-]*)\)|0 0 0 [\d.]+px var\(--bg-elev\)/;
+    const list = files.filter((f) => /\.(css|tsx)$/.test(f));
+    expect(list.length).toBeGreaterThan(20);
+    expect(list.filter((f) => wrong.test(read(f)))).toEqual([]);
+  });
+
   // Safari verwirft in Bildern mit Deckung die Farbe unter durchsichtigen Stellen: Texturen brauchen dafür ein eigenes Bild
   it('Texturen: kein Bild mit eingebauter Deckung', () => {
     const list = files.filter((f) => /^game\/assets\/.*\.webp$/.test(f));

@@ -18,7 +18,7 @@
   --glas-innen: rgba(150, 215, 225, 0.1);
   --glas-stark: rgba(16, 58, 72, 0.72);
   --glas-blatt: rgba(9, 42, 54, 0.82);
-  --glas-blatt-dicht: rgba(10, 44, 57, 0.985);
+  --glas-blatt-dicht: #0a2c39;
   --schleier: rgba(4, 26, 36, 0.78);
   --bg-fill: rgba(170, 225, 235, 0.13);
   --bg-fill-strong: rgba(170, 225, 235, 0.24);
