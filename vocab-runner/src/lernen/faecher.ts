@@ -2,14 +2,14 @@
 import type { Subject, SubjectId, TaskSource, Topic } from './typen';
 
 export const SUBJECTS: readonly Subject[] = [
-  { id: 'vokabeln', name: 'Vokabeln', runner: 'Vokabel-Runner', tagline: 'Deine Listen, zwölf Sprachen', color: '#0a7aff', topics: [] },
-  { id: 'geschichte', name: 'Geschichte', runner: 'Geschichts-Runner', tagline: 'Fragen aus deinen eigenen Buchseiten', color: '#b3541e', topics: [] },
+  { id: 'vokabeln', name: 'Vokabeln', runner: 'Vokabel-Runner', tagline: 'Deine Listen, zwölf Sprachen', color: '#1f6fc4', topics: [] },
+  { id: 'geschichte', name: 'Geschichte', runner: 'Geschichts-Runner', tagline: 'Fragen aus deinen eigenen Buchseiten', color: '#a9512a', topics: [] },
   {
     id: 'mathe',
     name: 'Mathematik',
     runner: 'Mathe-Runner',
     tagline: 'Immer neue Aufgaben in drei Stufen',
-    color: '#5e5ce6',
+    color: '#6257c7',
     topics: [
       { id: 'mathe.grund', name: 'Grundrechenarten', hint: 'Plus, minus, mal und geteilt' },
       { id: 'mathe.brueche', name: 'Brüche', hint: 'Kürzen, erweitern und rechnen' },
@@ -23,7 +23,7 @@ export const SUBJECTS: readonly Subject[] = [
     name: 'Chemie',
     runner: 'Chemie-Runner',
     tagline: 'Elemente, Formeln und Reaktionen',
-    color: '#00a5a0',
+    color: '#0b8d85',
     topics: [
       { id: 'chemie.symbole', name: 'Elemente und Symbole', hint: 'Von Ag bis Zn' },
       { id: 'chemie.periodensystem', name: 'Periodensystem', hint: 'Gruppen, Perioden und Ordnungszahlen' },
@@ -37,7 +37,7 @@ export const SUBJECTS: readonly Subject[] = [
     name: 'Biologie',
     runner: 'Biologie-Runner',
     tagline: 'Vom Zellkern bis zum Ökosystem',
-    color: '#2f9e44',
+    color: '#3a8f49',
     topics: [
       { id: 'bio.zelle', name: 'Zellen', hint: 'Aufbau und Bestandteile' },
       { id: 'bio.organe', name: 'Organe', hint: 'Aufgaben im Körper' },
@@ -52,7 +52,7 @@ export const SUBJECTS: readonly Subject[] = [
     name: 'Geografie',
     runner: 'Geografie-Runner',
     tagline: 'Einmal um die Welt',
-    color: '#e07a00',
+    color: '#c9760f',
     topics: [
       { id: 'geo.hauptstaedte', name: 'Länder und Hauptstädte', hint: 'Europa und die Welt' },
       { id: 'geo.fluesse', name: 'Flüsse und Gebirge', hint: 'Ströme, Gipfel, Seen und Meere' },

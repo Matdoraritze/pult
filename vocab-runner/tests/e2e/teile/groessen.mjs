@@ -20,7 +20,8 @@ export default async function ({ browser, BASE }) {
     await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
     const tested = [];
     for (const [route, panel, buttons] of [
-      ['#/', '.home-card', '.home button'],
+      // Die Startseite geht unter der Karte weiter: Fest im Bild sind Kopfzeile, Karte und Hauptnavigation
+      ['#/', '.home-card', '.home-top button, .home-card button, .dock button'],
       ['#/figuren', '.chars-panel', '.chars-top button, .chars-preview button, .chars-panel > .btn'],
     ]) {
       await page.goto(BASE + route);
@@ -76,6 +77,23 @@ export default async function ({ browser, BASE }) {
         assert(r.jumpHead >= 0, `${at}: Kopf beim Sprung ${Math.round(-r.jumpHead)} px über dem Bildrand`);
         assert(r.small > h * 0.2, `${at}: Figur nur ${Math.round(r.small)} px hoch`);
         assert(!r.outside.length, `${at}: nicht ganz im Bild: ${r.outside.join(', ')}`);
+        if (route === '#/') {
+          // Alles Weitere erreicht man durch Blättern, ganz und nicht hinter der Hauptnavigation
+          const hidden = await page.evaluate(() => {
+            const out = [];
+            const dock = document.querySelector('.dock').getBoundingClientRect();
+            for (const b of document.querySelectorAll('.home-page button')) {
+              b.scrollIntoView({ block: 'center' });
+              const q = b.getBoundingClientRect();
+              const x = (q.left + q.right) / 2;
+              const over = q.left < dock.right && q.right > dock.left && q.top < dock.bottom && q.bottom > dock.top;
+              if (q.left < -0.5 || q.right > innerWidth + 0.5 || q.top < 0 || q.bottom > innerHeight || over || !b.contains(document.elementFromPoint(x, (q.top + q.bottom) / 2))) out.push(b.getAttribute('aria-label') || b.textContent.trim());
+            }
+            document.querySelector('.home').scrollTo(0, 0);
+            return out;
+          });
+          assert(!hidden.length, `${at}: nicht erreichbar: ${hidden.join(', ')}`);
+        }
         if (w === 844) await shotSettled(page, route === '#/' ? '21-start-quer' : '22-figuren-quer');
         if (route === '#/') tested.push(`${w}×${h}`);
       }
@@ -84,7 +102,7 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Menüs: kein Text abgeschnitten, keine Seite zu breit', async () => {
-    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge', '#/modus', '#/abenteuer', '#/duell', '#/schaetze', '#/lernen', '#/lernen/mathe', '#/lernen/geschichte', '#/lernen/chemie', '#/hochladen/geschichte', '#/ghost', '#/reise'];
+    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge', '#/modus', '#/abenteuer', '#/duell', '#/schaetze', '#/lernen', '#/lernen/mathe', '#/lernen/geschichte', '#/lernen/chemie', '#/hochladen/geschichte', '#/ghost', '#/reise', '#/sammlung', '#/pruefen', '#/pruefung', '#/muendlich', '#/quiz', '#/fehler'];
     for (const [w, h] of [[320, 568], [375, 667], [844, 390]]) {
       for (const route of pages) {
         await page.goto(BASE + route);

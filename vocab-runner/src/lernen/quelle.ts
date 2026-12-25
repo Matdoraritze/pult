@@ -184,6 +184,7 @@ export function recordOf(q: Question, chosenIndex: number, correct: boolean, at:
     ...(m.where ? { where: m.where } : {}),
     ...(m.level ? { level: m.level } : {}),
     ...(q.again ? { again: true } : {}),
+    ...(correct ? {} : { options: [...m.full] }),
   };
 }
 

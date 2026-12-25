@@ -13,7 +13,7 @@ import { Screen, Segmented, Sheet, num, plural } from '../kit';
 import { useDecks } from '../karten/daten';
 import { MiniMap } from '../mindmap/Flaeche';
 import { MAX_PAGES, readFiles, type Step } from '../mindmap/lesen';
-import { back, go } from '../router';
+import { back, backTo, go } from '../router';
 import { SubjectTile } from '../symbole';
 
 const when = (at: number) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
@@ -26,8 +26,8 @@ export function Maps() {
   return (
     <Screen
       title="Mindmaps"
-      back={() => back({ name: 'home' })}
-      backLabel="Start"
+      back={() => backTo({ name: 'learn' }, { name: 'home' })}
+      backLabel="Zurück"
       right={
         maps.length > 0 && (
           <button class="nav-btn" onClick={() => go({ name: 'maps', new: true })} aria-label="Neue Mindmap">
@@ -36,6 +36,7 @@ export function Maps() {
           </button>
         )
       }
+      class="tone-mindmap"
     >
       {maps.length === 0 ? (
         <div class="mm-leer">
@@ -168,7 +169,7 @@ export function NewMap({ from }: { from?: string }) {
       topic = deck.name;
     }
     return (
-      <Screen title="Neue Mindmap" back={leave} backLabel={from ? 'Zurück' : 'Quelle'} class="has-bar">
+      <Screen title="Neue Mindmap" back={leave} backLabel={from ? 'Zurück' : 'Quelle'} class="tone-mindmap has-bar">
         {make ? (
           <Preview key={at ? `${at.kind}:${at.ref}` : 'text'} make={make} origin={origin} subject={sub} topic={topic} />
         ) : at?.kind === 'thema' && topics === 'laden' ? (
@@ -189,7 +190,7 @@ export function NewMap({ from }: { from?: string }) {
 
   if (step)
     return (
-      <Screen title="Neue Mindmap" back={() => (abort.current?.abort(), setStep(null))} backLabel="Quelle">
+      <Screen title="Neue Mindmap" back={() => (abort.current?.abort(), setStep(null))} backLabel="Quelle" class="tone-mindmap">
         <div class="mm-lesen" role="status">
           <IconFile />
           <p>{step.text}</p>
@@ -206,7 +207,7 @@ export function NewMap({ from }: { from?: string }) {
   if (text) {
     const enough = text.value.trim().length >= 40;
     return (
-      <Screen title={text.pages.length ? 'Text prüfen' : 'Text einfügen'} back={leave} backLabel="Quelle" class="has-bar">
+      <Screen title={text.pages.length ? 'Text prüfen' : 'Text einfügen'} back={leave} backLabel="Quelle" class="tone-mindmap has-bar">
         <p class="subtitle">{text.scanned ? 'Die Texterkennung liest nicht immer alles richtig. Fehler verbesserst du am besten gleich hier.' : 'Mit Überschriften in eigenen Zeilen entstehen die besten Äste.'}</p>
         {text.problems.map((p) => (
           <p class="notice notice-error" key={p} role="alert">
@@ -235,7 +236,7 @@ export function NewMap({ from }: { from?: string }) {
   const own = materials.filter((m) => m.pages.some((p) => p.text.trim().length > 40));
   const themes = decks.filter((d) => d.kind === 'thema');
   return (
-    <Screen title="Neue Mindmap" back={leave} backLabel="Mindmaps">
+    <Screen title="Neue Mindmap" back={leave} backLabel="Mindmaps" class="tone-mindmap">
       <div
         class={`upload${drop ? ' over' : ''}`}
         onDragOver={(e) => {

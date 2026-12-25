@@ -32,7 +32,13 @@ export type Route =
   | { name: 'study'; id: string }
   /** Mindmaps: Übersicht (new: gleich mit „Neue Mindmap“), Editor */
   | { name: 'maps'; new?: boolean; from?: string }
-  | { name: 'map'; id: string };
+  | { name: 'map'; id: string }
+  | { name: 'collection' }
+  | { name: 'exams' }
+  | { name: 'exam'; step?: 'run' | 'result'; id?: string }
+  | { name: 'oral'; step?: 'run' | 'result'; id?: string }
+  | { name: 'quiz'; from?: 'mistakes' }
+  | { name: 'mistakes' };
 
 const isSubject = (id: string | undefined): id is SubjectId => SUBJECTS.some((s) => s.id === id);
 
@@ -50,6 +56,14 @@ function parsePlay(parts: string[]): PlayWhat {
   if (parts[1] === 'ueben') return { kind: 'practice' };
   return { kind: 'mode' };
 }
+
+/** „laufend“ oder „ergebnis/<Kennung>“ – für Prüfung und mündliche Prüfung gleich */
+function parseStep(parts: string[]): { step?: 'run' | 'result'; id?: string } {
+  if (parts[1] === 'laufend') return { step: 'run' };
+  if (parts[1] === 'ergebnis' && parts[2]) return { step: 'result', id: parts[2] };
+  return {};
+}
+const stepPath = (r: { step?: 'run' | 'result'; id?: string }) => (r.step === 'run' ? '/laufend' : r.step === 'result' && r.id ? `/ergebnis/${encodeURIComponent(r.id)}` : '');
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
@@ -92,6 +106,18 @@ export function parse(hash: string): Route {
     case 'mindmaps':
       if (parts[1] === 'neu') return { name: 'maps', new: true, ...(parts[2] ? { from: parts[2] } : {}) };
       return parts[1] ? { name: 'map', id: parts[1] } : { name: 'maps' };
+    case 'sammlung':
+      return { name: 'collection' };
+    case 'pruefen':
+      return { name: 'exams' };
+    case 'pruefung':
+      return { name: 'exam', ...parseStep(parts) };
+    case 'muendlich':
+      return { name: 'oral', ...parseStep(parts) };
+    case 'quiz':
+      return { name: 'quiz', ...(parts[1] === 'fehler' ? { from: 'mistakes' as const } : {}) };
+    case 'fehler':
+      return { name: 'mistakes' };
     default:
       return { name: 'home' };
   }
@@ -148,6 +174,18 @@ export function href(r: Route): string {
       return r.new ? `#/mindmaps/neu${r.from ? `/${encodeURIComponent(r.from)}` : ''}` : '#/mindmaps';
     case 'map':
       return `#/mindmaps/${encodeURIComponent(r.id)}`;
+    case 'collection':
+      return '#/sammlung';
+    case 'exams':
+      return '#/pruefen';
+    case 'exam':
+      return `#/pruefung${stepPath(r)}`;
+    case 'oral':
+      return `#/muendlich${stepPath(r)}`;
+    case 'quiz':
+      return r.from ? '#/quiz/fehler' : '#/quiz';
+    case 'mistakes':
+      return '#/fehler';
   }
 }
 
@@ -175,6 +213,12 @@ export function back(parent: Route) {
     returning = performance.now();
     history.back();
   } else go(parent, true);
+}
+
+/** Seiten, die von mehreren Stellen aus erreichbar sind: zurück dorthin, woher man kam, sonst zur ersten. */
+export function backTo(...parents: [Route, ...Route[]]) {
+  const from = stack[stack.length - 2];
+  back(parents.find((p) => href(p) === from) ?? parents[0]);
 }
 
 export function useRoute(): Route {

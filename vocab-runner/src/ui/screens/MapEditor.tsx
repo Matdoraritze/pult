@@ -52,7 +52,7 @@ export function MapEditor({ id }: { id: string }) {
   const [m, setM] = useState(() => findMap(id));
   if (!m)
     return (
-      <div class="screen">
+      <div class="screen tone-mindmap">
         <div class="screen-inner">
           <nav class="nav">
             <button class="nav-btn" onClick={() => back({ name: 'maps' })}>

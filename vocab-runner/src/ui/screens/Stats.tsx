@@ -14,13 +14,16 @@ import { ACHIEVEMENTS } from '../../vocab/achievements';
 import { isMastered } from '../../vocab/srs';
 import { resetOwnStats } from '../../karten/karten';
 import { getState, resetStats, useStore } from '../../vocab/store';
-import { answerKey } from '../../vocab/text';
+import { clearMistakes, mistakes } from '../../lernen/fehler';
+import { clearTalks } from '../../pruefung/muendlich';
+import { clearExams } from '../../pruefung/versuch';
+import { StreakGates } from '../parts/Serie';
 import { IconChevron, IconTrophy } from '../icons';
 import { Confirm, Screen, Segmented, num, plural } from '../kit';
 import { Avatar } from '../parts/Avatar';
 import { GoalMark } from '../parts/Lernziel';
 import { LevelRing } from '../parts/Level';
-import { back, go } from '../router';
+import { go } from '../router';
 import { SubjectTile } from '../symbole';
 
 /** So viele Läufe und Prüfungen sind zugeklappt zu sehen. */
@@ -28,7 +31,7 @@ const TOP = 5;
 
 const distance = (m: number) => (m >= 1000 ? `${(m / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km` : `${num(m)} m`);
 const day = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
-const percent = (x: number) => `${Math.round(x * 100)} %`;
+const percent = (x: number) => `${Math.round(x * 100)} %`;
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -307,7 +310,7 @@ function Exams() {
   if (!exams.length) return null;
   return (
     <>
-      <h2 class="section-title">Prüfungen</h2>
+      <h2 class="section-title">Tests im Runner</h2>
       <div class="group">
         {(all ? exams : exams.slice(0, 3)).map((e) => (
           <div class="row" key={e.at}>
@@ -346,16 +349,8 @@ export function Stats() {
     return { asked, mastered };
   }, [lists]);
 
-  const mistakes = useMemo(() => {
-    const m = new Map<string, { prompt: string; answer: string; n: number; last: number }>();
-    for (const r of profile.mistakes) {
-      const k = `${answerKey(r.prompt)}\u0000${answerKey(r.correctAnswer)}`;
-      const cur = m.get(k);
-      if (cur) cur.n++;
-      else m.set(k, { prompt: r.prompt, answer: r.correctAnswer, n: 1, last: r.at });
-    }
-    return [...m.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 12);
-  }, [profile.mistakes]);
+  const book = mistakes.use((b) => b.items);
+  const often = useMemo(() => [...book].filter((m) => !m.done).sort((a, b) => b.count - a.count || b.last - a.last).slice(0, 8), [book]);
 
   const answered = profile.correct + profile.wrong;
   const best = all ? profile.highscores : profile.highscores.slice(0, TOP);
@@ -367,7 +362,7 @@ export function Stats() {
   const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
 
   return (
-    <Screen title="Fortschritt" back={() => back({ name: 'home' })} backLabel="Start">
+    <Screen title="Fortschritt">
       <div class="level-card">
         <LevelRing xp={profile.xp} size={76} />
         <div class="level-text">
@@ -440,54 +435,67 @@ export function Stats() {
         <p class="section-note">Nach der ersten Runde stehen hier deine besten Läufe.</p>
       )}
 
+      <h2 class="section-title">Beste Serie</h2>
+      <div class="best-line">
+        <span>
+          <b>{num(profile.bestStreak)}</b> {profile.bestStreak === 1 ? 'Antwort' : 'Antworten'} in Folge
+          <small>Aus Runner und Quiz. Dein Rekord verfällt nicht.</small>
+        </span>
+        <StreakGates best={profile.bestStreak} />
+      </div>
+
       <h2 class="section-title">Spiele</h2>
       <div class="group">
         <Row label="Runden gespielt" value={num(profile.gamesPlayed)} />
         <Row label="Weitester Lauf" value={distance(profile.bestDistance)} />
         <Row label="Gesamtstrecke" value={distance(profile.totalDistance)} />
-        <Row label="Beste Serie" value={plural(profile.bestStreak, 'Antwort', 'Antworten')} />
         {words.asked > 0 && <Row label="Vokabeln sicher gelernt" value={`${num(words.mastered)} von ${num(words.asked)}`} />}
         {profile.bossWins > 0 && <Row label="Wächter besiegt" value={num(profile.bossWins)} />}
         {profile.chests > 0 && <Row label="Truhen geöffnet" value={num(profile.chests)} />}
         {profile.duels > 0 && <Row label="Duelle gespielt" value={num(profile.duels)} />}
         {TIME_CHOICES.map((t) => profile.bests[`zeit.${t}`] > 0 && <Row key={t} label={`Zeitrennen, ${t} Sekunden`} value={plural(profile.bests[`zeit.${t}`], 'Treffer', 'Treffer')} />)}
-        <Row label="Combo-Stufen" value={num(profile.combos)} />
+        <Row label="Serien-Meilensteine" value={num(profile.combos)} />
         <Row label="Power-ups eingesammelt" value={num(profile.powerups)} />
         <Row label="Vom Schild gerettet" value={`${num(profile.shieldSaves)}×`} />
         <Row label="Münzen gesammelt" value={num(profile.coinsCollected)} />
       </div>
 
       <h2 class="section-title">Häufige Fehler</h2>
-      {mistakes.length ? (
-        <ul class="answer-list mistakes">
-          {mistakes.map((m, i) => (
-            <li key={i}>
-              <span class="pair">
-                <span>
-                  {m.prompt} <span class="muted">=</span> {m.answer}
-                </span>
+      {often.length ? (
+        <div class="group">
+          {often.map((m) => (
+            <div class="row" key={m.key}>
+              <span class="row-main">
+                <span class="row-title">{m.prompt}</span>
+                <span class="row-sub">{m.answer}</span>
               </span>
-              <span class="row-value tabular">{m.n}×</span>
-            </li>
+              <span class="row-value tabular">{m.count}×</span>
+            </div>
           ))}
-        </ul>
+          <button class="row board-more" onClick={() => go({ name: 'mistakes' })}>
+            Zur Fehlerliste
+          </button>
+        </div>
       ) : (
-        <p class="section-note">Noch keine Fehler – oder noch nicht gespielt.</p>
+        <p class="section-note">Gerade keine offenen Fehler.</p>
       )}
 
-      <button class="btn btn-danger btn-block section-gap" onClick={() => setConfirm(true)} disabled={!profile.gamesPlayed && !answered}>
+      <button class="btn btn-danger btn-block section-gap" onClick={() => setConfirm(true)} disabled={!profile.gamesPlayed && !answered && !book.length}>
         Statistik zurücksetzen
       </button>
       <p class="section-note center">Level, Münzen, Figuren, Welten, Schätze, Trophäen und deine Inhalte bleiben erhalten.</p>
       <Confirm
         open={confirm}
         title="Statistik zurücksetzen?"
-        text="Rekorde, Bestenliste, Zähler, Prüfungen, Fehlerliste und der Lernstand aller Themen und Vokabeln werden gelöscht. Level, Münzen, Figuren, Welten, Schätze, Trophäen und deine Inhalte bleiben."
+        text="Rekorde, Bestenliste, Zähler, alle Prüfungen (auch mündliche und noch offene), die Fehlerliste und der Lernstand aller Themen und Vokabeln werden gelöscht. Level, Münzen, Figuren, Welten, Schätze, Trophäen und deine Inhalte bleiben."
         confirm="Zurücksetzen"
         danger
         onConfirm={() => {
           resetStats();
           resetOwnStats();
+          clearExams();
+          clearTalks();
+          clearMistakes();
         }}
         onClose={() => setConfirm(false)}
       />

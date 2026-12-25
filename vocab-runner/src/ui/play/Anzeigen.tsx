@@ -10,8 +10,8 @@ export interface Toast<T> {
   data: T;
 }
 
-/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 2, 1 ab 2, 2 ab 5, 3 ab 10, 4 (goldene Serie) ab 30 in Folge. */
-const comboLevel = (streak: number) => (streak >= 30 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 2 ? 1 : 0);
+/** Combo-Stufe für Farbe und Effekt der Anzeige: 0 unter 3, 1 ab 3, 2 ab 5, 3 ab 10, 4 (goldene Serie) ab 30 in Folge. */
+const comboLevel = (streak: number) => (streak >= 30 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0);
 
 /** Combo-Anzeige unten rechts: Flamme, Anzahl in Folge, Multiplikator und Weg bis zur nächsten Combo-Stufe. */
 export function Combo({ hud, lost, retry }: { hud: HudState; lost: Toast<number> | null; retry: boolean }) {
@@ -39,7 +39,7 @@ export function Combo({ hud, lost, retry }: { hud: HudState; lost: Toast<number>
   const streak = showLost ? lost!.data : hud.streak;
   const level = showLost ? 0 : comboLevel(streak);
   const pct = showLost ? 0 : ((streak - hud.comboPrev) / Math.max(1, hud.comboNext - hud.comboPrev)) * 100;
-  const label = showLost ? (retry ? 'Serie pausiert' : 'Serie zu Ende') : streak >= 2 ? 'Combo' : 'richtig';
+  const label = showLost ? (retry ? 'Serie pausiert' : 'Serie zu Ende') : streak >= 2 ? 'Serie' : 'richtig';
   return (
     <div class={`hud-combo level-${level}${showLost ? ' lost' : ''}`} key={showLost ? `lost-${lost!.id}` : 'combo'} aria-label={`${streak} richtig in Folge`}>
       <IconFlame class="combo-flame" />
@@ -54,7 +54,7 @@ export function Combo({ hud, lost, retry }: { hud: HudState; lost: Toast<number>
         <span class="combo-bar">
           <i style={`width:${pct.toFixed(1)}%`} />
         </span>
-        {!showLost && <span class="combo-next">{waiting ? `+${waiting} mit zweiter Chance` : `noch ${hud.comboNext - streak} bis Combo ${hud.comboNext}`}</span>}
+        {!showLost && <span class="combo-next">{waiting ? `+${waiting} mit zweiter Chance` : `noch ${hud.comboNext - streak} bis Stufe ${hud.comboNext}`}</span>}
         <FocusMeter focus={hud.focus} />
       </span>
     </div>

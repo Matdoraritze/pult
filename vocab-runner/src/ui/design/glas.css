@@ -1,4 +1,4 @@
-/* Glas: das Material der Oberfläche. Wird als letztes Stylesheet geladen und legt sich über die Grundbausteine.
+/* Glas: das Material der Oberfläche. Kommt nach den Grundbausteinen und legt sich über sie.
 
    Drei Tiefen: Kulisse (Licht der Spielwelt) → Glasflächen (Karten, Leisten) → Blätter (Dialoge).
    Echte Unschärfe gibt es nur dort, wo sich dahinter etwas bewegt: Startkarte, Leisten beim Scrollen, Blätter.
@@ -13,9 +13,9 @@
   z-index: 1;
   overflow: hidden;
   background:
-    radial-gradient(120% 80% at 12% 0%, #fbe3d6 0, rgba(251, 227, 214, 0) 60%),
-    radial-gradient(110% 80% at 100% 18%, #d9e9ee 0, rgba(217, 233, 238, 0) 62%),
-    linear-gradient(180deg, #eff1f5 0, #e6e9ef 100%);
+    radial-gradient(110% 80% at 100% 18%, #d6e8e8 0, rgba(214, 232, 232, 0) 62%),
+    radial-gradient(90% 70% at 0% 78%, #f4e9dc 0, rgba(244, 233, 220, 0) 64%),
+    linear-gradient(180deg, #eef3f1 0, #e5ecea 100%);
   opacity: 0;
   visibility: hidden;
   transform: scale(1.06);
@@ -55,9 +55,9 @@
 @media (prefers-color-scheme: dark) {
   .kulisse {
     background:
-      radial-gradient(120% 80% at 12% 0%, #3a261d 0, rgba(58, 38, 29, 0) 60%),
-      radial-gradient(110% 80% at 100% 18%, #14282c 0, rgba(20, 40, 44, 0) 62%),
-      linear-gradient(180deg, #12141b 0, #0b0d12 100%);
+      radial-gradient(120% 80% at 12% 0%, #1d3438 0, rgba(29, 52, 56, 0) 60%),
+      radial-gradient(110% 80% at 100% 70%, #2b2420 0, rgba(43, 36, 32, 0) 62%),
+      linear-gradient(180deg, #0e1d1f 0, #091315 100%);
   }
 
   .kulisse > i {
@@ -75,68 +75,31 @@
 /* ------------------------------------------------------------------ Seiten */
 
 .screen {
-  --bg: var(--glas-innen);
   --bg-elev: var(--glas);
   background: transparent;
+  /* den Seitenwechsel übernimmt passage.ts */
+  animation: none;
 }
 
-.large-title,
-.wordmark,
-.sheet-title,
-.section-title,
-.subject-title,
-.chars-info h2,
-.summary-title,
-.empty h3 {
-  font-family: var(--font-titel);
-}
-
-.large-title {
-  margin: 10px 0 8px;
-  font-size: clamp(33px, 9.6vw, 42px);
-  line-height: 1.02;
-  font-weight: 720;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
-
-.subtitle {
-  font-size: 16px;
-  line-height: 1.42;
-}
-
-.section-title {
-  margin: 34px 4px 10px;
-  font-size: 19px;
-  line-height: 1.2;
-  font-weight: 680;
-  letter-spacing: -0.02em;
-  text-transform: none;
-  color: var(--text);
-}
-
-.section-note {
-  margin: 10px 6px 0;
-  line-height: 1.42;
-}
-
-/* Alle Karten auf Seiten: Füllung aus den Tokens, dazu Schliff, Saum und Schatten */
-.screen :is(.group, .trophy-summary, .add-grid button, .add-grid label, .review-row, .notice, .stat-card, .tips, .raw-text, .mistakes, .material-hero, .mode, .subject, .score-card, .duel-answers, .level-card, .dev, .treasure, .flight div, .trip-progress, .trip-content, .learn-clock, .stamp-card, .arrival, .ideas button, .route-swap, .place),
-.home .notice {
-  box-shadow: var(--schliff), var(--saum), var(--shadow);
-}
-
-.screen :is(.group, .trophy-summary, .mistakes, .material-hero, .mode, .level-card, .dev, .score-card, .duel-answers, .trip-progress, .trip-content, .learn-clock, .stamp-card, .arrival) {
-  border-radius: 24px;
-}
-
-.group .row,
-.mistakes .row {
-  background: transparent;
+/* Die drei Spuren leuchten in der Kulisse, das Licht im Ton des Bereichs wird durchscheinend */
+.screen::before {
+  -webkit-mask-image: linear-gradient(#000 10%, transparent);
+  mask-image: linear-gradient(#000 10%, transparent);
+  opacity: 0.6;
 }
 
 .row {
-  min-height: 54px;
+  background: transparent;
+}
+
+.screen .group .row,
+.sheet .group .row {
+  background-color: transparent;
+}
+
+button.row:active,
+a.row:active {
+  background: var(--bg-fill);
 }
 
 @media (hover: hover) {
@@ -147,35 +110,42 @@
   }
 }
 
-.group button.row:active,
-.group a.row:active {
-  background: var(--bg-fill);
+.row-icon,
+.tile,
+.own-icon {
+  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.45), inset 0 -6px 12px -6px rgba(0, 0, 0, 0.22), 0 3px 8px -3px rgba(var(--ink-rgb), 0.35);
 }
 
-.row-icon,
+.own-icon,
 .lang-tag {
-  border-radius: 30%;
+  box-shadow: var(--schliff), var(--saum);
 }
 
-.row-icon,
-.tile {
-  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.45), inset 0 -6px 12px -6px rgba(0, 0, 0, 0.22), 0 3px 8px -3px rgba(20, 24, 40, 0.35);
+.own {
+  background: var(--glas-innen);
+}
+
+.screen .notice,
+.home .notice {
+  box-shadow: var(--schliff), var(--saum);
 }
 
 /* Auswahl: farbiger Ring statt Kante, dichteres Glas */
 .screen :is(.mode.on, .subject.on) {
   background: var(--glas-stark);
-  box-shadow: inset 0 0 0 2px var(--tile, var(--accent)), var(--shadow-lg);
 }
 
 /* ------------------------------------------------------------------ Leiste oben: schwebende Knöpfe, weicher Übergang */
 
 .nav {
   z-index: 6;
-  min-height: 48px;
   padding-top: calc(var(--safe-t) + 10px);
-  padding-bottom: 8px;
+}
+
+.nav,
+.nav.scrolled {
   background: none;
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -203,14 +173,12 @@
 }
 
 .nav-title {
-  font-family: var(--font-titel);
-  font-weight: 680;
-  letter-spacing: -0.02em;
   transform: translate(-50%, 6px);
   transition: opacity 0.24s, transform 0.32s var(--kommt);
 }
 
-.nav.scrolled .nav-title {
+.nav.scrolled .nav-title,
+.nav.plain .nav-title {
   transform: translate(-50%, 0);
 }
 
@@ -233,17 +201,9 @@
 
 .nav-btn {
   padding: 0 15px 0 9px;
-  border-radius: 999px;
   background: var(--glas-stark);
-  box-shadow: var(--schliff), var(--saum), var(--shadow);
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 560;
+  box-shadow: 0 0 0 1px var(--edge), var(--shadow);
   transition: transform var(--kurz) var(--ease), background var(--kurz);
-}
-
-.nav-btn svg {
-  color: var(--accent);
 }
 
 .nav-right .nav-btn {
@@ -255,12 +215,69 @@
 }
 
 .nav-btn:active {
-  opacity: 1;
+  background: var(--glas-stark);
   transform: scale(0.95);
+}
+
+@media (hover: hover) {
+  .nav-btn:hover {
+    background: var(--glas-stark);
+  }
 }
 
 .nav-btn:disabled {
   opacity: 0.45;
+}
+
+/* ------------------------------------------------------------------ Hauptnavigation: eine schwebende Scheibe mit Linse */
+
+.dock {
+  background: var(--glas-leiste);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  backdrop-filter: blur(22px) saturate(1.8);
+}
+
+.dock .dot {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+/* Die Linse im Torbogen wandert zum gewählten Bereich */
+.dock-linse {
+  position: absolute;
+  top: 6.5px;
+  left: calc(6px + (100% - 12px) * (var(--i) + 0.5) / 5 - 23px);
+  width: 46px;
+  height: 31px;
+  border-radius: 16px 16px 7px 7px;
+  background: linear-gradient(rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 70%) var(--orange);
+  box-shadow: var(--schliff-farbe), 0 6px 14px -6px var(--tone-deep);
+  transition: left 0.5s var(--feder), top 0.5s var(--feder);
+}
+
+.dock button {
+  z-index: 1;
+}
+
+.dock button[aria-current] .gate {
+  background: none;
+}
+
+@media (min-aspect-ratio: 5/4) {
+  /* fünf Zeilen zu 72 Punkten, mittig (design.css) */
+  .dock-linse {
+    top: calc(50% - 180px + 72px * var(--i) + 11px);
+    left: calc(50% - 23px);
+  }
+}
+
+@media (min-aspect-ratio: 5/4) and (max-height: 520px) {
+  .dock-linse {
+    display: none;
+  }
+
+  .dock button[aria-current] .gate {
+    background: var(--orange);
+  }
 }
 
 /* ------------------------------------------------------------------ Knöpfe */
@@ -270,217 +287,202 @@
   transition: transform var(--kurz) var(--ease), opacity var(--kurz), filter var(--kurz), box-shadow var(--kurz), background-color var(--kurz);
 }
 
-.btn-primary {
-  background: linear-gradient(180deg, #2b2f3a 0, #1a1d25 100%);
-  color: #fff;
-  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.3), inset -0.5px -1px 0 rgba(255, 255, 255, 0.1), 0 10px 22px -10px rgba(18, 20, 30, 0.55);
-}
-
-.btn-secondary {
-  background: var(--glas-innen);
-  box-shadow: var(--schliff), var(--saum), 0 4px 12px -6px rgba(28, 34, 54, 0.2);
-}
-
-.btn-destructive {
-  background: linear-gradient(180deg, #f2473c, #d3180c);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 0 0 0.5px rgba(255, 255, 255, 0.18), 0 8px 20px -8px rgba(200, 20, 10, 0.55);
-}
-
-/* Die Linse: Der eine Knopf, der losläuft. Nur er ist orange. */
-.btn-accent,
-.play-btn {
-  background: linear-gradient(180deg, #fb6733 0, #ee5220 100%);
-  color: #fff;
-  font-family: var(--font-titel);
-  font-size: 20px;
-  font-weight: 680;
-  letter-spacing: -0.015em;
-  box-shadow:
-    inset 0.5px 1.5px 0.5px rgba(255, 255, 255, 0.6),
-    inset -0.5px -1px 0.5px rgba(255, 220, 180, 0.55),
-    inset 0 0 18px rgba(255, 170, 110, 0.35),
-    0 14px 30px -12px rgba(232, 72, 26, 0.7);
-}
-
 .btn:active,
 .btn-row .btn:active {
   transform: scale(0.965);
   filter: brightness(0.96);
 }
 
+/* Die Linse: gewölbtes Glas im Ton des Bereichs */
+.btn-primary:not(:disabled),
+.btn-accent:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0, rgba(255, 255, 255, 0.04) 52%, rgba(0, 0, 0, 0.05) 100%) var(--tone);
+  box-shadow: var(--schliff-farbe), 0 14px 28px -13px var(--tone-deep);
+}
+
+.btn-primary:not(:disabled):active,
+.btn-accent:not(:disabled):active {
+  box-shadow: var(--schliff-farbe), 0 4px 10px -5px var(--tone-deep);
+}
+
+.btn-secondary,
+.start-bar .btn-row .btn-secondary,
+.desk-bar .btn-secondary {
+  background: var(--glas-stark);
+  box-shadow: 0 0 0 1px var(--edge), var(--shadow);
+}
+
+.sheet .btn-secondary {
+  background: var(--glas-innen);
+}
+
+/* Auf einer farbigen Fläche bleibt der helle Knopf hell */
+.resume .btn-primary:not(:disabled) {
+  background: #fff;
+  box-shadow: none;
+}
+
+.resume .btn-secondary {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: none;
+}
+
+.btn-destructive {
+  background: linear-gradient(180deg, #ee5a55, #cf2d33);
+  box-shadow: var(--schliff-farbe), 0 8px 20px -8px rgba(200, 20, 10, 0.55);
+}
+
 @media (hover: hover) {
   .btn:not(.btn-plain, .btn-danger):hover {
-    filter: brightness(1.05);
+    filter: brightness(1.04);
   }
 
-  .btn-plain:hover,
+  .btn-primary:not(:disabled):hover,
+  .btn-accent:not(:disabled):hover {
+    box-shadow: var(--schliff-farbe), 0 16px 30px -12px var(--tone-deep);
+  }
+
+  .btn-secondary:hover {
+    background: var(--glas-stark);
+  }
+
   .btn-danger:hover {
     background: var(--bg-fill);
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  .btn-primary:not(.btn-accent, .play-btn) {
-    background: linear-gradient(180deg, #fcfcfe 0, #dfe2e9 100%);
-    color: #14161c;
-    box-shadow: inset 0 1px 0 #fff, 0 10px 26px -12px rgba(0, 0, 0, 0.8);
-  }
+.icon-btn,
+.chip-btn {
+  background: var(--glas-innen);
+  box-shadow: var(--schliff), var(--saum), 0 3px 10px -5px rgba(var(--ink-rgb), 0.25);
 }
 
-.icon-btn,
-.chip-btn,
-.round-btn,
-.place-pill,
-.chip {
-  background: var(--glas-innen);
-  box-shadow: var(--schliff), var(--saum), 0 3px 10px -5px rgba(28, 34, 54, 0.25);
+.desk-top .icon-btn {
+  background: var(--glas-stark);
 }
 
 @media (hover: hover) {
   .icon-btn:hover,
-  .round-btn:hover,
-  .place-pill:hover,
   .chip-btn:hover {
     background: var(--glas-stark);
   }
 }
 
-:focus-visible {
-  outline: 2.5px solid var(--fokus);
-  outline-offset: 3px;
-}
-
-.field:focus-visible {
-  outline: none;
-}
-
 /* ------------------------------------------------------------------ Eingaben und Umschalter */
 
-.field {
-  border-radius: 15px;
-  background: var(--bg-fill);
-  box-shadow: var(--mulde);
-  transition: box-shadow 0.2s, background-color 0.2s;
-}
-
-.field:focus {
+.screen .field {
   background-color: var(--glas-innen);
-  box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft);
+  border-color: transparent;
+  box-shadow: var(--mulde), 0 0 0 1px var(--sep);
 }
 
-.segmented {
-  padding: 3px;
-  border-radius: 14px;
+.sheet .field {
+  background-color: var(--glas-innen);
+}
+
+.screen .field:focus,
+.sheet .field:focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 4px rgba(14, 106, 114, 0.16);
+}
+
+.segmented,
+.stepper,
+.toggles button,
+.switch {
   box-shadow: var(--mulde);
-}
-
-.segmented button {
-  min-height: 38px;
-  border-radius: 11px;
-  transition: background-color 0.2s var(--ease), box-shadow 0.2s;
 }
 
 .segmented button[aria-pressed='true'],
 .segmented button[aria-selected='true'] {
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 1px 0 #fff, 0 0 0 0.5px rgba(32, 38, 58, 0.1), 0 4px 10px -4px rgba(28, 34, 54, 0.35);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 0.5px rgba(var(--ink-rgb), 0.1), 0 4px 10px -4px rgba(var(--ink-rgb), 0.35);
 }
 
 @media (prefers-color-scheme: dark) {
   .segmented button[aria-pressed='true'],
   .segmented button[aria-selected='true'] {
-    background: rgba(255, 255, 255, 0.24);
+    background: rgba(196, 230, 230, 0.24);
     box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.35), 0 4px 10px -4px rgba(0, 0, 0, 0.6);
   }
 }
 
-.switch {
-  box-shadow: var(--mulde);
-}
-
-.switch[aria-checked='true'] {
-  background: linear-gradient(180deg, #2bb150, #3bd367);
-}
-
-.stepper {
-  border-radius: 14px;
-  box-shadow: var(--mulde);
-}
-
-.stepper button {
-  height: 40px;
-  border-radius: 14px;
-}
-
-.toggles button {
-  border-radius: 16px;
-  box-shadow: var(--mulde);
-}
-
 .toggles button[aria-pressed='true'] {
   background: var(--glas-innen);
-  box-shadow: var(--schliff), var(--saum), 0 3px 10px -5px rgba(28, 34, 54, 0.25);
+  box-shadow: var(--schliff), var(--saum), 0 3px 10px -5px rgba(var(--ink-rgb), 0.25);
 }
 
-.filter {
+.filter,
+.filters button {
   background: var(--glas);
   box-shadow: var(--schliff), var(--saum);
 }
 
-.filter[aria-pressed='true'] {
-  background: var(--primary);
-  color: var(--on-primary);
+.filter[aria-pressed='true'],
+.filters button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 /* ------------------------------------------------------------------ Leisten am unteren Rand */
 
 .start-bar,
+.start-bar.noted,
+.desk-bar,
 .sticky-bottom {
   background: none;
 }
 
 .start-bar::before,
+.desk-bar::before,
 .sticky-bottom::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(to top, var(--schleier) 40%, transparent);
+  background: linear-gradient(to top, var(--schleier) 74%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(1.6);
   backdrop-filter: blur(14px) saturate(1.6);
-  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
-  mask-image: linear-gradient(to top, #000 55%, transparent);
+  -webkit-mask-image: linear-gradient(to top, #000 80%, transparent);
+  mask-image: linear-gradient(to top, #000 80%, transparent);
   pointer-events: none;
 }
 
-.start-bar {
+.start-bar,
+.desk-bar {
   isolation: isolate;
 }
 
 /* ------------------------------------------------------------------ Blätter */
 
 .sheet-backdrop {
-  background: rgba(16, 18, 26, 0.34);
+  background: rgba(6, 20, 22, 0.36);
 }
 
 .sheet {
-  --bg: var(--glas-innen);
   --bg-elev: var(--glas-innen);
+  --pad-l: 20px;
+  --pad-r: 20px;
+  --pad-b: 20px;
   right: 8px;
   bottom: calc(var(--safe-b) * 0.6 + 8px);
   left: 8px;
   max-height: calc(100% - var(--safe-t) - var(--safe-b) * 0.6 - 24px);
-  padding: 8px 20px 20px;
-  border-radius: var(--r-xl);
+  border-radius: 34px;
   background: var(--glas-blatt);
   -webkit-backdrop-filter: blur(36px) saturate(1.8);
   backdrop-filter: blur(36px) saturate(1.8);
-  box-shadow: var(--schliff), var(--saum), var(--shadow-lg);
+  box-shadow: 0 0 0 1px var(--edge), var(--shadow-lg);
 }
 
-.sheet:focus-visible {
-  outline: none;
+@media (min-width: 700px) {
+  .sheet {
+    --pad-l: 28px;
+    --pad-r: 28px;
+    --pad-b: 28px;
+    bottom: auto;
+  }
 }
 
 @keyframes sheet-in {
@@ -489,25 +491,21 @@
   }
 }
 
-@media (min-width: 700px) {
-  .sheet {
-    bottom: auto;
-    border-radius: var(--r-xl);
-  }
-}
-
-.sheet-title {
-  font-size: 26px;
-  font-weight: 720;
-  letter-spacing: -0.03em;
-}
-
-.sheet :is(.group, .notice, .trip-line, .ghost-entry) {
-  border-radius: 20px;
+.sheet .group {
+  background: var(--glas-innen);
   box-shadow: var(--schliff), var(--saum);
 }
 
-/* Der feste Fuß der Auswertung ist eine eigene Scheibe über dem scrollenden Inhalt */
+.sheet :is(.notice, .trip-line, .ghost-entry) {
+  background: var(--glas-innen);
+  box-shadow: var(--schliff), var(--saum);
+}
+
+/* Feste Knopfreihen im Blatt: eigene dichte Scheibe über dem scrollenden Inhalt */
+.sheet-bar {
+  background: linear-gradient(transparent, var(--glas-blatt-dicht) 18px);
+}
+
 .summary > .btn-row:last-child {
   background: none;
 }
@@ -519,25 +517,34 @@
   background: linear-gradient(to top, var(--glas-blatt-dicht) 62%, transparent);
 }
 
-/* ------------------------------------------------------------------ Startseite: eine Scheibe vor der Spielwelt */
-
-.home-bottom {
-  padding: 0 calc(var(--safe-r) + 10px) calc(var(--safe-b) * 0.7 + 10px) calc(var(--safe-l) + 10px);
-}
+/* ------------------------------------------------------------------ Startseite: Scheiben vor der Spielwelt */
 
 .home-card,
 .chars-panel {
   /* --hinten: gemessene Helligkeit der Welt hinter der Scheibe. Je dunkler sie ist, desto dichter wird helles Glas. */
-  background: rgba(250, 251, 253, calc(0.88 - var(--hinten, 0.4) * 0.26));
+  --bg-elev: var(--glas-innen);
+  background: rgba(246, 250, 249, calc(0.9 - var(--hinten, 0.4) * 0.26));
   -webkit-backdrop-filter: blur(26px) saturate(1.7);
   backdrop-filter: blur(26px) saturate(1.7);
-  box-shadow: var(--schliff), var(--saum), var(--shadow-lg);
+}
+
+/* Der Rest der Startseite schiebt sich als zweite Scheibe über die Welt */
+.home-page {
+  --bg-elev: var(--glas);
+  background: linear-gradient(rgba(240, 245, 243, 0.8), rgba(240, 245, 243, 0.88) 420px);
+  -webkit-backdrop-filter: blur(30px) saturate(1.7);
+  backdrop-filter: blur(30px) saturate(1.7);
+  box-shadow: var(--schliff), 0 -18px 50px -20px rgba(var(--ink-rgb), 0.35);
 }
 
 @media (prefers-color-scheme: dark) {
   .home-card,
   .chars-panel {
-    background: rgba(18, 20, 27, calc(0.58 + var(--hinten, 0.4) * 0.3));
+    background: rgba(14, 29, 32, calc(0.58 + var(--hinten, 0.4) * 0.3));
+  }
+
+  .home-page {
+    background: linear-gradient(rgba(12, 25, 27, 0.8), rgba(12, 25, 27, 0.9) 420px);
   }
 }
 
@@ -553,8 +560,13 @@
 }
 
 .home-card,
+.home-page,
 .chars-panel {
   animation: scheibe-da 0.56s var(--kommt) backwards;
+}
+
+.home-page {
+  animation-delay: 0.05s;
 }
 
 @keyframes leiste-da {
@@ -572,37 +584,62 @@
 }
 
 @media (min-aspect-ratio: 5/4) {
-  @keyframes scheibe-da {
+  /* Eine hohe Scheibe am linken Rand. Als eigene Ebene, damit das Glas nichts anderes auf der Seite umrechnet. */
+  .home {
+    --bg-elev: var(--glas);
+    background: none;
+    box-shadow: none;
+  }
+
+  .home::before {
+    content: '';
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    width: clamp(calc(var(--rail) + 330px), 50vw, calc(var(--rail) + 620px));
+    border-radius: 0 36px 36px 0;
+    background: rgba(240, 245, 243, calc(0.9 - var(--hinten, 0.4) * 0.22));
+    -webkit-backdrop-filter: blur(30px) saturate(1.7);
+    backdrop-filter: blur(30px) saturate(1.7);
+    box-shadow: inset -1px 1px 0 rgba(255, 255, 255, 0.8), 30px 0 80px -30px rgba(var(--ink-rgb), 0.5);
+    animation: scheibe-seite 0.56s var(--kommt) backwards;
+  }
+
+  .home-card,
+  .home-page {
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .home-card {
+    background: var(--glas-innen);
+  }
+
+  .home-page {
+    box-shadow: none;
+  }
+
+  @keyframes scheibe-seite {
     from {
       opacity: 0;
-      transform: translateX(-34px) scale(0.98);
+      transform: translateX(-34px);
     }
   }
 
-  .home-bottom {
-    width: calc(clamp(320px, 38vw, 500px) + var(--safe-l) + clamp(20px, 6vw, 96px));
-    padding: calc(var(--safe-t) + 12px) clamp(10px, 3vw, 48px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + clamp(10px, 3vw, 48px));
+  @keyframes scheibe-da {
+    from {
+      opacity: 0;
+      transform: translateX(-22px);
+    }
   }
 }
 
-.home-card {
-  --bg-elev: var(--glas-innen);
-  padding: 18px 16px 12px;
-  border-radius: 36px;
-}
-
-.wordmark {
-  font-weight: 760;
-  letter-spacing: -0.05em;
-}
-
-.home-head {
-  padding: 0 4px;
-}
-
-.choice {
-  border-radius: 24px;
-  box-shadow: var(--schliff), var(--saum);
+@media (min-aspect-ratio: 5/4) and (prefers-color-scheme: dark) {
+  .home::before {
+    background: rgba(12, 25, 27, calc(0.62 + var(--hinten, 0.4) * 0.28));
+    box-shadow: inset -1px 1px 0 rgba(255, 255, 255, 0.14), 30px 0 80px -30px rgba(0, 0, 0, 0.7);
+  }
 }
 
 @media (hover: hover) {
@@ -612,40 +649,80 @@
 }
 
 /* Über der bewegten Welt: feste Dichte statt Unschärfe, die Marken sind klein */
-.level-pill,
-.pill-stat,
-.round-btn.light,
-.chars-top h1,
-.chars-top .round-btn {
+.home :is(.round-btn, .level-btn, .place-pill),
+.chars-top :is(h1, .round-btn, .pill-stat) {
   background: rgba(255, 255, 255, 0.84);
-  box-shadow: inset 0.5px 1px 0 #fff, 0 0 0 0.5px rgba(32, 38, 58, 0.08), 0 6px 18px -6px rgba(20, 24, 40, 0.3);
-}
-
-.pill-stat,
-.level-pill {
-  font-family: var(--font-titel);
 }
 
 @media (prefers-color-scheme: dark) {
-  .level-pill,
-  .pill-stat,
-  .round-btn.light,
-  .chars-top h1,
-  .chars-top .round-btn {
-    background: rgba(24, 27, 36, 0.8);
-    color: #f4f5f7;
-    box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.3), 0 6px 18px -6px rgba(0, 0, 0, 0.6);
+  .home :is(.round-btn, .level-btn, .place-pill),
+  .chars-top :is(h1, .round-btn, .pill-stat) {
+    background: rgba(18, 38, 41, 0.82);
   }
+}
+
+/* ------------------------------------------------------------------ Bereichskarten: farbiges Glas */
+
+.area {
+  box-shadow: var(--schliff-farbe), 0 18px 34px -22px var(--tone-deep);
+}
+
+.area::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(130% 60% at 12% -12%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 68%);
+  pointer-events: none;
+}
+
+.area.low {
+  box-shadow: var(--schliff), var(--saum), 0 12px 26px -18px var(--tone-deep);
+}
+
+@media (hover: hover) {
+  .area:hover {
+    box-shadow: var(--schliff-farbe), 0 26px 40px -22px var(--tone-deep);
+  }
+
+  .area.low:hover {
+    box-shadow: var(--schliff), var(--saum), 0 20px 32px -20px var(--tone-deep);
+  }
+
+  .area:hover .art-sink {
+    transform: translateY(4px);
+  }
+}
+
+.art-sink {
+  transition: transform 0.5s var(--ease);
+}
+
+.resume {
+  box-shadow: var(--schliff-farbe), 0 16px 30px -20px var(--tone-deep);
+}
+
+/* ------------------------------------------------------------------ Sammlung */
+
+.collect-shelf {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.collect-trophy {
+  display: block;
+  width: 48px;
 }
 
 /* ------------------------------------------------------------------ Figuren */
 
 .chars-panel {
-  --bg-elev: var(--glas-innen);
   width: min(calc(100% - 20px), 560px);
   margin-bottom: calc(var(--safe-b) * 0.7 + 10px);
   padding-bottom: 16px;
-  border-radius: var(--r-xl);
+  border-radius: 34px;
+  box-shadow: 0 0 0 1px var(--edge), var(--shadow-lg);
 }
 
 .char-card {
@@ -657,27 +734,22 @@
   box-shadow: inset 0 0 0 2px var(--text);
 }
 
-.char-lock {
-  color: var(--on-primary);
-}
-
 .char-lock,
-.char-active,
-.nav-dot {
+.char-active {
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
 }
 
 @media (prefers-color-scheme: dark) {
   .char-lock,
   .char-active,
-  .nav-dot {
-    box-shadow: 0 0 0 2px #262a35;
+  .dock .dot {
+    box-shadow: 0 0 0 2px #1b3437;
   }
 }
 
 /* ------------------------------------------------------------------ Im Lauf: Glaskanten ohne Unschärfe, die Bildrate geht vor */
 
-.hud-pill,
+.hud-pill:not(.boosted, .doubled),
 .hud-combo,
 .power-chip,
 .think,
@@ -688,46 +760,35 @@
 
 .qcard {
   border-radius: 26px;
-  box-shadow: inset 0.5px 1px 0 #fff, 0 0 0 0.5px rgba(32, 38, 58, 0.08), 0 16px 40px -12px rgba(10, 14, 26, 0.4);
+  box-shadow: inset 0.5px 1px 0 #fff, 0 0 0 0.5px rgba(var(--ink-rgb), 0.08), 0 16px 40px -12px rgba(var(--ink-rgb), 0.4);
 }
 
 .ach-toast {
   border-radius: 24px;
-  box-shadow: inset 0.5px 1px 0 #fff, 0 0 0 0.5px rgba(32, 38, 58, 0.08), 0 16px 40px -12px rgba(10, 14, 26, 0.45);
-}
-
-.hud-pill,
-.combo-count,
-.float-score,
-.finish-call {
-  font-family: var(--font-titel);
+  box-shadow: inset 0.5px 1px 0 #fff, 0 0 0 0.5px rgba(var(--ink-rgb), 0.08), 0 16px 40px -12px rgba(var(--ink-rgb), 0.45);
 }
 
 /* ------------------------------------------------------------------ Kleinteile */
 
 .toast {
-  padding: 13px 18px;
   border-radius: 22px;
-  background: rgba(28, 31, 41, 0.9);
-  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), var(--shadow-lg);
+  background: rgba(var(--ink-rgb), 0.92);
+  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 28px 64px -18px rgba(var(--ink-rgb), 0.5);
 }
 
 /* Verbindungslinien und Ringe, die sonst die Seitenfarbe nachahmen */
 .stop-dot {
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 0 0 5px var(--glas-stark), 0 8px 20px -6px rgba(20, 24, 40, 0.45);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 0 0 5px var(--glas-stark), 0 8px 20px -6px rgba(var(--ink-rgb), 0.45);
 }
 
 .stop-check {
   box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.9);
 }
 
-.stop-lock {
-  background: var(--bg-elev);
-}
-
 .world-card,
-.chapter-card {
-  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 0.5px rgba(255, 255, 255, 0.25), 0 12px 28px -12px rgba(20, 24, 40, 0.5);
+.chapter-card,
+.collect-figure {
+  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 0.5px rgba(255, 255, 255, 0.25), 0 14px 30px -14px rgba(var(--ink-rgb), 0.5);
 }
 
 .dev-grid i {
@@ -741,14 +802,12 @@
 /* ------------------------------------------------------------------ Lichtpunkt unter dem Zeiger (glanz.ts) */
 
 @media (hover: hover) and (pointer: fine) {
-  .glanz-an :is(.kachel, .choice-row, .subject, .mode, .stapel, .char-card, .group button.row):hover {
+  .glanz-an :is(.kachel, .choice-row, .subject, .mode, .stapel, .char-card, .collect-shelf, .standing, .group button.row):hover {
     background-image: radial-gradient(180px circle at var(--gx, 50%) var(--gy, 0%), var(--glanz), transparent 72%);
   }
 
-  .glanz-an .btn-primary:hover,
-  .glanz-an .btn-accent:hover,
-  .glanz-an .play-btn:hover {
-    --licht: radial-gradient(110px circle at var(--gx, 50%) var(--gy, 0%), rgba(255, 255, 255, 0.32), transparent 72%);
+  .glanz-an .area:hover::after {
+    background: radial-gradient(220px circle at var(--gx, 50%) var(--gy, 0%), rgba(255, 255, 255, 0.26), transparent 72%);
   }
 
   .glanz-an .btn-primary:hover::after,
@@ -757,7 +816,7 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: var(--licht);
+    background: radial-gradient(110px circle at var(--gx, 50%) var(--gy, 0%), rgba(255, 255, 255, 0.32), transparent 72%);
     pointer-events: none;
   }
 }
@@ -765,13 +824,14 @@
 /* ------------------------------------------------------------------ Leichtes Glas: ohne Unschärfe, dafür dichter */
 
 :root[data-glas='leicht'] {
-  --glas: rgba(255, 255, 255, 0.72);
-  --glas-stark: rgba(255, 255, 255, 0.92);
+  --glas: rgba(255, 255, 255, 0.76);
+  --glas-stark: rgba(255, 255, 255, 0.93);
   --glas-blatt: var(--glas-blatt-dicht);
-  --schleier: rgba(240, 242, 246, 0.95);
+  --glas-leiste: #fafcfb;
+  --schleier: rgba(237, 242, 240, 0.97);
 }
 
-:root[data-glas='leicht'] :is(.home-card, .chars-panel, .sheet, .nav::before, .start-bar::before, .sticky-bottom::before) {
+:root[data-glas='leicht'] :is(.home-card, .home-page, .chars-panel, .sheet, .dock) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -782,47 +842,71 @@
 
 :root[data-glas='leicht'] .nav::before,
 :root[data-glas='leicht'] .start-bar::before,
-:root[data-glas='leicht'] .sticky-bottom::before {
+:root[data-glas='leicht'] .desk-bar::before,
+:root[data-glas='leicht'] .sticky-bottom::before,
+:root[data-glas='leicht'] .home-top::before,
+:root[data-glas='leicht'] .home::before {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-:root[data-glas='leicht'] :is(.home-card, .chars-panel) {
-  background: rgba(247, 248, 251, 0.95);
+:root[data-glas='leicht'] :is(.home-card, .home-page, .chars-panel) {
+  background: rgba(244, 248, 247, 0.96);
+}
+
+@media (min-aspect-ratio: 5/4) {
+  :root[data-glas='leicht'] .home::before {
+    background: rgba(241, 246, 244, 0.97);
+  }
+
+  :root[data-glas='leicht'] .home-card {
+    background: var(--glas);
+  }
+
+  :root[data-glas='leicht'] .home-page {
+    background: none;
+  }
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-glas='leicht'] {
-    --glas: rgba(255, 255, 255, 0.095);
-    --glas-stark: rgba(58, 63, 78, 0.94);
-    --schleier: rgba(14, 16, 22, 0.94);
+    --glas: rgba(190, 226, 226, 0.1);
+    --glas-stark: rgba(45, 72, 76, 0.94);
+    --glas-leiste: #14282b;
+    --schleier: rgba(11, 23, 25, 0.97);
   }
 
-  :root[data-glas='leicht'] :is(.home-card, .chars-panel) {
-    background: rgba(21, 24, 32, 0.95);
+  :root[data-glas='leicht'] :is(.home-card, .home-page, .chars-panel) {
+    background: rgba(15, 31, 34, 0.96);
   }
 }
 
-/* Browser ohne backdrop-filter bekommen dieselben dichten Flächen, auch wenn das Skript nichts gesetzt hat */
+@media (min-aspect-ratio: 5/4) and (prefers-color-scheme: dark) {
+  :root[data-glas='leicht'] .home::before {
+    background: rgba(13, 27, 29, 0.97);
+  }
+
+  :root[data-glas='leicht'] .home-card {
+    background: var(--glas);
+  }
+
+  :root[data-glas='leicht'] .home-page {
+    background: none;
+  }
+}
+
+/* Browser ohne backdrop-filter bekommen dichte Flächen auch dann, wenn das Skript nichts gesetzt hat */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
     --glas-blatt: var(--glas-blatt-dicht);
-    --schleier: rgba(240, 242, 246, 0.95);
-  }
-
-  .home-card,
-  .chars-panel {
-    background: rgba(247, 248, 251, 0.95);
+    --glas-leiste: rgba(250, 252, 251, 0.97);
+    --schleier: rgba(237, 242, 240, 0.95);
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --schleier: rgba(14, 16, 22, 0.94);
-    }
-
-    .home-card,
-    .chars-panel {
-      background: rgba(21, 24, 32, 0.95);
+      --glas-leiste: rgba(20, 40, 43, 0.97);
+      --schleier: rgba(11, 23, 25, 0.94);
     }
   }
 }
@@ -832,17 +916,21 @@
     --glas: rgba(255, 255, 255, 0.94);
     --glas-innen: rgba(255, 255, 255, 0.94);
     --glas-blatt: var(--glas-blatt-dicht);
-    --text-2: #3b3f48;
-    --sep: rgba(38, 44, 62, 0.4);
-    --saum: 0 0 0 1px rgba(32, 38, 58, 0.45);
+    --glas-leiste: #fff;
+    --text-2: #33484b;
+    --sep: rgba(var(--ink-rgb), 0.4);
+    --edge: rgba(var(--ink-rgb), 0.45);
+    --saum: 0 0 0 1px rgba(var(--ink-rgb), 0.45);
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --glas: #242833;
-      --glas-innen: #2c313d;
-      --text-2: #d8dbe1;
+      --glas: #1b3336;
+      --glas-innen: #21393d;
+      --glas-leiste: #14282b;
+      --text-2: #d3dfdf;
       --sep: rgba(255, 255, 255, 0.4);
+      --edge: rgba(255, 255, 255, 0.4);
       --saum: 0 0 0 1px rgba(255, 255, 255, 0.45);
     }
   }

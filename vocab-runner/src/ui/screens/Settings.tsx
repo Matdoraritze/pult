@@ -7,11 +7,14 @@ import type { QualityName } from '../../game/view/quality';
 import { lang } from '../../vocab/languages';
 import { activeList, backupBeforeUpdate, damagedData, dismissDamage, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
 import type { Direction, GlassChoice, Graphics, MotionChoice, Settings as Values, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
+import { BONUS, MILESTONES, STREAK_SHOWS } from '../../lernen/serie';
+import { gradeKey } from '../../pruefung/schluessel';
 import { useCalm } from '../bewegung';
 import { saveFile } from '../datei';
-import { IconClock, IconDownload, IconInfo, IconSound, IconSoundLow, IconUpload } from '../icons';
+import { IconChevron, IconClock, IconDownload, IconInfo, IconSound, IconSoundLow, IconUpload } from '../icons';
 import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
-import { back } from '../router';
+import { KeySheet, percentText } from '../parts/Schluessel';
+import { backTo } from '../router';
 
 declare const __APP_VERSION__: string;
 
@@ -38,7 +41,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
   };
 
   return (
-    <Screen title="Einstellungen" back={() => back({ name: 'home' })} backLabel="Start">
+    <Screen title="Einstellungen" back={() => backTo({ name: 'home' }, { name: 'collection' }, { name: 'stats' }, { name: 'exams' }, { name: 'learn' })} backLabel="Zurück">
       <h2 class="section-title">Fragen</h2>
       <div class="group">
         <div class="row">
@@ -63,6 +66,8 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         </div>
       </div>
       <p class="section-note">Gefragt wird das Wort oben im Bild, die drei möglichen Antworten stehen auf den Toren.</p>
+
+      <LearnSettings settings={settings} />
 
       <h2 class="section-title">Spiel</h2>
       <div class="group">
@@ -234,7 +239,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         <OldData />
       </div>
       <p class="section-note">
-        Alles bleibt in diesem Browser – kein Konto, kein Server. In der Sicherung stecken Listen, Material, Lernkarten, Mindmaps, Fortschritt, Ghosts und Lernreisen. Damit ziehst du auch auf ein anderes Gerät um. Importieren ergänzt nur und löscht nichts.
+        Alles bleibt in diesem Browser – kein Konto, kein Server. In der Sicherung stecken Listen, Material, Lernkarten, Mindmaps, Fortschritt, Fehlerliste, Prüfungen, Notenschlüssel, Ghosts und Lernreisen. Damit ziehst du auch auf ein anderes Gerät um. Importieren ergänzt nur und löscht nichts.
       </p>
 
       <h2 class="section-title">Über</h2>
@@ -246,12 +251,49 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         <a class="row" href="ocr/LIZENZEN.txt" target="_blank" rel="noopener">
           <span class="row-main">
             <span class="row-title">Lizenzen</span>
-            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, meshoptimizer, Preact, Inter, Bricolage Grotesque, CSTR VCTK Corpus (Stimme), Natural Earth (Weltkarte)</span>
+            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, meshoptimizer, Preact, Inter, Gabarito, CSTR VCTK Corpus (Stimme), Natural Earth (Weltkarte)</span>
           </span>
         </a>
       </div>
       <p class="section-note">Die Texterkennung stammt aus dem Projekt Handschrift und läuft vollständig auf dem Gerät.</p>
     </Screen>
+  );
+}
+
+/** Antwortserie und Notenschlüssel: gilt für Runner, Quiz und Prüfungen gemeinsam */
+function LearnSettings({ settings }: { settings: Values }) {
+  const key = gradeKey.use((k) => k);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <h2 class="section-title">Serie und Noten</h2>
+      <div class="group">
+        <div class="row row-stack">
+          <span class="row-title">Serien feiern</span>
+          <Segmented<Values['streak']> label="Serien feiern" value={settings.streak} onChange={(v) => updateSettings({ streak: v })} options={[...STREAK_SHOWS]} />
+        </div>
+        <label class="row" for="set-streak-sound">
+          <span class="row-main">
+            <span class="row-title">Töne zur Serie</span>
+            <span class="row-sub wrap">Im Quiz und bei Meilensteinen im Lauf</span>
+          </span>
+          <Switch id="set-streak-sound" label="Töne zur Serie" checked={settings.sound && settings.streakSound} disabled={!settings.sound} onChange={(v) => updateSettings({ streakSound: v })} />
+        </label>
+        <button class="row" onClick={() => setOpen(true)}>
+          <span class="row-main">
+            <span class="row-title">Notenschlüssel</span>
+            <span class="row-sub wrap">
+              {key.name}, 1 ab {percentText(key.from[0])} %, 4 ab {percentText(key.from[3])} %
+            </span>
+          </span>
+          <IconChevron />
+        </button>
+      </div>
+      <p class="section-note">
+        Meilensteine sind {MILESTONES.slice(0, -1).join(', ')} und {MILESTONES[MILESTONES.length - 1]} richtige Antworten in Folge. Im Quiz bringt eine Serie bis zu {BONUS[BONUS.length - 1].percent} % mehr Punkte, ob gefeiert oder nicht. Eine falsche Antwort beendet sie, sonst nichts.
+      </p>
+      <KeySheet open={open} onClose={() => setOpen(false)} />
+    </>
   );
 }
 
@@ -418,7 +460,7 @@ function OcrSection() {
                 : state === 'cached'
                   ? 'Bereit – funktioniert auch offline'
                   : state === 'loading'
-                    ? `Wird geladen … ${pct} %`
+                    ? `Wird geladen … ${pct} %`
                     : state === 'error'
                       ? 'Laden fehlgeschlagen – bitte Verbindung prüfen'
                       : `Wird beim ersten Foto geladen (einmalig ca. ${LOCAL_OCR_MB} MB)`}

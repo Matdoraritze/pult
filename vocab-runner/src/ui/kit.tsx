@@ -33,7 +33,7 @@ export function Screen(props: {
       <div class="screen-inner">
         <nav class={`nav${scrolled || !large ? ' scrolled' : ''}`}>
           {props.back ? (
-            <button class="nav-btn" onClick={props.back} aria-label={`Zurück zu ${props.backLabel ?? 'vorher'}`}>
+            <button class="nav-btn" onClick={props.back} aria-label={props.backLabel && props.backLabel !== 'Zurück' ? `Zurück zu ${props.backLabel}` : 'Zurück'}>
               <IconBack />
               <span>{props.backLabel ?? 'Zurück'}</span>
             </button>
@@ -246,7 +246,7 @@ export function Slider(props: { value: number; onChange: (v: number) => void; on
         disabled={props.disabled}
         style={`--v:${pct}%`}
         aria-label={props.label}
-        aria-valuetext={`${pct} %`}
+        aria-valuetext={`${pct} %`}
         onInput={(e) => props.onChange(read(e))}
         onChange={(e) => props.onDone?.(read(e))}
       />

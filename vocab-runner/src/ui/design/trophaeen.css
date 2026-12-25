@@ -7,12 +7,13 @@
   --text-2: #bccdd2;
   --text-3: #8fa8af;
   --sep: rgba(255, 255, 255, 0.12);
-  --primary: #f6f3ec;
-  --on-primary: #0b2833;
-  --accent-ink: #ffa98a;
+  --tone: #f6f3ec;
+  --tone-ink: #ffd878;
+  --accent: #ffa98a;
   --gold-ink: #ffd878;
   --green-ink: #7fe3a4;
-  --fokus: #9fd0ff;
+  --focus: #9fd0ff;
+  --edge: rgba(0, 0, 0, 0.18);
   --glas: rgba(150, 215, 225, 0.1);
   --glas-innen: rgba(150, 215, 225, 0.1);
   --glas-stark: rgba(16, 58, 72, 0.72);
@@ -23,7 +24,7 @@
   --bg-fill-strong: rgba(170, 225, 235, 0.24);
   --schliff: inset 0.5px 1px 0 rgba(255, 244, 224, 0.26), inset -0.5px -1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
   --saum: 0 0 0 0.5px rgba(0, 0, 0, 0.35);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 32px -14px rgba(0, 0, 0, 0.6);
+  --shadow: var(--schliff), 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 32px -14px rgba(0, 0, 0, 0.6);
   color: var(--text);
 }
 
@@ -38,6 +39,11 @@
   .screen.saal {
     --raum: clamp(400px, min(max(54vw, 540px), 88vh), 700px);
   }
+}
+
+/* Die drei Spuren und der Ton der Seite gehören nicht an diese Wand */
+.screen.saal::before {
+  display: none;
 }
 
 /* Ohne Unschärfe müssen die Flächen dicht sein */
@@ -277,7 +283,7 @@
 
 .podium-text h2 {
   margin: 0;
-  font-family: var(--font-titel);
+  font-family: var(--display);
   font-size: 27px;
   font-weight: 720;
   letter-spacing: -0.025em;
@@ -347,7 +353,7 @@
 }
 
 .saal-tafel {
-  border-radius: var(--r-l);
+  border-radius: 26px;
   background: linear-gradient(160deg, rgba(170, 225, 235, 0.13), rgba(170, 225, 235, 0.07));
   box-shadow: var(--schliff), var(--saum), var(--shadow);
 }
@@ -461,7 +467,7 @@
   min-height: 44px;
   font: inherit;
   font-weight: 620;
-  color: var(--accent-ink);
+  color: var(--tone-ink);
 }
 
 /* ---------------------------------------------------------------- Regale */
@@ -651,7 +657,7 @@
 
 .saal-best h3 {
   margin: 0 0 4px;
-  font-family: var(--font-titel);
+  font-family: var(--display);
   font-size: 18px;
   font-weight: 680;
   letter-spacing: -0.015em;
@@ -681,7 +687,7 @@
 .saal-best dd {
   flex: none;
   margin: 0;
-  font-family: var(--font-titel);
+  font-family: var(--display);
   font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

@@ -83,6 +83,34 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 Ein Duell über einen Link braucht keinen Server: Fragen, Strecke und Ergebnis stecken im Link selbst. Deshalb läuft man
 nacheinander, nicht gleichzeitig.
 
+### Prüfen und Üben ohne Laufen
+
+Alle drei Bereiche nutzen denselben Lernstoff wie der Runner: die fertigen Fächer, eigene Vokabellisten und eigenes Material.
+Gibt der Stoff nicht genug her, wird die Runde kürzer. Erfunden wird nichts.
+
+- **Prüfungsmodus:** 5 bis 20 Aufgaben mit einer oder mehreren richtigen Antworten, Zuordnungen, Lückentexten, Kurzantworten und
+  offenen Fragen, mit Zeitlimit oder ohne.
+  - Vor dem Start lässt sich jede Aufgabe ansehen, ändern, tauschen oder streichen.
+  - Während der Prüfung: Übersicht, Merker, vor und zurück. Lösungen gibt es erst nach der Abgabe. Die Zeit läuft nur, solange die
+    Prüfung offen ist. Antworten bleiben beim Neuladen und Unterbrechen erhalten.
+  - Auswertung mit Punkten, Prozent, Note, Ergebnis je Thema und Erklärungen. Offene Fragen schätzt man selbst ein.
+  - **Notenschlüssel:** Einen für ganz Deutschland gültigen gibt es nicht. Die drei Vorschläge heißen deshalb Beispiele, jede
+    Grenze lässt sich verschieben. Jede Prüfung merkt sich den Schlüssel, mit dem sie geschrieben wurde.
+  - Ein neuer Versuch ist eine neue Prüfung. Das erste Ergebnis bleibt, wie es war.
+- **Mündliche Prüfung:** offene Fragen in drei Stufen. Du antwortest schriftlich oder gesprochen und vergleichst dich danach mit
+  einer Musterantwort aus dem Material. Die App zeigt, welche Schlüsselbegriffe vorkamen, und bewertet sonst nichts: Ob die
+  Antwort sicher, teilweise sicher oder noch unsicher war, sagst du selbst.
+  - **Spracheingabe** ist freiwillig und nutzt die Erkennung des Browsers. Viele Browser schicken die Aufnahme dafür an ihren
+    Hersteller. Das steht vor dem ersten Mal da, ohne Zustimmung startet nichts. Fehlt die Erkennung, geht alles schriftlich.
+- **Quiz:** zehn Fragen in Ruhe, mit Antwortserie und Erklärung nach jeder Antwort.
+- **Antwortserie:** Ab 3 richtigen Antworten in Folge gibt es im Quiz 10 % Bonuspunkte, ab 5 sind es 20 %, ab 10 30 %, ab 15 40 % und
+  ab 20 höchstens 50 %. Der Bonus steht immer einzeln da. Eine falsche Antwort beendet die Serie, die beste bleibt gespeichert.
+  Pausen kosten nichts. Effekte und Töne lassen sich in den Einstellungen abschalten, die Punkte ändern sich dadurch nicht.
+- **Erklärungen nach Fehlern:** warum die Lösung stimmt, was es mit der eigenen Wahl auf sich hat, eine Merkhilfe und, wo möglich,
+  eine einfachere Fassung. Alles stammt aus dem vorhandenen Stoff. Reicht er nicht, steht das da.
+- **Fehlerliste:** sammelt Falsches aus Runner, Quiz und Prüfungen. Eine Frage kommt nach und nach wieder und gilt als gelernt, wenn
+  sie an drei verschiedenen Tagen richtig war. Einträge lassen sich ansehen, gezielt üben und entfernen.
+
 ### Spiel
 
 - **Steuerung:** Wischen oder Pfeiltasten (auch WASD und Leertaste) für Spurwechsel, Springen und Rutschen.
@@ -118,14 +146,14 @@ nacheinander, nicht gleichzeitig.
   | Turbo | die Figur rennt schneller, und Punkte zählen doppelt | 12 s |
   | Hammer | zerschlägt türkise Kisten und Krüge, darin stecken Münzen | 12 s |
 
-- **Fokus-Modus:** Fünf richtige Antworten füllen die Leiste in der Combo-Anzeige. Dann ist die Bahn 18 Sekunden lang frei
+- **Fokus-Modus:** Fünf richtige Antworten füllen die Leiste in der Serienanzeige. Dann ist die Bahn 18 Sekunden lang frei
   von Hindernissen, und Punkte zählen doppelt. Eine falsche Antwort kostet ein Feld, eine genutzte zweite Chance bringt
   zwei.
-- **Combos:** Bonus nach 2, 5, 10 und 15 richtigen Antworten in Folge, danach nach jeweils 5 weiteren.
+- **Serien:** Bonus nach 3, 5, 10 und 15 richtigen Antworten in Folge, danach nach jeweils 5 weiteren.
 
   | In Folge | Was passiert | Punkte | Münzen |
   | --- | --- | --- | --- |
-  | 2 | Combo gestartet | 150 | 3 |
+  | 3 | kurzer Glanz, die Zahl erscheint | 150 | 3 |
   | 5 | Lichtwelle über die Strecke | 600 | 10 |
   | 10 | Zeitlupe, goldene Zahl | 1.500 | 25 |
   | 15 | Goldregen: Münzen auf allen Spuren | 2.000 | 40 |
@@ -159,7 +187,7 @@ nacheinander, nicht gleichzeitig.
 
 ### Lernreise
 
-Der Globus auf der Startseite macht aus Lernzeit einen Flug. Man wählt Start und Ziel aus 367 Städten oder tippt auf die
+Die Lernreise unter **Sammlung** macht aus Lernzeit einen Flug. Man wählt Start und Ziel aus 367 Städten oder tippt auf die
 Karte und legt die Lernzeit fest. Vorgeschlagen wird die echte Flugzeit.
 
 - Jede Runde zählt mit ihrer Dauer. Wer ohne Spiel lernt, benutzt die Lernuhr auf derselben Seite.
@@ -220,7 +248,7 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 - **Geldbeutel:** In der Auswertung fliegen die Münzen der Runde hinein, und die Zahl zählt mit. Darunter steht, was gesammelt
   und was Belohnung war.
 - **Statistik:** Entwicklung über Tage, Wochen und die letzten Runden, richtig und falsch je Fach, Lernziele je Thema,
-  schwierige Themen, Prüfungen mit Note, häufige Fehler und die zehn besten Läufe. Jedes Thema lässt sich von dort direkt
+  schwierige Themen, Tests im Runner mit Note, beste Serie, häufige Fehler und die zehn besten Läufe. Jedes Thema lässt sich von dort direkt
   üben.
 - **Ohne Druck:** keine Tagesserien, keine Zufallsbelohnungen, nichts läuft ab, keine Push-Nachrichten. Nach etwa 20 Minuten
   am Stück gibt es einen Hinweis auf eine Pause. Die Begründungen mit Quellen stehen in [docs/LERNDESIGN.md](docs/LERNDESIGN.md).
@@ -252,8 +280,8 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 - Alles wird lokal im Browser gespeichert, in IndexedDB oder ersatzweise in localStorage. Spielstände aus
   früheren Versionen werden übernommen.
 - Hochgeladene Seiten verlassen das Gerät nicht. Gespeichert werden nur der erkannte Text und die Fragen.
-- Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren. Lernkarten, Mindmaps, Ghosts und
-  Lernreisen sind dabei.
+- Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren. Lernkarten, Mindmaps, Ghosts,
+  Lernreisen, Fehlerliste, Prüfungen und Notenschlüssel sind dabei.
 - Vor dem ersten Start einer neuen Fassung des Speichers wird der alte Stand aufgehoben. Er lässt sich unter
   **Einstellungen → Daten** herunterladen.
 - Beschädigte Einträge werden beiseitegelegt, nicht gelöscht. Der Rest lädt normal, und die Startseite sagt Bescheid.
@@ -288,7 +316,9 @@ npm run test:e2e -- --teil=welt   # nur ein Teil davon
 Der Browser-Test spielt die App wirklich durch:
 
 - Steuerung, Fragen und Tore (richtig und falsch), Kollision, Pause und Auswertung
-- Power-ups, Schild, Combos, zweite Chance, Fokus-Modus, Zeitlupe, Figuren, Laufspuren, Erfolge und Bestenliste
+- Prüfungsmodus mit und ohne Zeitlimit, Notenschlüssel, mündliche Prüfung schriftlich und mit nachgestellter Spracherkennung,
+  Quiz mit Serie, Erklärungen und Fehlerliste, jeweils auch nach dem Neuladen
+- Power-ups, Schild, Serien, zweite Chance, Fokus-Modus, Zeitlupe, Figuren, Laufspuren, Erfolge und Bestenliste
 - Tunnel hinein und hinaus Bild für Bild, in niedrigster und höchster Grafikstufe
 - Alle Fächer und Spielmodi bis zur Auswertung, Überlegungszeit, Duell am selben Gerät und über einen Link
 - Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Abdeckung, Fragen ändern, Test zusammenstellen, damit spielen, auch
@@ -343,6 +373,7 @@ Inhalt von `dist/` hochzuladen.
 | `src/lernen/` | Fächer, Themen und Aufgaben, Auswahl nach Lernstand, eigenes Material: Text → Gliederung und Lerninhalte (`gliederung.ts`, `inhalte.ts`) → Fragen (`fragen.ts`, `formen.ts`, `ablenker.ts`) → Prüfung und Abdeckung (`guete.ts`, `abdeckung.ts`) → Test (`test.ts`) |
 | `src/karten/` | Lernkarten: Stapel aus vorhandenen Inhalten, eigene Stapel, Durchgang |
 | `src/mindmap/` | Mindmaps: Text → Baum, Anordnung, Zeichnung, Bild und PDF, Karten und Fragen aus Knoten |
+| `src/pruefung/` | Prüfungsmodus und mündliche Prüfung: Aufgaben (`aufgaben.ts`, `offen.ts`, `vorrat.ts`), Ablauf (`versuch.ts`, `muendlich.ts`), Notenschlüssel (`schluessel.ts`) |
 | `src/modi/` | Spielmodi: Regeln je Runde (`plan.ts`), Prüfung, Duell, Abenteuer, Schätze, Welten, Ghosts |
 | `src/reise/` | Lernreise: Orte, Länder, Fortschritt (`reise.ts`), Globus und Karte (`weltbild.ts`), Kartendaten (`daten/`) |
 | `src/timer/` | Eiswürfel-Timer: Zeitrechnung (`timer.ts`) und das schmelzende Eis (`eis.ts`) |
@@ -364,7 +395,7 @@ Inhalt von `dist/` hochzuladen.
 - PP-OCRv6 (PaddleOCR): Apache-2.0
 - tesseract.js und Tesseract: Apache-2.0
 - PDF.js: Apache-2.0
-- Schriften Inter und Bricolage Grotesque: SIL OFL 1.1
+- Schriften Inter und Gabarito: SIL OFL 1.1
 - Weltkarte: Natural Earth, gemeinfrei
 - Eingebaute Stimme: erzeugt mit Piper aus einer Stimme auf Grundlage des CSTR VCTK Corpus (Yamagishi, Veaux, MacDonald),
   CC BY 4.0, einzelne Wörter mit der gemeinfreien Stimme „cori“, siehe [stimme/README.md](stimme/README.md)

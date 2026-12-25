@@ -10,8 +10,8 @@ export interface Pixels {
 }
 
 /** Bereich, in dem die Helligkeit (0–1) liegt, wie viel Farbe bleibt und wie stark die gemeinsame Farbe einfließt (fade: zusätzlich in den Schatten) */
-export const LIGHT = { lo: 0.86, hi: 0.97, chroma: 0.8, max: 0.11, grade: [0.945, 0.95, 0.975], amount: 0.22, fade: 0 };
-export const DARK = { lo: 0.07, hi: 0.32, chroma: 1.1, max: 0.17, grade: [0.075, 0.105, 0.195], amount: 0.34, fade: 0.5 };
+export const LIGHT = { lo: 0.86, hi: 0.97, chroma: 0.75, max: 0.1, grade: [0.905, 0.95, 0.945], amount: 0.46, fade: 0 };
+export const DARK = { lo: 0.07, hi: 0.32, chroma: 0.9, max: 0.14, grade: [0.045, 0.115, 0.125], amount: 0.5, fade: 0.36 };
 
 const luma = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
 
@@ -62,7 +62,7 @@ export function tint(p: Pixels, dark: boolean): Pixels {
     const most = Math.max(...d.map(Math.abs));
     // Farbe begrenzen und nie über den Rand hinausschieben: Sonst kippt der Farbton
     const k = Math.min(1, range.max / (most || 1), ...d.map((v) => (v > 0 ? (1 - y) / v : v < 0 ? y / -v : 1)));
-    // Eine Spur gemeinsamer Farbe (kühles Weiß bzw. Tinte), damit jede Welt zur Oberfläche passt
+    // Eine Spur gemeinsamer Farbe (Pflasterlicht bzw. Petrol), damit jede Welt zur Oberfläche passt
     const mix = range.amount + range.fade * (1 - t);
     for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(((y + d[c] * k) * (1 - mix) + range.grade[c] * mix) * 255);
     out[i * 4 + 3] = 255;

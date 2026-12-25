@@ -1,7 +1,7 @@
 // Verbindet Lernkarten mit Speicher und Oberfläche: Stapel aus Listen, Material und Themen zusammenstellen, einschätzen.
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { loadTasks } from '../../lernen/faecher';
-import type { TaskSource } from '../../lernen/typen';
+import { SUBJECTS, loadTasks, topicById } from '../../lernen/faecher';
+import type { SubjectId, TaskSource } from '../../lernen/typen';
 import {
   TOPIC_SUBJECTS,
   cardBook,
@@ -10,6 +10,7 @@ import {
   materialDeck,
   ownDeck,
   parseDeckId,
+  progressOfSession,
   rateOwn,
   rateStats,
   topicDeck,
@@ -108,6 +109,42 @@ function statsNow(deck: Deck, id: string): WordStats | undefined {
 function put(deck: Deck, id: string, stats: WordStats | undefined) {
   if (deck.kind === 'eigen') rateOwn(deck.ref, id, stats);
   else setKnown(deck.kind === 'liste' ? { listId: deck.ref, id } : { id }, stats);
+}
+
+/** Angefangener Durchgang: Name und Stand, ohne dafür die Karten aller Fächer zu laden */
+export interface OpenRound {
+  id: string;
+  name: string;
+  subject: SubjectId;
+  done: number;
+  total: number;
+}
+
+/** Der zuletzt angefangene Durchgang (Startseite) */
+export function useOpenRound(): OpenRound | null {
+  const lists = useStore((s) => s.lists);
+  const materials = useStore((s) => s.materials);
+  const { use, own } = cardBook.use((b) => b);
+  return useMemo(() => {
+    const open = Object.entries(use)
+      .filter(([, u]) => u.session)
+      .sort((a, b) => b[1].at - a[1].at);
+    for (const [id, u] of open) {
+      const at = parseDeckId(id);
+      const what =
+        at?.kind === 'liste'
+          ? lists.find((l) => l.id === at.ref) && { name: lists.find((l) => l.id === at.ref)!.name, subject: 'vokabeln' as const }
+          : at?.kind === 'material'
+            ? materials.find((m) => m.id === at.ref)
+            : at?.kind === 'eigen'
+              ? own.find((d) => d.id === at.ref)
+              : at && topicById(at.ref) && { name: topicById(at.ref)!.name, subject: SUBJECTS.find((s) => s.topics.some((t) => t.id === at.ref))!.id };
+      if (!what) continue; // Stapel gibt es nicht mehr
+      const { done, total } = progressOfSession(u.session!);
+      return { id, name: what.name, subject: what.subject, done, total };
+    }
+    return null;
+  }, [use, own, lists, materials]);
 }
 
 export { deckId };

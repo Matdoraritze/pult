@@ -36,7 +36,7 @@ function node(ctx: CanvasRenderingContext2D, b: Box) {
   const x = b.x - b.w / 2;
   const y = b.y - b.h / 2;
   roundedRect(ctx, x, y, b.w, b.h, b.depth === 0 ? 30 : b.depth === 1 ? 18 : 13);
-  ctx.fillStyle = b.depth === 0 ? '#1b1e26' : b.depth === 1 ? hex : mixWhite(hex, 0.1);
+  ctx.fillStyle = b.depth === 0 ? '#10282b' : b.depth === 1 ? hex : mixWhite(hex, 0.1);
   ctx.fill();
   if (b.depth > 1) {
     ctx.strokeStyle = mixWhite(hex, 0.45);
@@ -47,7 +47,7 @@ function node(ctx: CanvasRenderingContext2D, b: Box) {
   ctx.textBaseline = 'middle';
   let top = y + s.padY;
   ctx.font = FONT(s.text);
-  ctx.fillStyle = b.depth < 2 ? '#ffffff' : '#16181d';
+  ctx.fillStyle = b.depth < 2 ? '#ffffff' : '#10282b';
   for (const l of b.lines) {
     ctx.fillText(l, b.x, top + s.text.line / 2 + 0.5);
     top += s.text.line;

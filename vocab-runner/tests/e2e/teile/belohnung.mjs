@@ -1,4 +1,4 @@
-// Handy: Power-ups, Schild, Combos, Kollision, Auswertung, Erfolge und Bestenliste.
+// Handy: Power-ups, Schild, Serien, Kollision, Auswertung, Erfolge und Bestenliste.
 import { PHONE, assert, check, drop, focus, hurry, info, shot, shotSettled, stored, until, wall, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
@@ -75,13 +75,13 @@ export default async function ({ browser, BASE }) {
     assert(after.power.shield === 0, 'Schild nicht verbraucht');
   });
 
-  await check('Combo: Bonus ab 2 richtigen, eine falsche Antwort unterbricht nur bis zur zweiten Chance', async () => {
+  await check('Serie: Bonus ab 3 richtigen, eine falsche Antwort unterbricht nur bis zur zweiten Chance', async () => {
     // Die erste Frage ohne Zeichnen vorspulen: In Software-Grafik dauern zwei Tore sonst über eine Minute
     await page.evaluate(async () => {
       const e = window.__engine;
       e.autopilot = 'correct';
       window.__draw(false);
-      for (let i = 0; e.sim.streak < 1 && i < 60 * 90; i++) {
+      for (let i = 0; e.sim.streak < 2 && i < 60 * 120; i++) {
         e.frame(1 / 60);
         if (i % 60 === 59) await new Promise((ok) => setTimeout(ok)); // Oberfläche mitlaufen lassen
       }
@@ -90,10 +90,10 @@ export default async function ({ browser, BASE }) {
     const banner = page.locator('.combo-banner');
     await banner.waitFor({ timeout: 90000 });
     const text = (await banner.textContent()).replace(/\s+/g, ' ').trim();
-    await shot(page, '15-combo');
-    assert(/Combo (gestartet|5|10).*\+\d+.*Punkte.*\+\d+ Münzen/.test(text), `Combo-Anzeige: ${text}`);
+    await shot(page, '15-serie');
+    assert(/^(3|5|10) in Folge.*\+[\d.]+.*Punkte.*\+\d+ Münzen/.test(text), `Anzeige der Serie: ${text}`);
     const d = await info(page);
-    assert(d.streak >= 2 && d.combos >= 1, `Serie ${d.streak}, Combos ${d.combos}`);
+    assert(d.streak >= 3 && d.combos >= 1, `Serie ${d.streak}, Meilensteine ${d.combos}`);
     // Falsch antworten, aber nicht bei einer Frage, die selbst schon eine zweite Chance ist
     await page.evaluate(() => {
       const e = window.__engine;
@@ -106,13 +106,13 @@ export default async function ({ browser, BASE }) {
     });
     const e = await info(page);
     assert(e.streak === 0, `Serie nach falscher Antwort: ${e.streak}`);
-    assert(e.bestStreak >= 2, 'beste Serie verloren');
+    assert(e.bestStreak >= 3, 'beste Serie verloren');
     // Die Karte sagt, was richtig gewesen wäre und dass die Frage wiederkommt; die Serie wartet so lange
     const card = page.locator('.qcard.bad');
     await card.waitFor({ timeout: 8000 });
     assert(/Kommt gleich noch einmal/.test(await card.textContent()), 'kein Hinweis auf die zweite Chance');
     const lost = await page.evaluate(() => window.__engine.sim.saved);
-    assert(lost >= 2, `gemerkte Serie: ${lost}`);
+    assert(lost >= 3, `gemerkte Serie: ${lost}`);
     await shot(page, '15b-falsch');
     await quick(async () => {
       await page.locator('.q-again').waitFor({ timeout: 90000 });
@@ -255,9 +255,15 @@ export default async function ({ browser, BASE }) {
     runScore = Number((await page.locator('.summary-score').textContent()).replace(/\D/g, ''));
     assert(runScore > 0, 'keine Punkte in der Auswertung');
     assert((await page.locator('.answer-list li').count()) >= 4, 'Antwortliste unvollständig');
+    // Falsch beantwortete Fragen: Erklärung in der Auswertung, Eintrag in der Fehlerliste
+    await page.locator('.answer-list .explain').first().waitFor({ timeout: 5000 });
+    const share = await page.locator('.answer-list .explain').first().evaluate((el) => el.offsetWidth / el.closest('.answer-list').offsetWidth);
+    assert(share > 0.75, `Erklärung in schmaler Spalte: ${Math.round(share * 100)} % der Breite`);
+    const missed = (await stored(page, 'fehlerliste')).data.items;
+    assert(missed.length >= 1 && missed.every((m) => m.from === 'lauf'), `Fehlerliste nach dem Lauf: ${missed.length}`);
     const rewards = (await page.locator('.reward-list').allTextContents()).join(' ');
     for (const part of ['umgelernt', 'Fokus-Modus', 'Lernziel']) assert(rewards.includes(part), `„${part}“ fehlt unter „Dein Lernen“`);
-    for (const name of ['Combo-Bonus', 'Dreierserie', 'Aufgeladen', 'Werkzeugkasten', 'Gerade noch', 'Ganz bei der Sache']) assert(rewards.includes(name), `Belohnung „${name}“ fehlt`);
+    for (const name of ['Serienbonus', 'Dreierserie', 'Aufgeladen', 'Werkzeugkasten', 'Gerade noch', 'Ganz bei der Sache']) assert(rewards.includes(name), `Belohnung „${name}“ fehlt`);
     await page.getByRole('button', { name: 'Fertig' }).click();
     await page.waitForSelector('.play-btn', { timeout: 5000 });
     const rec = await page.getByRole('button', { name: /^Spielmodus: Freier Lauf/ }).locator('.row-sub').textContent();
@@ -266,6 +272,7 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Trophäenraum: Neues wird gezeigt, Regale stimmen, nach Neuladen noch da', async () => {
+    await page.getByRole('navigation', { name: 'Bereiche' }).getByRole('button', { name: /^Sammlung/ }).click();
     const label = await page.getByRole('button', { name: /^Trophäen/ }).getAttribute('aria-label');
     const n = Number(label.match(/(\d+) von/)?.[1]);
     assert(n >= 4, `nur ${n} Trophäen`);

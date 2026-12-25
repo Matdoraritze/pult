@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
@@ -13,35 +14,46 @@ const FIRST_FIGURE = 'juna';
  * Die Modelle der Texterkennung (ocr/…) sind nicht dabei – sie haben einen eigenen, geprüften Speicher.
  */
 function serviceWorker(): Plugin {
+  let shell: string[] = [];
   return {
     name: 'vocab-runner-sw',
     apply: 'build',
-    generateBundle(_opts, bundle) {
-      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
-      const figure = (f: string) => {
-        const b = bundle[f];
-        return b.type === 'asset' ? b.originalFileNames.map((n) => /figuren\/([a-z]+)\./.exec(n)?.[1]).find(Boolean) : undefined;
-      };
-      const later = files.filter((f) => (figure(f) ?? FIRST_FIGURE) !== FIRST_FIGURE);
-      if (!later.length) this.error('Service Worker: Figuren nicht erkannt');
-      // PDF.js (über 1 MB) kommt erst auf das Gerät, wenn jemand eine PDF-Datei öffnet
-      const pdf = files.filter((f) => /\/pdf[.-]/.test(f) && f.endsWith('.js'));
-      if (!pdf.length) this.error('Service Worker: PDF.js nicht erkannt');
-      later.push(...pdf);
-      // Ebenso die eingebaute Stimme: Verzeichnis und Pakete kommen mit dem Hörmodus
-      const voice = files.filter((f) => {
-        const b = bundle[f];
-        return b.type === 'asset' ? b.originalFileNames.some((n) => n.includes('stimme/')) : b.facadeModuleId?.includes('stimme/dateien');
-      });
-      if (voice.length < 2) this.error('Service Worker: Stimme nicht erkannt');
-      later.push(...voice);
-      const shell = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg', ...files.filter((f) => !later.includes(f))];
-      const version = `${pkg.version}-${Date.now().toString(36)}`;
-      const source = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')
-        .replace('__SW_VERSION__', version)
-        .replace('__SW_FILES__', JSON.stringify(shell))
-        .replace('__SW_LATER__', JSON.stringify(later));
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+    generateBundle: {
+      // Erst ganz am Schluss: Vite nimmt leere Hüllen von Stildateien noch aus dem Bündel. Stünde eine davon in der Liste,
+      // schlüge die Einrichtung des Service Workers fehl, und die App liefe nicht ohne Netz.
+      order: 'post',
+      handler(_opts, bundle) {
+        const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+        const figure = (f: string) => {
+          const b = bundle[f];
+          return b.type === 'asset' ? b.originalFileNames.map((n) => /figuren\/([a-z]+)\./.exec(n)?.[1]).find(Boolean) : undefined;
+        };
+        const later = files.filter((f) => (figure(f) ?? FIRST_FIGURE) !== FIRST_FIGURE);
+        if (!later.length) this.error('Service Worker: Figuren nicht erkannt');
+        // PDF.js (über 1 MB) kommt erst auf das Gerät, wenn jemand eine PDF-Datei öffnet
+        const pdf = files.filter((f) => /\/pdf[.-]/.test(f) && f.endsWith('.js'));
+        if (!pdf.length) this.error('Service Worker: PDF.js nicht erkannt');
+        later.push(...pdf);
+        // Ebenso die eingebaute Stimme: Verzeichnis und Pakete kommen mit dem Hörmodus
+        const voice = files.filter((f) => {
+          const b = bundle[f];
+          return b.type === 'asset' ? b.originalFileNames.some((n) => n.includes('stimme/')) : b.facadeModuleId?.includes('stimme/dateien');
+        });
+        if (voice.length < 2) this.error('Service Worker: Stimme nicht erkannt');
+        later.push(...voice);
+        shell = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg', ...files.filter((f) => !later.includes(f))];
+        const version = `${pkg.version}-${Date.now().toString(36)}`;
+        const source = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')
+          .replace('__SW_VERSION__', version)
+          .replace('__SW_FILES__', JSON.stringify(shell))
+          .replace('__SW_LATER__', JSON.stringify(later));
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+      },
+    },
+    // Zur Sicherheit am fertigen Ergebnis: Jede Datei der Liste muss es geben
+    writeBundle(opts) {
+      const missing = shell.filter((f) => f !== './' && !existsSync(join(opts.dir!, f)));
+      if (missing.length) this.error(`Service Worker: Diese Dateien fehlen im Build: ${missing.join(', ')}`);
     },
   };
 }

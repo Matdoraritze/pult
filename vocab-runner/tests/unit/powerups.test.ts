@@ -164,11 +164,11 @@ describe('Power-ups', () => {
 });
 
 describe('Combos', () => {
-  it('Stufen bei 2, 5, 10 und 15, danach alle 5', () => {
+  it('Stufen bei 3, 5, 10 und 15, danach alle 5', () => {
     const at = Array.from({ length: 31 }, (_, i) => i).filter((n) => comboBonus(n));
-    expect(at).toEqual([2, 5, 10, 15, 20, 25, 30]);
-    expect([2, 5, 10, 15].map((n) => comboBonus(n)!.level)).toEqual([1, 2, 3, 4]);
-    for (const [a, b] of [[2, 5], [5, 10], [10, 15]]) expect(comboBonus(b)!.points).toBeGreaterThan(comboBonus(a)!.points);
+    expect(at).toEqual([3, 5, 10, 15, 20, 25, 30]);
+    expect([3, 5, 10, 15].map((n) => comboBonus(n)!.level)).toEqual([1, 2, 3, 4]);
+    for (const [a, b] of [[3, 5], [5, 10], [10, 15]]) expect(comboBonus(b)!.points).toBeGreaterThan(comboBonus(a)!.points);
   });
 
   it('Fortschrittsanzeige liegt immer zwischen zwei Stufen', () => {
@@ -176,7 +176,7 @@ describe('Combos', () => {
       expect(prevComboAt(n), `${n}`).toBeLessThanOrEqual(n);
       expect(nextComboAt(n), `${n}`).toBeGreaterThan(n);
       expect(comboBonus(nextComboAt(n)), `${n}`).not.toBeNull();
-      if (n >= 2) expect(comboBonus(prevComboAt(n)), `${n}`).not.toBeNull();
+      if (n >= 3) expect(comboBonus(prevComboAt(n)), `${n}`).not.toBeNull();
     }
   });
 
@@ -197,10 +197,10 @@ describe('Combos', () => {
       }
     };
     until(() => sim.correct === 5);
-    expect(bonuses).toEqual([2, 5]);
+    expect(bonuses).toEqual([3, 5]);
     expect(sim.streak).toBe(5);
     expect(sim.combos).toBe(2);
-    expect(sim.comboCoins).toBe(comboBonus(2)!.coins + comboBonus(5)!.coins);
+    expect(sim.comboCoins).toBe(comboBonus(3)!.coins + comboBonus(5)!.coins);
     expect(sim.multiplier).toBeGreaterThan(1);
 
     lane = 0; // jetzt absichtlich falsch
@@ -213,7 +213,7 @@ describe('Combos', () => {
     lane = 1;
     until(() => sim.correct === 8);
     expect(sim.streak).toBe(3);
-    expect(bonuses).toEqual([2, 5, 2]);
+    expect(bonuses).toEqual([3, 5, 3]);
 
     // eine einzelne richtige Antwort ist noch keine Serie und meldet keinen Verlust
     lane = 0;

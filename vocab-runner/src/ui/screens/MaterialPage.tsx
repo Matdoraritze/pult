@@ -173,7 +173,7 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
           <TopicList a={a} cards={m.cards} onPick={setTopic} />
         </>
       )}
-      <nav class="home-kacheln material-wege" aria-label="Ohne Spiel lernen">
+      <nav class="wege material-wege" aria-label="Ohne Spiel lernen">
         <button class="kachel" onClick={() => go({ name: 'deck', id: deckId('material', m.id) })}>
           <IconCards />
           <span>

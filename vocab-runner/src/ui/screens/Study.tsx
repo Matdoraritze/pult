@@ -120,7 +120,7 @@ export function Study({ id }: { id: string }) {
   const leave = () => back(parent);
   if (!deck)
     return (
-      <Screen title="Lernkarten" back={() => back({ name: 'cards' })} backLabel="Karten">
+      <Screen title="Lernkarten" back={() => back({ name: 'cards' })} backLabel="Karten" class="tone-karten">
         {deck === undefined ? (
           <div class="empty" role="status">
             <p>Karten werden geholt …</p>
@@ -141,7 +141,7 @@ export function Study({ id }: { id: string }) {
     <Screen
       title={deck.name}
       large={false}
-      class="lernseite"
+      class="tone-karten lernseite"
       back={leave}
       backLabel="Stapel"
       right={

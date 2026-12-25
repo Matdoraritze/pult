@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
     <title>Vocab Runner – Lernen im Laufen</title>
     <meta name="description" content="Lernen in einem Endless Runner: Lauf durch das Tor mit der richtigen Antwort. Vokabeln, Mathe, Chemie, Bio, Geografie und Fragen aus deinen eigenen Seiten – alles bleibt in deinem Browser." />
-    <meta name="theme-color" content="#eceef2" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0d0f14" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#edf2f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1719" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -19,16 +19,16 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <style>
       /* sofort sichtbar, bevor CSS und Skript geladen sind */
-      html, body { margin: 0; height: 100%; background: #eceef2; }
-      #boot { position: fixed; inset: 0; z-index: 90; display: grid; align-content: end; justify-items: center; padding: 0 20px max(9vh, 28px); color: #14161b; font: 600 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; transition: opacity .3s; }
+      html, body { margin: 0; height: 100%; background: #edf2f0; }
+      #boot { position: fixed; inset: 0; z-index: 90; display: grid; align-content: end; justify-items: center; padding: 0 20px max(9vh, 28px); color: #10282b; font: 600 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; transition: opacity .3s; }
       #boot.out { opacity: 0; pointer-events: none; }
       /* Startet es schnell, blitzt nichts auf: Der Text erscheint erst nach einem Moment */
-      #boot > div { max-width: 340px; padding: 14px 22px; border-radius: 26px; background: rgba(250, 251, 253, .86); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 10px 34px rgba(20, 24, 40, .2); text-align: center; animation: boot-da .35s .3s both; }
+      #boot > div { max-width: 340px; padding: 14px 22px; border-radius: 26px; background: rgba(246, 250, 248, .88); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 10px 34px rgba(16, 40, 43, .22); text-align: center; animation: boot-da .35s .3s both; }
       @keyframes boot-da { from { opacity: 0; transform: translateY(8px); } }
       #boot p { margin: 0; line-height: 1.4; }
-      #boot button { margin: 12px 0 2px; min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px; background: #14161b; color: #fff; font: inherit; }
+      #boot button { margin: 12px 0 2px; min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px; background: #ff6a3d; color: #10282b; font: inherit; }
       #boot [hidden] { display: none; }
-      @media (prefers-color-scheme: dark) { html, body { background: #0d0f14; } #boot { color: #f3f4f7; } #boot > div { background: rgba(22, 24, 32, .88); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 10px 34px rgba(0, 0, 0, .5); } #boot button { background: #f3f4f7; color: #14161b; } }
+      @media (prefers-color-scheme: dark) { html, body { background: #0b1719; } #boot { color: #eaf2f0; } #boot > div { background: rgba(18, 38, 41, .9); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 10px 34px rgba(0, 0, 0, .5); } }
 
       /* Startwelt: eine Straße der gewählten Spielwelt von der Seite, davor läuft die eigene Figur (Bilder: grafik/ladewelt.mjs).
          Dieselbe Szene bleibt hinter der Startseite stehen, bis die 3D-Welt da ist (src/ui/parts/Ladebild.tsx).

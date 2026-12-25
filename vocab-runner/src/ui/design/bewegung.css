@@ -20,10 +20,24 @@
 }
 
 /* Ein verblassendes Abbild sieht nicht mehr, was hinter ihm liegt: statt Unschärfe die dichte Fläche */
-.abgang :is(.home-card, .chars-panel) {
+.abgang :is(.home-card, .home-page, .chars-panel) {
   background: var(--glas-blatt-dicht);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .abgang.home {
+    background: var(--glas-blatt-dicht);
+  }
+
+  .abgang.home::before {
+    display: none;
+  }
+
+  .abgang .home-page {
+    background: none;
+  }
 }
 
 /* ------------------------------------------------------------------ Lauf: Anzeigen kommen vom Rand herein */

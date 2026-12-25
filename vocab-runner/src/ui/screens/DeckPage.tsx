@@ -61,7 +61,7 @@ export function DeckPage({ id }: { id: string }) {
 
   if (!deck)
     return (
-      <Screen title={deck === undefined ? 'Stapel' : 'Stapel nicht gefunden'} back={() => back({ name: 'cards' })} backLabel="Karten">
+      <Screen title={deck === undefined ? 'Stapel' : 'Stapel nicht gefunden'} back={() => back({ name: 'cards' })} backLabel="Karten" class="tone-karten">
         <div class="empty" role="status">
           <p>{deck === undefined ? 'Karten werden geholt …' : 'Vielleicht wurde er gelöscht.'}</p>
         </div>
@@ -114,6 +114,7 @@ export function DeckPage({ id }: { id: string }) {
           </button>
         ) : undefined
       }
+      class="tone-karten"
     >
       <div class="stapel-kopf">
         <SubjectTile id={deck.subject} size={44} />

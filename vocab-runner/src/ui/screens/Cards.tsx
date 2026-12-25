@@ -9,7 +9,7 @@ import { IconPlus, IconSearch } from '../icons';
 import { Screen, Segmented, Sheet, num } from '../kit';
 import { useDecks } from '../karten/daten';
 import { DeckTile, StatusBar, cardCount } from '../karten/Teile';
-import { back, go } from '../router';
+import { backTo, go } from '../router';
 import { SubjectTile } from '../symbole';
 
 export function Cards() {
@@ -33,14 +33,15 @@ export function Cards() {
   return (
     <Screen
       title="Lernkarten"
-      back={() => back({ name: 'home' })}
-      backLabel="Start"
+      back={() => backTo({ name: 'learn' }, { name: 'home' })}
+      backLabel="Zurück"
       right={
         <button class="nav-btn" onClick={() => setAdding(true)} aria-label="Neuer Stapel">
           <IconPlus />
           <span>Neu</span>
         </button>
       }
+      class="tone-karten"
     >
       <p class="subtitle">Umdrehen, ehrlich einschätzen, weiter. {hard ? `${cardCount(hard)} ${hard === 1 ? 'braucht' : 'brauchen'} gerade Übung.` : 'Deine Listen und Themen liegen schon bereit.'}</p>
 

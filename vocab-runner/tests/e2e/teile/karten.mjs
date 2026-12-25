@@ -17,7 +17,7 @@ export default async function ({ browser, BASE }) {
 
   await check('Startseite → Lernkarten: Stapel öffnen, Karte dreht sich, Bewertung bringt die nächste', async () => {
     await page.goto(BASE);
-    await page.locator('.home-kacheln .kachel').first().click();
+    await page.locator('.home .area.tone-karten').click();
     await page.locator('.stapel').first().waitFor();
     await fits(page, 'Übersicht', '#app');
     await page.locator('.stapel').first().click();

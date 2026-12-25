@@ -1,7 +1,10 @@
 // Startwelt vor der 3D-Welt, Seitenwechsel ohne Lücke und Blockade, reduzierte Bewegung, Ersatz ohne Unschärfe, alle Größen.
 import { PHONE, assert, check, cutText, focus, shotSettled, sleep, until, watch } from '../lib.mjs';
 
-const ROUTES = ['', '#/lernen', '#/karten', '#/mindmaps', '#/mindmaps/neu', '#/erfolge', '#/figuren', '#/statistik', '#/einstellungen', '#/modi', '#/listen'];
+const ROUTES = [
+  '', '#/lernen', '#/pruefen', '#/statistik', '#/sammlung', '#/karten', '#/mindmaps', '#/mindmaps/neu', '#/erfolge', '#/figuren', '#/schaetze',
+  '#/pruefung', '#/muendlich', '#/quiz', '#/fehler', '#/modus', '#/reise', '#/abenteuer', '#/ghost', '#/listen', '#/listen/sample-en-de', '#/hochladen/chemie', '#/einstellungen',
+];
 
 export default async function ({ browser, BASE }) {
   const problems = [];
@@ -44,7 +47,7 @@ export default async function ({ browser, BASE }) {
     await page.goto(BASE);
     const again = page.locator('.play-btn.reload, .home-card .btn-primary').first();
     await again.waitFor({ timeout: 20000 });
-    await page.locator('.home-kacheln .kachel').first().click();
+    await page.locator('.home .area.tone-karten').click();
     await page.locator('.stapel').first().waitFor();
     await page.goBack();
     await again.waitFor();
@@ -93,7 +96,7 @@ export default async function ({ browser, BASE }) {
   await check('Hektisches Tippen und Zurück mitten im Übergang: am Ende genau eine Seite', async () => {
     for (let k = 0; k < 3; k++) {
       await page.evaluate(() => {
-        const tile = document.querySelector('.home-kacheln .kachel');
+        const tile = document.querySelector('.home .area.tone-karten');
         tile?.click();
         tile?.click();
         tile?.click();
@@ -197,11 +200,11 @@ export default async function ({ browser, BASE }) {
   await check('Alle Seiten auf Handy, Tablet und Computer: nichts abgeschnitten, nichts zu breit, Tippflächen groß genug', async () => {
     const SIZES = [[320, 568], [390, 844], [844, 390], [820, 1180], [1280, 800]];
     const bad = [];
-    const sweep = async (scheme) => {
+    const sweep = async (scheme, routes) => {
       const { context, page } = await open({ colorScheme: scheme });
       await page.goto(BASE);
       await page.locator('.home').waitFor();
-      for (const route of ROUTES) {
+      for (const route of routes) {
         await page.evaluate((h) => (location.hash = h || '#/'), route);
         await sleep(450);
         for (const [width, height] of SIZES) {
@@ -227,7 +230,8 @@ export default async function ({ browser, BASE }) {
       }
       await context.close();
     };
-    await Promise.all([sweep('light'), sweep('dark')]);
+    const half = Math.ceil(ROUTES.length / 2);
+    await Promise.all(['light', 'dark'].flatMap((c) => [sweep(c, ROUTES.slice(0, half)), sweep(c, ROUTES.slice(half))]));
     assert(!bad.length, `${bad.length}: ${[...new Set(bad)].slice(0, 12).join(' ;; ')}`);
     return `${ROUTES.length} Seiten × ${SIZES.length} Größen × hell/dunkel`;
   });

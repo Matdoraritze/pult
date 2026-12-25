@@ -6,6 +6,7 @@ import type { Duel, Tape } from '../../game/ghost';
 import type { TrailDef } from '../../game/spuren';
 import { subject } from '../../lernen/faecher';
 import { topicName, topicPractice } from '../../lernen/runde';
+import type { Place } from '../../lernen/wissen';
 import { GOALS, XP_BY_LEVEL, XP_FIXED, goalsBetween, levelInfo, levelOf, levelReward, nextGoal, recentRate } from '../../lernen/stand';
 import { testLength } from '../../lernen/testarten';
 import { STAGES, isOpen, starReward, stageById } from '../../modi/abenteuer';
@@ -23,6 +24,7 @@ import { num, plural } from '../kit';
 import { Badge } from '../parts/Badge';
 import { Wallet, type Purse } from '../parts/Geldbeutel';
 import { GoalMark } from '../parts/Lernziel';
+import { Explain, useExplainer } from '../parts/Erklaerung';
 import { LevelRing } from '../parts/Level';
 import { GhostResult } from '../parts/Ghost';
 import { TripLine } from '../parts/Reise';
@@ -123,7 +125,7 @@ export function Summary({ s, extras, onAgain, onDone }: Props) {
           </div>
           <div>
             <b>{s.combos ?? 0}</b>
-            <span>Combos</span>
+            <span>Meilensteine</span>
           </div>
           <div>
             <b>{s.powerups ?? 0}</b>
@@ -147,9 +149,14 @@ export function Summary({ s, extras, onAgain, onDone }: Props) {
         <p class="sheet-text center">Lauf beim nächsten Mal bis zum ersten Tor – dort wartet die erste Frage.</p>
       )}
       {practice && !plan.practice && (
-        <button class="btn btn-secondary btn-block practice-btn" onClick={practice.start}>
-          {practice.count === 1 ? 'Den Fehler üben' : `${practice.count} Fehler üben`}
-        </button>
+        <>
+          <button class="btn btn-secondary btn-block practice-btn" onClick={practice.start}>
+            {practice.count === 1 ? 'Den Fehler üben' : `${practice.count} Fehler üben`}
+          </button>
+          <button class="btn btn-plain btn-block" onClick={() => go({ name: 'mistakes' })}>
+            Fehlerliste öffnen
+          </button>
+        </>
       )}
       <div class="btn-row">
         <button class="btn btn-secondary" onClick={onDone}>
@@ -198,7 +205,7 @@ function Head({ s, extras: { plan } }: { s: RunSummary; extras: RunExtras }) {
             <i style={`width:${((r?.bossLeft ?? 0) * 100).toFixed(1)}%`} />
           </div>
         )}
-        <div class="muted">{r?.won ? 'Beim nächsten Mal kommt er stärker zurück.' : `Er hat noch ${Math.round((r?.bossLeft ?? 0) * 100)} % Lebenskraft. Serien und schnelle Antworten treffen härter.`}</div>
+        <div class="muted">{r?.won ? 'Beim nächsten Mal kommt er stärker zurück.' : `Er hat noch ${Math.round((r?.bossLeft ?? 0) * 100)} % Lebenskraft. Serien und schnelle Antworten treffen härter.`}</div>
       </div>
     );
   if (plan.mode === 'schatz') {
@@ -410,8 +417,11 @@ function Rewards({ s, extras }: { s: RunSummary; extras: RunExtras }) {
               <IconFlame />
             </span>
             <span class="row-main">
-              <span class="row-title">Combo-Bonus</span>
-              <span class="row-sub">{s.combos === 1 ? '1 Combo-Stufe erreicht' : `${s.combos} Combo-Stufen erreicht`}</span>
+              <span class="row-title">Serienbonus</span>
+              <span class="row-sub wrap">
+                {s.combos === 1 ? 'Ein Meilenstein' : `${s.combos} Meilensteine`}
+                {s.comboPoints ? `, davon ${num(s.comboPoints)} Punkte im Ergebnis` : ''}
+              </span>
             </span>
             <Coins n={combo} />
           </div>
@@ -466,12 +476,15 @@ export const question = (caption: string, prompt: string) => (/[?…]$/.test(pro
 
 /** Antworten zum Nachlesen: Vokabeln als Paar, andere Fächer mit Frage, Antwort und Begründung. */
 export function AnswerList({ of }: { of: readonly AnswerRecord[] }) {
+  const wrong = of.filter((a) => !a.correct);
+  const places = wrong.map((a): Place => ({ subject: a.subject ?? 'vokabeln', topic: a.topic ?? '', ...(a.listId ? { listId: a.listId } : {}) }));
+  const run = useExplainer(places);
   return (
     <ul class="answer-list">
       {of.map((a, i) => (
-        <li key={i}>
+        <li key={i} class={a.correct ? '' : 'missed'}>
           {a.correct ? <IconCheck class="mark ok" /> : <IconX class="mark no" />}
-          <span class="pair">
+          <div class="pair">
             {a.caption || a.where ? (
               <>
                 <span class="a-question">{a.where ? a.prompt : question(a.caption!, a.prompt)}</span>
@@ -483,10 +496,8 @@ export function AnswerList({ of }: { of: readonly AnswerRecord[] }) {
               </span>
             )}
             {!a.correct && a.chosen && <small>Gewählt: {a.chosen}</small>}
-            {!a.correct && a.explain && <small class="a-why">{a.where && !a.source ? `„${a.explain}“` : a.explain}</small>}
-            {!a.correct && a.source && !a.explain?.includes(a.source.replace(/[.!]$/, '')) && <small class="a-why">Im Text: „{a.source}“</small>}
-            {!a.correct && a.where && <small class="a-where">Nachlesen: {a.where}</small>}
-          </span>
+            {!a.correct && <Explain run={run} place={places[wrong.indexOf(a)]} asked={a} chosen={!!a.chosen} />}
+          </div>
         </li>
       ))}
     </ul>
@@ -547,7 +558,7 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
           <span>{GRADE_NAMES[exam.grade]}</span>
         </div>
         <div class="exam-score">
-          {exam.maxPoints ? `${exam.points} von ${plural(exam.maxPoints, 'Punkt', 'Punkten')}` : `${exam.correct} von ${exam.total} richtig`} <span class="muted">· {Math.round(got * 100)} %</span>
+          {exam.maxPoints ? `${exam.points} von ${plural(exam.maxPoints, 'Punkt', 'Punkten')}` : `${exam.correct} von ${exam.total} richtig`} <span class="muted">· {Math.round(got * 100)} %</span>
         </div>
         <div class="muted">
           {exam.maxPoints ? `${exam.correct} von ${exam.total} Fragen richtig · ` : ''}
@@ -561,7 +572,7 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
           <TopicBars of={weak} />
           <p class="exam-advice">
             {content.material ? `Lies in „${content.title}“ noch einmal nach: die Fundstellen stehen unten bei jedem Fehler.` : 'Eine kurze Übungsrunde nur mit diesen Themen bringt am meisten – am besten morgen noch einmal.'}
-            {stats[weak[0].id]?.seen > 6 && ` „${weak[0].name}“ lag zuletzt insgesamt bei ${Math.round(recentRate(stats[weak[0].id]) * 100)} %.`}
+            {stats[weak[0].id]?.seen > 6 && ` „${weak[0].name}“ lag zuletzt insgesamt bei ${Math.round(recentRate(stats[weak[0].id]) * 100)} %.`}
           </p>
           <button class="btn btn-accent btn-block practice-btn" disabled={busy} onClick={() => void drill()}>
             {weak.length === 1 ? `„${weak[0].name}“ üben` : 'Diese Themen üben'}

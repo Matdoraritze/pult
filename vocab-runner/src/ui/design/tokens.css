@@ -1,129 +1,86 @@
-/* Bausteine des Erscheinungsbilds: Jede Farbe, jeder Radius und jede Zeit der Oberfläche kommt von hier.
+/* Glas: Material, Licht und Zeiten der Oberfläche. Farben, Schriften und Abstände kommen aus design.css; hier wird aus ihren
+   Flächen Glas. Weil jede Karte dort --bg-elev, --edge und --shadow benutzt, bekommt jede Seite denselben Schliff.
    Leitgedanke: Hinter allem liegt das Licht der Spielwelt (Kulisse), davor stehen geschliffene Glasflächen. */
 
 :root {
-  color-scheme: light dark;
-
-  /* Schriften: Bricolage Grotesque für Titel und große Zahlen, sonst die Schrift des Geräts */
-  --font: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
-  --font-titel: 'Bricolage Grotesque Variable', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
-
-  /* Grund: nur zu sehen, bis die Kulisse steht */
-  --bg: #eceef2;
-  --bg-veil: rgba(236, 238, 242, 0.88);
-  --bg-clear: rgba(236, 238, 242, 0);
-
-  /* Tinte */
-  --text: #16181d;
-  --text-2: #555963;
-  --text-3: #8d919b;
-  --sep: rgba(38, 44, 62, 0.13);
-  --primary: #1b1e26;
-  --on-primary: #ffffff;
-
-  /* Akzente: Orange führt, Petrol begleitet, Gold gehört den Erfolgen */
-  --accent: #ff6a3d;
-  --accent-tief: #e8481a;
-  --accent-ink: #b93608;
-  --accent-soft: rgba(255, 106, 61, 0.15);
-  --petrol: #0f8f86;
-  --petrol-ink: #0a6d66;
-  --petrol-soft: rgba(15, 143, 134, 0.14);
-  --gold: #f5b700;
-  --gold-ink: #8a5a00;
-  --green: #34c759;
-  --green-ink: #1b7a38;
-  --red: #ff3b30;
-  --red-ink: #c8001a;
-  --amber: #ff9f0a;
-  --blue: #0a84ff;
-  --fokus: #0a6cff;
-
-  /* Dichte Fläche: Blätter ohne Glas, Ringe um kleine Marken */
-  --bg-elev: #fbfbfd;
-  --bg-elev-0: rgba(251, 251, 253, 0);
-
-  /* Glas: durchscheinende Füllung, je tiefer eine Fläche liegt, desto dichter */
-  --glas: rgba(255, 255, 255, 0.6);
+  /* Füllung: je tiefer eine Fläche liegt, desto dichter */
+  --glas: rgba(255, 255, 255, 0.62);
   --glas-innen: rgba(255, 255, 255, 0.56);
-  --glas-stark: rgba(255, 255, 255, 0.76);
-  --glas-blatt: rgba(247, 248, 251, 0.8);
-  --glas-blatt-dicht: rgba(248, 249, 252, 0.985);
-  --schleier: rgba(240, 242, 246, 0.72);
-
-  /* Mulden: Eingaben, Umschalter, Nebenknöpfe */
-  --bg-fill: rgba(52, 60, 82, 0.085);
-  --bg-fill-strong: rgba(52, 60, 82, 0.17);
+  --glas-stark: rgba(255, 255, 255, 0.78);
+  --glas-blatt: rgba(243, 248, 246, 0.8);
+  --glas-blatt-dicht: rgba(246, 250, 248, 0.985);
+  --glas-leiste: rgba(248, 251, 250, 0.7);
+  --schleier: rgba(237, 242, 240, 0.74);
 
   /* Schliff: Licht von links oben, Gegenlicht von rechts unten, darunter ein weicher Schatten */
   --schliff: inset 0.5px 1px 0 rgba(255, 255, 255, 0.95), inset -0.5px -1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
-  --saum: 0 0 0 0.5px rgba(32, 38, 58, 0.09);
-  --mulde: inset 0 1px 2px rgba(32, 38, 58, 0.1), inset 0 -0.5px 0 rgba(255, 255, 255, 0.7);
-  --shadow: 0 1px 2px rgba(28, 34, 54, 0.05), 0 10px 28px -10px rgba(28, 34, 54, 0.2);
-  --shadow-lg: 0 2px 6px rgba(20, 24, 40, 0.06), 0 28px 70px -18px rgba(20, 24, 40, 0.38);
+  --saum: 0 0 0 0.5px rgba(var(--ink-rgb), 0.1);
+  --mulde: inset 0 1px 2px rgba(var(--ink-rgb), 0.1), inset 0 -0.5px 0 rgba(255, 255, 255, 0.7);
+  --edge: rgba(var(--ink-rgb), 0.05);
+  --shadow: var(--schliff), 0 1px 2px rgba(var(--ink-rgb), 0.05), 0 10px 26px -10px rgba(var(--ink-rgb), 0.22);
+  --shadow-lg: var(--schliff), 0 2px 6px rgba(var(--ink-rgb), 0.06), 0 28px 64px -18px rgba(var(--ink-rgb), 0.42);
   --glanz: rgba(255, 255, 255, 0.75);
+  /* farbiges Glas: Hauptknöpfe, Bereichskarten, Kacheln */
+  --schliff-farbe: inset 0.5px 1.5px 0.5px rgba(255, 255, 255, 0.5), inset -0.5px -1px 0.5px rgba(255, 255, 255, 0.22), inset 0 0 20px rgba(255, 255, 255, 0.12);
 
   /* Unschärfe nur dort, wo sich dahinter etwas bewegt: blur(26px) saturate(1.7), kleine Flächen blur(14px) saturate(1.6).
      Sie steht ausgeschrieben in den Regeln, weil Safari vor 18 dort keine Variablen annimmt. */
 
-  /* Radien: innen immer Außenradius minus Abstand */
-  --r-s: 12px;
-  --r-m: 18px;
-  --r-l: 26px;
-  --r-xl: 34px;
-  --radius: var(--r-m);
-  --radius-lg: var(--r-l);
-
-  /* Bewegung: eine Kurve fürs Kommen, eine fürs Gehen, drei Dauern */
-  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Bewegung: eine Kurve fürs Kommen, eine Feder fürs Einrasten, drei Dauern */
   --kommt: cubic-bezier(0.22, 0.9, 0.24, 1);
-  --geht: cubic-bezier(0.5, 0, 0.75, 0.2);
-  --feder: cubic-bezier(0.3, 1.45, 0.5, 1);
+  --feder: cubic-bezier(0.34, 1.32, 0.5, 1);
   --kurz: 0.18s;
   --mittel: 0.32s;
   --lang: 0.46s;
+}
 
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
+/* Zwei Bereiche mehr, jeder mit eigenem Ton */
+.tone-karten {
+  --tone: #b4345f;
+  --tone-deep: #862243;
+  --tone-soft: #f8e2ea;
+  --tone-ink: #a02650;
+  --on-tone: #fff;
+}
+
+.tone-mindmap {
+  --tone: #2b62ad;
+  --tone-deep: #1c467f;
+  --tone-soft: #dde9f8;
+  --tone-ink: #24569a;
+  --on-tone: #fff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d0f14;
-    --bg-veil: rgba(13, 15, 20, 0.88);
-    --bg-clear: rgba(13, 15, 20, 0);
-    --text: #f4f5f7;
-    --text-2: #b1b5be;
-    --text-3: #7d828d;
-    --sep: rgba(255, 255, 255, 0.11);
-    --primary: #f4f5f7;
-    --on-primary: #14161c;
-    --accent-ink: #ff9672;
-    --accent-soft: rgba(255, 106, 61, 0.22);
-    --petrol: #35c2b5;
-    --petrol-ink: #6fe0d5;
-    --petrol-soft: rgba(53, 194, 181, 0.18);
-    --gold-ink: #ffd45e;
-    --green-ink: #4fd877;
-    --red-ink: #ff6f66;
-    --fokus: #6cb0ff;
-    --bg-elev: #1e212a;
-    --bg-elev-0: rgba(30, 33, 42, 0);
-    --glas: rgba(255, 255, 255, 0.075);
-    --glas-innen: rgba(255, 255, 255, 0.07);
-    --glas-stark: rgba(255, 255, 255, 0.13);
-    --glas-blatt: rgba(27, 30, 39, 0.76);
-    --glas-blatt-dicht: rgba(27, 30, 39, 0.985);
-    --schleier: rgba(14, 16, 22, 0.66);
-    --bg-fill: rgba(255, 255, 255, 0.09);
-    --bg-fill-strong: rgba(255, 255, 255, 0.18);
+    --glas: rgba(190, 226, 226, 0.085);
+    --glas-innen: rgba(190, 226, 226, 0.08);
+    --glas-stark: rgba(200, 232, 232, 0.15);
+    --glas-blatt: rgba(18, 38, 41, 0.78);
+    --glas-blatt-dicht: rgba(18, 38, 41, 0.985);
+    --glas-leiste: rgba(18, 38, 41, 0.72);
+    --schleier: rgba(11, 23, 25, 0.68);
     --schliff: inset 0.5px 1px 0 rgba(255, 255, 255, 0.2), inset -0.5px -1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 0.5px rgba(255, 255, 255, 0.07);
     --saum: 0 0 0 0.5px rgba(0, 0, 0, 0.35);
     --mulde: inset 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 32px -14px rgba(0, 0, 0, 0.6);
-    --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.25), 0 30px 80px -18px rgba(0, 0, 0, 0.8);
-    --glanz: rgba(255, 255, 255, 0.14);
+    --edge: rgba(0, 0, 0, 0.18);
+    --shadow: var(--schliff), 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 32px -14px rgba(0, 0, 0, 0.6);
+    --shadow-lg: var(--schliff), 0 2px 6px rgba(0, 0, 0, 0.25), 0 30px 80px -18px rgba(0, 0, 0, 0.8);
+    --glanz: rgba(255, 255, 255, 0.12);
+    --schliff-farbe: inset 0.5px 1px 0 rgba(255, 255, 255, 0.34), inset -0.5px -1px 0 rgba(255, 255, 255, 0.12), inset 0 0 20px rgba(255, 255, 255, 0.06);
+  }
+
+  .tone-karten {
+    --tone: #b93d67;
+    --tone-deep: #84274a;
+    --tone-soft: rgba(232, 96, 142, 0.18);
+    --tone-ink: #ff9dbc;
+  }
+
+  .tone-mindmap {
+    --tone: #3a70bd;
+    --tone-deep: #254f8c;
+    --tone-soft: rgba(92, 150, 232, 0.18);
+    --tone-ink: #9cc3ff;
   }
 }

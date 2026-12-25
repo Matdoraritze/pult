@@ -1,5 +1,5 @@
 // Eigenes Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Fragen prüfen und ändern, spielen, Prüfung, ohne Netz.
-import { PHONE, assert, check, focus, info, shotSettled, sleep, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, info, offlineReady, shotSettled, sleep, until, watch } from '../lib.mjs';
 
 const CSS = `body{margin:0;font:21px/1.5 'Liberation Serif',Georgia,serif;color:#222;background:#fbf9f3} .p{width:1000px;padding:70px 80px;box-sizing:border-box;height:1414px}
   h1{font:700 38px/1.2 'Liberation Sans',Arial,sans-serif;margin:0 0 14px;color:#7a1f1f} h2{font:700 25px/1.2 'Liberation Sans',Arial;margin:20px 0 6px;color:#7a1f1f} p{margin:0 0 12px}`;
@@ -204,7 +204,7 @@ export default async function ({ browser, BASE }) {
     await sheet.waitFor({ timeout: 8000 });
     const report = (await sheet.textContent()).replace(/\s+/g, ' ');
     assert(/0 von \d+ Punkten/.test(report), report.slice(0, 160));
-    assert(/Das solltest du wiederholen/.test(report) && /Nachlesen: Seite 1 ·|Nachlesen: Arbeitsblatt Enzyme/.test(report), `ohne Fundstelle: ${report.slice(0, 400)}`);
+    assert(/Das solltest du wiederholen/.test(report) && /Steht in deinem Material: (Seite 1 ·|Arbeitsblatt Enzyme)/.test(report), `ohne Fundstelle: ${report.slice(0, 400)}`);
     assert((await page.locator('.summary.exam .answer-list li').count()) >= Math.floor(n * 0.8), 'Fehlerliste unvollständig');
     await shotSettled(page, '44-auswertung-material');
     await page.locator('.summary-sheet').getByRole('button', { name: 'Fertig' }).click();
@@ -212,7 +212,7 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Ohne Netz: Seite neu laden, Foto und PDF lesen', async () => {
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await offlineReady(page);
     await sleep(1500);
     await phone.setOffline(true);
     await page.goto(`${BASE}#/`);

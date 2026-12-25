@@ -6,7 +6,7 @@
 import { useLayoutEffect } from 'preact/hooks';
 import type { Route } from '../router';
 
-export type Way = 'tiefer' | 'zurueck' | 'daneben';
+export type Way = 'tiefer' | 'zurueck' | 'daneben' | 'davor';
 
 /** Dauer in ms: Das Alte geht schneller, als das Neue kommt */
 export const LEAVES = 210;
@@ -17,31 +17,42 @@ const GOES = 'cubic-bezier(0.4, 0, 0.7, 0.3)';
 /** Wie tief eine Seite liegt */
 const DEPTH: Record<Route['name'], number> = {
   home: 0,
-  characters: 1,
   learn: 1,
-  modes: 1,
-  treasures: 1,
-  travel: 1,
-  trophies: 1,
+  exams: 1,
   stats: 1,
-  settings: 1,
-  lists: 1,
-  cards: 1,
-  maps: 1,
-  adventure: 1,
-  duel: 1,
-  ghosts: 2,
-  upload: 2,
-  material: 2,
-  list: 2,
-  import: 3,
-  deck: 2,
-  study: 3,
-  map: 2,
-  play: 4,
+  collection: 1,
+  modes: 2,
+  settings: 2,
+  lists: 2,
+  cards: 2,
+  maps: 2,
+  exam: 2,
+  oral: 2,
+  quiz: 2,
+  mistakes: 2,
+  characters: 2,
+  treasures: 2,
+  trophies: 2,
+  travel: 2,
+  adventure: 2,
+  duel: 2,
+  ghosts: 3,
+  upload: 3,
+  material: 3,
+  list: 3,
+  deck: 3,
+  map: 3,
+  import: 4,
+  study: 4,
+  play: 5,
 };
 
+/** Bereiche der Hauptnavigation liegen nebeneinander, in dieser Reihenfolge */
+const ROW: readonly Route['name'][] = ['learn', 'exams', 'stats', 'collection'];
+
 export function wayBetween(from: Route['name'], to: Route['name'], back: boolean): Way {
+  const [a, b] = [ROW.indexOf(from), ROW.indexOf(to)];
+  if (a >= 0 && b >= 0) return b < a ? 'davor' : 'daneben';
   if (back) return 'zurueck';
   const d = DEPTH[to] - DEPTH[from];
   return d > 0 ? 'tiefer' : d < 0 ? 'zurueck' : 'daneben';
@@ -61,11 +72,13 @@ let restore: number | null = null;
 
 const page = () => document.querySelector<HTMLElement>(`#app > :is(${PAGE})`);
 
-/** Unterschied zwischen den Ebenen: Maßstab und Versatz */
-const SHIFT: Record<Way, { out: Keyframe; in: Keyframe }> = {
-  tiefer: { out: { transform: 'scale(1.055)' }, in: { transform: 'scale(0.955)' } },
-  zurueck: { out: { transform: 'scale(0.95)' }, in: { transform: 'scale(1.045)' } },
-  daneben: { out: { transform: 'translateX(-28px)' }, in: { transform: 'translateX(36px)' } },
+/** Unterschied zwischen den Ebenen: Maßstab und Versatz. Nebeneinander heißt in Richtung der Navigation: unten quer, am Rand längs. */
+const shift = (w: Way): { out: Keyframe; in: Keyframe } => {
+  if (w === 'tiefer') return { out: { transform: 'scale(1.055)' }, in: { transform: 'scale(0.955)' } };
+  if (w === 'zurueck') return { out: { transform: 'scale(0.95)' }, in: { transform: 'scale(1.045)' } };
+  const axis = matchMedia('(min-aspect-ratio: 5/4)').matches ? 'Y' : 'X';
+  const s = w === 'daneben' ? 1 : -1;
+  return { out: { transform: `translate${axis}(${-28 * s}px)` }, in: { transform: `translate${axis}(${36 * s}px)` } };
 };
 
 /** Abbild der alten Seite: gleiche Gestalt, aber ohne Kennungen, Fokus und Klicks */
@@ -109,9 +122,10 @@ export function leave(from: Route, to: Route, fromHref: string, back: boolean) {
   if (!ghost) return;
   for (const old of document.querySelectorAll('.abgang')) old.remove();
   document.body.append(ghost);
+  if (el.classList.contains('home')) ghost.scrollTop = el.scrollTop; // hier gibt es keine festen Leisten
   const plain = el.classList.contains('home') || el.classList.contains('chars');
   ghost.style.transformOrigin = origin();
-  const go = ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, ...(plain && way === 'tiefer' ? { transform: 'scale(1.03)' } : SHIFT[way].out) }], { duration: LEAVES, easing: GOES, fill: 'forwards' });
+  const go = ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, ...(plain && way === 'tiefer' ? { transform: 'scale(1.03)' } : shift(way).out) }], { duration: LEAVES, easing: GOES, fill: 'forwards' });
   const done = () => ghost.remove();
   go.onfinish = done;
   go.oncancel = done;
@@ -141,7 +155,7 @@ function enter(el: HTMLElement) {
   // Feste Leisten richten sich nach dem Fenster. Eine verschobene Seite würde sie mitnehmen – dort nur einblenden.
   const fixed = el.classList.contains('has-bar') && el.scrollTop > 0;
   el.style.transformOrigin = origin();
-  const move = el.animate(fixed ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, ...SHIFT[way].in }, { opacity: 1, offset: 0.55 }, { opacity: 1, transform: 'none' }], { duration: ENTERS, easing: COMES });
+  const move = el.animate(fixed ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, ...shift(way).in }, { opacity: 1, offset: 0.55 }, { opacity: 1, transform: 'none' }], { duration: ENTERS, easing: COMES });
   move.onfinish = () => (el.style.transformOrigin = '');
 }
 

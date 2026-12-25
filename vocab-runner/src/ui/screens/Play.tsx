@@ -20,6 +20,7 @@ import { achievementById, type AchievementDef } from '../../vocab/achievements';
 import { canSpeakLang } from '../../vocab/speech';
 import { readAloud, silence } from '../../vocab/vorlesen';
 import type { LangCode } from '../../vocab/types';
+import { celebrated } from '../../lernen/serie';
 import { addExam, finishRun, getState, grantAchievements, grantTrails, updateSettings, useStore } from '../../vocab/store';
 import type { ExamResult, ModeResult, Profile, RunSummary } from '../../vocab/types';
 import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, IconFlame, IconFocus, IconHammer, IconInfo, IconKey, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff } from '../icons';
@@ -236,6 +237,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       shieldSaves: r.shieldSaves,
       combos: r.combos,
       comboCoins: r.comboCoins,
+      comboPoints: r.comboPoints,
       focusRuns: r.focusRuns,
       mode: p.mode,
       subject: p.content.subject,
@@ -288,7 +290,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     if (run.current) run.current.lastXp = now;
     setQ((cur) => (cur && cur.id === g.id ? { ...cur, result: secret ? 'noted' : g.correct ? 'good' : 'bad', chosen: g.chosen, legend: false, xp } : cur));
     // Große Serie: Der Moment gehört der Welt – kein grüner Rand und keine Punkte vor der goldenen Zahl
-    const big = !secret && g.correct && !!streakMoment(info.streak);
+    const big = !secret && getState().profile.settings.streak !== 'aus' && g.correct && !!streakMoment(info.streak);
     if (!big && !secret) {
       setVignette({ kind: g.correct ? 'good' : 'bad', on: true });
       later(() => setVignette((v) => ({ ...v, on: false })), g.correct ? 520 : 1300);
@@ -432,10 +434,12 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         }
       },
       onCombo: (bonus, moment) => {
-        const id = nextId();
-        setBanner({ id, data: { ...bonus, moment } });
-        // endet mit der Ergebniskarte darüber, sonst würde das Schild beim Verschwinden der Karte hochspringen
-        later(() => setBanner((b) => (b?.id === id ? null : b)), moment ? MOMENT_MS : 1800);
+        if (celebrated(bonus.streak, getState().profile.settings.streak)) {
+          const id = nextId();
+          setBanner({ id, data: { ...bonus, moment } });
+          // endet mit der Ergebniskarte darüber, sonst würde das Schild beim Verschwinden der Karte hochspringen
+          later(() => setBanner((b) => (b?.id === id ? null : b)), moment ? MOMENT_MS : 1800);
+        }
         checkAchievements();
       },
       onComeback: (streak) => say(`Serie gerettet: wieder ${streak} in Folge`, 2000),
@@ -469,7 +473,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         later(() => setHint((h) => (h === 'out' ? null : h)), 450);
       },
     };
-    engine.startRun({ tempo: p.tempo, interval: p.interval, quiz: p.session, haptics: settings.haptics, think: p.think, rules: p.rules, seed: p.seed, record: p.record, ghost: p.ghost?.tape });
+    engine.startRun({ tempo: p.tempo, interval: p.interval, quiz: p.session, haptics: settings.haptics, think: p.think, rules: settings.streak === 'aus' ? { ...p.rules, plain: true } : p.rules, seed: p.seed, record: p.record, ghost: p.ghost?.tape });
   };
 
   useEffect(() => {
@@ -669,10 +673,9 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
             <div class={`combo-banner level-${banner.data.level}`} key={banner.id} role="status">
               <span class="cb-title">
                 <IconFlame />
-                {banner.data.level === 1 ? 'Combo gestartet' : banner.data.level === 4 ? 'Goldregen' : `Combo ${banner.data.streak}`}
+                {`${banner.data.streak} in Folge`}
               </span>
               <span class="cb-sub">
-                {banner.data.level === 4 && `${banner.data.streak} in Folge · `}
                 +{num(banner.data.points)} Punkte · +{banner.data.coins} Münzen
               </span>
             </div>

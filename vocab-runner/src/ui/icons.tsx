@@ -176,3 +176,16 @@ export const IconStar = (p: P) => base(<path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.
 export const IconFile = (p: P) => base([<path d="M7 3.5h6.8L18.5 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z" />, <path d="M13.5 3.8V8.3h4.7" />, <path d="M9 12.5h6M9 16h4" />], p);
 export const IconRepeat = (p: P) => base([<path d="m16.5 3.5 3 3-3 3" />, <path d="M4.5 11.5V9.5a3 3 0 0 1 3-3h12" />, <path d="m7.5 20.5-3-3 3-3" />, <path d="M19.5 12.5v2a3 3 0 0 1-3 3h-12" />], p);
 export const IconHeart = (p: P) => base(<path d="M12 20.3C6.5 16.5 3.5 13.3 3.5 9.5A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.5 2.8c0 3.8-3 7-8.5 10.8Z" />, p, true);
+
+// ---- Hauptnavigation und Lernbereiche
+/** Start: drei Tore, das mittlere vorn */
+export const IconGates = (p: P) => base([<path d="M8 20.5v-10a4 4 0 0 1 8 0v10" stroke-width="2.2" />, <path d="M4 20.5v-7M20 20.5v-7M2.5 20.5h19" />], p);
+export const IconExam = (p: P) => base([<path d="M8 4.5H6.5a1.5 1.5 0 0 0-1.5 1.5v13.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H16" />, <rect x="8.5" y="3" width="7" height="3.5" rx="1.2" />, <path d="m8.8 13.7 2.3 2.3 4.3-4.8" stroke-width="2.2" />], p);
+export const IconRise = (p: P) => base([<path d="M4 16.5 9 11l3.5 3.5L20 7" stroke-width="2.2" />, <path d="M15.3 6.6H20.2v4.9" stroke-width="2.2" />, <path d="M4 20.5h16" />], p);
+export const IconShelf = (p: P) => base([<rect x="3.8" y="4" width="7" height="7" rx="3.5" />, <rect x="13.2" y="4" width="7" height="7" rx="1.8" />, <rect x="3.8" y="13.4" width="7" height="7" rx="1.8" />, <rect x="13.2" y="13.4" width="7" height="7" rx="3.5" />], p);
+export const IconSpeak = (p: P) => base([<path d="M5.5 4.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7L7 20.5v-4H5.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" />, <path d="M8.5 9.5v2M12 8.2v4.6M15.5 9.5v2" />], p);
+export const IconMic = (p: P) => base([<rect x="9" y="3" width="6" height="11.5" rx="3" />, <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />], p);
+export const IconAgain = (p: P) => base([<path d="M18.5 20v-6.5a5.5 5.5 0 0 0-11 0V17" stroke-width="2.2" />, <path d="m4 14 3.5 3.7L11 14" stroke-width="2.2" />], p);
+export const IconFlag = (p: P) => base([<path d="M6 21V4" />, <path d="M6 4.5h11.5l-2.5 4 2.5 4H6" />], p);
+export const IconStreak = (p: P) => base([<path d="M3.5 20v-3.5a2.7 2.7 0 0 1 5.4 0V20M9.3 20v-7a2.7 2.7 0 0 1 5.4 0v7M15.1 20V8.5a2.7 2.7 0 0 1 5.4 0V20" />], p);
+export const IconScale = (p: P) => base([<path d="M4 6h16M4 12h16M4 18h16" />, <circle cx="15" cy="6" r="2.2" fill="var(--bg-elev)" />, <circle cx="8.5" cy="12" r="2.2" fill="var(--bg-elev)" />, <circle cx="13" cy="18" r="2.2" fill="var(--bg-elev)" />], p);
