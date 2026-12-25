@@ -3,6 +3,7 @@ import type { PowerKind } from '../../config';
 import { Geo, mat4, type P3 } from '../mesh';
 import { Kit } from '../world/kit';
 import { coinGeo } from './coin';
+import { TURQUOISE } from './kisten';
 
 const BRASS = { metal: 1, tint: 0xf4d38c, gloss: 0.56 };
 
@@ -120,11 +121,34 @@ function bolt(k: Kit) {
   }
 }
 
+/** Vorschlaghammer: Stahlkopf mit türkisen Backen, Holzstiel mit Griffband. Steht schräg, damit er als Hammer zu lesen ist. */
+function hammer(k: Kit) {
+  const g = k.g;
+  k.push(mat4.rotZ(-0.5));
+  // Stiel
+  g.use('holz', { tint: 0xd9a566, gloss: 0.4 }).lathe(0, -0.4, 0, [[0.001, 0], [0.032, 0.004], [0.036, 0.03], [0.029, 0.1], [0.027, 0.5], [0.03, 0.64]], 12, { smooth: 60 });
+  g.use('glatt', { tint: 0x2c3a3f, gloss: 0.25 }).lathe(0, -0.36, 0, [[0.034, 0], [0.039, 0.01], [0.037, 0.2], [0.032, 0.21]], 12, { smooth: 50 });
+  // Kopf: quer liegender Zylinder mit Backen
+  k.push(mat4.move(0, 0.2, 0).multiply(mat4.rotZ(-Math.PI / 2)));
+  g.use('glatt', { metal: 1, tint: 0xeef2f3, gloss: 0.62 }).lathe(0, -0.15, 0, [[0.1, 0], [0.108, 0.02], [0.108, 0.28], [0.1, 0.3]], 20, { smooth: 40 });
+  g.use('glatt', { tint: TURQUOISE, gloss: 0.72, emit: 0.14 });
+  for (const s of [-1, 1]) {
+    const face: [number, number][] = [[0.1, 0.145], [0.142, 0.16], [0.15, 0.18], [0.15, 0.25], [0.128, 0.275], [0.001, 0.28]];
+    if (s > 0) g.lathe(0, 0, 0, face, 22, { smooth: 45 });
+    else g.lathe(0, 0, 0, face.map(([r, y]): [number, number] => [r, -y]).reverse(), 22, { smooth: 45 });
+  }
+  k.pop();
+  g.use('glatt', BRASS).lathe(0, 0.075, 0, [[0.03, 0], [0.05, 0.006], [0.05, 0.03], [0.036, 0.04]], 14, { smooth: 50 });
+  g.lathe(0, 0.3, 0, [[0.045, 0], [0.045, 0.02], [0.02, 0.036], [0.001, 0.038]], 14, { smooth: 50 });
+  k.pop();
+}
+
 export function buildPower(kind: PowerKind): PowerParts {
   const k = new Kit(4, false);
   if (kind === 'magnet') magnet(k);
   if (kind === 'shield') shield(k);
   if (kind === 'boost') bolt(k);
+  if (kind === 'hammer') hammer(k);
   let gold: Geo | null = null;
   if (kind === 'double') {
     gold = new Geo(4096);

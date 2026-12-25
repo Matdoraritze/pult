@@ -167,7 +167,9 @@ export default async function ({ browser, BASE }) {
       };
       const out = {};
       e.autopilot = null;
-      if (until(() => sim.state === 'running' && sim.timeScale === 1 && !sim.moment, 10) < 0) throw new Error('kein normales Tempo');
+      // Gemessen wird aus dem Stand in der Spur: Mitten in einem Wechsel des automatischen Läufers führte der Befehl nur zurück.
+      const settled = () => Math.abs(sim.runner.vx) < 0.05;
+      if (until(() => sim.state === 'running' && sim.timeScale === 1 && !sim.moment && settled(), 10) < 0) throw new Error('kein normales Tempo');
       // Spurwechsel zum Vergleich: Zeit, bis die Figur drüben ist
       const cross = () => {
         const dir = sim.runner.lane > 0 ? 'left' : 'right';
@@ -186,7 +188,7 @@ export default async function ({ browser, BASE }) {
       e.autopilot = null;
       await new Promise((ok) => setTimeout(ok, 60)); // Oberfläche zieht nach
       out.line = document.querySelector('.moment-line')?.textContent ?? '';
-      if (until(() => sim.timeScale < 0.35, 3) < 0) throw new Error('keine Zeitlupe');
+      if (until(() => sim.timeScale < 0.35 && settled(), 3) < 0) throw new Error('keine Zeitlupe');
       const p0 = sim.P;
       out.slowCross = cross();
       out.moving = sim.P > p0;
@@ -206,7 +208,7 @@ export default async function ({ browser, BASE }) {
     });
     assert(r.streak === 10 && r.stage === 1, `Serie ${r.streak}, Stufe ${r.stage}`);
     assert(/Zehn in Folge/.test(r.line), `Anzeige: „${r.line}“`);
-    assert(r.slowCross > 0 && r.slowCross < r.normal * 2, `Spurwechsel dauert in der Zeitlupe ${r.slowCross.toFixed(2)} s statt ${r.normal.toFixed(2)} s`);
+    assert(r.normal > 0 && r.slowCross > 0 && r.slowCross < r.normal * 2, `Spurwechsel dauert in der Zeitlupe ${r.slowCross.toFixed(2)} s statt ${r.normal.toFixed(2)} s`);
     assert(r.moving && r.jumps, 'Sprung wirkt in der Zeitlupe nicht');
     assert(r.rest >= 0 && r.rest < 2.5, `Zeitlupe endet nicht (${r.rest})`);
     assert(r.next > 0 && r.after.streak === 11 && !r.after.moment, `danach: ${JSON.stringify(r.after)}`);

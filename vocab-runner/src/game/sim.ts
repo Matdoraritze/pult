@@ -12,12 +12,16 @@ import {
   LANE_X,
   LIVES,
   MAGNET_RANGE,
+  MOVE,
+  NEAR,
+  PLAYER,
   POWER,
   POWER_FACTOR,
   QUIZ,
   SCORE,
   SHIELD_GRACE,
   SLOWMO,
+  SMASH,
   SPAWN_AHEAD,
   TEMPO,
   THINK,
@@ -28,6 +32,7 @@ import {
   multiplierFor,
   speedAt,
   streakMoment,
+  timeAt,
   type ComboBonus,
   type EffectKind,
   type PowerKind,
@@ -35,9 +40,10 @@ import {
   type StreakMoment,
   type TempoPreset,
 } from './config';
+import { GhostRecorder, Mark } from './ghost';
 import { QuizPlan, type GateSlot, type QuizProvider } from './quiz';
 import { Runner, type Action, type RunnerEvent } from './runner';
-import { Spawner, testHit, type Coin, type KeyItem, type Obstacle, type PowerUp } from './track';
+import { SPEC, Spawner, breakable, nearEdge, testHit, type Coin, type KeyItem, type Obstacle, type PowerUp } from './track';
 import { clamp, makeRng, smoothstep } from './util';
 import type { Tempo } from '../vocab/types';
 
@@ -56,6 +62,10 @@ export type SimEvent =
   | { type: 'gold-rain'; from: number; to: number; cleared: Obstacle[] }
   /** Der Schild hat einen Aufprall abgefangen (das Hindernis ist weg). */
   | { type: 'shield-hit'; o: Obstacle }
+  /** Mit dem Hammer zerschlagen (das Hindernis ist weg). n: das wievielte mit diesem Hammer */
+  | { type: 'smash'; o: Obstacle; coins: number; n: number }
+  /** Im letzten Moment ausgewichen. slow: dazu läuft eine kurze Zeitlupe. dir: Seite der Figur gegenüber dem Hindernis */
+  | { type: 'near'; o: Obstacle; how: 'lane' | 'jump' | 'slide'; dir: -1 | 0 | 1; slow: boolean }
   | { type: 'combo'; bonus: ComboBonus }
   /** 10, 20, 30 … richtige Antworten in Folge: kurze Zeitlupe. */
   | { type: 'moment'; moment: StreakMoment }
@@ -109,6 +119,12 @@ export interface SimOptions {
   /** Überlegungszeit vor den Toren in Sekunden (0 = nicht anhalten) */
   think?: number;
   rules?: RunRules;
+  /** Dieselbe Zahl (seed) ergibt immer dieselbe Strecke, egal wie gelaufen wird (für den Ghost). */
+  fixed?: boolean;
+  /** Lauf aufnehmen */
+  record?: boolean;
+  /** Zeitlupe bei knappem Ausweichen (false = nie) */
+  dodge?: boolean;
 }
 
 export interface AnswerLog {
@@ -118,6 +134,17 @@ export interface AnswerLog {
 
 const SUBSTEP = 1 / 120;
 const CRASH_TIME = 1.25;
+
+/** Zeitlupe: Lernmoment nach einer falschen Antwort, große Serie oder knappes Ausweichen */
+interface Slowmo {
+  why: 'learn' | 'streak' | 'near';
+  t: number;
+  delay: number;
+  ease: number;
+  hold: number;
+  back: number;
+  scale: number;
+}
 
 export class GameSim {
   readonly runner = new Runner();
@@ -134,6 +161,9 @@ export class GameSim {
   t = 0;
   /** Echtzeit seit Start (ohne Pausen). */
   clock = 0;
+  /** Rennzeit: läuft beim Überlegen und nach Stürzen mit, aber nicht in Pausen und in Zeitlupe nur langsam. */
+  raceT = 0;
+  readonly recorder: GhostRecorder | null;
   speed: number;
   speedMul = 1;
   timeScale = 1;
@@ -170,13 +200,20 @@ export class GameSim {
   private boostT = 0;
   /** Steht gerade eine Frage im Raum? */
   private asked = false;
-  /** Laufende Zeitlupe: Lernmoment nach einer falschen Antwort oder große Serie. */
-  private slowmo: { t: number; delay: number; ease: number; hold: number; back: number; scale: number } | null = null;
+  private slowmo: Slowmo | null = null;
+  /** Knapp ausgewichen: Stärke der Zeitlupe (0–1, für die Kamera). */
+  nearK = 0;
+  private lastNear = -1e9;
+  /** Spielzeit, zu der die Figur zuletzt in der Bahn jeder Spur war */
+  private readonly inLane = [-1e9, 0, -1e9];
   /** Große Serie: solange sie gefeiert wird (0–1, für Kamera und Licht). */
   momentK = 0;
   moment: StreakMoment | null = null;
   /** Restzeit der Power-ups (Sekunden Spielzeit, 0 = aus). */
-  readonly power: Record<EffectKind, number> = { magnet: 0, shield: 0, double: 0, boost: 0, focus: 0 };
+  readonly power: Record<EffectKind, number> = { magnet: 0, shield: 0, double: 0, boost: 0, hammer: 0, focus: 0 };
+  /** Zerschlagene Kisten: insgesamt und mit dem laufenden Hammer */
+  smashed = 0;
+  private smashRow = 0;
   /** gefüllte Felder bis zum Fokus-Modus */
   focus = 0;
   focusRuns = 0;
@@ -203,6 +240,7 @@ export class GameSim {
     this.lives = opts.lives ?? this.rules.lives ?? LIVES;
     this.timeLeft = this.rules.seconds ?? null;
     this.bossMax = this.bossHp = this.rules.boss ?? 0;
+    this.recorder = opts.record ? new GhostRecorder() : null;
     const rng = makeRng(opts.seed);
     this.plan = new QuizPlan(
       { interval: opts.interval, lead: this.think ? this.thinkLead(this.preset.v0) / this.preset.v0 : QUIZ.lead, firstAt: Math.min(QUIZ.firstAt, opts.interval), clearBefore: QUIZ.clearBefore, clearAfter: QUIZ.clearAfter },
@@ -238,6 +276,8 @@ export class GameSim {
 
   /** Zeit, zu der die Figur voraussichtlich s erreicht. */
   expectedTime(s: number) {
+    // Feste Strecke: Der Plan darf nicht davon abhängen, wie schnell gerade gelaufen wird
+    if (this.opts.fixed) return timeAt(s, this.preset);
     return this.t + Math.max(0, s - this.P) / Math.max(this.plainSpeed, this.preset.v0);
   }
 
@@ -256,10 +296,23 @@ export class GameSim {
     if (this.hold) {
       // Im Stand: seitlich wechselt die Spur, nach oben heißt „los“, Rutschen gibt es nicht
       if (a === 'jump') this.go();
-      else if (a !== 'slide') this.runner.input(a);
+      else if (a !== 'slide') this.act(a);
       return;
     }
+    this.act(a);
+  }
+
+  /** Startspur: Die Runde beginnt dort, wo die Figur gerade läuft. Der Ghost muss es wissen, sonst liefe er zuerst in der Mitte. */
+  startIn(lane: number) {
+    this.runner.reset(lane);
+    this.recorder?.mark(0, Mark.up, lane);
+  }
+
+  private act(a: Action) {
+    const lane = this.runner.lane;
     this.runner.input(a);
+    if (a === 'jump' || a === 'slide') this.recorder?.mark(this.raceT, Mark[a]);
+    else if (this.runner.lane !== lane) this.recorder?.mark(this.raceT, Mark.lane, this.runner.lane);
   }
 
   /** Tippen: Überlegungsphase beenden und sofort loslaufen. Ergebnis: Stand die Figur? */
@@ -271,6 +324,7 @@ export class GameSim {
     h.gate.quick = tapped ? clamp(h.left / this.think, 0, 1) : 0;
     this.start = { t: 0, time: tapped ? THINK.goTap : THINK.goAuto };
     this.speedMul = 1;
+    this.recorder?.mark(this.raceT, Mark.go);
     this.events.push({ type: 'go', gate: h.gate, tapped });
     return true;
   }
@@ -287,10 +341,7 @@ export class GameSim {
     this.state = 'finished';
     this.finishT = 0;
     this.hold = null;
-    this.slowmo = null;
-    this.timeScale = 1;
-    this.momentK = 0;
-    this.moment = null;
+    this.endSlowmo();
     this.events.push({ type: 'finish', won });
   }
 
@@ -320,6 +371,8 @@ export class GameSim {
       return;
     }
     if (this.state === 'crashed') {
+      this.raceT += dt;
+      this.recorder?.sample(this.raceT, this.P);
       this.crashT += rdt;
       this.speed *= Math.exp(-14 * rdt);
       this.runner.update(dt);
@@ -339,7 +392,11 @@ export class GameSim {
     const h = dt / n;
     // Zeitlupe bremst die Welt, nicht die Steuerung: Spurwechsel laufen fast in normalem Tempo
     const steer = h * Math.max(1, SLOWMO.steer / this.timeScale);
-    for (let i = 0; i < n && this.state === 'running'; i++) this.substep(h, steer);
+    for (let i = 0; i < n && this.state === 'running'; i++) {
+      this.raceT += h;
+      this.substep(h, steer);
+    }
+    this.recorder?.sample(this.raceT, this.P);
     this.refill();
   }
 
@@ -396,6 +453,7 @@ export class GameSim {
       this.speed = 0;
       this.hold = { gate: stop.gate, left: this.think };
       stop.gate.hold = 'waiting';
+      this.recorder?.mark(this.raceT, Mark.hold);
       this.events.push({ type: 'hold', gate: stop.gate });
     }
   }
@@ -476,15 +534,22 @@ export class GameSim {
   activate(kind: PowerKind) {
     this.power[kind] = POWER[kind].duration;
     if (kind === 'boost') this.boostT = 0;
+    if (kind === 'hammer') this.smashRow = 0;
   }
 
   private collide() {
-    if (this.invulnerable > 0 || this.grace > 0) return;
     const r = this.runner;
+    // Bis eben in der Bahn eines Hindernisses? Daran misst sich, wie knapp ein Spurwechsel war.
+    for (let l = 0; l < 3; l++) if (Math.abs(r.x - LANE_X[l]) < SPEC.tram.halfW + PLAYER.halfW) this.inLane[l] = this.t;
+    if (this.power.hammer > 0) this.smash();
+    if (this.invulnerable > 0 || this.grace > 0) return;
     for (const o of this.spawner.obstacles) {
       if (o.hit) continue;
       const hit = testHit(o, this.P, this.prevP, r.x, r.y, r.height);
-      if (!hit) continue;
+      if (!hit) {
+        this.checkNear(o);
+        continue;
+      }
       if (hit.frontal) {
         o.hit = true;
         if (this.power.shield > 0) {
@@ -502,6 +567,7 @@ export class GameSim {
       if (this.bumpCool <= 0) {
         this.bumpCool = 0.45;
         r.bounceBack();
+        this.recorder?.mark(this.raceT, Mark.bump, r.lane);
         this.drainRunner();
         this.speedMul = Math.min(this.speedMul, 0.6);
         this.events.push({ type: 'bump', o });
@@ -509,15 +575,62 @@ export class GameSim {
     }
   }
 
+  /** Hammer: Was zerbrechlich ist und berührt wird, zerspringt und ist sofort weg – auch für die Trefferprüfung. */
+  private smash() {
+    const r = this.runner;
+    const gone = this.spawner.obstacles.filter((o) => breakable(o.kind) && !o.hit && testHit(o, this.P, this.prevP, r.x, r.y, r.height));
+    if (!gone.length) return;
+    this.spawner.obstacles = this.spawner.obstacles.filter((o) => !gone.includes(o));
+    for (const o of gone) {
+      o.hit = true;
+      const coins = SMASH.coins * this.coinValue;
+      this.smashed++;
+      this.coins += coins;
+      this.score += SCORE.smash * this.boost;
+      this.events.push({ type: 'smash', o, coins, n: ++this.smashRow });
+    }
+  }
+
+  /** Das Hindernis ist gerade auf gleicher Höhe, ohne zu treffen: Kam das Ausweichen im letzten Moment? */
+  private checkNear(o: Obstacle) {
+    const front = PLAYER.halfD;
+    if (this.P + front < nearEdge(o, this.P) || this.prevP + front >= nearEdge(o, this.prevP)) return;
+    const r = this.runner;
+    const spec = SPEC[o.kind];
+    const inWay = Math.abs(r.x - LANE_X[o.lane]) < spec.halfW + PLAYER.halfW;
+    let how: 'lane' | 'jump' | 'slide' | null = null;
+    if (!inWay) {
+      if (r.lane !== o.lane && this.t - this.inLane[o.lane] <= NEAR.side) how = 'lane';
+    } else if (r.airborne) {
+      if (r.airTime <= NEAR.jump && r.vy > 0) how = 'jump';
+    } else if (r.sliding && MOVE.slideTime - r.slideLeft <= NEAR.slide) how = 'slide';
+    if (!how) return;
+    const slow = this.mayDodge();
+    if (slow) {
+      this.lastNear = this.clock;
+      this.slowmo = { why: 'near', t: 0, delay: 0, ease: NEAR.ease, hold: NEAR.hold, back: NEAR.back, scale: NEAR.slow };
+    }
+    this.events.push({ type: 'near', o, how, dir: how === 'lane' ? (r.x > LANE_X[o.lane] ? 1 : -1) : 0, slow });
+  }
+
+  /**
+   * Zeitlupe nur, wo sie nichts verfälscht: nicht gegen die Uhr, nicht in der Prüfung, nicht während oder kurz vor einer
+   * Frage und nicht in eine andere Zeitlupe hinein. Dazwischen liegt immer eine Pause, damit es etwas Besonderes bleibt.
+   */
+  private mayDodge(): boolean {
+    if (!this.opts.dodge || this.slowmo || this.asked || this.timeLeft !== null || this.rules.quiet || this.rules.secret) return false;
+    if (this.clock - this.lastNear < NEAR.every) return false;
+    const lead = this.think ? this.thinkLead(this.speed) : this.plan.askDistance(this.plainSpeed);
+    return !this.plan.gates.some((g) => g.state !== 'passed' && g.s > this.P && g.s - this.P < lead + this.speed);
+  }
+
   private crash(o: Obstacle) {
     this.state = 'crashed';
     this.crashT = 0;
     this.lives -= 1;
     // Die Combo hängt nur an den Antworten: ein Sturz beendet sie nicht (nur eine falsche Antwort).
-    this.slowmo = null;
-    this.momentK = 0;
-    this.moment = null;
-    this.timeScale = 1;
+    this.endSlowmo();
+    this.recorder?.mark(this.raceT, Mark.crash);
     this.events.push({ type: 'crash', o, livesLeft: this.lives });
   }
 
@@ -529,6 +642,7 @@ export class GameSim {
     this.speedMul = 0.3;
     const lane = this.runner.nearestLane;
     this.runner.reset(lane);
+    this.recorder?.mark(this.raceT, Mark.up, lane);
     this.events.push({ type: 'recover', cleared });
   }
 
@@ -620,7 +734,7 @@ export class GameSim {
           moment = this.rules.secret ? null : streakMoment(this.streak);
           if (moment) {
             this.moment = moment;
-            this.slowmo = { t: 0, delay: SLOWMO.delay, ease: SLOWMO.ease, hold: moment.hold, back: SLOWMO.back, scale: moment.slow };
+            this.slowmo = { why: 'streak', t: 0, delay: SLOWMO.delay, ease: SLOWMO.ease, hold: moment.hold, back: SLOWMO.back, scale: moment.slow };
           }
         } else {
           if (this.streak >= 2) {
@@ -631,7 +745,7 @@ export class GameSim {
           this.streak = 0;
           this.pure = 0;
           this.wrong += 1;
-          if (!this.rules.secret) this.slowmo = { t: 0, delay: 0, ease: 0.18, hold: QUIZ.learnHold, back: 0.6, scale: QUIZ.learnSlow };
+          if (!this.rules.secret) this.slowmo = { why: 'learn', t: 0, delay: 0, ease: 0.18, hold: QUIZ.learnHold, back: 0.6, scale: QUIZ.learnSlow };
           if (this.timeLeft !== null && this.rules.penalty) this.timeLeft = Math.max(0.01, this.timeLeft - this.rules.penalty);
         }
         this.answers.push({ gate: g, at: this.clock });
@@ -697,7 +811,7 @@ export class GameSim {
     if (r.questions && this.answers.length >= r.questions) this.finish(true);
   }
 
-  /** Zeitlupe (Lernmoment, große Serie): kurz abbremsen, halten, sanft wieder beschleunigen. */
+  /** Zeitlupe (Lernmoment, große Serie, knappes Ausweichen): kurz abbremsen, halten, sanft wieder beschleunigen. */
   private updateSlowmo(rdt: number) {
     const m = this.slowmo;
     if (!m) {
@@ -710,12 +824,17 @@ export class GameSim {
     // 0 = normales Tempo, 1 = ganz langsam
     const k = t < end ? smoothstep(0, m.ease, t) : 1 - smoothstep(end, end + m.back, t);
     this.timeScale = 1 - (1 - m.scale) * k;
-    if (this.moment) this.momentK = k;
-    if (t >= end + m.back) {
-      this.timeScale = 1;
-      this.slowmo = null;
-      this.momentK = 0;
-      this.moment = null;
-    }
+    this.momentK = m.why === 'streak' ? k : 0;
+    this.nearK = m.why === 'near' ? k : 0;
+    if (t >= end + m.back) this.endSlowmo();
+  }
+
+  /** Wieder normales Tempo – nach Ablauf und bei allem, was eine Zeitlupe unterbricht. */
+  private endSlowmo() {
+    this.slowmo = null;
+    this.timeScale = 1;
+    this.momentK = 0;
+    this.nearK = 0;
+    this.moment = null;
   }
 }

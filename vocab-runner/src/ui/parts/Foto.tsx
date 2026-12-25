@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { LOCAL_OCR_MB, fullQuad, localOcrCached, localOcrSupported, orderQuad, preloadLocalOcr, type Photo, type Quad, type ScanProgress } from '../../ocr/scan';
 import { IconCrop, IconInfo, IconPhoto, IconText } from '../icons';
+import { Runway, Tip } from './Ladebild';
 
 export type ModelState = 'unknown' | 'cached' | 'missing' | 'loading' | 'unsupported';
 
@@ -35,10 +36,14 @@ export function progressText(p: ScanProgress | null): string {
 export function Busy(props: { text: string; pct?: number | null }) {
   return (
     <div class="busy" role="status" aria-live="polite">
-      <div class={`progress${props.pct == null ? ' indeterminate' : ''}`}>
-        <i style={`width:${Math.round((props.pct ?? 0) * 100)}%`} />
-      </div>
+      <Runway />
+      {props.pct != null && (
+        <div class="progress">
+          <i style={`width:${Math.round(props.pct * 100)}%`} />
+        </div>
+      )}
       <p class="muted center">{props.text}</p>
+      <Tip />
     </div>
   );
 }

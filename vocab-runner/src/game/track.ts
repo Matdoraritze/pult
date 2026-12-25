@@ -1,10 +1,17 @@
 // Hindernisse und Münzen entlang der Strecke – reine Logik (testbar).
 // Der Erzeuger baut Reihe für Reihe einen garantiert lösbaren Weg („Pfad“): Pro Reihe darf der Pfad höchstens
 // eine Spur wechseln, Bahnen stehen nie auf dem Pfad, Sprung- und Rutschhindernisse nur mit genug Abstand.
-import { KEEP_BEHIND, LANE_X, PLAYER, POWER, POWER_KINDS, POWER_SPAWN, START_CLEAR, VIEW_AHEAD, type PowerKind } from './config';
+import { KEEP_BEHIND, LANE_X, PLAYER, POWER, POWER_KINDS, POWER_SPAWN, SMASH, START_CLEAR, VIEW_AHEAD, type PowerKind } from './config';
 import { lerp, weighted, type Rng } from './util';
 
-export type ObstacleKind = 'barrier' | 'overhead' | 'tram';
+/** crate: Kistenstapel bzw. Tonkrüge – zu hoch zum Springen, als Einziges mit dem Hammer zu zerschlagen */
+export type ObstacleKind = 'barrier' | 'overhead' | 'tram' | 'crate';
+
+/**
+ * Fassung des Streckenbaus. Aus derselben Zahl entsteht nur mit derselben Fassung dieselbe Strecke – hochzählen, sobald
+ * sich hier oder an den Abständen in config.ts etwas ändert (Ghost-Aufnahmen merken sich die Fassung).
+ */
+export const TRACK_VERSION = 1;
 
 export interface ObstacleSpec {
   len: number;
@@ -18,7 +25,11 @@ export const SPEC: Record<ObstacleKind, ObstacleSpec> = {
   barrier: { len: 0.4, halfW: 0.98, y0: 0, y1: 0.92 },
   overhead: { len: 0.5, halfW: 1.02, y0: 1.22, y1: 3.4 },
   tram: { len: 10.6, halfW: 1.04, y0: 0, y1: 3.5 },
+  crate: { len: 1.1, halfW: 0.94, y0: 0, y1: 2.05 },
 };
+
+/** Nur dafür vorgesehene Hindernisse lassen sich zerschlagen. */
+export const breakable = (kind: ObstacleKind) => kind === 'crate';
 
 export interface Obstacle {
   id: number;
@@ -104,8 +115,15 @@ export class Spawner {
   private nextId = 1;
   /** Ab hier darf das nächste Power-up liegen. */
   private nextPowerS: number;
-  /** Fokus-Modus: Neue Reihen bestehen nur aus Münzen */
+  /** Bis hier stehen mehr Kisten als sonst: Kurz davor lag ein Hammer. */
+  private cratesUntil = -1;
+  /**
+   * Fokus-Modus: Neue Reihen bestehen nur aus Münzen. Gewürfelt wird trotzdem wie immer, damit die Strecke danach dieselbe
+   * bleibt – für den Ghost und fürs Duell.
+   */
   calm = false;
+  /** Zuletzt gewürfelte Hindernisse, auch wenn sie inzwischen weggeräumt sind */
+  private lately: { lane: number; s: number }[] = [];
   readonly keepPath: boolean;
   readonly withPowers: boolean;
   readonly withKeys: boolean;
@@ -173,6 +191,7 @@ export class Spawner {
   private place(kind: ObstacleKind, lane: number, s: number, len = SPEC[kind].len, k = 0): Obstacle {
     const o: Obstacle = { id: this.nextId++, kind, lane, s, len, k, variant: Math.floor(this.rng() * 4), hit: false };
     this.obstacles.push(o);
+    this.lately.push({ lane, s });
     return o;
   }
 
@@ -190,6 +209,8 @@ export class Spawner {
   private row() {
     const { rng, ctx } = this;
     const s0 = this.frontier;
+    const first = this.nextId;
+    this.lately = this.lately.filter((o) => o.s > s0 - 1);
     const v = ctx.speedAt(s0);
     const d = ctx.difficultyAt(s0);
     const gapT = lerp(1.3, 0.85, d) + rng() * lerp(0.45, 0.25, d);
@@ -204,17 +225,6 @@ export class Spawner {
       if (this.withKeys && !this.keyDone && ks < zone.s0 - 1) this.keys.push({ id: this.nextId++, s: ks, lane: this.pathLane, y: POWER_Y, taken: false });
       this.gentle = true;
       this.keyDone = false;
-      return;
-    }
-
-    if (this.calm) {
-      // freie Bahn: Münzen in wechselnden Spuren, sonst nichts
-      const lane = Math.min(2, Math.max(0, this.pathLane + Math.floor(rng() * 3) - 1));
-      if (this.blockedUntil[lane] < s0 && this.keepClearUntil[lane] < s0) this.trail(lane, s0 + 2.5, s - 1);
-      this.path.push({ s, lane, action: 'none' });
-      this.pathLane = lane;
-      this.gentle = true;
-      this.frontier = s;
       return;
     }
 
@@ -236,6 +246,8 @@ export class Spawner {
     // Übrige Spuren
     const wall = action !== 'none' && !this.gentle && rng() < 0.12 + 0.25 * d;
     let blocks = 0;
+    // Hinter einem Hammer: neben dem Weg reichlich Kisten, meist zwei Stapel hintereinander
+    const rich = s < this.cratesUntil;
     const others = [0, 1, 2].filter((l) => l !== lane);
     if (rng() < 0.5) others.reverse();
     for (const l of others) {
@@ -253,12 +265,23 @@ export class Spawner {
         ['none', lerp(1.3, 0.35, d)],
         ['barrier', canBlock ? 0.5 : 0.4],
         ['overhead', canBlock ? 0.42 : 0.3],
+        ['crate', !canBlock ? 0 : rich ? 9 : 0.3],
         ['tram', canBlock ? lerp(0.55, 1.15, d) : 0],
         ['moving', canBlock && d > 0.22 && !this.gentle ? lerp(0.05, 0.5, d) : 0],
       ]);
       if (kind === 'none') continue;
       if (kind === 'barrier' || kind === 'overhead') {
         this.place(kind, l, s);
+        continue;
+      }
+      if (kind === 'crate') {
+        this.place(kind, l, s);
+        const next = s + SPEC.crate.len + 2.4;
+        if (rich && !ctx.reserved(next - 2, next + 4)) {
+          this.place(kind, l, next);
+          this.blockedUntil[l] = next + SPEC.crate.len + 1;
+        }
+        blocks++;
         continue;
       }
       const double = d > 0.35 && rng() < 0.3;
@@ -286,6 +309,7 @@ export class Spawner {
       const ps = trailFrom + 1.4;
       this.powerups.push({ id: this.nextId++, kind, s: ps, lane, y: POWER_Y, taken: false });
       this.nextPowerS = s + lerp(POWER_SPAWN.gapMin, POWER_SPAWN.gapMax, rng());
+      if (kind === 'hammer') this.cratesUntil = ps + SMASH.rich * v;
       trailFrom = ps + 2.2;
     }
     // Schlüssel: der erste passende Platz im Abschnitt, ebenfalls sicher auf dem Pfad
@@ -307,8 +331,15 @@ export class Spawner {
     }
     // gelegentlich eine Münzreihe in einer freien Nachbarspur
     if (!wall && rng() < 0.18) {
-      const free = others.filter((l) => this.blockedUntil[l] < s0 && this.keepClearUntil[l] < s0 && !this.obstacles.some((o) => o.lane === l && o.s > s0 - 1 && o.s < s + 1));
+      const free = others.filter((l) => this.blockedUntil[l] < s0 && this.keepClearUntil[l] < s0 && !this.lately.some((o) => o.lane === l && o.s < s + 1));
       if (free.length) this.trail(free[Math.floor(rng() * free.length)], s0 + 3, s - 3);
+    }
+
+    if (this.calm) {
+      this.obstacles = this.obstacles.filter((o) => o.id < first);
+      this.coins = this.coins.filter((c) => c.id < first);
+      this.trail(lane, trailFrom, s - 1);
+      action = 'none';
     }
 
     this.path.push({ s, lane, action });

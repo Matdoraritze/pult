@@ -1,15 +1,20 @@
 // App-Rahmen: eine 3D-Bühne für Start und Spiel (bleibt erhalten), darüber die Seiten.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Engine } from '../game/engine';
+import type { Engine, LoadStep } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
 import { speaker } from '../vocab/speech';
 import { prepareVoice, setVoiceOut, usesBuiltin } from '../vocab/vorlesen';
 import { getState, useStore, openWorlds } from '../vocab/store';
+import { useFeel } from './bewegung';
 import { ToastHost } from './kit';
 import { href, useRoute } from './router';
+import { bootDone } from './parts/Ladebild';
+import { TravelRoute } from './parts/Reise';
+import { IceCube, useBigCube } from './parts/Wuerfel';
 import { Adventure } from './screens/Adventure';
 import { Characters } from './screens/Characters';
 import { DuelScreen } from './screens/DuelScreen';
+import { Ghosts } from './screens/Ghosts';
 import { Home, type EngineState } from './screens/Home';
 import { Learn } from './screens/Learn';
 import { MaterialPage } from './screens/MaterialPage';
@@ -42,6 +47,8 @@ export function App() {
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
+  /** Schritte, die beim Aufbau der Bühne schon fertig sind */
+  const [loaded, setLoaded] = useState<readonly LoadStep[]>([]);
   /** Das Gerät hat die 3D-Grafik angehalten (kommt meist nach kurzer Zeit zurück). */
   const [graphicsLost, setGraphicsLost] = useState(false);
   /** Grafikstufe, die gerade gilt */
@@ -49,7 +56,9 @@ export function App() {
 
   // Spielstände aus älteren Fassungen: Was Level oder Abenteuer schon öffnen, ist sofort offen
   useEffect(() => {
-    if (ready) openWorlds();
+    if (!ready) return;
+    openWorlds();
+    bootDone();
   }, [ready]);
 
   // erst wenn die Einstellungen geladen sind: Die Grafikstufe entscheidet, welche Bilder überhaupt geladen werden
@@ -60,6 +69,8 @@ export function App() {
     stageCode
       .then(async ({ Engine }) => {
         if (gone) return;
+        const done = (step: LoadStep) => !gone && setLoaded((l) => (l.includes(step) ? l : [...l, step]));
+        done('programm');
         try {
           e = new Engine(stage.current!, graphics, getState().profile.choice.world);
         } catch (err) {
@@ -76,7 +87,7 @@ export function App() {
         e.onQuality = setQuality;
         setQuality(e.quality);
         setEngine(e);
-        await e.init(getState().profile.character);
+        await e.init(getState().profile.character, done);
         setEngineState('ready');
       })
       .catch((err) => {
@@ -94,6 +105,7 @@ export function App() {
   useEffect(() => engine?.setDaytime(daytime, true), [engine, daytime]);
   useEffect(() => engine?.setSeason(season), [engine, season]);
   useEffect(() => engine?.sfx.setSpeech(listen), [engine, listen]);
+  useFeel(engine);
   // iPhone und iPad lassen die Sprachausgabe erst nach einer Berührung zu – als solche gilt das Loslassen, nicht pointerup
   useEffect(() => {
     if (!listen) return;
@@ -111,9 +123,11 @@ export function App() {
   }, [listen, builtin, engineState, list]);
 
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
+  // Die große Eiswürfel-Ansicht verdeckt die Bühne ganz – dann muss sie auch nicht zeichnen
+  const covered = useBigCube();
   useEffect(() => {
-    engine?.setActive(onStage);
-  }, [engine, onStage]);
+    engine?.setActive(onStage && !covered);
+  }, [engine, onStage, covered]);
   const trail = useStore((s) => s.profile.trail);
   useEffect(() => {
     if (engine && route.name !== 'characters') engine.trail = trail;
@@ -137,10 +151,12 @@ export function App() {
   return (
     <>
       <div class="stage" ref={stage} hidden={!onStage} />
-      {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} graphicsLost={graphicsLost} />}
-      {ready && route.name === 'play' && <Play key={href(route)} what={route.what ?? { kind: 'mode' }} engine={engine} engineState={engineState} graphicsLost={graphicsLost} />}
+      {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} />}
+      {ready && route.name === 'play' && <Play key={href(route)} what={route.what ?? { kind: 'mode' }} engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} />}
       {ready && route.name === 'learn' && <Learn subject={route.subject} engineState={engineState} />}
       {ready && route.name === 'modes' && <Modes engineState={engineState} />}
+      {ready && route.name === 'ghosts' && <Ghosts engineState={engineState} />}
+      {ready && route.name === 'travel' && <TravelRoute engineState={engineState} />}
       {ready && route.name === 'adventure' && <Adventure engineState={engineState} />}
       {ready && route.name === 'duel' && <DuelScreen code={route.code} engineState={engineState} />}
       {ready && route.name === 'treasures' && <Treasures />}
@@ -153,6 +169,7 @@ export function App() {
       {ready && route.name === 'settings' && <Settings engine={engine} quality={quality} />}
       {ready && route.name === 'characters' && <Characters key={route.tab ?? 'figures'} engine={engine} tab={route.tab} />}
       {ready && route.name === 'trophies' && <Trophies />}
+      {ready && <IceCube engine={engine} place={route.name === 'play' ? 'spiel' : route.name === 'home' || route.name === 'characters' ? 'buehne' : 'seite'} />}
       <ToastHost />
     </>
   );

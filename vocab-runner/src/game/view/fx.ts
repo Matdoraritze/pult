@@ -419,6 +419,32 @@ export class Fx {
     this.puff(x, 0.5, z - 0.9);
   }
 
+  /**
+   * Hammer trifft: Kisten werden zu Brettern, Krüge zu Scherben. Alles fliegt mit der Figur nach vorn und zur Seite weg.
+   * @param n das wievielte in Folge – die Wucht wächst ein wenig
+   */
+  smash(x: number, z: number, clay: boolean, speed: number, n: number) {
+    const v: RGB = [0, 3.4, -speed * 1.12];
+    const k = 1 + Math.min(4, n - 1) * 0.08;
+    if (clay) {
+      this.p.emit(16, x, 1.05, z - 0.4, { kind: PANE, color: [0.62, 0.24, 0.1], size: 0.23, life: 1.05, v, spread: 5.2 * k, gravity: 14, drag: 0.3, jitter: 0.6 });
+      this.p.emit(8, x, 1.3, z - 0.4, { kind: PANE, color: [0.45, 0.15, 0.06], size: 0.15, life: 1.15, v, spread: 6 * k, gravity: 14, drag: 0.3, jitter: 0.6 });
+    } else {
+      this.p.emit(14, x, 1.05, z - 0.4, { kind: PAPER, color: [0.34, 0.18, 0.07], size: 0.24, life: 1.05, v, spread: 5.2 * k, gravity: 14, drag: 0.3, jitter: 0.65 });
+      this.p.emit(10, x, 1.3, z - 0.4, { kind: PAPER, color: [0.22, 0.11, 0.04], size: 0.13, life: 1.15, v, spread: 6.4 * k, gravity: 14, drag: 0.3, jitter: 0.6 });
+    }
+    this.p.emit(5, x, 1.1, z - 0.4, { kind: PANE, color: [0.03, 0.55, 0.47], size: 0.13, life: 1.0, v, spread: 5, gravity: 13, drag: 0.3, jitter: 0.5 });
+    this.p.emit(9, x, 0.8, z - 0.5, { kind: DUST, color: clay ? [0.75, 0.5, 0.36] : [0.72, 0.6, 0.44], size: 0.5, life: 0.55, v: [0, 1.2, -speed * 1.05], spread: 2.4, drag: 2, jitter: 0.5 });
+    this.p.emit(10, x, 1.1, z - 0.2, { kind: SPARK, color: [0.3, 2.3, 1.95], size: 0.06, life: 0.5, v: [0, 2, -speed * 0.8], spread: 6, gravity: 7, jitter: 0.3 });
+    this.wave(x, 1.1, z - 0.9, [0.2, 1.5, 1.25], 2.0 * k, 0.32);
+  }
+
+  /** Knapp ausgewichen: ein paar Funken und ein Windhauch an der Seite, an der es fast geknallt hätte. @param side −1 links … 1 rechts */
+  near(x: number, y: number, z: number, side: number, speed: number, strong: boolean) {
+    this.p.emit(strong ? 7 : 3, x + side * 0.5, y, z - 0.3, { kind: SPARK, color: [1.5, 2.0, 2.5], size: 0.042, life: 0.5, v: [-side * 0.6, 0.8, -speed * 0.35], spread: 2.2, gravity: 4, drag: 1.2, jitter: 0.22 });
+    if (strong) this.p.emit(2, x + side * 0.45, y, z - 0.4, { kind: STAR, color: [1.9, 2.3, 2.6], size: 0.3, life: 0.5, v: [0, 0.5, -speed * 0.7], spread: 0.6, jitter: 0.25 });
+  }
+
   /** Combo-Stufe erreicht: goldener Funkenregen um die Figur, je höher die Stufe, desto mehr. */
   combo(x: number, z: number, level: number) {
     this.p.emit(16 + level * 14, x, 0.9, z, { kind: SPARK, color: GOLD, size: 0.06, life: 0.95, v: [0, 5 + level * 0.7, -5], spread: 2.6 + level * 0.6, gravity: 9, jitter: 0.3 });

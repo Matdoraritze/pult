@@ -7,6 +7,7 @@ import { SPEC } from '../../src/game/track';
 import type { Geo } from '../../src/game/view/mesh';
 import { coinGeo } from '../../src/game/view/models/coin';
 import { GATE_X, buildGate } from '../../src/game/view/models/gate';
+import { buildCrates, buildJars } from '../../src/game/view/models/kisten';
 import { buildBarrier, buildCart, buildOverhead, buildTarp } from '../../src/game/view/models/obstacles';
 import { buildPower, ringGeo } from '../../src/game/view/models/powerups';
 import { buildChest, buildKey, buildLid } from '../../src/game/view/models/schatz';
@@ -210,6 +211,8 @@ describe('Einfache und genaue Fassung zeigen dasselbe', () => {
     ['Säulentrommel', buildDrum, 0.03],
     ['Türsturz', buildLintel, 0.03],
     ['Baumstamm', buildTrunk, 0.03],
+    ['Kistenstapel', buildCrates, 0.05],
+    ['Tonkrüge', buildJars, 0.05],
     ...SERPENTS.map((l, i) => [`Steinschlange ${i + 1}`, (k: Kit) => buildSerpent(k, l), 0.03] as const),
   ] as const)('%s', (_name, build, gap) => {
     const [near, far] = [false, true].map((f) => new Kit(3, f));
@@ -238,6 +241,23 @@ describe('Hindernisse sehen so aus, wie sie sich verhalten', () => {
       }
       expect(m.hi[1], name).toBeGreaterThan(SPEC.barrier.y1 - 0.1);
       expect(m.hi[1], name).toBeLessThan(MOVE.jumpHeight - 0.2);
+      expect(m.tris, name).toBeLessThan(far ? 900 : 5000);
+    }
+  });
+
+  it.each([['Kistenstapel', buildCrates], ['Tonkrüge', buildJars]] as const)('%s: füllen ihre Trefferbox und sind zu hoch zum Überspringen', (name, build) => {
+    for (const far of [false, true]) {
+      const m = shape(build, far, name);
+      for (const s of [-1, 1]) {
+        const edge = s < 0 ? -m.lo[0] : m.hi[0];
+        expect(edge, name).toBeGreaterThan(SPEC.crate.halfW - 0.05);
+        expect(edge, name).toBeLessThan(1.1);
+      }
+      expect(m.hi[1], name).toBeGreaterThan(SPEC.crate.y1 - 0.06);
+      expect(m.hi[1], name).toBeLessThan(2.3);
+      expect(m.lo[1], name).toBeGreaterThan(-0.01);
+      expect(m.hi[2] - m.lo[2], name).toBeLessThan(SPEC.crate.len + 0.15);
+      for (const b of m.boxes) expect(b.front, `${name}: verkehrt herum`).toBeGreaterThan(0.995);
       expect(m.tris, name).toBeLessThan(far ? 900 : 5000);
     }
   });

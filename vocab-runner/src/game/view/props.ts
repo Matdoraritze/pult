@@ -7,6 +7,7 @@ import { Batch } from './batch';
 import type { Halos } from './halos';
 import { goldMaterial, glassMaterial, signMaterial } from './materials';
 import { coinDisc, coinGeo } from './models/coin';
+import { buildCrates, buildJars } from './models/kisten';
 import { buildBarrier, buildCart, buildOverhead, buildTarp } from './models/obstacles';
 import { SERPENTS, SERPENT_EYES, buildBlock, buildDrum, buildLintel, buildSerpent, buildTrunk } from './models/tempel';
 import { LIVERIES, buildTram } from './models/tram';
@@ -144,6 +145,8 @@ interface ObstacleSet {
   trams: Model[];
   barriers: Model[];
   overheads: Model[];
+  /** Zerbrechliches (Hammer) */
+  crates: Model[];
   /** Lichter je Bauart (Sperren, dann Balken) */
   lights: { barriers: readonly (Lights | null)[]; overheads: readonly (Lights | null)[] };
 }
@@ -156,12 +159,14 @@ function obstacleSet(world: WorldId, mats: PropMaterials): ObstacleSet {
       trams: SERPENTS.map((s) => make((k) => buildSerpent(k, s), 16)),
       barriers: [buildBlock, buildDrum].map((b) => make(b, 18)),
       overheads: [buildLintel, buildTrunk].map((b) => make(b, 14)),
+      crates: [make(buildJars, 14)],
       lights: { barriers: [null, null], overheads: [{ at: [[0, 2.13, 0.05]], size: 0.62, color: [1.2, 0.6, 0.14], blink: false }, null] },
     };
   return {
     trams: LIVERIES.map((l) => make((k) => buildTram(k, l), 16)),
     barriers: [buildBarrier, buildCart].map((b) => make(b, 18)),
     overheads: [buildOverhead, buildTarp].map((b) => make(b, 14)),
+    crates: [make(buildCrates, 14)],
     lights: {
       barriers: [{ at: [[-0.78, 1.08, -0.16], [0.78, 1.08, -0.16]], size: 0.34, color: AMBER, blink: true }, null],
       overheads: [
@@ -202,7 +207,7 @@ export class Props {
   }
 
   private get models() {
-    return [...this.set.trams, ...this.set.barriers, ...this.set.overheads];
+    return [...this.set.trams, ...this.set.barriers, ...this.set.overheads, ...this.set.crates];
   }
 
   /** Hindernisse einer anderen Welt; die bisherigen verlassen die Grafikkarte. */
@@ -225,6 +230,7 @@ export class Props {
 
   /**
    * @param player  aktuelle Position der Figur (Ziel herangezogener Münzen)
+   * @param hammer  0–1: So hell leuchtet, was der Hammer gerade zerschlagen kann
    */
   /** Hindernisse, die sich gerade auflösen: Sie versinken der Reihe nach im Boden. */
   private sinking: { o: Obstacle; s: number; t: number }[] = [];
@@ -235,7 +241,7 @@ export class Props {
     }
   }
 
-  update(dt: number, playerS: number, obstacles: Obstacle[], coins: Coin[], hidden: Set<number>, player = { x: 0, y: 0 }, night = 0) {
+  update(dt: number, playerS: number, obstacles: Obstacle[], coins: Coin[], hidden: Set<number>, player = { x: 0, y: 0 }, night = 0, hammer = 0) {
     this.spin += dt * 3.2;
     for (const p of this.models) p.begin();
     this.coinNear.begin();
@@ -271,6 +277,15 @@ export class Props {
             this.halos.add(x, 1.16, -s + 0.12, 0.5 + 0.35 * f, 1.5 * f, 1.25 * f, 0.85 * f);
             for (const q of [-0.72, 0.72]) this.halos.add(x + q, 0.72, -s + 0.05, 0.28 + 0.2 * f, 1.1 * f, 0.92 * f, 0.62 * f);
           }
+        }
+      } else if (o.kind === 'crate') {
+        tmpM.makeTranslation(x, 0, -s);
+        this.set.crates[0].add(tmpM, dist > this.reach);
+        addContact(x, -s - 0.55, 2.7, 1.9);
+        // Nur mit Hammer in der Hand: Die Plakette leuchtet auf – jetzt geht es mitten hindurch
+        if (hammer > 0.02 && dist > -1 && dist < 90) {
+          const l = hammer * (0.75 + 0.25 * Math.sin(this.spin * 2.6)) * (0.8 + night * 0.4);
+          this.halos.add(x, 1.03, -s + 0.2, 1.5, 0.02 * l, 0.34 * l, 0.29 * l);
         }
       } else {
         tmpM.makeTranslation(x, -drop, -s);

@@ -8,6 +8,7 @@ import { getState } from '../vocab/store';
 import type { Tempo } from '../vocab/types';
 import { chapterOf, stageById, type Region, type Stage } from './abenteuer';
 import type { Duel } from './duell';
+import { rival, type SavedGhost } from './geister';
 import { mode as modeDef, TIME_PENALTY, type ModeId } from './modi';
 import type { WorldId } from './welten';
 
@@ -35,6 +36,10 @@ export interface Plan {
   test?: TestLength;
   /** Name des Gegners */
   guardian?: string;
+  /** Freier Lauf: Er wird aufgenommen und kann danach ein Ghost werden */
+  record?: boolean;
+  /** Gegen diesen früheren Lauf */
+  ghost?: SavedGhost;
   /** Titelkarte vor dem Start (freier Lauf: keine) */
   intro?: { eyebrow: string; title: string; text: string };
 }
@@ -200,7 +205,10 @@ export async function makePlan(target: Target): Promise<Plan | null> {
       world,
       intro: { eyebrow: def.name, title: `${choice.seconds} Sekunden`, text: 'Jede richtige Antwort zählt. Falsche kosten fünf Sekunden.' },
     };
-  return { ...base, mode: 'lauf', content, session, rules: {}, world };
+  const free: Plan = { ...base, mode: 'lauf', content, session, rules: {}, world, record: true };
+  const g = rival(worlds);
+  // Vergleichen lässt sich nur dieselbe Strecke: Ort, Tempo und Fragenabstand kommen dann aus der Aufnahme
+  return g ? { ...free, ghost: g, seed: g.seed, tempo: g.tempo, interval: g.interval, think: g.think, world: g.world } : free;
 }
 
 /** Abstand der Tore: Bei Zeitrennen und Wächter folgen die Fragen dichter, die Schatzsuche braucht Platz für Schlüssel. */

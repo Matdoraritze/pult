@@ -1,0 +1,609 @@
+/* Lernreise: Weltkugel, Planung, Reise. Wird mit der Seite zusammen nachgeladen. */
+
+.world {
+  --w-sea: #d3e4ee;
+  --w-land: #f7f2e7;
+  --w-border: #cbbfa7;
+  --w-coast: #b9ad95;
+  --w-chosen: #ffd9c9;
+  --w-text: #2a2a2e;
+  --w-halo: #ffffff;
+  --w-dot: #55524c;
+  --w-way: #ea4f20;
+  --w-ahead: rgba(42, 42, 46, 0.62);
+  --w-edge: rgba(32, 62, 84, 0.24);
+  position: relative;
+  height: clamp(280px, 48vh, 460px);
+  margin: 0 -8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .world {
+    --w-sea: #17324a;
+    --w-land: #46535a;
+    --w-border: #6d7a80;
+    --w-coast: #7d8b91;
+    --w-chosen: #8a5a48;
+    --w-text: #f5f5f7;
+    --w-halo: #10222f;
+    --w-dot: #dfe6ea;
+    --w-way: #ff7d55;
+    --w-ahead: rgba(255, 255, 255, 0.72);
+    --w-edge: rgba(0, 0, 0, 0.5);
+  }
+}
+
+.world canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.world canvas:active {
+  cursor: grabbing;
+}
+
+.world canvas {
+  border-radius: var(--radius-lg);
+}
+
+.world-view {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+
+.world-view .segmented {
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+}
+
+.world-view .segmented button {
+  min-width: 68px;
+}
+
+.world-view .segmented button[aria-pressed='true'] {
+  background: var(--bg-fill-strong);
+  box-shadow: none;
+}
+
+.world-zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+}
+
+.world-zoom button {
+  width: 44px;
+  height: 42px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.world-zoom button + button {
+  border-top: 0.5px solid var(--sep);
+}
+
+.world-zoom button:active {
+  background: var(--bg-fill);
+}
+
+/* Auskunft zu Ort oder Land */
+.place {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 10px 10px 12px 16px;
+  border-radius: 18px;
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-lg);
+  animation: place-in 0.32s var(--ease) both;
+}
+
+@keyframes place-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.place-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.place h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.place p {
+  margin: 0 8px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.place .place-fact {
+  margin-top: 3px;
+  color: var(--text);
+}
+
+.place-land {
+  padding: 4px 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--sep);
+  text-underline-offset: 3px;
+}
+
+.place .btn-row {
+  margin-top: 10px;
+  padding-right: 6px;
+}
+
+.place-cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.place-cities button {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 17px;
+  background: var(--bg-fill);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ Planen */
+
+.travel-side {
+  margin-top: 14px;
+}
+
+.route-pick {
+  position: relative;
+}
+
+.route-pick .row {
+  gap: 14px;
+}
+
+.route-pick .row-main > span {
+  display: block;
+}
+
+.route-pick .row:first-child {
+  padding-right: 64px;
+}
+
+.route-pick .row:nth-child(2) {
+  padding-right: 64px;
+}
+
+.route-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 3.5px solid var(--accent);
+  border-radius: 50%;
+}
+
+.route-dot.to {
+  background: var(--accent);
+}
+
+.route-pick .faint {
+  color: var(--text-3);
+}
+
+.route-swap {
+  position: absolute;
+  top: calc(50% - 22px);
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+  color: var(--text-2);
+}
+
+.travel-side > .btn-lg {
+  margin-top: 16px;
+}
+
+.route-swap svg {
+  width: 22px;
+  height: 22px;
+  transform: rotate(90deg);
+}
+
+.ideas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.ideas button {
+  min-height: 58px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: var(--bg-elev);
+  text-align: left;
+}
+
+.ideas b,
+.ideas span {
+  display: block;
+}
+
+.ideas b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ideas span {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.flight {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.flight div {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--bg-elev);
+}
+
+.flight b,
+.flight span {
+  display: block;
+}
+
+.flight b {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+
+.flight span {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.dur-center {
+  display: grid;
+  place-items: center;
+  margin: 4px 0 18px;
+}
+
+
+.city-sheet {
+  height: min(82vh, 720px);
+}
+
+.city-sheet .city-list {
+  margin-top: 12px;
+}
+
+.city-list .row-main > span {
+  display: block;
+}
+
+/* ------------------------------------------------------------------ Unterwegs */
+
+.trip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trip-head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.trip-head h2 svg {
+  width: 20px;
+  height: 20px;
+  margin: 0 2px;
+  vertical-align: -2px;
+  color: var(--text-3);
+}
+
+.trip-progress {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+
+.trip-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--bg-fill);
+}
+
+.trip-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 1.2s var(--ease);
+}
+
+.trip-facts {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+
+.trip-facts dt {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.trip-facts dd {
+  margin: 1px 0 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-now {
+  margin: 14px 4px 0;
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+.trip-now b {
+  color: var(--text);
+}
+
+.trip-paused {
+  align-items: center;
+  margin-top: 12px;
+}
+
+.trip-paused span {
+  flex: 1;
+}
+
+.trip-content {
+  margin-bottom: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+
+.learn-clock {
+  padding: 14px 16px 4px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  text-align: center;
+}
+
+.clock-face {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 44px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.clock-face.off {
+  color: var(--text-3);
+}
+
+.log-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.log-head .segmented {
+  width: 176px;
+  margin-bottom: 8px;
+}
+
+.day-row .row-main > span {
+  display: block;
+}
+
+.day-bar {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin-top: 7px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) calc(var(--v) * 100%), var(--bg-fill) 0);
+}
+
+.btn.danger {
+  color: var(--red-ink);
+}
+
+/* Reisestempel */
+.stamp-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+
+.stamp-card > span:last-child > * {
+  display: block;
+}
+
+.stamp-card b {
+  font-size: 18px;
+}
+
+.stamp-card > span:last-child span {
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+.stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  flex: none;
+  width: 84px;
+  height: 84px;
+  border: 2.5px solid var(--accent);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 3px var(--bg-elev),
+    inset 0 0 0 4px var(--accent);
+  color: var(--accent);
+  transform: rotate(-11deg);
+  animation: stamp-in 0.5s cubic-bezier(0.3, 1.3, 0.5, 1) both;
+}
+
+.stamp small {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+@keyframes stamp-in {
+  0% {
+    opacity: 0;
+    transform: rotate(4deg) scale(1.9);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(0.94);
+  }
+}
+
+.arrival {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 12px;
+  padding: 20px 18px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  text-align: center;
+}
+
+.arrival .stamp {
+  width: 104px;
+  height: 104px;
+}
+
+.arrival .stamp small {
+  font-size: 11.5px;
+}
+
+.arrival h3 {
+  margin: 14px 0 4px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.arrival p {
+  margin: 0 0 16px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+.arrival .btn-row {
+  width: 100%;
+}
+
+/* ------------------------------------------------------------------ Quer und Computer: Karte links, alles andere rechts */
+
+@media (min-aspect-ratio: 5/4) {
+  .travel-screen .screen-inner {
+    max-width: 1180px;
+  }
+
+  .travel {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+
+  .travel-map {
+    position: sticky;
+    top: 60px;
+  }
+
+  .travel-side {
+    margin-top: 0;
+  }
+
+  .world {
+    height: calc(100vh - 210px);
+    min-height: 260px;
+    margin: 0;
+  }
+}
+
+@media (min-aspect-ratio: 5/4) and (max-height: 560px) {
+  .travel {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
+    gap: 18px;
+  }
+
+  .world {
+    height: calc(100vh - 76px);
+  }
+
+  .travel-map .section-note {
+    display: none;
+  }
+
+  /* wenig Höhe: Der Titel steht dann in der Leiste */
+  .travel-screen .large-title {
+    display: none;
+  }
+
+  .travel-screen .nav-title {
+    opacity: 1;
+    transform: none;
+  }
+}

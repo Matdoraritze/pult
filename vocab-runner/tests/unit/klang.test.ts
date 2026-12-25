@@ -65,7 +65,7 @@ describe('Klangbank', () => {
       expect(loud(k), k).toBeLessThan(-24);
       expect(loud(k), k).toBeGreaterThan(-31);
     }
-    for (const k of ['magnet', 'shield', 'double', 'boost']) {
+    for (const k of ['magnet', 'shield', 'double', 'boost', 'hammer']) {
       expect(loud(k), k).toBeLessThan(-18);
       expect(loud(k), k).toBeGreaterThan(-21);
     }

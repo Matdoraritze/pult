@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 24.12.2026, Version 5.0.0
+**Stand:** 24.12.2026, Version 5.1.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 30 Dateien) | 522 von 522 bestanden |
-| Build (`npm run build`) | bestanden: JS 1,63 MB (531 kB gzip), CSS 90 kB (20 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | alle 91 Prüfungen in 13 Teilen bestanden, auf zufälligen Strecken |
+| Unit-Tests (`npm test`, 35 Dateien) | 607 von 607 bestanden |
+| Build (`npm run build`) | bestanden: JS 1,70 MB (554 kB gzip), CSS 100 kB (22 kB gzip); die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | 113 Prüfungen in 16 Teilen auf zufälligen Strecken: 112 im Gesamtlauf bestanden, die letzte nach Korrektur einer Lücke in der Prüfung selbst |
 
 ## Grafik
 
@@ -93,6 +93,9 @@ Die Arbeit der Grafikkarte kommt dazu und ist hier nicht messbar (siehe unten).
 
 Version 5 im direkten Vergleich mit 4.2 (dieselbe Strecke, gleichzeitig gemessen, Stufe Hoch): 3,53 statt 3,54 ms je Bild,
 91 statt 89 Zeichenaufrufe. Lichtwellen, Ballons, Laternen und Laufspuren kosten also praktisch nichts.
+
+Version 5.1 gegen 5.0 (kleine Bildfläche, dieselbe Umgebung, abwechselnd gemessen, 5.1 mit Ghost, 5.0 ohne): 1,02 statt
+0,88 ms je Bild. Der Ghost selbst kostet zwei Zeichenaufrufe und 27 000 Dreiecke, so viel wie eine Figur.
 
 - [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 2,5 km gemessen).
 - [x] Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Lichtschein und Lichtstrahlen, zuletzt gilt die
@@ -236,7 +239,7 @@ Version 5 im direkten Vergleich mit 4.2 (dieselbe Strecke, gleichzeitig gemessen
 
 ### Power-ups
 
-- [x] Alle vier Arten lassen sich einsammeln, wirken und erscheinen unten links mit Symbol und Restzeit (e2e).
+- [x] Alle fünf Arten lassen sich einsammeln, wirken und erscheinen unten links mit Symbol und Restzeit (e2e).
 - [x] Sie laufen nach der angegebenen Zeit ab. Erneutes Einsammeln startet die Zeit neu (Unit-Tests, Ablauf auch e2e).
 - [x] Magnet holt Münzen aus allen Spuren, aber nur bis zur festgelegten Entfernung (Unit-Tests).
 - [x] Schild fängt genau einen Aufprall ab und verschwindet dann (Unit-Test und e2e).
@@ -244,6 +247,37 @@ Version 5 im direkten Vergleich mit 4.2 (dieselbe Strecke, gleichzeitig gemessen
 - [x] Turbo macht die Figur wirklich schneller und verdoppelt die Punkte. Der Weg bleibt schaffbar, und vor den Toren ist
   genauso viel Zeit zum Lesen wie sonst (Unit-Tests).
 - [x] Power-ups liegen regelmäßig auf dem freien Weg, nie hinter einem Hindernis (Unit-Test).
+
+### Hammer und Kisten
+
+- [x] Ohne Hammer kosten Kisten ein Leben wie jedes Hindernis, mit Hammer zerspringen sie und bringen Münzen und Punkte
+  (Unit-Tests und e2e).
+- [x] Straßenbahnen, Schranken und Balken bleiben auch mit Hammer hart (Unit-Tests und e2e).
+- [x] Die Wirkung endet nach der angezeigten Zeit. Hinter einem Hammer stehen mehr Kisten neben dem Weg als sonst, der Weg
+  bleibt ohne Hammer schaffbar (Unit-Tests).
+- [x] Splitter kommen aus einem festen Vorrat: Auch nach vierzig Kisten am Stück wächst die Szene nicht (e2e).
+
+### Ghost Runner
+
+- [x] Der Ghost läuft auf derselben Strecke zur selben Zeit wie aufgenommen: höchstens 5 cm Abweichung in Laufrichtung (e2e,
+  Bild für Bild verglichen). Auf fünfzig weiteren Strecken gilt dasselbe, Spurwechsel aus einer
+  Zeitlupe führt er höchstens 0,1 s später aus (Unit-Test).
+- [x] Er stößt nirgends an, hält nicht auf und kostet nie ein Leben, auch wenn beide ineinander laufen (e2e, mehrere hundert
+  Bilder).
+- [x] Die Strecke bleibt dieselbe bei Stürzen, Turbo, anderer Überlegungszeit und anderer Bildrate (Unit-Tests). Fokus-Modus
+  und Goldregen räumen nur weg (Unit-Test auf drei Strecken über je sieben Minuten).
+- [x] Pausen halten ihn an, eine Zeitlupe bremst ihn ebenso (Unit-Tests).
+- [x] Speichern, ersetzen, abwählen, löschen und zurückholen. Nach dem Neuladen ist alles noch da (e2e).
+- [x] Unlesbare Aufnahmen werden aussortiert, Aufnahmen von umgebauten Strecken als solche angezeigt (Unit-Tests).
+
+### Kamera und knappes Ausweichen
+
+- [x] Bei Sprung, Rutschen und Spurwechsel bleibt die Figur gut im Bild: höchstens auf halbem Weg zum Rand (e2e).
+- [x] Die Kamera ruckt nicht: Die Ferne ändert ihr Tempo im Bild um höchstens 0,5 % der halben Breite je Bild (e2e).
+- [x] Die Zeitlupe kommt nur, wenn das Ausweichen knapp war, dauert unter einer Sekunde und endet immer im vollen Tempo. Nie
+  gegen die Uhr, in der Prüfung, vor einer Frage oder zweimal kurz nacheinander (Unit-Tests und e2e).
+- [x] Beides lässt sich abschalten, ebenso die volle Menge an Splittern und Funken (e2e). „Bewegung reduzieren“ am Gerät gilt
+  ohne eigenes Zutun (e2e).
 
 ### Fokus-Modus
 
@@ -321,9 +355,32 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
   freien Teil des Bildes, auch beim Springen. Alle Knöpfe sind erreichbar (e2e).
 - [x] Meldungen im Spiel verdecken weder einander noch die Figur, auch wenn alles gleichzeitig erscheint: vier
   Power-ups und Fokus-Modus, Combo, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
-- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 17 Seiten in drei Größen, Startseite in allen
-  Spielmodi).
+- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 19 Seiten in drei Größen, Startseite in allen
+  Spielmodi, dazu Lernreise unterwegs und am Ziel, Timer und Auswertung mit Ghost).
 - [x] Helle und dunkle Darstellung (e2e).
+
+## Lernreise
+
+- [x] Orte suchen, Entfernung und Flugzeit: Berlin–New York ergibt 6.380 km und etwa 8 h (e2e, weitere Strecken in Unit-Tests).
+- [x] Runden und Lernuhr bringen die Reise weiter, auch über mehrere Tage und nach dem Neuladen. Jede Etappe wird genau einmal
+  gestempelt, Pausen zählen nicht (Unit-Tests und e2e mit vorgestellter Uhr).
+- [x] Pausieren, fortsetzen, anpassen, abbrechen, ankommen und von dort weiterfliegen (e2e).
+- [x] Globus und Karte: Wischen, Aufziehen mit zwei Fingern, Maus, Mausrad, Pfeiltasten und Knöpfe (e2e).
+- [x] Nach dem ersten Besuch auch ohne Netz da. Fehlt die Karte, steht das dort, mit einem Knopf für den nächsten Versuch (e2e).
+- [x] Kein Kartendienst, keine Anfrage an fremde Adressen (e2e, jede Anfrage geprüft).
+
+## Eiswürfel-Timer
+
+- [x] Gewürfelt wird genau einmal, beim Start. Die Dauer liegt immer im gewählten Bereich und bleibt nach dem Neuladen
+  dieselbe (Unit-Tests und e2e).
+- [x] Das Eis schmilzt im Verhältnis zur vergangenen Zeit. Gemessen an der Oberkante im Bild: 18, 25, 37 und 49 % Abstand nach 8,
+  35, 70 und 93 % der Zeit (e2e).
+- [x] Nach Tab-Wechsel, Neuladen und Stunden in der Pause stimmt die Restzeit (Unit-Tests und e2e).
+- [x] Im Spiel verdeckt der kleine Würfel keine Anzeige, Wischen über ihm steuert weiter die Figur, und die große Ansicht lässt
+  keine Eingabe durch (e2e).
+- [x] Zeit um: Hinweis am Rand, Klang nur bei eingeschaltetem Ton, das Spiel läuft weiter (e2e).
+- [ ] Offen: Ist die Seite ganz geschlossen oder das Handy gesperrt, kann eine Website ohne Server kein Signal geben. Der
+  Hinweis erscheint dann beim nächsten Öffnen.
 
 ## Vokabeln
 
@@ -343,6 +400,11 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Umstieg von der veröffentlichten 4.2.0 auf 5.0.0 mit einem dort erspielten Stand samt eigenem Material: Alle
   gespeicherten Felder sind gleich, das alte Material lässt sich weiter spielen (mit beiden fertigen Versionen im Browser
   geprüft).
+- [x] Umstieg von der veröffentlichten 5.0.0 auf 5.1.0 mit einem dort erspielten Stand samt eigenem Material: Alle gespeicherten
+  Felder sind gleich, der alte Stand liegt zusätzlich unverändert als Kopie bereit (mit beiden fertigen Versionen im Browser
+  geprüft).
+- [x] Beschädigte Einträge halten die App nicht auf: Alles andere lädt, das Unlesbare wird beiseitegelegt und lässt sich in den
+  Einstellungen als Datei speichern (Unit-Tests und e2e).
 - [x] Umstieg von 3.0.0 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
   Einstellungen sind Feld für Feld gleich. Die neue Version erscheint schon beim ersten Öffnen (mit beiden fertigen
   Versionen im Browser geprüft).
@@ -394,9 +456,22 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
   iOS 15.
 - [x] Damit das so bleibt, läuft das Spiel im Browser-Test ohne Hintergrund-Worker und ohne neuere Funktionen (e2e). Ein
   Unit-Test sucht im Quelltext nach allem, was iOS 15 nicht kennt.
+- [ ] Offen: Selten wartet der Browser nach einem Update bis zu einer halben Minute oder länger, bevor er den alten
+  Offline-Vorrat austauscht (auch mit 5.0.0 beobachtet). Die neue Version läuft da schon, sie kommt immer zuerst aus dem Netz.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 5.1 gefundene und behobene Fehler
+
+- Im Fokus-Modus wurde die Strecke anders ausgewürfelt als ohne ihn. Ghost und eigener Lauf hätten danach verschiedene
+  Hindernisse gehabt, ebenso die beiden Seiten eines Duells. Jetzt räumt er nur weg.
+- Begann eine Aufnahme in einer Außenspur (etwa nach „Nochmal“), lief ihr Ghost bis zum ersten Spurwechsel in der Mitte. Die
+  Startspur gehört jetzt zur Aufnahme.
+- Der Blick der Kamera sprang beim Spurwechsel mit der Seitengeschwindigkeit der Figur. Jetzt läuft er weich an und aus.
+- War ein Teil des Speichers unlesbar, meldete die App das bei jedem Start neu, und ein zweiter Schaden überschrieb die Kopie
+  des ersten.
+- Der kleine Eiswürfel lag über den Steuerungshinweisen, und Meldungen am unteren Rand verdeckten den Abstand zum Ghost.
 
 ## In Version 5 gefundene und behobene Fehler
 

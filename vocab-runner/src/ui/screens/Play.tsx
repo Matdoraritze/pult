@@ -4,7 +4,7 @@ import type { JSX, SVGAttributes } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { TRAILS, type TrailDef, type TrailId } from '../../game/spuren';
 import { LIVES, streakMoment, type ComboBonus, type EffectKind, type StreakMoment } from '../../game/config';
-import type { Engine, HudState, RunResult } from '../../game/engine';
+import type { Engine, HudState, LoadStep, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
 import type { QuestionMeta } from '../../lernen/quelle';
 import { topicName } from '../../lernen/runde';
@@ -12,22 +12,26 @@ import { goalsBetween, levelOf, type GoalDef } from '../../lernen/stand';
 import { restHint } from '../../lernen/pause';
 import { starsFor } from '../../modi/abenteuer';
 import { currentDuel, makePlan, setDuel, type Plan } from '../../modi/plan';
+import { againstGhost, noteTimes } from '../../modi/geister';
 import { evaluate } from '../../modi/pruefung';
 import { drawTreasure, duplicateCoins, treasureById, type TreasureDef } from '../../modi/schaetze';
+import { addLearning } from '../../reise/reise';
 import { achievementById, type AchievementDef } from '../../vocab/achievements';
 import { canSpeakLang } from '../../vocab/speech';
 import { readAloud, silence } from '../../vocab/vorlesen';
 import type { LangCode } from '../../vocab/types';
 import { addExam, finishRun, getState, grantAchievements, grantTrails, updateSettings, useStore } from '../../vocab/store';
 import type { ExamResult, ModeResult, Profile, RunSummary } from '../../vocab/types';
-import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, IconFlame, IconFocus, IconInfo, IconKey, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff } from '../icons';
+import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, IconFlame, IconFocus, IconHammer, IconInfo, IconKey, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff } from '../icons';
 import { Sheet, num } from '../kit';
-import { BossBar, Combo, Intro, clock, type Toast } from '../play/Anzeigen';
-import { ExamReport, Summary, type RunExtras } from '../play/Auswertung';
+import { BossBar, Combo, GhostPill, Intro, clock, type Toast } from '../play/Anzeigen';
+import { ExamReport, Summary, type RaceExtras, type RunExtras } from '../play/Auswertung';
 import { isLongCard, QuestionCard, Think, type Hearing, type QView } from '../play/Karte';
 import { Badge } from '../parts/Badge';
+import { LoadScreen, useHold } from '../parts/Ladebild';
 import { GoalMark } from '../parts/Lernziel';
 import { Treasure } from '../parts/Schatz';
+import { useBigCube } from '../parts/Wuerfel';
 import { TrailIcon } from '../parts/Spur';
 import { back, go, type PlayWhat, type Route } from '../router';
 import type { EngineState } from './Home';
@@ -36,7 +40,7 @@ import type { EngineState } from './Home';
 const MOMENT_MS = 2700;
 /** Mindestdauer der Titelkarte */
 const INTRO_MS = 1900;
-const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 2, focus: null, saved: 0, lane: 1, hold: null, timeLeft: null, answered: 0, boss: null, keys: 0, chests: 0 };
+const EMPTY_HUD: HudState = { score: 0, coins: 0, multiplier: 1, streak: 0, lives: LIVES, distance: 0, powers: [], comboPrev: 0, comboNext: 2, focus: null, saved: 0, lane: 1, hold: null, timeLeft: null, answered: 0, boss: null, keys: 0, chests: 0, ghost: null };
 
 /** Beschreibungen bewusst kurz: Sie müssen auf dem Handy neben die Combo-Anzeige passen. */
 const POWER_META: Record<EffectKind, { name: string; desc: string; color: string; Icon: (p: SVGAttributes<SVGSVGElement>) => JSX.Element }> = {
@@ -44,6 +48,7 @@ const POWER_META: Record<EffectKind, { name: string; desc: string; color: string
   shield: { name: 'Schild', desc: 'schützt einmal', color: '#0a84ff', Icon: IconShieldFill },
   double: { name: 'Münzen ×2', desc: 'zählen doppelt', color: '#ffb800', Icon: IconDouble },
   boost: { name: 'Turbo', desc: 'Punkte ×2', color: '#bf5af2', Icon: IconBoost },
+  hammer: { name: 'Hammer', desc: 'zerschlägt Türkises', color: '#14b8a6', Icon: IconHammer },
   focus: { name: 'Fokus', desc: 'Bahn frei, ×2', color: '#2fd9c4', Icon: IconFocus },
 };
 
@@ -63,11 +68,14 @@ interface Outcome {
   exam?: { result: ExamResult; complete: boolean };
 }
 
-export function Play(props: { what: PlayWhat; engine: Engine | null; engineState: EngineState; graphicsLost: boolean }) {
+export function Play(props: { what: PlayWhat; engine: Engine | null; engineState: EngineState; loaded: readonly LoadStep[]; graphicsLost: boolean }) {
   const { what, engine, engineState, graphicsLost } = props;
   const gamesPlayed = useStore((s) => s.profile.gamesPlayed);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [intro, setIntro] = useState<null | 'in' | 'out'>(null);
+  /** Welt, Strecke oder Ghost brauchen noch einen Moment (mit Titelkarte überbrückt die den Weg) */
+  const [waiting, setWaiting] = useState(false);
+  const showWait = useHold(waiting && !intro);
   const [hud, setHud] = useState<HudState>(EMPTY_HUD);
   const [q, setQ] = useState<QView | null>(null);
   const [paused, setPaused] = useState(false);
@@ -200,6 +208,18 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       exam = { result, complete };
       if (complete) coins += result.correct * 5 + ([0, 100, 60, 30][result.grade] ?? 0);
     }
+    // Aufnahme des Laufs: Bestzeiten festhalten, der Rest entscheidet sich in der Auswertung
+    const tape = p.record ? engine?.tape() : null;
+    const race: RaceExtras | undefined =
+      tape && tape.distance > 1
+        ? {
+            tape,
+            best: noteTimes(tape, p.tempo),
+            duel: p.ghost ? againstGhost(tape, p.ghost) : null,
+            key: { seed: engine!.runSeed, tempo: p.tempo, interval: p.interval, think: p.think, world: p.world },
+            character: getState().profile.character,
+          }
+        : undefined;
     const summary = finishRun({
       score: r.score,
       coins,
@@ -225,11 +245,13 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       result: modeResult(p, r, cur.treasures),
     });
     if (exam?.complete) addExam(exam.result);
+    // Lernreise: Jede Runde mit mindestens einer Antwort zählt mit ihrer Spielzeit
+    const trip = records.length ? addLearning(r.durationSec, 'runde', p.content.title) : null;
     const { topics, trails } = getState().profile;
     // auch, was erst mit dem Ende der Runde dazukam
     for (const t of TRAILS) if (trails.includes(t.id) && !cur.trailsBefore.includes(t.id) && !cur.trails.includes(t)) cur.trails.push(t);
     cur.unlocks.push(...(summary.unlocked ?? []).map(achievementById).filter((a): a is AchievementDef => !!a));
-    return { summary, exam, extras: { plan: p, unlocks: cur.unlocks, xpBefore: cur.xp, goals: goalsBetween(cur.topics, topics), trails: cur.trails, rest: restHint(r.durationSec), newWorld: getState().profile.worlds.length > cur.worlds } };
+    return { summary, exam, extras: { plan: p, race, trip, unlocks: cur.unlocks, xpBefore: cur.xp, goals: goalsBetween(cur.topics, topics), trails: cur.trails, rest: restHint(r.durationSec), newWorld: getState().profile.worlds.length > cur.worlds } };
   };
 
   const showQuestion = (g: GateSlot) => {
@@ -346,8 +368,13 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     lastCheck.current = 0;
 
     setIntro(p.intro ? 'in' : null);
-    await Promise.all([engine.travel(p.world, p.region, p.clearSky), p.intro ? new Promise((r) => setTimeout(r, INTRO_MS)) : null]);
+    setWaiting(true);
+    await Promise.all([
+      engine.travel(p.world, p.region, p.clearSky).then(() => (p.ghost ? engine.prepareGhost(p.ghost.character) : undefined)),
+      p.intro ? new Promise((r) => setTimeout(r, INTRO_MS)) : null,
+    ]).catch((err) => console.warn('Vorbereitung unvollständig', err));
     if (stale()) return;
+    setWaiting(false);
     if (p.intro) {
       setIntro('out');
       later(() => setIntro((i) => (i === 'out' ? null : i)), 500);
@@ -436,12 +463,13 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         if (o.summary.newHighscore || o.summary.result?.newBest) later(() => engine.sfx.record(), 1900);
       },
       onPauseChange: (on) => setPaused(on),
+      onGhostBeaten: () => say('Weiter als dein Ghost!', 2200),
       onFirstAction: () => {
         setHint((h) => (h === 'in' ? 'out' : h));
         later(() => setHint((h) => (h === 'out' ? null : h)), 450);
       },
     };
-    engine.startRun({ tempo: p.tempo, interval: p.interval, quiz: p.session, haptics: settings.haptics, think: p.think, rules: p.rules, seed: p.seed });
+    engine.startRun({ tempo: p.tempo, interval: p.interval, quiz: p.session, haptics: settings.haptics, think: p.think, rules: p.rules, seed: p.seed, record: p.record, ghost: p.ghost?.tape });
   };
 
   useEffect(() => {
@@ -533,10 +561,12 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     else back(parent);
   };
   const done = () => back(parent);
+  // Solange der Eiswürfel groß zu sehen ist, wartet das Pausenmenü darunter
+  const cube = useBigCube();
 
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // Die Steuerungshilfe der ersten Läufe macht Platz, solange dort Power-ups oder eine Erfolgsmeldung stehen
-  const showHint = hint && !news && !hud.powers.length && !hud.hold && !finish;
+  const showHint = hint && !news && !hud.ghost && !hud.powers.length && !hud.hold && !finish;
   const on = (kind: EffectKind) => hud.powers.some((p) => p.kind === kind);
   const factor = (on('boost') ? 2 : 1) * (on('focus') ? 2 : 1);
   const rules = plan?.rules ?? {};
@@ -655,6 +685,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
 
         <div class="hud-bottom">
           <div class="hud-powers" aria-label="Aktive Power-ups">
+            {hud.ghost && <GhostPill of={hud.ghost} />}
             {hud.powers.map((p) => {
               const meta = POWER_META[p.kind];
               const f = fresh[p.kind];
@@ -683,6 +714,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         </div>
       </div>
 
+      {engineState === 'loading' ? <LoadScreen done={props.loaded} onBack={() => go({ name: 'home' }, true)} /> : showWait && <LoadScreen text={plan?.ghost ? 'Dein Ghost geht an den Start' : 'Die Strecke wird vorbereitet'} />}
       {hud.hold && <Think left={hud.hold.left} total={hud.hold.total} touch={touch} teach={gamesPlayed < 6} />}
       {intro && plan?.intro && <Intro plan={plan} out={intro === 'out'} />}
 
@@ -719,7 +751,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         </div>
       )}
 
-      <Sheet open={paused && !outcome} onClose={resume} title="Pause" dismissible={!graphicsLost}>
+      <Sheet open={paused && !outcome && !cube} onClose={resume} title="Pause" dismissible={!graphicsLost}>
         <p class="sheet-text">{secret && total ? `Frage ${Math.min(total, hud.answered + 1)} von ${total}` : `${num(hud.score)} Punkte · ${num(hud.coins)} Münzen`}</p>
         {graphicsLost && (
           <p class="notice pause-notice" role="status">

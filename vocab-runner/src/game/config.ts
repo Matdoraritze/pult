@@ -54,6 +54,23 @@ export function speedAt(t: number, p: TempoPreset): number {
   return p.v0 + (p.vmax - p.v0) * (1 - Math.exp(-Math.max(0, t) / p.tau));
 }
 
+/** Strecke nach t Sekunden ungestörtem Lauf (Fläche unter speedAt). */
+export function distanceAt(t: number, p: TempoPreset): number {
+  return p.vmax * t - (p.vmax - p.v0) * p.tau * (1 - Math.exp(-t / p.tau));
+}
+
+/** Umkehrung: Wann käme ein ungestörter Lauf bei s an? Hängt nur von s ab – so entsteht aus einer Zahl immer dieselbe Strecke. */
+export function timeAt(s: number, p: TempoPreset): number {
+  if (s <= 0) return 0;
+  let t = s / p.v0;
+  for (let i = 0; i < 12; i++) {
+    const d = (distanceAt(t, p) - s) / speedAt(t, p);
+    t -= d;
+    if (Math.abs(d) < 1e-9) break;
+  }
+  return t;
+}
+
 export const QUIZ = {
   /** Frage erscheint so viele Sekunden, bevor man die Tore erreicht. */
   lead: 5.4,
@@ -131,6 +148,8 @@ export const SCORE = {
   perMeter: 1,
   coin: 10,
   correct: 150,
+  /** zerschlagene Kiste (dazu SMASH.coins Münzen) */
+  smash: 25,
   /** Multiplikator nach richtigen Antworten in Folge. */
   multiplierSteps: [0, 2, 4, 6, 9],
 };
@@ -143,8 +162,8 @@ export function multiplierFor(streak: number): number {
 
 // ---------------------------------------------------------------- Power-ups
 
-export type PowerKind = 'magnet' | 'shield' | 'double' | 'boost';
-export const POWER_KINDS: readonly PowerKind[] = ['magnet', 'shield', 'double', 'boost'];
+export type PowerKind = 'magnet' | 'shield' | 'double' | 'boost' | 'hammer';
+export const POWER_KINDS: readonly PowerKind[] = ['magnet', 'shield', 'double', 'boost', 'hammer'];
 /** Alles, was eine Restzeit hat: Power-ups von der Strecke und der Fokus-Modus, den man sich mit richtigen Antworten verdient */
 export type EffectKind = PowerKind | 'focus';
 export const EFFECT_KINDS: readonly EffectKind[] = [...POWER_KINDS, 'focus'];
@@ -158,7 +177,12 @@ export const POWER: Record<PowerKind, { duration: number; weight: number }> = {
   double: { duration: 15, weight: 0.25 },
   /** Geschwindigkeitsboost: schneller laufen und doppelte Punkte (Strecke, Münzen, Antworten). */
   boost: { duration: 12, weight: 0.25 },
+  /** Zerschlägt Kisten und Krüge, die sonst wie jedes Hindernis im Weg stehen. Alles andere bleibt hart. */
+  hammer: { duration: 12, weight: 0.22 },
 };
+
+/** Zerbrechliches: Münzen je Stück und so viele Sekunden hinter einem Hammer steht mehr davon herum. */
+export const SMASH = { coins: 2, rich: 11 };
 
 /** So wirkt der Geschwindigkeitsboost. */
 export const BOOST = {
@@ -235,6 +259,13 @@ export function streakMoment(streak: number): StreakMoment | null {
 
 /** Zeitlupe: erst ist die Figur ein Stück durch das Tor, dann bremst die Zeit sanft und läuft sanft wieder an. */
 export const SLOWMO = { delay: 0.22, ease: 0.22, back: 0.7, steer: 0.72 };
+
+/**
+ * Knapp ausgewichen: Spätestens so viele Sekunden, bevor das Hindernis da war, ist die Figur aus dem Weg gewesen
+ * (Spurwechsel), abgesprungen oder gerutscht. Alles darüber ist ganz normales Ausweichen.
+ * Darauf folgt eine sehr kurze Zeitlupe (Zeiten in echten Sekunden), höchstens alle „every“ Sekunden.
+ */
+export const NEAR = { side: 0.16, jump: 0.2, slide: 0.13, every: 8, slow: 0.42, ease: 0.07, hold: 0.26, back: 0.42 };
 
 /** Nächste Combo-Stufe (für die Fortschrittsanzeige). */
 export function nextComboAt(streak: number): number {

@@ -31,6 +31,12 @@ export function cue(sfx: Sfx, e: SimEvent, s: GameSim) {
     case 'shield-hit':
       sfx.shield();
       break;
+    case 'smash':
+      sfx.smash(e.n);
+      break;
+    case 'near':
+      if (e.slow) sfx.near(-e.dir);
+      break;
     case 'question':
       sfx.question();
       break;

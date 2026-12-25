@@ -6,6 +6,8 @@ export interface KV {
   set(key: string, value: unknown): Promise<void>;
   del(key: string): Promise<void>;
   keys(): Promise<string[]>;
+  /** Der gespeicherte Text, auch wenn er sich nicht mehr lesen lässt */
+  raw?(key: string): Promise<string | null>;
 }
 
 const DB_NAME = 'vocab-runner';
@@ -58,6 +60,9 @@ function localStorageKv(): KV {
     },
     async del(key) {
       localStorage.removeItem(LS_PREFIX + key);
+    },
+    async raw(key) {
+      return localStorage.getItem(LS_PREFIX + key);
     },
     async keys() {
       const out: string[] = [];

@@ -1,5 +1,5 @@
 // Bildschirmgrößen vom kleinen Handy bis zum Computer, hoch und quer.
-import { PHONE, assert, check, focus, info, leave, readable, shot, shotSettled, sleep, steadyWords, thinkTime, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, cutText, focus, info, leave, readable, shot, shotSettled, sleep, steadyWords, thinkTime, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const sizes = await browser.newContext({ ...PHONE, deviceScaleFactor: 1 });
@@ -84,17 +84,12 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Menüs: kein Text abgeschnitten, keine Seite zu breit', async () => {
-    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge', '#/modus', '#/abenteuer', '#/duell', '#/schaetze', '#/lernen', '#/lernen/mathe', '#/lernen/geschichte', '#/lernen/chemie', '#/hochladen/geschichte'];
+    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge', '#/modus', '#/abenteuer', '#/duell', '#/schaetze', '#/lernen', '#/lernen/mathe', '#/lernen/geschichte', '#/lernen/chemie', '#/hochladen/geschichte', '#/ghost', '#/reise'];
     for (const [w, h] of [[320, 568], [375, 667], [844, 390]]) {
       for (const route of pages) {
         await page.goto(BASE + route);
         await resizeTo(w, h);
-        const r = await page.evaluate(() => {
-          const text = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-          const cut = (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 3;
-          const list = [...document.querySelectorAll('#app *')].filter((el) => el.offsetParent && text(el) && getComputedStyle(el).display !== 'inline' && getComputedStyle(el).overflow !== 'visible' && cut(el));
-          return { cut: list.map((el) => el.textContent.trim().slice(0, 50)), wide: document.documentElement.scrollWidth - innerWidth };
-        });
+        const r = await cutText(page);
         assert(!r.cut.length, `${w}×${h} ${route}: ${r.cut.join(', ')}`);
         assert(r.wide <= 0, `${w}×${h} ${route}: ${r.wide} px zu breit`);
       }

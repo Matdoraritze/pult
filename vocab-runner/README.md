@@ -50,7 +50,7 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
 
 | Modus | Worum es geht |
 | --- | --- |
-| Freier Lauf | drei Leben, so weit du kommst |
+| Freier Lauf | drei Leben, so weit du kommst – auf Wunsch gegen den eigenen Ghost |
 | Abenteuer | 16 Etappen in vier Kapiteln durch beide Welten, je Etappe bis zu drei Sterne |
 | Boss-Kampf | richtige Antworten treffen den Wächter, falsche kosten ein Herz |
 | Schatzsuche | Schlüssel sammeln, richtig antworten, Truhe öffnen: zwölf Schätze für die Sammlung |
@@ -94,6 +94,7 @@ nacheinander, nicht gleichzeitig.
   | Schild | fängt einen Aufprall ab, ist dann verbraucht | höchstens 30 s |
   | Münzen ×2 | jede Münze zählt doppelt | 15 s |
   | Turbo | die Figur rennt schneller, und Punkte zählen doppelt | 12 s |
+  | Hammer | zerschlägt türkise Kisten und Krüge, darin stecken Münzen | 12 s |
 
 - **Fokus-Modus:** Fünf richtige Antworten füllen die Leiste in der Combo-Anzeige. Dann ist die Bahn 18 Sekunden lang frei
   von Hindernissen, und Punkte zählen doppelt. Eine falsche Antwort kostet ein Feld, eine genutzte zweite Chance bringt
@@ -116,6 +117,38 @@ nacheinander, nicht gleichzeitig.
 - **Zeitlupe:** Bei 10, 20 und 30 richtigen Antworten in Folge läuft das Spiel einen Moment langsamer: Die Kamera geht
   nah heran, die Zahl erscheint in Gold, und die Figur springt vor Freude. Jede Stufe ist größer als die vorige.
   Steuern lässt sich dabei wie sonst.
+- **Knapp ausgewichen:** Gelingt ein Ausweichen im letzten Moment, wird das Spiel für einen Wimpernschlag langsamer, und
+  es gibt Bonuspunkte. Höchstens alle acht Sekunden, damit es etwas Besonderes bleibt.
+- **Kamera:** Sie geht bei Sprung, Rutschen, Spurwechsel und Turbo mit. Tore und Hindernisse bleiben immer im Bild.
+- **Ghost Runner:** Ein freier Lauf lässt sich am Ende als Ghost speichern (bis zu sechs). Beim nächsten Mal läuft er
+  durchscheinend mit, auf derselben Strecke und im selben Tempo. Die Anzeige unten links sagt, wer vorne liegt, die
+  Auswertung vergleicht beide Läufe. Verwalten unter **Spielmodus → Freier Lauf → Ghost**.
+
+  Fokus-Modus und Goldregen räumen die Bahn nur für dich frei, dahinter bleibt es dieselbe Strecke. Aufgezeichnet werden nur
+  Bewegungen, keine Fragen oder Antworten. Nach einer Änderung der Strecke in einer neuen
+  Fassung laufen alte Ghosts nicht mehr mit, bleiben aber gespeichert.
+
+### Lernreise
+
+Der Globus auf der Startseite macht aus Lernzeit einen Flug. Man wählt Start und Ziel aus 367 Städten oder tippt auf die
+Karte und legt die Lernzeit fest. Vorgeschlagen wird die echte Flugzeit.
+
+- Jede Runde zählt mit ihrer Dauer. Wer ohne Spiel lernt, benutzt die Lernuhr auf derselben Seite.
+- Unterwegs gibt es Zwischenstopps mit Stempel, am Ziel einen Eintrag im Reisebuch.
+- Globus und flache Karte lassen sich drehen, verschieben und zoomen, auch mit Tastatur. Antippen zeigt Land, Ortszeit und
+  Wissenswertes.
+- Alle Karten liegen in der App. Es werden keine Kartendienste benutzt.
+
+### Eiswürfel-Timer
+
+Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer aus einem Bereich gewürfelt, zum Beispiel
+1 bis 4 Stunden, oder sie ist fest. Möglich sind 1 Minute bis 12 Stunden.
+
+- Am Rand schmilzt so lange ein kleiner Eiswürfel, auch während des Spiels. Antippen zeigt ihn groß mit Restzeit, Pause und
+  Beenden. Das Spiel hält dabei an.
+- Der Timer rechnet mit der Uhr des Geräts. Er stimmt deshalb auch nach gesperrtem Bildschirm oder neu geöffneter Seite.
+- **Grenze:** Das Signal am Ende kommt nur sicher, solange die Seite offen im Vordergrund ist. Eine Benachrichtigung bei
+  geschlossener Seite bräuchte einen Server, und den gibt es hier nicht.
 
 ### Grafik und Ton
 
@@ -127,6 +160,8 @@ nacheinander, nicht gleichzeitig.
   Bäumen. In den Einstellungen lässt sich der Winter immer oder nie zeigen.
 - **Figuren:** Lauf, Sprung, Landung, Rutschen und Spurwechsel gehen fließend ineinander über. Haare, Tücher und
   Rucksäcke schwingen nach.
+- **Bewegung und Effekte:** Kamera, Zeitlupe und die Menge an Splittern und Funken lassen sich einzeln einstellen.
+  „Bewegung reduzieren“ am Gerät wird übernommen.
 - **Grafikstufen:** Niedrig, Mittel und Hoch. „Auto“ wählt nach dem Gerät und schaltet zurück, wenn es zu langsam wird.
 - **Ton:** Klänge für alle Aktionen und Musik, die mit der Serie wächst. Lautstärke, Ton und Musik lassen sich
   einzeln einstellen. Der Browser gibt Ton erst nach der ersten Berührung frei.
@@ -168,7 +203,10 @@ nacheinander, nicht gleichzeitig.
 - Alles wird lokal im Browser gespeichert, in IndexedDB oder ersatzweise in localStorage. Spielstände aus
   früheren Versionen werden übernommen.
 - Hochgeladene Seiten verlassen das Gerät nicht. Gespeichert werden nur der erkannte Text und die Fragen.
-- Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren.
+- Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren. Ghosts und Lernreisen sind dabei.
+- Vor dem ersten Start einer neuen Fassung des Speichers wird der alte Stand aufgehoben. Er lässt sich unter
+  **Einstellungen → Daten** herunterladen.
+- Beschädigte Einträge werden beiseitegelegt, nicht gelöscht. Der Rest lädt normal, und die Startseite sagt Bescheid.
 - Nach dem ersten Besuch startet die App auch ohne Netz (Service Worker), einschließlich PDF und Texterkennung,
   sobald die Modelle einmal geladen sind. Sie lässt sich zum Home-Bildschirm hinzufügen.
 - Eine neue Version erscheint beim nächsten Öffnen von selbst.
@@ -207,6 +245,7 @@ Der Browser-Test spielt die App wirklich durch:
   ohne Netz
 - Hörmodus: Ton der eingebauten Stimme am Ausgang gemessen, Gerätestimme, ohne Netz, ganz ohne Stimme, kleine Bildschirme
 - Licht nach Uhrzeit und Winter
+- Ghosts, Hammer und Kisten, Kamera und Zeitlupe, Lernreise, Eiswürfel-Timer, beschädigte und alte Spielstände
 - Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
 - Ton erst nach der ersten Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an und aus
 - Grafikstufen umschalten, alle acht Figuren, Verlust der 3D-Grafik, ältere Browser
@@ -214,7 +253,7 @@ Der Browser-Test spielt die App wirklich durch:
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
 Mit `--monat=0` läuft alles im verschneiten Januar statt im Juni.
-Er besteht aus dreizehn unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Er besteht aus sechzehn unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)
@@ -249,13 +288,15 @@ Inhalt von `dist/` hochzuladen.
 | --- | --- |
 | `src/game/` | Spiel: Simulation ohne Grafik (`sim.ts`, `runner.ts`, `track.ts`, `quiz.ts`), Figuren (`characters.ts`), Werte zum Einstellen (`config.ts`), Darstellung mit Three.js (`engine.ts`, `view/`) und Ton (`audio.ts`, `klang/`) |
 | `src/lernen/` | Fächer, Themen und Aufgaben, Auswahl nach Lernstand, eigenes Material: Text → Gliederung und Lerninhalte (`gliederung.ts`, `inhalte.ts`) → Fragen (`fragen.ts`, `formen.ts`, `ablenker.ts`) → Prüfung und Abdeckung (`guete.ts`, `abdeckung.ts`) → Test (`test.ts`) |
-| `src/modi/` | Spielmodi: Regeln je Runde (`plan.ts`), Prüfung, Duell, Abenteuer, Schätze, Welten |
-| `src/vocab/` | Vokabellisten, Speicher, Erfolge, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
+| `src/modi/` | Spielmodi: Regeln je Runde (`plan.ts`), Prüfung, Duell, Abenteuer, Schätze, Welten, Ghosts |
+| `src/reise/` | Lernreise: Orte, Länder, Fortschritt (`reise.ts`), Globus und Karte (`weltbild.ts`), Kartendaten (`daten/`) |
+| `src/timer/` | Eiswürfel-Timer: Zeitrechnung (`timer.ts`) und das schmelzende Eis (`eis.ts`) |
+| `src/vocab/` | Vokabellisten, Speicher (`store.ts`, `ablage.ts`), Erfolge, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
 | `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare), `lesen.ts` (Zeilen → Fließtext), `pdf.ts` |
 | `src/ui/` | Oberfläche (Preact) |
 | `scripts/` | `prepare-ocr-assets.mjs`: Erkennungsmodelle bereitstellen |
 | `stimme/` | Werkstatt: hat die Aufnahmen der eingebauten Stimme erzeugt (nur für die Entwicklung) |
-| `grafik/` | Werkstatt: erzeugt Texturen, Figuren und Porträts (nur für die Entwicklung) |
+| `grafik/` | Werkstatt: erzeugt Texturen, Figuren, Porträts und die Weltkarte (nur für die Entwicklung) |
 | `docs/` | `LERNDESIGN.md`: Forschung und Designentscheidungen |
 | `tests/` | `unit/` (Vitest), `e2e/` (Playwright), `fixtures/` (echte Ausgaben der Texterkennung) |
 
@@ -269,6 +310,7 @@ Inhalt von `dist/` hochzuladen.
 - tesseract.js und Tesseract: Apache-2.0
 - PDF.js: Apache-2.0
 - Schrift Inter: SIL OFL 1.1
+- Weltkarte: Natural Earth, gemeinfrei
 - Eingebaute Stimme: erzeugt mit Piper aus einer Stimme auf Grundlage des CSTR VCTK Corpus (Yamagishi, Veaux, MacDonald),
   CC BY 4.0, einzelne Wörter mit der gemeinfreien Stimme „cori“, siehe [stimme/README.md](stimme/README.md)
 

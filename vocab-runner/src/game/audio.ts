@@ -55,7 +55,7 @@ const LADDER = [0, 2, 4, 7, 9, 12, 14];
 const CLIMB = [0, 2, 5, 7, 9, 12, 14, 17, 19];
 
 /** Kleiner Griff beim Aufheben (Dreiklang der Tonart, je Power-up anders gelegt) */
-const PICKUP: Record<PowerKind, readonly [string, string, string]> = { magnet: ['A4', 'D5', 'A5'], shield: ['D5', 'F#5', 'D6'], double: ['F#5', 'A5', 'F#6'], boost: ['D5', 'A5', 'A6'] };
+const PICKUP: Record<PowerKind, readonly [string, string, string]> = { magnet: ['A4', 'D5', 'A5'], shield: ['D5', 'F#5', 'D6'], double: ['F#5', 'A5', 'F#6'], boost: ['D5', 'A5', 'A6'], hammer: ['A4', 'E5', 'A5'] };
 
 export class Sfx {
   readonly store = new SoundStore();
@@ -755,6 +755,23 @@ export class Sfx {
     d.play('glass', { room: 0.35 });
   }
 
+  /** Hammer trifft: Holz splittert bzw. Ton zerspringt. @param n das wievielte in Folge: ein Ton darüber klettert mit */
+  smash(n: number) {
+    const d = this.d;
+    if (!d) return;
+    d.duck(0.7, 0.2);
+    d.play(this.world === 'tempel' ? 'jar0' : 'crate0', { room: 0.25, rate: 0.94 + Math.random() * 0.12, gain: 1 });
+    d.note('marimba', 74 + LADDER[Math.min(LADDER.length - 1, n - 1)], { at: d.now + 0.05, gain: 0.5, room: 0.25 });
+  }
+
+  /** Knapp ausgewichen: ein Luftzug auf der Seite des Hindernisses. @param side −1 links … 1 rechts */
+  near(side: number) {
+    const d = this.d;
+    if (!d) return;
+    d.duck(0.75, 0.3);
+    d.play('whoosh', { gain: 0.6, rate: 0.72, pan: side * 0.55, room: 0.3 });
+  }
+
   /** Erfolg freigeschaltet */
   achievement() {
     const d = this.d;
@@ -850,6 +867,22 @@ export class Sfx {
     else void this.ctx?.resume().then(play, () => {});
   }
   private waiting = false;
+
+  /** Der Eiswürfel-Timer ist abgelaufen: drei gläserne Töne, auch auf Seiten ohne Spielton. Nur mit eingeschaltetem Ton. */
+  timeUp() {
+    if (!this.settings.sound) return;
+    this.previewUntil = performance.now() + 3200;
+    this.open();
+    this.sync();
+    const play = () => {
+      const d = this.desk;
+      if (!d || !this.settings.sound) return;
+      const at = d.now + 0.05;
+      (['A5', 'D6', 'A6'] as const).forEach((n, i) => d.note('bell', n, { at: at + i * 0.34, gain: 0.5 - i * 0.06, pan: -0.2 + i * 0.2, room: 0.5, bus: 'ui' }));
+    };
+    if (this.running) play();
+    else void this.ctx?.resume().then(play, () => {});
+  }
 
   /** Lage für Tests und Fehlersuche */
   info() {
