@@ -1,5 +1,5 @@
 // Lernreise: Ziel suchen, Flugzeit, Etappen über mehrere Tage, Lernuhr, Ankunft, Globus mit Maus, Tastatur und Fingern.
-import { PHONE, assert, check, endRun, fits, focus, info, playFast, shiftableClock, shot, shotSettled, skip, sleep, stored, until, watch, watchHosts } from '../lib.mjs';
+import { PHONE, assert, check, endRun, fits, focus, info, offlineReady, playFast, shiftableClock, shot, shotSettled, skip, sleep, stored, until, watch, watchHosts } from '../lib.mjs';
 
 const MIN = 60000;
 
@@ -20,6 +20,7 @@ export default async function ({ browser, BASE }) {
 
   await check('Reise planen: Orte suchen, Entfernung und Flugzeit stimmen', async () => {
     await open('');
+    await page.getByRole('navigation', { name: 'Bereiche' }).getByRole('button', { name: /^Sammlung/ }).click();
     await page.getByRole('button', { name: 'Lernreise', exact: true }).click();
     await page.locator('.world canvas').waitFor({ timeout: 30000 });
     const pick = async (row, text, name) => {
@@ -164,7 +165,7 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Weltkarte ohne Netz: nach dem ersten Besuch da, sonst eine klare Meldung', async () => {
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await offlineReady(page);
     await until(() => page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).some((r) => /Reise-.*\.js/.test(r.url))))).includes(true)), 60000, 'Weltkarte nicht im Offline-Speicher');
     await context.setOffline(true);
     await page.reload();

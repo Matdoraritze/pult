@@ -1,7 +1,7 @@
 // Handy: Vokabeln verwalten, Foto-Import, Einstellungen, Figuren, Start ohne Netz, neue Version, Wechsel auf https://.
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { DIST, MIME, MOVE, PAGE_HTML, PAGE_PAIRS, PHONE, SUB, assert, check, clearTrack, focus, info, record, recorded, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
+import { DIST, MIME, MOVE, PAGE_HTML, PAGE_PAIRS, PHONE, SUB, assert, check, clearTrack, focus, info, offlineReady, record, recorded, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, server, BASE }) {
   const phone = await browser.newContext(PHONE);
@@ -123,12 +123,13 @@ export default async function ({ browser, server, BASE }) {
     // zurück zu Juna und wieder zu Ben
     await page.getByRole('option', { name: /Juna/ }).click();
     await page.getByRole('button', { name: 'Auswählen' }).click();
-    await page.getByRole('button', { name: 'Zurück zum Start' }).click();
+    await page.goto(`${BASE}#/`);
     await until(async () => (await info(page)).character === 'juna', MOVE, 'Wechsel wirkt nicht');
     await page.goto(`${BASE}#/figuren`);
     await page.getByRole('option', { name: /Ben/ }).click();
     await page.getByRole('button', { name: 'Auswählen' }).click();
-    await page.getByRole('button', { name: 'Zurück zum Start' }).click();
+    await page.getByRole('button', { name: 'Zurück', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Bereiche' }).getByRole('button', { name: 'Start' }).click();
     await page.click('.play-btn:not([disabled])');
     await until(async () => (await info(page)).mode === 'run', 10000, 'Spiel startet nicht');
     assert((await info(page)).character === 'ben', 'im Lauf eine andere Figur');
@@ -148,10 +149,22 @@ export default async function ({ browser, server, BASE }) {
 
   await check('Start ohne Netz (Service Worker)', async () => {
     await page.goto(BASE);
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await offlineReady(page);
     await sleep(1500);
     await phone.setOffline(true);
     await page.reload();
+    await page.waitForSelector('.play-btn:not([disabled])', { timeout: 30000 });
+    // Bereiche, die erst beim Öffnen laden, liegen ebenfalls schon auf dem Gerät – samt Fragen aus einem anderen Fach
+    for (const [route, there] of [
+      ['#/quiz', '.option'],
+      ['#/pruefung', '.start-bar .btn-primary'],
+      ['#/muendlich', '.start-bar .btn-primary'],
+      ['#/fehler', '.tone-fehler .empty, .tone-fehler .answer'],
+    ]) {
+      await page.goto(`${BASE}${route}`);
+      await page.locator(there).first().waitFor({ timeout: 10000 });
+    }
+    await page.goto(`${BASE}#/`);
     await page.waitForSelector('.play-btn:not([disabled])', { timeout: 30000 });
     await phone.setOffline(false);
   });

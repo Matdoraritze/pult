@@ -125,6 +125,8 @@ export interface RunRules {
   quiet?: boolean;
   /** Nicht zeigen, ob eine Antwort stimmt (Prüfung) */
   secret?: boolean;
+  /** Serien nicht feiern (Einstellung): keine Zeitlupe bei zehn in Folge. Punkte und Münzen bleiben gleich. */
+  plain?: boolean;
 }
 
 /** Schaden am Wächter: Grundwert, Zuschlag je Antwort in Folge und für schnelles Antworten. */
@@ -228,9 +230,9 @@ export interface ComboBonus {
   coins: number;
 }
 
-/** Bonus bei 2, 5, 10 und 15 richtigen Antworten in Folge – danach alle 5 weiteren. */
+/** Bonus bei 3, 5, 10 und 15 richtigen Antworten in Folge (dieselben Stufen wie im Quiz) – danach alle 5 weiteren. */
 export function comboBonus(streak: number): ComboBonus | null {
-  if (streak === 2) return { streak, level: 1, points: 150, coins: 3 };
+  if (streak === 3) return { streak, level: 1, points: 150, coins: 3 };
   if (streak === 5) return { streak, level: 2, points: 600, coins: 10 };
   if (streak === 10) return { streak, level: 3, points: 1500, coins: 25 };
   if (streak === 15) return { streak, level: 4, points: 2000, coins: 40 };
@@ -269,14 +271,14 @@ export const NEAR = { side: 0.16, jump: 0.2, slide: 0.13, every: 8, slow: 0.42, 
 
 /** Nächste Combo-Stufe (für die Fortschrittsanzeige). */
 export function nextComboAt(streak: number): number {
-  if (streak < 2) return 2;
+  if (streak < 3) return 3;
   if (streak < 5) return 5;
   return (Math.floor(streak / 5) + 1) * 5;
 }
 
 /** Vorige Combo-Stufe (Startpunkt der Fortschrittsanzeige). */
 export function prevComboAt(streak: number): number {
-  if (streak < 2) return 0;
-  if (streak < 5) return 2;
+  if (streak < 3) return 0;
+  if (streak < 5) return 3;
   return Math.floor(streak / 5) * 5;
 }

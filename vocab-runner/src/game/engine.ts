@@ -92,6 +92,7 @@ export interface RunResult {
   /** Erreichte Combo-Stufen und die Bonus-Münzen daraus. */
   combos: number;
   comboCoins: number;
+  comboPoints: number;
   focusRuns: number;
   magnetCoins: number;
   /** Ziel der Runde erreicht (Etappe, Boss, Schatzsuche …) */
@@ -231,6 +232,9 @@ export class Engine {
   readonly thinkRing = new ThinkRing();
   readonly halos = new Halos(140);
   readonly moments: MomentShow;
+  /** Einstellung: Wird diese Serie gefeiert, und ist es zu hören? */
+  party: (streak: number) => boolean = () => true;
+  partySound = true;
   readonly ambient: Ambient;
   readonly treasure: TreasureItems;
   readonly boss: BossShow;
@@ -249,6 +253,8 @@ export class Engine {
   private raf = 0;
   private last = 0;
   private active = true;
+  /** eine Seite liegt gerade ganz über der Bühne */
+  private resting = false;
   private hudT = 0;
   private time = 0;
   private hidden = new Set<number>();
@@ -732,6 +738,18 @@ export class Engine {
     }
   }
 
+  /** Zeichnen anhalten, solange eine Seite die Bühne ganz verdeckt. Musik und Zustand laufen weiter. */
+  setResting(on: boolean) {
+    if (on === this.resting) return;
+    this.resting = on;
+    if (!this.active) return;
+    if (on) cancelAnimationFrame(this.raf);
+    else {
+      this.last = performance.now();
+      this.loop(this.last);
+    }
+  }
+
   input(a: Action) {
     this.action(a);
   }
@@ -774,7 +792,7 @@ export class Engine {
   }
 
   private loop = (now: number) => {
-    if (!this.active) return;
+    if (!this.active || this.resting) return;
     this.raf = requestAnimationFrame(this.loop);
     const raw = elapsed(now, this.last);
     this.last = now;
@@ -809,6 +827,7 @@ export class Engine {
       shieldSaves: s.shieldSaves,
       combos: s.combos,
       comboCoins: s.comboCoins,
+      comboPoints: Math.round(s.comboPoints),
       focusRuns: s.focusRuns,
       magnetCoins: s.magnetCoins,
       won: s.won,
@@ -1170,7 +1189,8 @@ export class Engine {
   private handle(events: SimEvent[]) {
     const s = this.sim;
     for (const e of events) {
-      if (this.mode !== 'attract' || this.previewing > 0) cue(this.sfx, e, s);
+      const party = e.type === 'combo' ? this.party(e.bonus.streak) : true;
+      if ((this.mode !== 'attract' || this.previewing > 0) && (this.partySound ? party : e.type !== 'combo' && e.type !== 'moment')) cue(this.sfx, e, s);
       switch (e.type) {
         case 'coin':
           this.props.pop(e.coin, s.runner.x, e.magnet);
@@ -1248,10 +1268,10 @@ export class Engine {
           if (this.haptics) haptic(14);
           break;
         case 'combo': {
-          const big = streakMoment(e.bonus.streak);
+          const big = s.rules.plain ? null : streakMoment(e.bonus.streak);
           this.cb.onCombo?.({ ...e.bonus, points: e.bonus.points * s.boost }, big);
           this.emitHud();
-          if (big) break; // wird größer gefeiert
+          if (big || !party) break; // wird größer gefeiert – oder gar nicht (Einstellung)
           this.fx.combo(s.runner.x, -s.P, e.bonus.level);
           if (e.bonus.level > 1) this.sendPulse(1.0, 0.62, 0.2, e.bonus.level > 2 ? 2.6 : 1.8);
           if (e.bonus.level > 3) this.ambient.startle(this.world.isTunnel(this.offset + s.P + 30));
@@ -1302,7 +1322,7 @@ export class Engine {
             this.emitHud();
             break;
           }
-          const big = g.correct && !!streakMoment(s.streak);
+          const big = g.correct && !s.rules.plain && !!streakMoment(s.streak);
           this.gates.resolve(g, big);
           this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big, s.speed);
           if (g.correct) {

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Engine, LoadStep } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
+import { celebrated } from '../lernen/serie';
 import { speaker } from '../vocab/speech';
 import { prepareVoice, setVoiceOut, usesBuiltin } from '../vocab/vorlesen';
 import { getState, useStore, openWorlds } from '../vocab/store';
@@ -9,11 +10,15 @@ import { useFeel } from './bewegung';
 import { ToastHost } from './kit';
 import { href, useRoute } from './router';
 import { bootDone } from './parts/Ladebild';
+import { Dock, hasDock } from './parts/Dock';
+import { later } from './parts/Nachladen';
 import { TravelRoute } from './parts/Reise';
 import { IceCube, useBigCube } from './parts/Wuerfel';
 import { Adventure } from './screens/Adventure';
 import { Characters } from './screens/Characters';
+import { Collection } from './screens/Collection';
 import { DuelScreen } from './screens/DuelScreen';
+import { ExamHub } from './screens/ExamHub';
 import { Ghosts } from './screens/Ghosts';
 import { Home, type EngineState } from './screens/Home';
 import { Learn } from './screens/Learn';
@@ -32,6 +37,13 @@ import { Upload } from './screens/Upload';
 /** Die 3D-Bühne ist der größte Teil des Programms und kommt als eigene Datei: Die Oberfläche steht schon vorher. */
 const stageCode = import('../game/engine');
 
+/** Die Lernseiten kommen erst, wenn der Start steht – oder sofort, wenn jemand sie öffnet */
+const Pruefung = later<{ step?: 'run' | 'result'; id?: string }>('Prüfung', { name: 'exams' }, () => import('./screens/Pruefung'), 'tone-pruefung');
+const Muendlich = later<{ step?: 'run' | 'result'; id?: string }>('Mündlich', { name: 'exams' }, () => import('./screens/Muendlich'), 'tone-muendlich');
+const Quiz = later<{ from?: 'mistakes'; engine: Engine | null }>('Quiz', { name: 'exams' }, () => import('./screens/Quiz'), 'tone-quiz');
+const Fehler = later<object>('Fehlerliste', { name: 'exams' }, () => import('./screens/Fehler'), 'tone-fehler');
+const LATER = [Pruefung, Muendlich, Quiz, Fehler];
+
 declare global {
   interface Window {
     __engine?: Engine;
@@ -43,7 +55,7 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const character = useStore((s) => s.profile.character);
   const world = useStore((s) => s.profile.choice.world);
-  const { sound, volume, music, graphics, daytime, season, listen, builtin } = useStore((s) => s.profile.settings);
+  const { sound, volume, music, graphics, daytime, season, listen, builtin, streak, streakSound } = useStore((s) => s.profile.settings);
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
@@ -105,6 +117,11 @@ export function App() {
   useEffect(() => engine?.setDaytime(daytime, true), [engine, daytime]);
   useEffect(() => engine?.setSeason(season), [engine, season]);
   useEffect(() => engine?.sfx.setSpeech(listen), [engine, listen]);
+  useEffect(() => {
+    if (!engine) return;
+    engine.party = (n) => celebrated(n, streak);
+    engine.partySound = streakSound;
+  }, [engine, streak, streakSound]);
   useFeel(engine);
   // iPhone und iPad lassen die Sprachausgabe erst nach einer Berührung zu – als solche gilt das Loslassen, nicht pointerup
   useEffect(() => {
@@ -122,12 +139,22 @@ export function App() {
     return () => clearTimeout(t);
   }, [listen, builtin, engineState, list]);
 
+  // Prüfung, Quiz und Fehlerliste im Voraus holen, sobald die Bühne nicht mehr lädt
+  useEffect(() => {
+    if (engineState === 'loading') return;
+    const t = setTimeout(() => LATER.forEach((p) => p.prefetch()), 1500);
+    return () => clearTimeout(t);
+  }, [engineState]);
+
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
   // Die große Eiswürfel-Ansicht verdeckt die Bühne ganz – dann muss sie auch nicht zeichnen
   const covered = useBigCube();
   useEffect(() => {
     engine?.setActive(onStage && !covered);
   }, [engine, onStage, covered]);
+  // Ist auf der Startseite die Bühne weggescrollt, zeichnet sie nicht – die Musik läuft weiter
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => engine?.setResting(scrolled), [engine, scrolled]);
   const trail = useStore((s) => s.profile.trail);
   useEffect(() => {
     if (engine && route.name !== 'characters') engine.trail = trail;
@@ -151,7 +178,7 @@ export function App() {
   return (
     <>
       <div class="stage" ref={stage} hidden={!onStage} />
-      {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} />}
+      {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} onCover={setScrolled} />}
       {ready && route.name === 'play' && <Play key={href(route)} what={route.what ?? { kind: 'mode' }} engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} />}
       {ready && route.name === 'learn' && <Learn subject={route.subject} engineState={engineState} />}
       {ready && route.name === 'modes' && <Modes engineState={engineState} />}
@@ -169,6 +196,13 @@ export function App() {
       {ready && route.name === 'settings' && <Settings engine={engine} quality={quality} />}
       {ready && route.name === 'characters' && <Characters key={route.tab ?? 'figures'} engine={engine} tab={route.tab} />}
       {ready && route.name === 'trophies' && <Trophies />}
+      {ready && route.name === 'collection' && <Collection />}
+      {ready && route.name === 'exams' && <ExamHub />}
+      {ready && route.name === 'exam' && <Pruefung.Page key={href(route)} step={route.step} id={route.id} />}
+      {ready && route.name === 'oral' && <Muendlich.Page key={href(route)} step={route.step} id={route.id} />}
+      {ready && route.name === 'quiz' && <Quiz.Page key={href(route)} from={route.from} engine={engine} />}
+      {ready && route.name === 'mistakes' && <Fehler.Page />}
+      {ready && hasDock(route) && <Dock route={route} />}
       {ready && <IceCube engine={engine} place={route.name === 'play' ? 'spiel' : route.name === 'home' || route.name === 'characters' ? 'buehne' : 'seite'} />}
       <ToastHost />
     </>

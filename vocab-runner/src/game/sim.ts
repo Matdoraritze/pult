@@ -226,6 +226,8 @@ export class GameSim {
   /** Erreichte Combo-Stufen und die dadurch gewonnenen Münzen. */
   combos = 0;
   comboCoins = 0;
+  /** Punkte aus Combo-Stufen (steht in der Auswertung getrennt) */
+  comboPoints = 0;
   /** Münzen, die der Magnet herangezogen hat. */
   magnetCoins = 0;
   private grace = 0;
@@ -730,8 +732,9 @@ export class GameSim {
             this.comboCoins += combo.coins;
             this.coins += combo.coins;
             this.score += combo.points * this.boost;
+            this.comboPoints += combo.points * this.boost;
           }
-          moment = this.rules.secret ? null : streakMoment(this.streak);
+          moment = this.rules.secret || this.rules.plain ? null : streakMoment(this.streak);
           if (moment) {
             this.moment = moment;
             this.slowmo = { why: 'streak', t: 0, delay: SLOWMO.delay, ease: SLOWMO.ease, hold: moment.hold, back: SLOWMO.back, scale: moment.slow };

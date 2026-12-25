@@ -5,7 +5,7 @@ import { ownMaterials, useStore } from '../../vocab/store';
 import { IconLock } from '../icons';
 import { Screen, Sheet, num } from '../kit';
 import { Badge } from '../parts/Badge';
-import { back } from '../router';
+import { backTo } from '../router';
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -25,7 +25,7 @@ export function Trophies() {
   });
 
   return (
-    <Screen title="Erfolge" back={() => back({ name: 'home' })} backLabel="Start">
+    <Screen title="Erfolge" back={() => backTo({ name: 'collection' }, { name: 'home' }, { name: 'stats' })} backLabel="Zurück">
       <div class="trophy-summary">
         <div>
           <div class="trophy-count">

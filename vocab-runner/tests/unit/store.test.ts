@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { canPlay, createQuizProvider, labelsFor } from '../../src/ui/quiz-provider';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../../src/game/characters';
-import { dayKey } from '../../src/lernen/stand';
+import { clearMistakes, mistakes } from '../../src/lernen/fehler';
+import { dayKey, levelOf, levelReward } from '../../src/lernen/stand';
 import { STAGES } from '../../src/modi/abenteuer';
 import { MODES } from '../../src/modi/modi';
 import { TREASURES } from '../../src/modi/schaetze';
+import { clearTalks, talks } from '../../src/pruefung/muendlich';
+import { clearExams, exams } from '../../src/pruefung/versuch';
 import { ACHIEVEMENTS, achievementById, fraction, newlyReached, progressOf, type RunProgress } from '../../src/vocab/achievements';
 import { memoryKv, type KV } from '../../src/vocab/kv';
 import {
@@ -28,6 +31,7 @@ import {
   resetStats,
   restoreEntries,
   selectCharacter,
+  settleLearning,
   swapListSides,
   updateEntry,
   updateSettings,
@@ -208,7 +212,7 @@ describe('Spielstände aus Version 1', () => {
     const p = profile();
     for (const k of ['highscore', 'coins', 'coinsCollected', 'gamesPlayed', 'correct', 'wrong', 'bestStreak', 'totalDistance', 'onboarded'] as const) expect(p[k], k).toEqual(V1[k]);
     // Einstellungen bleiben, wie sie waren; was es damals noch nicht gab, hat den Standardwert
-    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto', think: 7, listen: false, onlineVoices: false, builtin: true, voices: {}, daytime: 'auto', season: 'auto', motion: 'auto', camera: true, dodge: true, effects: 'full' });
+    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto', think: 7, listen: false, onlineVoices: false, builtin: true, voices: {}, daytime: 'auto', season: 'auto', motion: 'auto', camera: true, dodge: true, effects: 'full', streak: 'alle', streakSound: true });
     expect(p.characters).toEqual([DEFAULT_CHARACTER]);
     expect(p.character).toBe(DEFAULT_CHARACTER);
     expect(p.achievements).toEqual({});
@@ -233,7 +237,7 @@ describe('Spielstände aus Version 1', () => {
     expect(p.highscores[1]).toEqual({ score: 5, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
     expect([p.combos, p.powerups]).toEqual([0, 0]);
     await open({ ...V1, settings: { questionInterval: 'oft', direction: 'quer', tempo: 'fast', sound: false, volume: 7, music: 'ja', graphics: 'ultra', fremd: 1 } });
-    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto', think: 7, listen: false, onlineVoices: false, builtin: true, voices: {}, daytime: 'auto', season: 'auto', motion: 'auto', camera: true, dodge: true, effects: 'full' });
+    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto', think: 7, listen: false, onlineVoices: false, builtin: true, voices: {}, daytime: 'auto', season: 'auto', motion: 'auto', camera: true, dodge: true, effects: 'full', streak: 'alle', streakSound: true });
     await open({ ...V1, settings: { listen: 'ja', onlineVoices: 1, voices: { en: 'daniel', fr: 4 }, daytime: 'mitternacht', builtin: 0, season: 'sommer', motion: 'wild', camera: 'an', dodge: 0, effects: 3 } });
     expect(profile().settings).toEqual({ ...DEFAULT_SETTINGS, voices: { en: 'daniel' } });
     await open({ ...V1, settings: null });
@@ -514,5 +518,44 @@ describe('Fragen aus einer Liste', () => {
     // gekürzt wären zwei gleich → volle Texte
     const long = ['Bahnsteig, eine sehr lange Erklärung', 'Bahnsteig; noch eine lange Erklärung', 'Haus'];
     expect(labelsFor(long)).toEqual(long);
+  });
+});
+
+describe('Lernen ohne Lauf', () => {
+  const right = (n: number, at = Date.now()): AnswerRecord => ({ listId: '', entryId: `bio.zellen:${n}`, prompt: `Frage ${n}`, correctAnswer: 'a', chosen: 'a', correct: true, asked: 'term', at, subject: 'bio', topic: 'bio.zellen' });
+
+  it('ein Levelaufstieg im Quiz bringt dieselbe Belohnung wie nach einem Lauf, aber nur einmal', async () => {
+    const before = levelOf(getState().profile.xp);
+    for (let n = 0; levelOf(getState().profile.xp) === before; n++) recordAnswer(right(n));
+    const coins = getState().profile.coins;
+    const got = settleLearning(before);
+    expect(got.level).toBe(before + 1);
+    expect(got.coins).toBe(levelReward(before + 1));
+    expect(getState().profile.coins).toBeGreaterThanOrEqual(coins + got.coins);
+    const after = getState().profile.coins;
+    expect(settleLearning(got.level).coins).toBe(0);
+    expect(getState().profile.coins).toBe(after);
+    await flush();
+    await initStore(kv);
+    expect(getState().profile.coins).toBe(after);
+  });
+
+  it('ohne Aufstieg ändert sich an den Münzen nichts', () => {
+    const { xp, coins } = getState().profile;
+    expect(settleLearning(levelOf(xp)).coins).toBe(0);
+    expect(getState().profile.coins).toBe(coins);
+  });
+
+  it('Lernverlauf löschen: Prüfungen, Gespräche und Fehler gehen, Zustimmung und Wünsche bleiben', () => {
+    talks.set({ ...talks.get(), dictation: true, done: [{ id: 't', subject: 'bio', title: 'Biologie', startedAt: 1, endedAt: 2, at: 0, turns: [] }] });
+    recordAnswer({ ...right(1), chosen: 'b', correct: false });
+    expect(mistakes.get().items).toHaveLength(1);
+    const { wish } = exams.get();
+    clearTalks();
+    clearExams();
+    clearMistakes();
+    expect(talks.get()).toMatchObject({ running: null, done: [], dictation: true });
+    expect(exams.get()).toEqual({ running: null, done: [], wish });
+    expect(mistakes.get()).toEqual({ items: [], seeded: true });
   });
 });

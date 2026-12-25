@@ -60,9 +60,9 @@ export const MODE_COLORS: Record<ModeId, string> = {
   abenteuer: '#1f8f5f',
   boss: '#c0392f',
   schatz: '#c98a10',
-  zeit: '#0a7aff',
-  duell: '#7a4fd8',
-  pruefung: '#3b4a63',
+  zeit: '#1f6fc4',
+  duell: '#7a56c9',
+  pruefung: '#0e5a61',
 };
 
 const MODE_GLYPHS: Record<ModeId, JSX.Element> = {

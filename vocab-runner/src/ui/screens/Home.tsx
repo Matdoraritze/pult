@@ -1,26 +1,31 @@
-// Startbildschirm: Die Figur joggt im Hintergrund durch die gewählte Welt, unten liegt die Karte mit Fach, Modus und Start.
-import { useRef, useState } from 'preact/hooks';
+// Start: oben die Spielwelt mit der eigenen Figur und dem schnellsten Weg in den Lauf, darunter Prüfen und Üben,
+// zuletzt Gelerntes und der eigene Stand. Im Querformat steht die Welt rechts neben der Seite und bleibt stehen.
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Engine, LoadStep } from '../../game/engine';
-import { testSize } from '../../lernen/runde';
-import { lastWeek, levelInfo } from '../../lernen/stand';
+import { dueMistakes, mistakes } from '../../lernen/fehler';
+import { chooseTopic, testSize, topicName } from '../../lernen/runde';
+import { dayKey, lastWeek, levelInfo } from '../../lernen/stand';
 import { testLength } from '../../lernen/testarten';
+import { greeting, recentTopics, whenText } from '../../lernen/zuletzt';
+import { MATERIAL_SUBJECTS } from '../../lernen/material';
 import { subject } from '../../lernen/faecher';
 import { totalStars, STAGES } from '../../modi/abenteuer';
 import { ghostBook, rival } from '../../modi/geister';
 import { mode } from '../../modi/modi';
-import { TREASURES } from '../../modi/schaetze';
 import { worldDef } from '../../modi/welten';
-import { travel } from '../../reise/reise';
+import { counts, exams } from '../../pruefung/versuch';
+import { talks } from '../../pruefung/muendlich';
 import { lang } from '../../vocab/languages';
 import { flush, useStore } from '../../vocab/store';
-import type { VocabList } from '../../vocab/types';
-import { CHARACTERS } from '../../game/characters';
-import { ACHIEVEMENTS } from '../../vocab/achievements';
-import { IconChart, IconChest, IconChevron, IconCube, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
+import type { Profile, VocabList } from '../../vocab/types';
+import { Mark } from '../bilder';
+import { IconChevron, IconCube, IconExam, IconGear, IconInfo, IconPin, IconSpeak, IconUpload } from '../icons';
 import { Sheet, num, plural } from '../kit';
+import { Areas } from '../parts/Kacheln';
 import { Runway, Steps } from '../parts/Ladebild';
 import { LevelRing } from '../parts/Level';
 import { WorldPicker } from '../parts/Orte';
+import { StreakGates } from '../parts/Serie';
 import { StartButton, useContent } from '../parts/Start';
 import { openTimer } from '../parts/Wuerfel';
 import { go } from '../router';
@@ -37,10 +42,19 @@ export function listSummary(l: VocabList) {
 /** Kurzform für schmale Karten: „48 Vokabeln · EN → DE“. */
 export const listSummaryShort = (l: VocabList) => `${plural(l.entries.length, 'Vokabel', 'Vokabeln')} · ${lang(l.sourceLang).short}\u00a0→\u00a0${lang(l.targetLang).short}`;
 
-export function Home(props: { engine: Engine | null; engineState: EngineState; loaded: readonly LoadStep[]; graphicsLost: boolean }) {
-  const bar = useRef<HTMLDivElement>(null);
+export function Home(props: {
+  engine: Engine | null;
+  engineState: EngineState;
+  loaded: readonly LoadStep[];
+  graphicsLost: boolean;
+  /** Die Seite ist so weit gescrollt, dass von der Bühne nichts mehr zu sehen ist */
+  onCover: (covered: boolean) => void;
+}) {
+  const page = useRef<HTMLElement>(null);
+  const hero = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  useStageSlot(props.engine, card, bar);
+  useStageSlot(props.engine, card, bar, page);
   const profile = useStore((s) => s.profile);
   const listen = useStore((st) => st.profile.settings.listen);
   const damaged = useStore((st) => st.damaged.length > 0);
@@ -50,78 +64,86 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
   const failed = props.engineState === 'failed';
   const broken = props.engineState === 'broken';
   const lost = props.graphicsLost && !failed && !broken;
-  const trophies = ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length;
-  const found = TREASURES.filter((t) => profile.treasures[t.id]).length;
   const level = levelInfo(profile.xp);
-  const week = lastWeek(profile.days, Date.now());
-  const learned = week.filter(Boolean).length;
-  // Hinweis-Punkt: eine neue Figur ist bezahlbar
-  const canUnlock = CHARACTERS.some((c) => !profile.characters.includes(c.id) && c.price <= profile.coins);
+
+  useEffect(() => {
+    const el = hero.current;
+    if (!el) return;
+    const wide = matchMedia('(min-aspect-ratio: 5/4)');
+    let seen = true;
+    const tell = () => props.onCover(!seen && !wide.matches);
+    const io = new IntersectionObserver(
+      ([e]) => {
+        seen = e.intersectionRatio > 0.04;
+        tell();
+      },
+      { root: page.current, threshold: [0, 0.04, 0.1] },
+    );
+    io.observe(el);
+    wide.addEventListener('change', tell);
+    return () => {
+      io.disconnect();
+      wide.removeEventListener('change', tell);
+      props.onCover(false);
+    };
+  }, []);
+
   const m = mode(profile.choice.mode);
   ghostBook.use((b) => b.rival);
   const ghost = m.id === 'lauf' ? rival(profile.worlds) : null;
+  const best = profile.bests[`zeit.${profile.choice.seconds}`];
   const modeSub =
     m.id === 'abenteuer'
       ? `${totalStars(profile.adventure)} von ${STAGES.length * 3} Sternen`
       : m.id === 'zeit'
-        ? `${profile.choice.seconds} Sekunden${profile.bests[`zeit.${profile.choice.seconds}`] ? ` · Bestwert ${profile.bests[`zeit.${profile.choice.seconds}`]}` : ''}`
+        ? `${profile.choice.seconds} Sekunden${best ? ` · Bestwert ${best}` : ''}`
         : m.id === 'pruefung'
           ? `${testLength(profile.choice.test).name}${content.ready ? ` · ${testSize(content, profile.choice.test)} Fragen` : ''}`
           : ghost
             ? `Mit Ghost · ${num(ghost.tape.distance)} m`
             : m.id === 'lauf' && profile.highscore
-            ? `Rekord ${num(profile.highscore)} Punkte`
-            : m.tagline;
-
-  const trip = travel.use((b) => b.trip);
+              ? `Rekord ${num(profile.highscore)} Punkte`
+              : m.tagline;
 
   return (
-    <main class="home" aria-label="Start">
-      <div class="home-top" ref={bar}>
-        <div class="home-stats">
-          <button class="level-pill" onClick={() => go({ name: 'stats' })} aria-label={`Level ${level.level}, ${level.title}. Fortschritt ansehen`}>
-            <LevelRing xp={profile.xp} size={36} />
-            <span class="level-name">{level.title}</span>
-          </button>
-          <span class="pill-stat" title="Münzen">
-            <i class="coin" />
-            <span class="tabular">{num(profile.coins)}</span>
-          </span>
-          {learned > 0 && (
-            <span class="pill-stat week-dots" role="img" aria-label={`In den letzten 7 Tagen an ${learned} ${learned === 1 ? 'Tag' : 'Tagen'} gelernt`} title={`An ${learned} der letzten 7 Tage gelernt`}>
-              {week.map((on, i) => (
-                <i key={i} class={on ? 'on' : ''} />
-              ))}
+    <main class="home" aria-label="Start" ref={page}>
+      <section class="hero" ref={hero} aria-label="Runner">
+        <header class="home-top" ref={bar}>
+          <div class="home-bar">
+            <span class="brand">
+              <Mark size={34} />
+              <b class="wordmark">
+                Vocab<span>Runner</span>
+              </b>
             </span>
-          )}
-        </div>
-        <button class="round-btn light home-timer" onClick={openTimer} aria-label="Eiswürfel-Timer">
-          <IconCube />
-        </button>
-        <button class="round-btn light" onClick={() => go({ name: 'settings' })} aria-label="Einstellungen">
-          <IconGear />
-        </button>
-      </div>
-
-      {loading && (
-        <div class="home-loading" role="status">
-          <Runway />
-          <Steps done={props.loaded} />
-        </div>
-      )}
-
-      <div class="home-bottom">
-        <div class="home-card" ref={card}>
-          <div class="home-head">
-            <h1 class="wordmark">
-              Vocab<span>Runner</span>
-            </h1>
-            <button class="place-pill" onClick={() => setWorlds(true)} aria-label={`Spielwelt: ${worldDef(profile.choice.world).name}. Ändern`}>
-              <IconPin />
-              <span>{worldDef(profile.choice.world).short}</span>
+            <button class="level-btn" onClick={() => go({ name: 'stats' })} aria-label={`Level ${level.level}, ${level.title}. Fortschritt ansehen`}>
+              <LevelRing xp={profile.xp} size={40} />
+            </button>
+            <button class="round-btn light" onClick={openTimer} aria-label="Eiswürfel-Timer">
+              <IconCube />
+            </button>
+            <button class="round-btn light" onClick={() => go({ name: 'settings' })} aria-label="Einstellungen">
+              <IconGear />
             </button>
           </div>
+          <div class="hello">
+            <h1>{greeting(new Date().getHours())}</h1>
+            <Today profile={profile} />
+          </div>
+        </header>
 
+        {loading && (
+          <div class="home-loading" role="status">
+            <Runway />
+            <Steps done={props.loaded} />
+          </div>
+        )}
+
+        <div class="home-card" ref={card}>
+          <button class="place-pill" onClick={() => setWorlds(true)} aria-label={`Spielwelt: ${worldDef(profile.choice.world).name}. Ändern`}>
+            <IconPin />
+            <span>{worldDef(profile.choice.world).short}</span>
+          </button>
           <div class="choice" role="group" aria-label="Was möchtest du spielen?">
             <button class="choice-row" onClick={() => go({ name: 'learn', subject: content.subject })} aria-label={`Fach: ${subject(content.subject).name}, ${content.title}. Ändern`}>
               <SubjectTile id={content.subject} />
@@ -156,7 +178,7 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
             <p class="notice home-notice">
               <IconInfo />
               <span>
-                <b>3D-Grafik nicht verfügbar.</b> Dieser Browser unterstützt kein WebGL. Listen, Material und Fortschritt funktionieren trotzdem.
+                <b>3D-Grafik nicht verfügbar.</b> Dieser Browser unterstützt kein WebGL. Quiz, Prüfungen, Listen und Fortschritt funktionieren trotzdem.
               </span>
             </p>
           )}
@@ -190,44 +212,159 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
           ) : (
             <StartButton loading={loading} disabled={failed} />
           )}
-
-          <nav class="home-nav five" aria-label="Bereiche">
-            <button onClick={() => go({ name: 'characters' })} aria-label={canUnlock ? 'Figuren – neue Figur verfügbar' : 'Figuren'}>
-              <IconPerson />
-              Figuren
-              {canUnlock && <i class="nav-dot" aria-hidden="true" />}
-            </button>
-            <button onClick={() => go({ name: 'treasures' })} aria-label={`Schätze – ${found} von ${TREASURES.length}`}>
-              <IconChest />
-              Schätze
-              <small class="nav-count">
-                {found}/{TREASURES.length}
-              </small>
-            </button>
-            <button onClick={() => go({ name: 'travel' })} aria-label={trip ? `Lernreise nach ${trip.to.name}, ${Math.floor((trip.done / trip.total) * 100)} Prozent` : 'Lernreise'}>
-              <IconGlobe />
-              Reise
-              {trip && <small class="nav-count">{Math.floor((trip.done / trip.total) * 100)} %</small>}
-            </button>
-            <button onClick={() => go({ name: 'trophies' })} aria-label={`Erfolge – ${trophies} von ${ACHIEVEMENTS.length}`}>
-              <IconTrophy />
-              Erfolge
-              <small class="nav-count">
-                {trophies}/{ACHIEVEMENTS.length}
-              </small>
-            </button>
-            <button onClick={() => go({ name: 'stats' })}>
-              <IconChart />
-              Fortschritt
-            </button>
-          </nav>
         </div>
+      </section>
+
+      <div class="home-page">
+        <h2 class="section-title">Prüfen und üben</h2>
+        <Areas />
+        <Continue profile={profile} />
+        <Standing profile={profile} />
+        <Own />
       </div>
 
       <Sheet open={worlds} onClose={() => setWorlds(false)} title="Spielwelt">
         <WorldPicker onPick={() => setTimeout(() => setWorlds(false), 260)} />
       </Sheet>
     </main>
+  );
+}
+
+/** Ein Satz unter der Begrüßung: das, was gerade am nächsten liegt */
+function Today({ profile }: { profile: Profile }) {
+  const due = mistakes.use((b) => dueMistakes(b.items, Date.now()).length);
+  const today = profile.days[profile.days.length - 1];
+  const n = today?.day === dayKey(Date.now()) ? today.correct + today.wrong : 0;
+  return <p>{n ? `Heute schon ${plural(n, 'Frage', 'Fragen')} beantwortet.` : due ? `${plural(due, 'Aufgabe', 'Aufgaben')} aus deiner Fehlerliste ${due === 1 ? 'passt' : 'passen'} heute gut.` : 'Womit möchtest du lernen?'}</p>;
+}
+
+/** Angefangenes und zuletzt Gelerntes */
+function Continue({ profile }: { profile: Profile }) {
+  const exam = exams.use((b) => b.running);
+  const talk = talks.use((b) => b.running);
+  const recent = recentTopics(profile.topics, topicName, 3);
+  if (!exam && !talk && !recent.length) return null;
+  const now = Date.now();
+  const c = exam && counts(exam);
+  return (
+    <>
+      <h2 class="section-title">Weiterlernen</h2>
+      <div class="group">
+        {exam && c && (
+          <button class="row tone-pruefung" onClick={() => go({ name: 'exam', step: 'run' })}>
+            <span class="tile" style="--tile:var(--tone)">
+              <IconExam />
+            </span>
+            <span class="row-main">
+              <span class="row-title">Prüfung: {exam.title}</span>
+              <span class="row-sub">
+                {c.done} von {c.total} Aufgaben beantwortet
+              </span>
+            </span>
+            <span class="row-action">Fortsetzen</span>
+          </button>
+        )}
+        {talk && (
+          <button class="row tone-muendlich" onClick={() => go({ name: 'oral', step: 'run' })}>
+            <span class="tile" style="--tile:var(--tone)">
+              <IconSpeak />
+            </span>
+            <span class="row-main">
+              <span class="row-title">Mündlich: {talk.title}</span>
+              <span class="row-sub">
+                Frage {talk.at + 1} von {talk.turns.length}
+              </span>
+            </span>
+            <span class="row-action">Fortsetzen</span>
+          </button>
+        )}
+        {recent.map((r) => (
+          <button
+            class="row"
+            key={r.id}
+            onClick={() => {
+              chooseTopic(r.id);
+              go({ name: 'learn', subject: r.subject });
+            }}
+          >
+            <SubjectTile id={r.subject} />
+            <span class="row-main">
+              <span class="row-title">{r.name}</span>
+              <span class="row-sub">
+                {r.sub} · {whenText(r.last, now)}
+              </span>
+            </span>
+            {r.rate !== null && (
+              <span class="row-value" title="Zuletzt richtig">
+                {Math.round(r.rate * 100)} %
+              </span>
+            )}
+            <IconChevron />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+/** Level, Lerntage der Woche und beste Serie auf einen Blick */
+function Standing({ profile }: { profile: Profile }) {
+  const l = levelInfo(profile.xp);
+  const now = Date.now();
+  const week = lastWeek(profile.days, now);
+  const learned = week.filter(Boolean).length;
+  const today = new Date(now).getDay();
+  return (
+    <>
+      <h2 class="section-title">Dein Stand</h2>
+      <button class="standing" onClick={() => go({ name: 'stats' })} aria-label={`Level ${l.level}, ${l.title}. In den letzten sieben Tagen an ${plural(learned, 'Tag', 'Tagen')} gelernt. Beste Serie ${profile.bestStreak}. Fortschritt ansehen`}>
+        <span class="standing-level">
+          <LevelRing xp={profile.xp} size={62} />
+          <span>
+            <b>{l.title}</b>
+            <small>
+              Level {l.level} · noch {num(l.span - l.into)} XP bis Level {l.level + 1}
+            </small>
+          </span>
+          <IconChevron />
+        </span>
+        <span class="standing-week" aria-hidden="true">
+          {week.map((on, i) => (
+            <span key={i} class={on ? 'on' : ''}>
+              <i />
+              {i === 6 ? 'Heute' : DAYS[(today + 1 + i) % 7]}
+            </span>
+          ))}
+        </span>
+        <span class="standing-streak" aria-hidden="true">
+          <span>
+            Beste Serie <b>{profile.bestStreak}</b>
+          </span>
+          <StreakGates best={profile.bestStreak} />
+        </span>
+      </button>
+    </>
+  );
+}
+
+/** Eigene Buchseiten und Arbeitsblätter */
+function Own() {
+  const chosen = useStore((s) => s.profile.choice.subject);
+  const count = useStore((s) => s.materials.length);
+  const to = MATERIAL_SUBJECTS.includes(chosen) ? chosen : 'geschichte';
+  return (
+    <button class="own" onClick={() => go({ name: 'upload', subject: to })}>
+      <span class="own-icon">
+        <IconUpload />
+      </span>
+      <span class="row-main">
+        <b>Aus deinen Seiten werden Aufgaben</b>
+        <small>Foto, Scan, PDF oder Text. Gelesen wird nur auf diesem Gerät.{count > 0 ? ` Bisher ${plural(count, 'Material', 'Materialien')}.` : ''}</small>
+      </span>
+      <IconChevron />
+    </button>
   );
 }
 

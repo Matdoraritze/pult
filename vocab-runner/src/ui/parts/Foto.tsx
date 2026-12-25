@@ -29,7 +29,7 @@ export function useOcrModels() {
 /** Text zum Stand der Erkennung */
 export function progressText(p: ScanProgress | null): string {
   if (!p || p.stage === 'prepare') return 'Foto wird aufbereitet …';
-  if (p.stage === 'download') return `Texterkennung wird geladen … ${p.progress != null ? `${Math.round(p.progress * 100)} %` : ''}`;
+  if (p.stage === 'download') return `Texterkennung wird geladen … ${p.progress != null ? `${Math.round(p.progress * 100)} %` : ''}`;
   return p.stage === 'init' ? 'Texterkennung startet …' : 'Text wird gelesen …';
 }
 
@@ -180,7 +180,7 @@ export function CropStep(props: {
         <p class="notice section-gap">
           <IconInfo />
           <span>
-            <b>{props.modelPct >= 100 ? 'Texterkennung wird eingerichtet …' : `Texterkennung wird geladen (${props.modelPct} %).`}</b> Einmalig ca. {LOCAL_OCR_MB} MB, danach funktioniert sie auch offline.
+            <b>{props.modelPct >= 100 ? 'Texterkennung wird eingerichtet …' : `Texterkennung wird geladen (${props.modelPct} %).`}</b> Einmalig ca. {LOCAL_OCR_MB} MB, danach funktioniert sie auch offline.
           </span>
         </p>
       )}

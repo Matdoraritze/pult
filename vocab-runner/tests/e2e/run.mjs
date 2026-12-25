@@ -7,7 +7,7 @@
 // Liefert dist/ unter einem Unterpfad aus – wie GitHub Pages (/<repo>/vocab-runner/) – und spielt die App durch. Jeder
 // Teil hat einen eigenen Browser mit leerem Speicher und läuft unabhängig von den anderen:
 //   steuerung  Startseite, Spurwechsel/Springen/Rutschen per Tastatur und Wischen, Fragen, Tore, Pause
-//   belohnung  Power-ups, Schild, Combos, Zeitlupe bei zehn richtigen, Kollision, Auswertung, Erfolge, Bestenliste
+//   belohnung  Power-ups, Schild, Serien, Zeitlupe bei zehn richtigen, Kollision, Auswertung, Erfolge, Bestenliste
 //   modi       alle Fächer und Spielmodi über die Oberfläche bis zur Auswertung, Überlegungsphase, Duell am selben Gerät und
 //              über einen Link
 //   lernen     Foto und PDF hochladen, echte Texterkennung, Fragen prüfen und ändern, Lauf damit, alles auch ohne Netz
@@ -25,6 +25,9 @@
 //   winter     Licht nach Tageszeit, Schnee nach Kalender und Wahl, trockene Tunnel und Halle
 //   ghost      Ghost Runner, Hammer und Kisten, knappes Ausweichen mit Zeitlupe, Kamera, Schalter dafür
 //   reise      Lernreise planen und über Tage fortsetzen, Lernuhr, Globus mit Fingern, Maus und Tastatur, ohne Netz
+//   pruefung   Prüfungsmodus: einrichten, Aufgaben ändern, schreiben, neu laden, abgeben, Note, Notenschlüssel, Zeitlimit
+//   muendlich  mündliche Prüfung schriftlich und gesprochen, Musterantwort, Einschätzung, Fortsetzen, ohne Spracherkennung
+//   fehler     Quiz mit Serie und Bonus, Erklärungen, Fehlerliste mit Wiederholung an späteren Tagen
 //   wuerfel    Eiswürfel-Timer im Menü und im Spiel, Neuladen, Signal; alte und beschädigte Spielstände
 // Bildschirmfotos landen in test-results/e2e/.
 import { fork } from 'node:child_process';
@@ -37,7 +40,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel', 'pruefung', 'muendlich', 'fehler'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 

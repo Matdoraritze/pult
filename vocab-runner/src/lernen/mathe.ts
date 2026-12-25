@@ -1,5 +1,6 @@
 // Aufgaben für den Mathe-Runner: Jede wird frisch ausgewürfelt. Die falschen Antworten sind keine Zufallszahlen,
 // sondern das, was bei typischen Rechenfehlern herauskommt – dadurch lohnt sich das Nachrechnen.
+import { valueOf } from './zahl';
 import type { Level, Task, TaskSource } from './typen';
 
 type Rng = () => number;
@@ -30,6 +31,8 @@ export function frac(z: number, n: number): string {
   return z < 0 ? `−${s}` : s;
 }
 
+export { valueOf };
+
 interface Raw {
   /** Aufgabentyp (für den Lernstand) */
   kind: string;
@@ -39,13 +42,6 @@ interface Raw {
   /** typische Fehler, Wichtigstes zuerst */
   wrong: string[];
   explain: string;
-}
-
-/** Wert einer Antwort, um gleich große Schreibweisen (2/4 und 1/2) zu erkennen */
-export function valueOf(s: string): number {
-  const m = /^(?:x = )?(−?)([\d.]+(?:,\d+)?)(?:\/(\d+))?/.exec(s);
-  if (!m) return NaN;
-  return ((m[1] ? -1 : 1) * Number(m[2].replace(/\./g, '').replace(',', '.'))) / Number(m[3] ?? 1);
 }
 
 /** Fehlerliste säubern und notfalls mit benachbarten Zahlen auffüllen. */

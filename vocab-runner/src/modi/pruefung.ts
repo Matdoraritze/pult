@@ -1,19 +1,15 @@
-// Prüfung: Notenschlüssel und Auswertung.
+// Prüfung im Lauf: Auswertung. Der Notenschlüssel ist derselbe wie im Prüfungsmodus und lässt sich dort anpassen.
 import type { Question } from '../game/quiz';
 import type { QuestionMeta } from '../lernen/quelle';
 import { POINTS, type TestLength } from '../lernen/testarten';
 import type { Level, SubjectId } from '../lernen/typen';
+import { gradeFor, gradeKey, percentOf, type GradeKey } from '../pruefung/schluessel';
 import type { AnswerRecord, ExamResult } from '../vocab/types';
 
-/** Untergrenzen in Prozent für die Noten 1 bis 5 (üblicher Schlüssel deutscher Prüfungen) */
-export const GRADE_FROM = [92, 81, 67, 50, 30] as const;
-export const GRADE_NAMES = ['', 'sehr gut', 'gut', 'befriedigend', 'ausreichend', 'mangelhaft', 'ungenügend'] as const;
+export { GRADE_NAMES } from '../pruefung/schluessel';
 
-export function gradeOf(correct: number, total: number): number {
-  const pct = total ? (correct / total) * 100 : 0;
-  const i = GRADE_FROM.findIndex((from) => pct >= from - 1e-9);
-  return i < 0 ? 6 : i + 1;
-}
+/** Note für erreichte von möglichen Punkten nach dem eingestellten Schlüssel */
+export const gradeOf = (points: number, max: number, key: GradeKey = gradeKey.get()): number => gradeFor(percentOf(points, max), key);
 
 /** Ab diesem Anteil gilt ein Thema als sicher. */
 export const SAFE = 0.8;

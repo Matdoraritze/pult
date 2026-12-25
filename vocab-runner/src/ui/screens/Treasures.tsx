@@ -5,14 +5,14 @@ import { WORLDS } from '../../modi/welten';
 import { setChoice, useStore } from '../../vocab/store';
 import { Screen, Sheet, num, plural } from '../kit';
 import { Treasure } from '../parts/Schatz';
-import { back, go } from '../router';
+import { backTo, go } from '../router';
 
 export function Treasures() {
   const { treasures, chests } = useStore((s) => s.profile);
   const [open, setOpen] = useState<TreasureDef | null>(null);
   const found = TREASURES.filter((t) => treasures[t.id]).length;
   return (
-    <Screen title="Schätze" back={() => back({ name: 'home' })} backLabel="Start">
+    <Screen title="Schätze" back={() => backTo({ name: 'collection' }, { name: 'home' })} backLabel="Zurück">
       <div class="trophy-summary">
         <div>
           <div class="trophy-count">

@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 24.12.2026, Version 5.1.0
+**Stand:** 25.12.2026, Version 6.0.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,8 +15,8 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 35 Dateien) | 607 von 607 bestanden |
-| Build (`npm run build`) | bestanden: JS 1,70 MB (554 kB gzip), CSS 100 kB (22 kB gzip); die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Unit-Tests (`npm test`, 42 Dateien) | 709 von 709 bestanden |
+| Build (`npm run build`) | bestanden: JS beim Start 1,77 MB (577 kB gzip, 23 kB mehr als 5.1.0), CSS 151 kB (32 kB gzip); Prüfungen, Quiz, Fehlerliste, die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
 | Browser-Test (`npm run test:e2e`) | 113 Prüfungen in 16 Teilen auf zufälligen Strecken: 112 im Gesamtlauf bestanden, die letzte nach Korrektur einer Lücke in der Prüfung selbst |
 
 ## Grafik
@@ -171,6 +171,45 @@ Version 5.1 gegen 5.0 (kleine Bildfläche, dieselbe Umgebung, abwechselnd gemess
   Vergleich am Ende (e2e). Kaputte oder veränderte Links führen zu einer Meldung, nicht zum Absturz (Unit-Test).
 - [ ] Grenze: Im Duell läuft man nacheinander. Gleichzeitig ginge nur mit einem Server.
 
+## Prüfungsmodus
+
+- [x] Einrichten: Stoff, 5 bis 20 Aufgaben, Schwierigkeit, Aufgabenarten, Zeitlimit oder keines, Notenschlüssel (e2e).
+- [x] Aufgaben sind eindeutig und vollständig lösbar, jede Aussage und jede falsche Antwort steht schon im Lernstoff. Gibt er nicht
+  genug her, wird die Prüfung kürzer (Unit-Tests über alle Fächer, eine Vokabelliste und eigenes Material).
+- [x] Vor dem Start ansehen, ändern, tauschen, streichen (e2e und Unit-Tests).
+- [x] Vor und zurück, Merker, Übersicht, keine Lösung vor der Abgabe (e2e).
+- [x] Neu laden und unterbrechen: Antworten bleiben, die Zeit läuft nur in der offenen Prüfung (e2e).
+- [x] Zeit abgelaufen: Die Prüfung gibt von selbst ab, das Geschriebene zählt (e2e). Unbeantwortetes gibt null Punkte, gilt aber nicht
+  als Fehler (Unit-Test).
+- [x] Punkte, Prozent und Note: im Browser-Test unabhängig nachgerechnet, Notentabelle und Note für jede Punktzahl verglichen
+  (Unit-Test).
+- [x] Notenschlüssel verschieben; alte Prüfungen behalten ihren Schlüssel, ein neuer Versuch ändert das erste Ergebnis nicht (e2e und
+  Unit-Tests).
+- [ ] Grenze: Kurzantworten vergleicht die App mit Wortlaut, Schreibweisen und Tippfehlern. Eine richtige, aber ganz anders formulierte
+  Antwort erkennt man selbst nachträglich an.
+
+## Mündliche Prüfung
+
+- [x] Offene Fragen, nie Ja oder Nein, immer mit Musterantwort und Schlüsselbegriffen aus dem Material (Unit-Tests und e2e).
+- [x] Gefundene und fehlende Begriffe werden angezeigt. Ein Urteil fällt die App nicht, weiter geht es erst nach der eigenen
+  Einschätzung (e2e).
+- [x] Unterbrechen, neu laden, fortsetzen: Frage und angefangene Antwort sind noch da (e2e).
+- [x] Ergebnis mit eigenen Antworten, Einschätzung und Themen zum Nachlernen. Unsichere Fragen kommen in die Fehlerliste (e2e).
+- [x] Spracheingabe: startet erst nach Zustimmung, der Text landet im Feld, Fehler werden erklärt, der Text bleibt (e2e mit
+  nachgestellter Erkennung). Ohne Erkennung im Browser steht das da, und alles geht schriftlich (e2e).
+- [ ] Offen: echte Spracherkennung mit Mikrofon auf iPhone, Android und Computer.
+
+## Quiz, Serie und Fehlerliste
+
+- [x] Serie wächst mit jeder richtigen Antwort, Meilensteine bei 3, 5, 10, 15 und 20, Bonus von 10 bis höchstens 50 % (Unit-Tests,
+  erster Meilenstein auch e2e). Grundpunkte und Bonus stehen getrennt da.
+- [x] Eine falsche Antwort beendet die Serie. Die beste Serie bleibt nach dem Neuladen (e2e).
+- [x] Effekte abschalten: kein Meilenstein mehr, die Punkte bleiben gleich (e2e).
+- [x] Erklärung nach Fehlern: Lösung, Begründung, eigene Wahl, Merkhilfe. Fehlt die Begründung im Material, steht das da (Unit-Tests
+  und e2e).
+- [x] Fehlerliste: üben, an drei verschiedenen Tagen richtig gilt als gelernt, Pausen kosten nichts, entfernen, rückgängig, leeren (e2e
+  mit verschobener Uhr und Unit-Tests).
+
 ## Hörmodus
 
 - [x] Die eingebaute englische Stimme ist wirklich zu hören: Am Ausgang des Mischpults gemessen beim Einschalten, bei der
@@ -286,9 +325,9 @@ Version 5.1 gegen 5.0 (kleine Bildfläche, dieselbe Umgebung, abwechselnd gemess
 - [x] Solange er läuft, liegt kein Hindernis voraus, Punkte zählen doppelt, die Restzeit steht da (Unit-Test und e2e).
 - [x] Fragen, Antworten und Zeit zum Lesen bleiben dieselben (Unit-Tests).
 
-### Combos, zweite Chance und Zeitlupe
+### Serien, zweite Chance und Zeitlupe
 
-- [x] Bonus bei 2, 5, 10 und 15 richtigen Antworten in Folge, danach alle 5 (Unit-Test, erste Stufe auch e2e).
+- [x] Bonus bei 3, 5, 10 und 15 richtigen Antworten in Folge, danach alle 5 (Unit-Test, erste Stufe auch e2e).
 - [x] Goldregen bei 15: Münzen auf allen Spuren, kein Hindernis dazwischen, vor dem nächsten Tor zu Ende (Unit-Test).
 - [x] Eine falsche Antwort unterbricht die Serie, ein Sturz nicht. Die Frage kommt nach zwei bis drei anderen genau einmal
   wieder, richtig beantwortet bringt sie die Serie zurück (Unit-Tests und e2e).
@@ -354,10 +393,12 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Start und Figurenauswahl bei 320 × 568, 390 × 844, 768 × 1024, 844 × 390 und 1280 × 720: Die Figur steht ganz im
   freien Teil des Bildes, auch beim Springen. Alle Knöpfe sind erreichbar (e2e).
 - [x] Meldungen im Spiel verdecken weder einander noch die Figur, auch wenn alles gleichzeitig erscheint: vier
-  Power-ups und Fokus-Modus, Combo, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
-- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 19 Seiten in drei Größen, Startseite in allen
+  Power-ups und Fokus-Modus, Serie, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
+- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 25 Seiten in drei Größen, Startseite in allen
   Spielmodi, dazu Lernreise unterwegs und am Ziel, Timer und Auswertung mit Ghost).
 - [x] Helle und dunkle Darstellung (e2e).
+- [x] Kontrast: Auf 20 Seiten hell und dunkel nachgemessen, jeder lesbare Text hat mindestens 4,5 : 1 (große Schrift 3 : 1). Text auf
+  Bildern und gesperrte Knöpfe sind davon ausgenommen.
 
 ## Lernreise
 
@@ -403,6 +444,9 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Umstieg von der veröffentlichten 5.0.0 auf 5.1.0 mit einem dort erspielten Stand samt eigenem Material: Alle gespeicherten
   Felder sind gleich, der alte Stand liegt zusätzlich unverändert als Kopie bereit (mit beiden fertigen Versionen im Browser
   geprüft).
+- [x] Umstieg von der veröffentlichten 5.1.0 auf 6.0.0 mit einem dort erspielten Stand samt eigenem Material: kein gespeicherter Wert
+  hat sich geändert. Was dort zuletzt falsch war, steht in der neuen Fehlerliste (mit beiden fertigen Versionen im Browser
+  geprüft).
 - [x] Beschädigte Einträge halten die App nicht auf: Alles andere lädt, das Unlesbare wird beiseitegelegt und lässt sich in den
   Einstellungen als Datei speichern (Unit-Tests und e2e).
 - [x] Umstieg von 3.0.0 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
@@ -444,7 +488,7 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 ## Plattform und Veröffentlichung
 
 - [x] Die App läuft unter einem Unterpfad (`/pult/vocab-runner/`), alle Pfade sind relativ (e2e).
-- [x] Start ohne Netz über den Service Worker (e2e). Beim ersten Besuch werden 5,1 MB für beide Welten vorgeladen,
+- [x] Start ohne Netz über den Service Worker, auch Prüfung, Quiz und Fehlerliste (e2e). Beim ersten Besuch werden 5,6 MB vorgeladen,
   weitere Figuren und PDF.js erst, wenn man sie braucht.
 - [x] Eine neue Version erscheint beim nächsten Öffnen, und die App tauscht ihre gespeicherten Dateien sofort aus (e2e).
 - [x] Über `http://` geöffnet: Beim ersten Besuch wechselt die App auf `https://`, wenn es dort erreichbar ist.
@@ -461,6 +505,16 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 6 gefundene und behobene Fehler
+
+- Die Liste für den Start ohne Netz nannte eine Datei, die Vite am Ende des Builds wieder entfernt. Der Service Worker wäre nie
+  fertig geworden. Sie entsteht jetzt als Letztes, und der Build bricht ab, wenn darin etwas fehlt.
+- Zwei Bereiche benutzten denselben Klassennamen. Dadurch standen die Erklärungen in der Auswertung eines Laufs in einer schmalen
+  Spalte.
+- Auf 320 Punkten Breite ragten Spielmodus und Prüfung über den Rand, im Querformat die Kopfzeile der Lernreise.
+- Lange Fragen waren in Ergebnissen nach zwei Zeilen abgeschnitten.
+- Gesperrte Etappen, verborgene Schätze und einige Hinweise waren zu blass.
 
 ## In Version 5.1 gefundene und behobene Fehler
 

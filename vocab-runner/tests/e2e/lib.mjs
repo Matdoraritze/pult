@@ -275,6 +275,12 @@ export const throughTunnels = (page, n, ratio) =>
     [n, ratio],
   );
 
+/** Wartet, bis die App ohne Netz starten kann. Scheitert die Einrichtung, sagt der Test das, statt endlos zu warten. */
+export async function offlineReady(page) {
+  const ok = await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 60000, false))]));
+  assert(ok, 'Der Service Worker wird nicht fertig – fehlt eine Datei aus seiner Liste?');
+}
+
 /** Liefert dist/ aus. In server.replace (Pfad → Inhalt) lassen sich einzelne Dateien austauschen. */
 export function serve() {
   const replace = new Map();
@@ -456,7 +462,7 @@ export const cutText = (page, within = 'body') =>
     const text = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     const cut = (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 3;
     const list = [...document.querySelectorAll(`${within} *`)].filter((el) => el.offsetParent && text(el) && getComputedStyle(el).display !== 'inline' && getComputedStyle(el).overflow !== 'visible' && cut(el));
-    return { cut: list.map((el) => el.textContent.trim().slice(0, 50)), wide: document.documentElement.scrollWidth - innerWidth };
+    return { cut: list.map((el) => el.textContent.trim().slice(0, 50)), wide: Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.screen, .sheet')].map((el) => el.scrollWidth - el.clientWidth)) };
   }, within);
 /** Aktuelle Ansicht auf dem kleinsten Handy, einem üblichen und quer: Steht alles vollständig da? */
 export async function fits(page, name, within) {

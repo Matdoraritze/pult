@@ -1,5 +1,6 @@
 import type { TrailId } from '../game/spuren';
 import type { DayStats, TopicStats } from '../lernen/stand';
+import type { StreakShow } from '../lernen/serie';
 import type { Level, LevelChoice, SubjectId } from '../lernen/typen';
 import type { TestLength, TestLevel } from '../lernen/testarten';
 import type { ModeId } from '../modi/modi';
@@ -86,6 +87,10 @@ export interface Settings {
   dodge: boolean;
   /** Splitter, Funken und Staub: volle oder halbe Menge */
   effects: 'full' | 'less';
+  /** Antwortserie: welche Meilensteine gefeiert werden. Punkte und Zählung bleiben gleich. */
+  streak: StreakShow;
+  /** eigener Klang bei Meilensteinen und Antworten im Quiz (zusätzlich zum Schalter „Ton“) */
+  streakSound: boolean;
 }
 
 /** Zuletzt gewähltes Fach, Thema und Spielmodus (Startseite). */
@@ -128,6 +133,8 @@ export interface AnswerRecord {
   again?: boolean;
   /** beim letzten Mal falsch, jetzt richtig */
   fixed?: boolean;
+  /** falsche Antworten: was sonst noch zur Wahl stand (damit die Frage später noch einmal kommen kann) */
+  options?: string[];
 }
 
 /** Kurznotiz zu einer gespielten Runde (für die Entwicklung) */
@@ -194,6 +201,8 @@ export interface RunSummary {
   shieldSaves?: number;
   combos?: number;
   comboCoins?: number;
+  /** davon in `score`: Punkte aus Serien (ältere Runden: fehlt) */
+  comboPoints?: number;
   /** Beim Rundenende freigeschaltete Erfolge (ids). */
   unlocked?: string[];
   /** Platz in der Bestenliste (1 = bester Lauf, 0 = nicht drin). */
@@ -300,6 +309,8 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: true,
   dodge: true,
   effects: 'full',
+  streak: 'alle',
+  streakSound: true,
 };
 
 export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, test: 'normal', testLevel: 'gemischt' };

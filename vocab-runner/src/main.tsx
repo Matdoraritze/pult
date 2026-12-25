@@ -1,6 +1,10 @@
 // Einstieg: Speicher öffnen, Oberfläche zeigen. Die 3D-Bühne baut sich parallel auf.
+import '@fontsource-variable/gabarito';
 import '@fontsource-variable/inter';
 import { render } from 'preact';
+import './ui/design.css';
+import './ui/start.css';
+import './ui/teile.css';
 import './ui/styles.css';
 import './ui/plattform.css';
 import './ui/extras.css';

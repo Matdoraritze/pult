@@ -33,7 +33,7 @@ import { LearnClock } from '../reise/Uhr';
 import { CitySearch } from '../reise/Suche';
 import { World, type Picked } from '../reise/Welt';
 import { Duration } from '../parts/Zeit';
-import { back, go } from '../router';
+import { backTo, go } from '../router';
 import { SubjectTile } from '../symbole';
 import type { EngineState } from './Home';
 import '../reise.css';
@@ -41,7 +41,7 @@ import '../reise.css';
 export default function Travel({ engineState }: { engineState: EngineState }) {
   const trip = travel.use((b) => b.trip);
   return (
-    <Screen title="Lernreise" back={() => back({ name: 'home' })} backLabel="Start" class="travel-screen">
+    <Screen title="Lernreise" back={() => backTo({ name: 'collection' }, { name: 'home' })} backLabel="Zurück" class="travel-screen">
       {trip ? <Journey key={trip.id} trip={trip} engineState={engineState} /> : <Planner />}
     </Screen>
   );
@@ -232,7 +232,7 @@ function PastTrips({ past }: { past: PastTrip[] }) {
                 {span(p.done)} gelernt an {plural(p.days, 'Tag', 'Tagen')} · {day(p.endedAt)}
               </span>
             </span>
-            {p.done >= p.total - 1 ? <IconCheck class="row-check" /> : <span class="row-sub">{Math.floor((p.done / p.total) * 100)} %</span>}
+            {p.done >= p.total - 1 ? <IconCheck class="row-check" /> : <span class="row-sub">{Math.floor((p.done / p.total) * 100)} %</span>}
           </div>
         ))}
       </div>

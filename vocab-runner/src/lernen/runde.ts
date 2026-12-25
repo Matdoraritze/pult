@@ -34,6 +34,8 @@ export function materialSources(m: Material): TaskSource[] {
       ...(c.explain || c.source ? { explain: c.explain || c.source } : {}),
       ...(c.source ? { source: c.source } : {}),
       ...(whereOf(m, c) ? { where: whereOf(m, c) } : {}),
+      form: c.form ?? c.kind,
+      ...(c.facts?.length ? { facts: c.facts } : {}),
     };
     by.set(t.topic, [...(by.get(t.topic) ?? []), t]);
   }
@@ -86,6 +88,9 @@ export function topicName(id: string): { name: string; sub: string; subject: Sub
   const t = topicById(id);
   return t ? { name: t.name, sub: subjectDef(id.split('.')[0] as SubjectId).name, subject: id.split('.')[0] as SubjectId } : null;
 }
+
+/** Name eines Themas für Auswertungen – auch, wenn es die Liste oder das Material nicht mehr gibt. */
+export const topicLabel = (id: string): string => topicName(id)?.name ?? (id.endsWith('.fachbegriffe') ? 'Fachbegriffe' : 'Früheres Thema');
 
 /** Auswahl so einstellen, dass genau dieses Thema drankommt (für „Üben“). */
 export function chooseTopic(id: string): boolean {
