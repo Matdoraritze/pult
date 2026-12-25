@@ -1,6 +1,6 @@
 // Alle Fächer und Spielmodi, bedient über die Oberfläche und bis zum Ende gespielt. Der Lauf selbst wird Bild für Bild
 // ohne Zeichnen gerechnet – so dauert eine Runde Sekunden statt Minuten.
-import { PHONE, assert, check, focus, shotSettled, sleep, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, shotSettled, sleep, stored, until, watch } from '../lib.mjs';
 
 /** Seite, die sich bis zum Ende einer Runde durchspielen lässt. */
 function player(page, BASE) {
@@ -237,6 +237,10 @@ export default async function ({ browser, BASE }) {
     assert(!r.texts.some((t) => /Richtig|Nicht ganz/.test(t)), `Lösung unterwegs verraten: ${r.texts.join(' | ')}`);
     const text = await summary();
     assert((await page.locator('.summary.exam .grade').count()) === 1, 'keine Note');
+    // Auch beim Test steht der neue Stand des Geldbeutels da
+    const { coins } = await stored(page, 'profile');
+    const purse = await page.getByRole('group', { name: /^Geldbeutel/ }).getAttribute('aria-label');
+    assert(purse.replace(/\./g, '').includes(`${coins} Münzen`), `${purse}, gespeichert ${coins}`);
     assert(/4 von 8 richtig/.test(text), `Ergebnis: ${text.slice(0, 120)}`);
     assert((await page.locator('.exam-topics .row').count()) >= 1, 'keine Themen');
     assert((await page.locator('.summary.exam .answer-list li').count()) === 4, 'Fehlerliste unvollständig');

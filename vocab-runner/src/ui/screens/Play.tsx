@@ -93,7 +93,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const [penalty, setPenalty] = useState(0);
   const [finish, setFinish] = useState<{ won: boolean; text: string } | null>(null);
 
-  const run = useRef<{ plan: Plan; finished: boolean; xp: number; level: number; worlds: number; unlocks: AchievementDef[]; treasures: string[]; topics: Profile['topics']; told: Profile['topics']; trails: TrailDef[]; trailsBefore: readonly TrailId[]; lastXp: number } | null>(null);
+  const run = useRef<{ plan: Plan; finished: boolean; xp: number; coins: number; level: number; worlds: number; unlocks: AchievementDef[]; treasures: string[]; topics: Profile['topics']; told: Profile['topics']; trails: TrailDef[]; trailsBefore: readonly TrailId[]; lastXp: number } | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
@@ -253,7 +253,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     // auch, was erst mit dem Ende der Runde dazukam
     for (const t of TRAILS) if (trails.includes(t.id) && !cur.trailsBefore.includes(t.id) && !cur.trails.includes(t)) cur.trails.push(t);
     cur.unlocks.push(...(summary.unlocked ?? []).map(achievementById).filter((a): a is AchievementDef => !!a));
-    return { summary, exam, extras: { plan: p, race, trip, unlocks: cur.unlocks, xpBefore: cur.xp, goals: goalsBetween(cur.topics, topics), trails: cur.trails, rest: restHint(r.durationSec), newWorld: getState().profile.worlds.length > cur.worlds } };
+    return { summary, exam, extras: { plan: p, race, trip, unlocks: cur.unlocks, xpBefore: cur.xp, purse: { before: cur.coins, after: getState().profile.coins }, goals: goalsBetween(cur.topics, topics), trails: cur.trails, rest: restHint(r.durationSec), newWorld: getState().profile.worlds.length > cur.worlds } };
   };
 
   const showQuestion = (g: GateSlot) => {
@@ -347,8 +347,8 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       return;
     }
     // aktuelle Einstellungen direkt aus dem Speicher (nicht aus einem älteren Render)
-    const { settings, xp, powerKinds, worlds, topics, trails, focusRuns } = getState().profile;
-    run.current = { plan: p, finished: false, xp, level: levelOf(xp), worlds: worlds.length, unlocks: [], treasures: [], topics, told: topics, trails: [], trailsBefore: trails, lastXp: xp };
+    const { settings, xp, coins, powerKinds, worlds, topics, trails, focusRuns } = getState().profile;
+    run.current = { plan: p, finished: false, xp, coins, level: levelOf(xp), worlds: worlds.length, unlocks: [], treasures: [], topics, told: topics, trails: [], trailsBefore: trails, lastXp: xp };
     setPlan(p);
     setHud({ ...EMPTY_HUD, lives: p.rules.lives ?? LIVES, timeLeft: p.rules.seconds ?? null, boss: p.rules.boss ? 1 : null });
     setQ(null);

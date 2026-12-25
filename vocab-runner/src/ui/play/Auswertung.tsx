@@ -22,6 +22,7 @@ import type { AnswerRecord, ExamResult, RunSummary } from '../../vocab/types';
 import { IconBulb, IconCheck, IconClock, IconFlame, IconFocus, IconRetry, IconStar, IconX } from '../icons';
 import { num, plural } from '../kit';
 import { Badge } from '../parts/Badge';
+import { Wallet, type Purse } from '../parts/Geldbeutel';
 import { GoalMark } from '../parts/Lernziel';
 import { Explain, useExplainer } from '../parts/Erklaerung';
 import { LevelRing } from '../parts/Level';
@@ -47,6 +48,8 @@ export interface RunExtras {
   race?: RaceExtras;
   unlocks: AchievementDef[];
   xpBefore: number;
+  /** Geldbeutel vor und nach der Runde, samt Belohnungen */
+  purse: Purse;
   /** neu erreichte Lernziele und Laufspuren */
   goals: ReturnType<typeof goalsBetween>;
   trails: TrailDef[];
@@ -130,6 +133,7 @@ export function Summary({ s, extras, onAgain, onDone }: Props) {
           </div>
         </div>
       )}
+      <Wallet purse={extras.purse} collected={s.coins} />
       {extras.race && <GhostResult race={extras.race} plan={plan} score={s.score} correct={s.correct} />}
       {extras.trip && <TripLine booked={extras.trip} />}
       <Experience s={s} extras={extras} />
@@ -457,7 +461,6 @@ function Rewards({ s, extras }: { s: RunSummary; extras: RunExtras }) {
           </button>
         )}
       </div>
-      <p class="footnote">Belohnungen sind schon in deinem Geldbeutel.</p>
     </>
   );
 }
@@ -612,6 +615,7 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
         </>
       )}
 
+      <Wallet purse={extras.purse} collected={s.coins} />
       {extras.trip && <TripLine booked={extras.trip} />}
       <Experience s={s} extras={extras} />
       <Learned s={s} extras={extras} />

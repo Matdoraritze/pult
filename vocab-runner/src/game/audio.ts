@@ -42,6 +42,8 @@ export interface SoundState {
   night: number;
   /** Wasser in der Nähe 0…1 */
   water: number;
+  /** Regen 0…1 */
+  rain: number;
 }
 
 /** Lautstärke der Musik je Szene */
@@ -343,7 +345,9 @@ export class Sfx {
     this.water = damp(this.water, s.water, 2.2, dt);
     const temple = this.world === 'tempel';
     d.loop('water', this.water * (run ? 0.85 : 0.5) * (1 - 0.6 * s.slow), 0.25, 1 - 0.3 * s.slow);
-    d.loop('crickets', temple ? out * clamp((s.night - 0.3) * 1.6, 0, 1) * (run ? 0.8 : 0.6) * (1 - 0.6 * s.slow) : 0, 0.3, 1);
+    // Im Tunnel bleibt vom Regen nur ein fernes Rauschen
+    d.loop('rain', s.rain * (0.12 + 0.88 * out) * (run ? 0.9 : 0.55) * (1 - 0.6 * s.slow), 0.3, 1 - 0.3 * s.slow);
+    d.loop('crickets', temple ? out * (1 - s.rain) * clamp((s.night - 0.3) * 1.6, 0, 1) * (run ? 0.8 : 0.6) * (1 - 0.6 * s.slow) : 0, 0.3, 1);
     if (temple && this.tunnel > 0.6 && now > this.dripAt) {
       if (this.dripAt) d.play('drip', { gain: 0.5 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, room: 1, rate: 0.8 + Math.random() * 0.5 });
       this.dripAt = now + 0.7 + Math.random() * 2.2;
@@ -355,7 +359,7 @@ export class Sfx {
 
     // Vögel: nur draußen, nur bei Tag, selten
     if (now > this.birdAt) {
-      if (this.birdAt && out > 0.9 && s.night < 0.4 && s.slow < 0.1) d.play(`bird${Math.floor(Math.random() * 4)}`, { gain: 0.6 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, room: 0.5, rate: 0.92 + Math.random() * 0.16 });
+      if (this.birdAt && out > 0.9 && s.night < 0.4 && s.rain < 0.3 && s.slow < 0.1) d.play(`bird${Math.floor(Math.random() * 4)}`, { gain: 0.6 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, room: 0.5, rate: 0.92 + Math.random() * 0.16 });
       // im Dschungel ist mehr los
       this.birdAt = now + (4 + Math.random() * 9) * (temple ? 0.45 : 1);
     }

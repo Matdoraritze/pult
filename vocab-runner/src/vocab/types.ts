@@ -47,7 +47,7 @@ export type Tempo = 'relaxed' | 'normal' | 'fast';
 /** auto: nach Gerät und gemessener Bildrate */
 export type Graphics = 'auto' | 'low' | 'medium' | 'high';
 /** Licht der Welt: nach der Uhrzeit oder fest */
-export type Season = 'auto' | 'winter' | 'none';
+export type Season = 'auto' | 'winter' | 'none' | 'rain';
 export type Daytime = 'auto' | 'morning' | 'day' | 'evening' | 'night';
 
 /** Bewegung der Oberfläche und der Kamera: wie am Gerät eingestellt oder immer reduziert */

@@ -325,7 +325,9 @@ export class Engine {
 
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     // Jeder Besuch hat seine eigene Strecke; ?seed= macht sie (und den Lauf) wiederholbar
-    this.world = new World(givenSeed() ?? randomSeed(), this.stage.quality.samples > 0, world);
+    const seed = givenSeed();
+    this.world = new World(seed ?? randomSeed(), this.stage.quality.samples > 0, world);
+    if (seed !== null) this.stage.weatherSeed = (Math.abs(seed) % 1000) / 1000;
     // Eigene Materialien für instanzierte Objekte: Teilen sie sich eins mit den Häusern, muss three.js in jedem Bild
     // mehrmals zwischen zwei Programmvarianten desselben Materials umschalten (kostet spürbar Rechenzeit)
     const mats = propMaterials(this.world.signs);
@@ -557,6 +559,7 @@ export class Engine {
     this.feel = f;
     this.rig.calm = f.calm || !f.camera;
     this.fx.amount = this.stage.quality.particles * f.effects;
+    this.applySeason();
   }
 
   /** Figur des Ghosts laden und auf die Grafikkarte bringen, damit der Lauf ohne Ruckler beginnt. */
@@ -588,15 +591,16 @@ export class Engine {
     this.stage.setBaseMood(moodFor(this.daytime, new Date().getHours()), instant);
   }
 
-  /** Winter in der Wortstadt. Wirkt sofort, auch im laufenden Lauf. */
+  /** Wetter aus den Einstellungen. Wirkt sofort, auch im laufenden Lauf. */
   setSeason(season: Season) {
     this.season = season;
     this.applySeason();
   }
 
   private applySeason() {
-    this.stage.setSnow(snowFor(this.season, new Date().getMonth()));
+    this.stage.setWeather(this.season, snowFor(this.season, new Date().getMonth()));
     this.ambient.setSnow(this.stage.snowing, this.stage.quality.particles);
+    this.ambient.rain.amount = this.stage.quality.particles * this.feel.effects * (this.feel.calm ? 0.35 : 1);
   }
 
   /** Das jetzige Bild als stehende Kopie über die Zeichenfläche legen. Das Ergebnis blendet die Kopie wieder aus. */
@@ -932,11 +936,11 @@ export class Engine {
     cam.updateMatrixWorld();
     this.world.keep = this.mode === 'attract' ? 130 : 30;
     this.world.update(absS, cam);
-    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), night: this.stage.mood.lamps, chunks: this.world.chunks });
+    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), night: this.stage.mood.lamps, rain: this.stage.rain, chunks: this.world.chunks });
 
-    this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt, this.world.waterAt(absS)));
+    this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt, this.world.waterAt(absS), this.stage.rain));
     this.previewing = Math.max(0, this.previewing - dt);
-    this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8), roof: this.stage.snowing ? this.world.roofAt(absS) : null });
+    this.stage.update({ dt, cam, tunnels: this.world.tunnels, changed: this.world.changed, rush: this.rig.calm ? 0 : clamp(this.rig.rush * 0.7, 0, 0.8), roof: this.stage.snowing || this.stage.rain > 0 ? this.world.roofAt(absS) : null });
     this.world.changed = false;
     this.legend();
     this.hudT += dt;

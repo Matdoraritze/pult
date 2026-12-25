@@ -172,20 +172,21 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
       <p class="section-note">„Auto“ folgt deiner Uhr: morgens frisches Licht, abends Abendrot, nachts leuchten die Laternen. Hinter jedem Tunnel wechselt die Zeit wie gewohnt.</p>
       <div class="group section-gap-sm">
         <div class="row row-stack">
-          <span class="row-title">Winter in der Wortstadt</span>
+          <span class="row-title">Wetter</span>
           <Segmented<Season>
-            label="Winter in der Wortstadt"
+            label="Wetter"
             value={settings.season}
             onChange={(v) => updateSettings({ season: v })}
             options={[
               { value: 'auto', label: 'Auto' },
-              { value: 'winter', label: 'Immer' },
-              { value: 'none', label: 'Aus' },
+              { value: 'none', label: 'Klar' },
+              { value: 'rain', label: 'Regen' },
+              { value: 'winter', label: 'Schnee' },
             ]}
           />
         </div>
       </div>
-      <p class="section-note">„Auto“ lässt es von Dezember bis Februar schneien.</p>
+      <p class="section-note">Bei „Auto“ regnet es ab und zu hinter einem Tunnel. Von Dezember bis Februar liegt im Bahnhofsviertel stattdessen Schnee, in der Tempelstadt schneit es nie.</p>
       <p class="section-note">
         {settings.graphics === 'auto' && quality
           ? `Auto richtet sich nach deinem Gerät, gerade: ${GRAPHICS_NAME[quality]}. Wird es zu langsam, schaltet das Spiel von selbst zurück.`

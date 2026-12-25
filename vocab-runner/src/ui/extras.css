@@ -522,6 +522,53 @@
   height: 100%;
 }
 
+/* Zeichnung ohne Grafikchip: laufende Tropfen und Lichtreflexe am Ende */
+.ice-drop {
+  fill: #e4f4fc;
+  opacity: 0;
+  animation: ice-drop 6.9s ease-in infinite;
+}
+
+@keyframes ice-drop {
+  0%,
+  30% {
+    opacity: 0;
+    transform: none;
+  }
+  45% {
+    opacity: 0.9;
+    transform: none;
+  }
+  92% {
+    opacity: 0.9;
+    transform: translateY(var(--fall));
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(var(--fall));
+  }
+}
+
+.ice-glint {
+  fill: #fff;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ice-glint 1.3s ease-in-out both;
+}
+
+@keyframes ice-glint {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+}
+
 /* Ab und zu fällt ein Tropfen */
 .cube-drip {
   position: absolute;

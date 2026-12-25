@@ -9,6 +9,8 @@ export const LANE_SPACING = 2.5;
 export const CHUNK_LEN = 24;
 /** Leuchten der Straßenlaternen: über der Sichtlinie Kamera → Antworttafeln, damit sie nie vor den Wörtern hängen. */
 export const STREET_LAMP = { x: 3.7, y: 6.75 } as const;
+/** Abstand der Häuserzeilen von der Mitte (m): So weit weg stehen sie auch im Spiegelbild der Pfützen */
+export const FACADE = 7.95;
 /** So weit voraus existiert die Welt (Nebel endet kurz davor). */
 export const VIEW_AHEAD = 175;
 /** So weit voraus werden Hindernisse und Münzen erzeugt. */

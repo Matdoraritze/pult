@@ -226,6 +226,13 @@ describe('Spielstände aus Version 1', () => {
     expect(Object.keys(profile().achievements)).toEqual(expect.arrayContaining(['correct-10', 'correct-50', 'streak-3', 'distance-1000', 'character-1']));
   });
 
+  it('gewähltes Wetter bleibt, auch aus Fassungen, die nur den Winter kannten', async () => {
+    for (const season of ['auto', 'winter', 'none', 'rain'] as const) {
+      await open({ ...V1, settings: { ...V1.settings, season } });
+      expect(profile().settings.season).toBe(season);
+    }
+  });
+
   it('beschädigte oder fremde Werte führen nie zu einem kaputten Profil', async () => {
     await open({ ...V1, characters: ['ben', 'ben', 'gibt-es-nicht', 7], character: 'nova', achievements: { 'streak-3': 5, x: 'y' }, powerKinds: 'magnet', highscores: [null, { score: 5 }, { score: 'viel' }, { score: 90, at: 3 }], combos: -4, powerups: 'x' });
     const p = profile();

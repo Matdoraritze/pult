@@ -908,6 +908,70 @@
   background: linear-gradient(to bottom, #ff8a6b, var(--red));
 }
 
+/* Geldbeutel: Die Münzen der Runde fliegen hinein */
+.purse {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 18px 0;
+  padding: 11px 16px 11px 13px;
+  border-radius: 16px;
+  background: var(--bg-fill);
+}
+
+.summary-stats + .purse {
+  margin-top: -10px;
+}
+
+.purse-pot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
+
+.purse-pot svg {
+  width: 44px;
+  height: 44px;
+}
+
+.purse-fly {
+  position: absolute;
+  top: 5px;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.purse-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.purse-main b {
+  display: block;
+  font-size: 21px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.purse-main small {
+  display: block;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.purse-plus {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .xp-gain {
   display: flex;
   align-items: center;

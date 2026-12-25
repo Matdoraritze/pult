@@ -163,6 +163,8 @@ Karte und legt die Lernzeit fest. Vorgeschlagen wird die echte Flugzeit.
 
 - Jede Runde zählt mit ihrer Dauer. Wer ohne Spiel lernt, benutzt die Lernuhr auf derselben Seite.
 - Unterwegs gibt es Zwischenstopps mit Stempel, am Ziel einen Eintrag im Reisebuch.
+- Bei der Ankunft landet das Flugzeug auf dem Globus, danach wird der Stempel eingedrückt. Die Landung lässt sich noch mal
+  ansehen.
 - Globus und flache Karte lassen sich drehen, verschieben und zoomen, auch mit Tastatur. Antippen zeigt Land, Ortszeit und
   Wissenswertes.
 - Alle Karten liegen in der App. Es werden keine Kartendienste benutzt.
@@ -174,6 +176,7 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 
 - Am Rand schmilzt so lange ein kleiner Eiswürfel, auch während des Spiels. Antippen zeigt ihn groß mit Restzeit, Pause und
   Beenden. Das Spiel hält dabei an.
+- Tropfen laufen an ihm herunter, die Pfütze wächst mit. Ist die Zeit um, glitzert das Wasser noch einmal.
 - Der Timer rechnet mit der Uhr des Geräts. Er stimmt deshalb auch nach gesperrtem Bildschirm oder neu geöffneter Seite.
 - **Grenze:** Das Signal am Ende kommt nur sicher, solange die Seite offen im Vordergrund ist. Eine Benachrichtigung bei
   geschlossener Seite bräuchte einen Server, und den gibt es hier nicht.
@@ -185,7 +188,11 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 - **Bahnhofsviertel:** Innenstadt, Bahnhof, Tunnel, Brücke und Park wechseln sich ab. In jedem Tunnel wechselt draußen das Licht:
   Nachmittag, Abendrot, Blaue Stunde, Morgen. Sonne, Schatten, Spiegelungen und Lampen gehen mit.
 - **Winter:** Von Dezember bis Februar liegt im Bahnhofsviertel Schnee, Flocken fallen, und nachts leuchten Lichterketten in den
-  Bäumen. In den Einstellungen lässt sich der Winter immer oder nie zeigen.
+  Bäumen.
+- **Regen:** In beiden Welten regnet es ab und zu, immer erst hinter einem Tunnel. Die Straße wird nass, in Pfützen spiegeln
+  sich Häuser und Lampen, und man hört es prasseln. In Tunneln und unter Dächern bleibt es trocken.
+- **Wetter wählen:** Unter **Einstellungen → Wetter** stehen Auto, Klar, Regen und Schnee. „Auto“ zeigt im Winter Schnee statt
+  Regen, aber nur im Bahnhofsviertel.
 - **Figuren:** Lauf, Sprung, Landung, Rutschen und Spurwechsel gehen fließend ineinander über. Haare, Tücher und
   Rucksäcke schwingen nach.
 - **Bewegung und Effekte:** Kamera, Zeitlupe und die Menge an Splittern und Funken lassen sich einzeln einstellen.
@@ -208,6 +215,8 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
   Nova (5.000).
 - **Erfolge:** 45 Abzeichen in Bronze, Silber und Gold, jeweils mit Münzen als Belohnung. Die Übersicht zeigt
   Bedingung und Fortschritt.
+- **Geldbeutel:** In der Auswertung fliegen die Münzen der Runde hinein, und die Zahl zählt mit. Darunter steht, was gesammelt
+  und was Belohnung war.
 - **Statistik:** Entwicklung über Tage, Wochen und die letzten Runden, richtig und falsch je Fach, Lernziele je Thema,
   schwierige Themen, Tests im Runner mit Note, beste Serie, häufige Fehler und die zehn besten Läufe. Jedes Thema lässt sich von dort direkt
   üben.
@@ -275,7 +284,7 @@ Der Browser-Test spielt die App wirklich durch:
 - Lernmaterial: Foto und PDF hochladen, echte Texterkennung, Abdeckung, Fragen ändern, Test zusammenstellen, damit spielen, auch
   ohne Netz
 - Hörmodus: Ton der eingebauten Stimme am Ausgang gemessen, Gerätestimme, ohne Netz, ganz ohne Stimme, kleine Bildschirme
-- Licht nach Uhrzeit und Winter
+- Licht nach Uhrzeit, Schnee und Regen
 - Ghosts, Hammer und Kisten, Kamera und Zeitlupe, Lernreise, Eiswürfel-Timer, beschädigte und alte Spielstände
 - Lesbarkeit der Tore, Bildschirmgrößen vom kleinen Handy bis zum Computer
 - Ton erst nach der ersten Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an und aus
@@ -283,7 +292,7 @@ Der Browser-Test spielt die App wirklich durch:
 - Vokabeln verwalten und Foto-Import mit echter Texterkennung
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
-Mit `--monat=0` läuft alles im verschneiten Januar statt im Juni.
+Mit `--monat=0` läuft alles im verschneiten Januar statt im Juni, mit `--wetter=regen` alles im Regen.
 Er besteht aus neunzehn unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 

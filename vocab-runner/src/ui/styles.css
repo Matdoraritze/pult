@@ -2090,10 +2090,6 @@
   background: var(--bg-fill);
 }
 
-.summary .reward-list + .footnote {
-  margin: -10px 4px 18px;
-}
-
 .reward-row {
   min-height: 58px;
 }
@@ -2135,12 +2131,6 @@
   color: var(--blue);
   font-size: 15px;
   font-weight: 600;
-}
-
-.footnote {
-  margin: 6px 4px 0;
-  font-size: 13.5px;
-  color: var(--text-2);
 }
 
 /* Spielende */
