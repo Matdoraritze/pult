@@ -5,6 +5,7 @@ import type { Engine } from '../../game/engine';
 import { haptic } from '../../game/audio';
 import { FIXED, LIMIT, RANGES, clearTimer, clockFace, fitRange, iceTimer, isOver, melted, minutesText, pauseTimer, remaining, restoreTimer, resumeTimer, setTimer, spoken, startTimer, type Timer } from '../../timer/timer';
 import { IceRenderer } from '../../timer/eis';
+import { GLEAM } from '../../timer/tropfen';
 import { getState } from '../../vocab/store';
 import { isCalm, useCalm } from '../bewegung';
 import { IconCube, IconPause, IconPlay, IconX } from '../icons';
@@ -41,7 +42,7 @@ export const openTimer = () => show(iceTimer.get().timer ? 'big' : 'setup');
 const BACK = { light: [0.9, 0.933, 0.953], dark: [0.075, 0.133, 0.18] } as const;
 
 /** Ohne Grafikchip: eine schlichte Zeichnung, die ebenso schmilzt */
-function DrawnIce({ melt }: { melt: number }) {
+function DrawnIce({ melt, live, gleam }: { melt: number; live: boolean; gleam: boolean }) {
   const v = 1 - melt;
   const w = 62 * v ** 0.3;
   const h = 58 * v ** 0.45;
@@ -49,6 +50,8 @@ function DrawnIce({ melt }: { melt: number }) {
   return (
     <svg viewBox="0 0 100 100" class="ice-drawn" aria-hidden="true">
       <ellipse cx="50" cy="82" rx={pool} ry={pool * 0.22} fill="#a9cfe4" opacity=".7" />
+      {live && melt > 0.02 && melt < 0.9 && [0, 1, 2].map((i) => <ellipse key={i} class="ice-drop" cx={50 + (i - 1) * w * 0.36} cy={84 - h * 0.8} rx="1.5" ry="2.3" style={`--fall:${h * 0.78}px;animation-delay:${i * -2.3}s`} />)}
+      {gleam && [-0.6, -0.1, 0.35, 0.72, -0.34].map((x, i) => <ellipse key={i} class="ice-glint" cx={50 + x * pool} cy={82 + ((i % 3) - 1) * pool * 0.1} rx="4" ry="0.9" style={`animation-delay:${i * 0.32}s`} />)}
       {v > 0.01 && (
         <>
           <rect x={50 - w / 2} y={84 - h} width={w} height={h} rx={Math.min(w, h) * (0.14 + 0.36 * melt)} fill="#9fcbe6" stroke="#dff1fb" stroke-width="2" />
@@ -59,11 +62,32 @@ function DrawnIce({ melt }: { melt: number }) {
   );
 }
 
+/** Eben abgelaufene Timer, deren Glitzern noch läuft: ab wann (je Ansicht einmal, höchstens eine Minute nach dem Ablauf) */
+function useGleam(timer: Timer): { current: number | null } {
+  const from = useRef<number | null>(null);
+  const over = isOver(timer);
+  const [, done] = useState(0);
+  if (!over) from.current = null;
+  else if (from.current === null) from.current = !isCalm() && Date.now() - (timer.endsAt ?? 0) < 60_000 ? Date.now() : 0;
+  useEffect(() => {
+    if (!from.current) return;
+    const t = setTimeout(() => done((n) => n + 1), GLEAM * 1000);
+    return () => clearTimeout(t);
+  }, [over, timer]);
+  return from;
+}
+/** Sekunden seit Beginn des Glitzerns, null: glitzert nicht */
+const gleaming = (from: number | null) => {
+  const s = from ? (Date.now() - from) / 1000 : GLEAM;
+  return s < GLEAM ? s : null;
+};
+
 /** Zeichnet den Würfel. live: laufend mit Tropfen, sonst nur, wenn sich die Form sichtbar geändert hat. */
 function Ice({ timer, live, small }: { timer: Timer; live: boolean; small?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [plain, setPlain] = useState(false);
   const [, step] = useState(0);
+  const gleam = useGleam(timer);
   const now = useRef({ timer, live });
   now.current = { timer, live };
   const wake = useRef(() => {});
@@ -89,11 +113,12 @@ function Ice({ timer, live, small }: { timer: Timer; live: boolean; small?: bool
     const paint = (t: number) => {
       const size = c.clientWidth * Math.min(window.devicePixelRatio || 1, small ? 3 : 2);
       const night = scheme.matches;
-      ice.draw({ px: Math.min(size, 720) * sharp, melt: melted(now.current.timer), time: small ? 7.3 : t / 1000, back: small ? BACK.light : night ? BACK.dark : BACK.light, shadow: small ? 0 : night ? 0.5 : 0.16, small });
+      ice.draw({ px: Math.min(size, 720) * sharp, melt: melted(now.current.timer), time: small ? 7.3 : t / 1000, back: small ? BACK.light : night ? BACK.dark : BACK.light, shadow: small ? 0 : night ? 0.5 : 0.16, small, gleam: gleaming(gleam.current) });
       if (ice.lost) setPlain(true);
     };
+    const moving = () => now.current.live || gleaming(gleam.current) !== null;
     const loop = (t: number) => {
-      if (!now.current.live) return tick(t);
+      if (!moving()) return tick(t);
       raf = requestAnimationFrame(loop);
       // 30 Bilder je Sekunde genügen für langsame Tropfen
       if (t - last < 30) return;
@@ -123,7 +148,7 @@ function Ice({ timer, live, small }: { timer: Timer; live: boolean; small?: bool
     wake.current = () => {
       cancelAnimationFrame(raf);
       if (wait) clearTimeout(wait);
-      raf = requestAnimationFrame(now.current.live ? loop : () => tick(still || performance.now()));
+      raf = requestAnimationFrame(moving() ? loop : () => tick(still || performance.now()));
     };
     const on = () => document.visibilityState === 'visible' && wake.current();
     scheme.addEventListener('change', on);
@@ -149,7 +174,7 @@ function Ice({ timer, live, small }: { timer: Timer; live: boolean; small?: bool
       document.removeEventListener('visibilitychange', on);
     };
   }, [plain]);
-  return plain ? <DrawnIce melt={melted(timer)} /> : <canvas ref={canvas} class="ice" aria-hidden="true" />;
+  return plain ? <DrawnIce melt={melted(timer)} live={live} gleam={gleaming(gleam.current) !== null} /> : <canvas ref={canvas} class="ice" aria-hidden="true" />;
 }
 
 /** Zeichnet neu, sobald sich die Sekunde ändert; beim Ablauf genau dann */

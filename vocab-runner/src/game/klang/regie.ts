@@ -102,7 +102,7 @@ export function cue(sfx: Sfx, e: SimEvent, s: GameSim) {
 }
 
 /** Zustand der Klangwelt aus dem Spielstand. */
-export function soundState(s: GameSim, tunnel: boolean, night: number, dt: number, water = 0): SoundState {
+export function soundState(s: GameSim, tunnel: boolean, night: number, dt: number, water = 0, rain = 0): SoundState {
   const v = s.speed / Math.max(1, s.pace);
   return {
     dt,
@@ -116,5 +116,6 @@ export function soundState(s: GameSim, tunnel: boolean, night: number, dt: numbe
     down: s.state === 'crashed' || s.state === 'over',
     night,
     water,
+    rain,
   };
 }

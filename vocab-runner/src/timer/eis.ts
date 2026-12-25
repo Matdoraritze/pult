@@ -2,6 +2,8 @@
 // zusammensackt und in seiner Pfütze verschwindet. Form und Licht werden gerechnet, es gibt keine Bilddateien.
 // Gezeichnet wird nur auf Wunsch (draw) – wie oft, entscheidet die Oberfläche.
 
+import { DROPS, GLINTS, RINGS, drops, glints, rings, type Vec4 } from './tropfen';
+
 const VERTEX = `attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
 
 const FRAGMENT = `precision highp float;
@@ -12,6 +14,10 @@ uniform vec3 uBack;    // Farbe dahinter, sie scheint durch
 uniform float uShadow; // Schatten am Boden
 uniform float uZoom;   // Brennweite: klein am Rand näher dran
 uniform float uPool;   // Größe der Pfütze, damit sie ins Bild passt
+uniform vec4 uDrops[${DROPS}];  // Tropfen: Mitte, Größe
+uniform vec4 uRings[${RINGS}];  // Ringe in der Pfütze: x, z, Alter, Stärke
+uniform vec3 uGlints[${GLINTS}]; // Glitzern: Stelle im Bild, Helligkeit
+uniform float uGleam;  // 1: Es glitzert gerade
 
 float hash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -31,6 +37,7 @@ float smin(float a, float b, float k) {
 }
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
+// Form auch in tropfen.ts – Änderungen immer an beiden Stellen.
 // Halbe Kanten: Der Inhalt nimmt gleichmäßig ab, die Höhe etwas schneller als die Breite
 vec2 half2() {
   float v = max(1.0 - uMelt, 0.0);
@@ -55,19 +62,13 @@ float iceD(vec3 p) {
   return d * 0.86;
 }
 float dropsD(vec3 p) {
-  vec2 s = half2();
   float d = 1e3;
-  for (int i = 0; i < 3; i++) {
-    float n = float(i);
-    float run = fract(uTime * (0.055 + 0.017 * n) + n * 0.37);
-    float a = 0.35 + n * 1.02;
-    float y = 2.0 * s.y * (1.0 - run * run) * 0.93;
-    float w = s.x * (0.965 + 0.2 * uMelt * (1.0 - y / (2.0 * s.y + 0.01)));
-    vec3 c = vec3(sin(a - 0.62) * w, y, cos(a - 0.62) * w);
-    float r = 0.046 * smoothstep(0.0, 0.12, run) * smoothstep(1.0, 0.9, run) * smoothstep(0.0, 0.03, uMelt) * smoothstep(0.97, 0.85, uMelt);
-    vec3 q = p - c;
+  for (int i = 0; i < ${DROPS}; i++) {
+    vec4 c = uDrops[i];
+    if (c.w < 0.004) continue;
+    vec3 q = p - c.xyz;
     q.y *= q.y > 0.0 ? 0.42 : 1.0;
-    if (r > 0.004) d = min(d, (length(q) - r) * 0.8);
+    d = min(d, (length(q) - c.w) * 0.8);
   }
   return d;
 }
@@ -79,11 +80,28 @@ float waterD(vec3 p) {
   float l = length(p.xz);
   vec2 q = vec2(l / max(r, 0.001), p.y / h);
   float k = length(q);
-  return r < 0.02 ? 1e3 : (k - 1.0) * min(h, r) * 0.8 * k / max(length(vec2(q.x * h / max(r, 0.001), q.y)), 0.35);
+  float d = r < 0.02 ? 1e3 : (k - 1.0) * min(h, r) * 0.8 * k / max(length(vec2(q.x * h / max(r, 0.001), q.y)), 0.35);
+  // Spritzer rund um die Pfütze: liegen als Perlen da, bis sie wächst und sie verschluckt (nur im großen Bild)
+  if (uPool > 0.9 && uMelt > 0.06 && p.y < 0.12 && l > 0.8) {
+    float turns = a / 6.2831853 * 13.0, n = floor(turns);
+    float h1 = fract(sin(n * 12.9898 + 4.1) * 43758.5453), h2 = fract(h1 * 57.31);
+    float size = 0.05 * h2 * smoothstep(0.06 + 0.5 * h1, 0.12 + 0.5 * h1, uMelt);
+    if (size > 0.02) {
+      float at = (n + 0.3 + 0.4 * h1) / 13.0 * 6.2831853;
+      vec3 e = p - vec3(cos(at), 0.0, sin(at)) * (0.92 + 0.34 * h2 + 0.1 * h1);
+      e.y *= 1.6;
+      d = smin(d, (length(e) - size) * 0.55, 0.05);
+    }
+    // die Nachbarn liegen in ihren eigenen Feldern: nicht darüber hinwegspringen
+    d = min(d, 0.1);
+  }
+  return d;
 }
 float map(vec3 p) {
   float d = uMelt < 0.995 ? iceD(p) : 1e3;
-  d = smin(d, dropsD(p), 0.05);
+  // Tropfen sitzen dicht auf der Wand: Weiter weg genügt der Abstand, um den sie höchstens vorstehen
+  if (abs(d) < 0.13) d = smin(d, dropsD(p), 0.05);
+  else if (d < 100.0) d -= 0.05 * step(0.0, d);
   return smin(d, waterD(p), 0.03 + 0.12 * uMelt);
 }
 vec3 normalAt(vec3 p) {
@@ -139,6 +157,13 @@ void main() {
     // Die Pfütze liegt nie ganz glatt: sanfte Wellen fangen das Licht
     float wet = smoothstep(0.10, 0.04, p.y) * smoothstep(0.6, 0.95, n.y) * smoothstep(0.0, 0.05, uMelt);
     vec2 rip = vec2(noise(vec3(p.xz * 3.1, uTime * 0.12)), noise(vec3(p.zx * 2.7 + 7.0, uTime * 0.10))) - 0.5;
+    for (int i = 0; i < ${RINGS}; i++) {
+      vec4 o = uRings[i];
+      if (o.w < 0.01) continue;
+      vec2 e = p.xz - o.xy;
+      float l = length(e) + 1e-4, w = l - o.z * 0.95;
+      rip += e / l * sin(clamp(w * 46.0, -9.42, 9.42)) * smoothstep(0.21, 0.02, abs(w)) * o.w * 0.75;
+    }
     n = normalize(n + vec3(rip.x, 0.0, rip.y) * 0.42 * wet);
     float fres = 0.035 + 0.965 * pow(1.0 - clamp(dot(-rd, n), 0.0, 1.0), 4.2);
     vec3 refl = light(reflect(rd, n));
@@ -180,12 +205,41 @@ void main() {
     vec3 c = light(vec3(0.2, 0.3, -0.8));
     col = vec4(c * edge, edge) * 0.7 + col * (1.0 - edge * 0.7);
   }
+  if (uGleam > 0.0) {
+    // Lichtreflexe wie auf bewegtem Wasser: flach und hell, mit weichem blauem Hof, damit man sie auch vor hellem Grund sieht
+    float star = 0.0, halo = 0.0;
+    for (int i = 0; i < ${GLINTS}; i++) {
+      vec3 o = uGlints[i];
+      if (o.z < 0.01) continue;
+      vec2 e = abs(uv - o.xy) / ((0.05 + 0.08 * o.z) * min(1.0, 0.45 + 0.55 * uPool));
+      star = max(star, smoothstep(0.0, 0.8, 1.0 - e.x * e.x - 26.0 * e.y * e.y) * min(1.0, o.z * 1.7));
+      e.y *= 1.7;
+      halo += exp(-dot(e, e) * 2.6) * o.z;
+    }
+    halo = min(halo, 1.0) * 0.55;
+    col = vec4(mix(uBack * vec3(0.35, 0.72, 0.95), vec3(0.62, 0.86, 1.0), 0.35) * halo, halo) + col * (1.0 - halo);
+    col = vec4(vec3(1.0) * star, star) + col * (1.0 - star);
+  }
   gl_FragColor = col;
 }`;
 
+// Blick wie im Shader: von ro nach to
+const RO = [0, 2.35, 5] as const;
+const TO = [0, 0.47, 0] as const;
+/** Wo ein Ort des Raums im Bild liegt (uv im Shader: kurze Seite −1…1) */
+export function onScreen(x: number, y: number, z: number, zoom: number): [number, number] {
+  const f = [TO[0] - RO[0], TO[1] - RO[1], TO[2] - RO[2]];
+  const l = Math.hypot(...f);
+  const [fy, fz] = [f[1] / l, f[2] / l];
+  // rechts = x-Achse, oben = rechts × vorn
+  const [dy, dz] = [y - RO[1], z - RO[2]];
+  const depth = dy * fy + dz * fz;
+  return [((x - RO[0]) / depth) * zoom, ((dy * -fz + dz * fy) / depth) * zoom];
+}
+
 export class IceRenderer {
   private readonly gl: WebGLRenderingContext;
-  private readonly at: Record<'uSize' | 'uMelt' | 'uTime' | 'uBack' | 'uShadow' | 'uZoom' | 'uPool', WebGLUniformLocation | null>;
+  private readonly at: Record<'uSize' | 'uMelt' | 'uTime' | 'uBack' | 'uShadow' | 'uZoom' | 'uPool' | 'uDrops' | 'uRings' | 'uGlints' | 'uGleam', WebGLUniformLocation | null>;
   lost = false;
   private readonly onLost = (e: Event) => {
     e.preventDefault();
@@ -216,12 +270,15 @@ export class IceRenderer {
     gl.enableVertexAttribArray(a);
     gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     const u = (n: string) => gl.getUniformLocation(p, n);
-    this.at = { uSize: u('uSize'), uMelt: u('uMelt'), uTime: u('uTime'), uBack: u('uBack'), uShadow: u('uShadow'), uZoom: u('uZoom'), uPool: u('uPool') };
+    this.at = { uSize: u('uSize'), uMelt: u('uMelt'), uTime: u('uTime'), uBack: u('uBack'), uShadow: u('uShadow'), uZoom: u('uZoom'), uPool: u('uPool'), uDrops: u('uDrops'), uRings: u('uRings'), uGlints: u('uGlints'), uGleam: u('uGleam') };
     canvas.addEventListener('webglcontextlost', this.onLost);
   }
 
-  /** small: für den kleinen Würfel am Rand näher herangeholt, mit kleinerer Pfütze */
-  draw(o: { px: number; melt: number; time: number; back: readonly [number, number, number]; shadow: number; small?: boolean }) {
+  /**
+   * small: für den kleinen Würfel am Rand näher herangeholt, mit kleinerer Pfütze. gleam: Sekunden seit dem Ablauf,
+   * solange die Pfütze glitzert, sonst null.
+   */
+  draw(o: { px: number; melt: number; time: number; back: readonly [number, number, number]; shadow: number; small?: boolean; gleam?: number | null }) {
     const { gl, canvas, at } = this;
     if (this.lost) return;
     const px = Math.max(16, Math.round(o.px));
@@ -232,8 +289,15 @@ export class IceRenderer {
     gl.uniform1f(at.uTime, o.time);
     gl.uniform3f(at.uBack, ...o.back);
     gl.uniform1f(at.uShadow, o.shadow);
-    gl.uniform1f(at.uZoom, o.small ? 4.9 : 3.6);
-    gl.uniform1f(at.uPool, o.small ? 0.7 : 1);
+    const zoom = o.small ? 4.9 : 3.6;
+    const pool = o.small ? 0.7 : 1;
+    gl.uniform1f(at.uZoom, zoom);
+    gl.uniform1f(at.uPool, pool);
+    const flat = (list: readonly Vec4[]) => new Float32Array(list.flat());
+    gl.uniform4fv(at.uDrops, flat(drops(o.time, o.melt)));
+    gl.uniform4fv(at.uRings, flat(rings(o.time, o.melt)));
+    gl.uniform1f(at.uGleam, o.gleam == null ? 0 : 1);
+    if (o.gleam != null) gl.uniform3fv(at.uGlints, new Float32Array(glints(o.gleam, pool).flatMap(([x, y, z, light]) => [...onScreen(x, y, z, zoom), light])));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

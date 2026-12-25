@@ -1,8 +1,8 @@
 // Gemeinsames Licht für die ganze Spielwelt: Sonne mit Schatten, Himmelslicht, Spiegelung, Tunnel- und Straßenlampen,
 // Dunst. Alle Materialien (Stadt, Züge, Figuren, Münzen …) benutzen dieselben Bausteine und dieselben Uniforms –
 // dadurch wirkt alles wie aus einem Guss, und ein Stimmungswechsel ist nur das Ändern weniger Werte.
-import { STREET_LAMP } from '../config';
-import { LAYERS, LAYER_NAMES } from './atlas';
+import { FACADE, STREET_LAMP } from '../config';
+import { LAYERS, LAYER_INDEX, LAYER_NAMES } from './atlas';
 import {
   Color,
   FrontSide,
@@ -45,7 +45,9 @@ export const U = {
   uBend: { value: new Vector4(0, 0, 8, 0) },
   /** Schnee: Menge 0–1, Glitzern 0–1 */
   uSnow: { value: new Vector2(0, 0) },
-  /** Überdachter Abschnitt (Bahnhofshalle): dort liegt kein Schnee. z-Anfang (vorn), z-Ende, halbe Breite, Höhe */
+  /** Regen: Menge 0–1, Ringe in den Pfützen 0–1 */
+  uRain: { value: new Vector2(0, 0) },
+  /** Überdachter Abschnitt (Bahnhofshalle): dort liegt kein Schnee, und es bleibt trocken. z-Anfang (vorn), z-Ende, halbe Breite, Höhe */
   uRoof: { value: new Vector4(-1e6, -1e6, 0, 0) },
   /** Lichtwelle bei großen Combos: z der Front, Stärke (0 = aus), Länge des Schweifs */
   uPulse: { value: new Vector3(0, 0, 14) },
@@ -217,7 +219,7 @@ const float LAMP_X = ${STREET_LAMP.x.toFixed(2)};
 const float LAMP_Y = ${STREET_LAMP.y.toFixed(2)};
 uniform vec3 uSunDir, uSunCol, uSunSide, uAmbSky, uAmbGround, uAmbSun, uFogA, uFogB, uLampCol;
 uniform vec4 uFogP, uTunnel, uLamp, uRoof;
-uniform vec2 uBore, uSnow;
+uniform vec2 uBore, uSnow, uRain;
 uniform vec3 uTube, uPulse, uPulseCol;
 uniform float uTime;
 uniform samplerCube uEnv;
@@ -362,6 +364,52 @@ float glitter(vec3 w, vec3 v, float dist) {
   return step(0.90, h) * smoothstep(0.93, 1.0, turn) * smoothstep(0.30, 0.05, length(f)) * (1.0 - smoothstep(9.0, 17.0, dist)) * uSnow.y;
 }
 
+/** Kreise, die Regentropfen ins Wasser schlagen: Neigung der Oberfläche. Zwei Lagen, damit kein Raster zu sehen ist. */
+vec2 rainRings(vec2 p) {
+  vec2 sum = vec2(0.0);
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    vec2 g = p * (2.3 + 0.9 * fk) + fk * 17.3;
+    vec2 id = floor(g);
+    float h = fract(sin(dot(id, vec2(41.3, 289.1))) * 43758.5453);
+    float turn = uTime * (1.1 + 0.5 * h) + h * 13.0;
+    float n = floor(turn), age = turn - n;
+    vec2 c = 0.5 + 0.22 * vec2(sin(n * 2.4 + h * 40.0), cos(n * 3.1 + h * 70.0));
+    vec2 d = g - id - c;
+    float r = length(d) + 1e-4;
+    float w = r - age * 0.42;
+    sum += d / r * sin(clamp(w * 34.0, -6.28, 6.28)) * smoothstep(0.17, 0.02, abs(w)) * (1.0 - age) * (1.0 - age);
+  }
+  return sum;
+}
+/**
+ * Was in einer Pfütze steht: Häuserzeilen (im Dschungel Bäume) als dunkle Flächen vor dem Himmel, abends mit hellen
+ * Fenstern. a: 1, wo der gespiegelte Strahl auf sie trifft.
+ */
+vec4 skyline(vec3 w, vec3 r) {
+  float t = (${FACADE.toFixed(2)} - sign(r.x) * w.x) / max(abs(r.x), 0.002);
+  float y = w.y + max(r.y, 0.0) * t, z = w.z + r.z * t;
+  float cell = floor(z / 8.0) + step(0.0, r.x) * 57.0;
+  float h = fract(sin(cell * 12.9898) * 43758.5453);
+  bool wild = uBore.x > 6.0;
+  float top = wild ? 7.0 + 3.0 * h + 1.6 * sin(z * 0.9 + h * 6.0) * sin(z * 0.37) : 10.5 + 5.0 * h;
+  float a = smoothstep(0.35, -0.35, y - top) * smoothstep(140.0, 60.0, t);
+  vec3 tint = wild ? vec3(0.10, 0.17, 0.08) : mix(vec3(0.34, 0.26, 0.19), vec3(0.30, 0.31, 0.32), h);
+  vec3 c = tint * ambientAt(vec3(-sign(r.x), 0.0, 0.0)) * 1.25;
+  if (!wild) {
+    // Fenster: weiche Ränder, und was enger liegt als ein Bildpunkt, verschwimmt
+    vec2 f = vec2(z / 2.0, (y - 0.8) / 3.1);
+    vec2 soft = 0.10 + min(fwidth(f), 1.0);
+    vec2 e = smoothstep(0.26 + soft, 0.26 - soft, abs(fract(f) - 0.5));
+    float on = step(0.35, fract(sin(dot(floor(f), vec2(41.3, 289.1))) * 43758.5453));
+    float fine = smoothstep(0.7, 0.2, max(soft.x, soft.y)) * smoothstep(90.0, 30.0, t);
+    c = mix(c, uAmbSky * 0.3 + vec3(1.0, 0.66, 0.36) * (on * uLamp.z * 0.8), e.x * e.y * fine);
+  }
+  return vec4(c, a);
+}
+/** Eigenes Spiegelbild statt des Himmels: Farbe und Anteil. Setzt, wer eine Pfütze zeichnet, vor shade(). */
+vec4 mirrored = vec4(0.0);
+
 /** Beleuchtung einer Oberfläche. alb linear, n Normale, v Richtung zum Auge. */
 vec3 shade(vec3 alb, vec3 n, float rough, float metal, float ao, vec3 w, vec3 v, Light L) {
   float ndv = clamp(dot(n, v), 0.001, 1.0);
@@ -394,6 +442,7 @@ vec3 shade(vec3 alb, vec3 n, float rough, float metal, float ao, vec3 w, vec3 v,
   const bool mirror = true;
 #endif
   if (mirror) env = textureLod(uEnv, r, sqrt(rough) * 6.0).rgb * L.open;
+  if (mirrored.a > 0.0) env = mix(env, mirrored.rgb * L.open, mirrored.a);
   if (mirror && L.inside > 0.0 && r.y > 0.02) {
     float sz = abs(fract(-hit.y / 6.0) - 0.5) * 6.0;
     float bl = 0.12 + rough * 1.6;
@@ -585,18 +634,42 @@ void main() {
     ao = mix(ao, max(ao, 0.75), snow);
   }
   // Nässe: Boden spiegelt, Pfützen stehen in den Vertiefungen
-  if (uLamp.w > 0.0 && ng.y > 0.9) {
-    float pud = smoothstep(0.15, 0.75, big * 0.5 + 0.55 - d.w * 0.6) * uLamp.w * (1.0 - snow);
+  float wet = 0.0;
+  if (uLamp.w + uRain.x > 0.0 && ng.y > 0.9) {
+    float rain = uRain.x > 0.0 ? uRain.x * underSky(vW) : 0.0;
+    wet = max(uLamp.w, rain) * (1.0 - snow);
+    float pud = smoothstep(0.15, 0.75, big * 0.5 + 0.55 - d.w * 0.6) * wet;
+    float film = 0.0;
+    // Im Regen laufen die Vertiefungen voll: klare Ränder, darüber ein Wasserspiegel. Nur, wo Wasser stehen bleibt –
+    // zwischen Bohlen und im Schotter läuft es ab.
+    if (rain > 0.0 && abs(vW.y - 0.15) < 0.45 && vMat.x > ${LAYER_INDEX.asphalt - 0.5} && vMat.x < ${LAYER_INDEX.erde + 0.5}) {
+      float low = big * 0.5 + 0.16 * sin(vW.x * 3.1 + sin(vW.z * 1.7) * 1.3) * sin(vW.z * 2.3) - (d.w - 0.7) * 0.5;
+      film = smoothstep(0.06, 0.17, low) * rain;
+      pud = max(pud, film);
+    }
     rough = mix(rough, 0.07, pud * 0.9);
     n = normalize(mix(n, ng, pud * 0.92));
-    alb *= 1.0 - 0.45 * uLamp.w * (0.4 + 0.6 * pud) * (1.0 - snow);
+    if (film > 0.0) {
+      rough = mix(rough, 0.05, film);
+      n = normalize(mix(n, ng, film));
+      float far = length(cameraPosition - vW);
+      if (uRain.y > 0.0 && far < 22.0) {
+        vec2 ring = rainRings(vW.xz) * (film * 0.16 * (1.0 - smoothstep(9.0, 22.0, far)));
+        n = normalize(n + vec3(ring.x, 0.0, ring.y));
+      }
+      vec3 r = reflect(-v, n);
+      mirrored = skyline(vW, vec3(r.x, abs(r.y), r.z));
+      mirrored.a *= film;
+      alb *= 1.0 - 0.45 * film;
+    }
+    alb *= 1.0 - 0.45 * wet * (0.4 + 0.6 * pud);
   }
   vec3 col = shade(alb, n, rough, vMat.z * (1.0 - snow), ao, vW, v, L);
   if (snow > 0.3) col += (uSunCol * L.sun * 1.6 + uLampCol * uLamp.y * 1.2) * (glitter(vW, v, length(cameraPosition - vW)) * snow);
-  if (uLamp.w * uLamp.y > 0.01 && ng.y > 0.9) {
+  if (wet * uLamp.y > 0.01) {
     float ndv = max(0.02, v.y);
     float fr = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-    col += lampStreaks(vW, reflect(-v, normalize(mix(n, ng, 0.75)))) * (fr * uLamp.w * uLamp.y * (1.0 - L.inside) * (1.0 - smoothstep(0.25, 0.7, rough) * 0.85));
+    col += lampStreaks(vW, reflect(-v, normalize(mix(n, ng, 0.75)))) * (fr * wet * uLamp.y * (1.0 - L.inside) * (1.0 - smoothstep(0.25, 0.7, rough) * 0.85));
   }
   col += alb * (vMat.w * vMat.w * 9.0 * (1.0 - snow));
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));

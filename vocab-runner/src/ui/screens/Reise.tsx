@@ -25,7 +25,7 @@ import {
 import type { WorldView } from '../../reise/weltbild';
 import { subject } from '../../lernen/faecher';
 import { dayKey } from '../../lernen/stand';
-import { isCalm } from '../bewegung';
+import { isCalm, useCalm } from '../bewegung';
 import { IconArrow, IconCheck, IconChevron, IconPause, IconPencil, IconPlay, IconSwap } from '../icons';
 import { Confirm, Screen, Segmented, Sheet, num, plural, toast } from '../kit';
 import { StartButton, useContent } from '../parts/Start';
@@ -250,9 +250,37 @@ function Journey({ trip, engineState }: { trip: Trip; engineState: EngineState }
   const [stage, setStage] = useState<number | null>(null);
   const content = useContent();
   const there = arrived(trip);
+  /** Die Landung ist zu sehen gewesen: Erst dann kommt die Karte mit dem Stempel. */
+  const [landed, setLanded] = useState(() => there && trip.done <= trip.shown);
+  const guard = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const again = useRef(false);
+  const map = useRef<HTMLDivElement>(null);
   const today = trip.days[dayKey(Date.now())] ?? 0;
 
   const stops = useMemo(() => [...trip.stops.map((s) => ({ k: s.done / trip.total, done: true })), ...stopsAhead(trip).map((s) => ({ k: s / trip.total, done: false }))].filter((s) => s.k < 0.999), [trip.stops, trip.total, trip.daily]);
+
+  const land = (from: number) => {
+    const v = view.current;
+    const finish = () => {
+      clearTimeout(guard.current);
+      mapShown(trip.done);
+      setLanded(true);
+    };
+    if (!v) return finish();
+    if (!isCalm()) map.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const ms = v.land(from, () => {
+      v.celebrate(1);
+      finish();
+    });
+    // Zeichnet der Browser gerade nicht, geht es trotzdem weiter
+    if (ms) guard.current = setTimeout(finish, ms + 3000);
+  };
+  useEffect(() => () => clearTimeout(guard.current), []);
+  const replay = () => {
+    again.current = true;
+    setLanded(false);
+    land((trip.stops[trip.stops.length - 2]?.done ?? 0) / trip.total);
+  };
 
   // Karte: Strecke zeigen und, falls seit dem letzten Mal gelernt wurde, das Flugzeug weiterfliegen lassen
   const shown = useRef(trip.shown);
@@ -264,7 +292,8 @@ function Journey({ trip, engineState }: { trip: Trip; engineState: EngineState }
       { city: trip.to, kind: 'to' },
     ];
     v.route = { from: trip.from, to: trip.to, at: v.route?.at ?? shown.current / trip.total, stops: stops.length <= 60 ? stops : [] };
-    if (trip.done <= shown.current) {
+    const arriving = there && !landed;
+    if (trip.done <= shown.current && !arriving) {
       v.route.at = trip.done / trip.total;
       v.draw();
       return;
@@ -275,6 +304,7 @@ function Journey({ trip, engineState }: { trip: Trip; engineState: EngineState }
         const passed = trip.stops.map((s, i) => ({ ...s, n: i + 1 })).filter((s) => s.done > before + 0.5 && s.done <= trip.done + 0.5);
         const last = passed[passed.length - 1];
         shown.current = trip.done;
+        if (arriving) return land(Math.min(0.999, before / trip.total));
         v.fly(before / trip.total, trip.done / trip.total, 1100 + Math.min(2400, ((trip.done - before) / trip.total) * 9000), () => {
           mapShown(trip.done);
           if (!last) return;
@@ -296,7 +326,7 @@ function Journey({ trip, engineState }: { trip: Trip; engineState: EngineState }
 
   return (
     <div class="travel">
-      <div class="travel-map">
+      <div class="travel-map" ref={map}>
         <World label={`Reise von ${trip.from.name} nach ${trip.to.name}`} onView={(v) => (view.current = v)} picked={picked} onPick={setPicked} />
       </div>
       <div class="travel-side">
@@ -309,7 +339,17 @@ function Journey({ trip, engineState }: { trip: Trip; engineState: EngineState }
           </button>
         </div>
 
-        {there ? <Arrival trip={trip} /> : stage !== null && <StageDone trip={trip} n={stage} />}
+        {there ? (
+          landed ? (
+            <Arrival trip={trip} onReplay={replay} focus={again.current} />
+          ) : (
+            <p class="trip-now" role="status">
+              <b>Landeanflug auf {trip.to.name}</b>
+            </p>
+          )
+        ) : (
+          stage !== null && <StageDone trip={trip} n={stage} />
+        )}
 
         <div class="trip-progress">
           <div class="trip-bar" role="progressbar" aria-label="Fortschritt der Reise" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor((trip.done / trip.total) * 100)}>
@@ -399,7 +439,31 @@ function Stamp({ top, bottom }: { top: string; bottom: string }) {
   );
 }
 
-function Arrival({ trip }: { trip: Trip }) {
+/** Stempel von oben: gedrechselter Griff auf runder Platte. Kommt herunter, drückt den Abdruck in die Karte und hebt ab. */
+function Stamper() {
+  return (
+    <svg class="stamper" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="57" fill="#7c4a26" />
+      <circle cx="60" cy="60" r="53" fill="#a5683a" />
+      <circle cx="60" cy="60" r="40" fill="none" stroke="#8b542c" stroke-width="2.5" />
+      <circle cx="60" cy="60" r="28" fill="#8b542c" />
+      <circle cx="60" cy="58" r="24" fill="#c98a55" />
+      <path d="M44 50a18 18 0 0 1 20-10" fill="none" stroke="#ecc096" stroke-width="4" stroke-linecap="round" />
+    </svg>
+  );
+}
+
+function Arrival({ trip, onReplay, focus }: { trip: Trip; onReplay: () => void; focus: boolean }) {
+  const calm = useCalm();
+  const box = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // Der Knopf „Noch mal ansehen“ ist während der Landung verschwunden: Tastatur und Vorlesen gehen hier weiter
+    if (focus) title.current?.focus({ preventScroll: true });
+    // Ist die Karte höher als der Bildschirm (Handy quer), zählt ihr Anfang mit dem Stempel
+    const el = box.current;
+    if (el && !calm) el.scrollIntoView({ block: el.offsetHeight + 80 > innerHeight ? 'start' : 'nearest', behavior: 'smooth' });
+  }, []);
   const city = cityById(trip.to.id);
   const time = city && localTime(city.zone);
   const next = () => {
@@ -408,9 +472,14 @@ function Arrival({ trip }: { trip: Trip }) {
     setDraft({ from, to: null, total: null, daily: Math.round(trip.daily / 60) });
   };
   return (
-    <div class="arrival" role="status">
-      <Stamp top={trip.to.name.length < 13 ? trip.to.name : (country(trip.to.country)?.name ?? 'Am Ziel').slice(0, 14)} bottom={shortDay(trip.stops[trip.stops.length - 1]?.at ?? Date.now())} />
-      <h3>Angekommen in {trip.to.name}</h3>
+    <div class={`arrival${calm ? ' at-rest' : ''}`} role="status" ref={box}>
+      <span class="stamp-spot">
+        <Stamp top={trip.to.name.length < 13 ? trip.to.name : (country(trip.to.country)?.name ?? 'Am Ziel').slice(0, 14)} bottom={shortDay(trip.stops[trip.stops.length - 1]?.at ?? Date.now())} />
+        {!calm && <Stamper />}
+      </span>
+      <h3 ref={title} tabIndex={-1}>
+        Angekommen in {trip.to.name}
+      </h3>
       <p>
         {span(trip.done)} gelernt an {plural(Object.keys(trip.days).length, 'Tag', 'Tagen')}, {num(trip.km)} Kilometer geschafft.
         {city?.fact ? ` ${city.fact}.` : ''}
@@ -424,6 +493,11 @@ function Arrival({ trip }: { trip: Trip }) {
           Weiterfliegen
         </button>
       </div>
+      {!calm && (
+        <button class="btn btn-plain btn-sm" onClick={onReplay}>
+          Landung noch mal ansehen
+        </button>
+      )}
     </div>
   );
 }

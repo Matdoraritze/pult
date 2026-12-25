@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 24.12.2026, Version 5.1.0
+**Stand:** 25.12.2026, Version 5.2.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 35 Dateien) | 607 von 607 bestanden |
-| Build (`npm run build`) | bestanden: JS 1,70 MB (554 kB gzip), CSS 100 kB (22 kB gzip); die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | 113 Prüfungen in 16 Teilen auf zufälligen Strecken: 112 im Gesamtlauf bestanden, die letzte nach Korrektur einer Lücke in der Prüfung selbst |
+| Unit-Tests (`npm test`, 39 Dateien) | 624 von 624 bestanden |
+| Build (`npm run build`) | bestanden: JS 1,72 MB (567 kB gzip), CSS 101 kB (22 kB gzip); die Lernreise (171 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | 115 Prüfungen in 16 Teilen auf zufälligen Strecken: 112 im Gesamtlauf bestanden. Die neue Prüfung des Geldbeutels sah zu spät hin, zwei weitere scheiterten nur in der Folge; nach der Korrektur bestanden alle drei. Dazu 7 von 7 im Regen (`--wetter=regen`, Teile „welt“ und „tunnel“) |
 
 ## Grafik
 
@@ -96,6 +96,9 @@ Version 5 im direkten Vergleich mit 4.2 (dieselbe Strecke, gleichzeitig gemessen
 
 Version 5.1 gegen 5.0 (kleine Bildfläche, dieselbe Umgebung, abwechselnd gemessen, 5.1 mit Ghost, 5.0 ohne): 1,02 statt
 0,88 ms je Bild. Der Ghost selbst kostet zwei Zeichenaufrufe und 27 000 Dreiecke, so viel wie eine Figur.
+
+Version 5.2 gegen 5.1 bei klarem Wetter (gleicher Lauf, gleiche Stelle, abwechselnd gemessen): Faktor 0,99 bis 1,00 in der
+niedrigen und hohen Stufe, 5.1 gegen sich selbst 0,99. Was der Regen kostet, steht unter „Tageszeit und Wetter“.
 
 - [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 2,5 km gemessen).
 - [x] Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Lichtschein und Lichtstrahlen, zuletzt gilt die
@@ -196,13 +199,23 @@ Version 5.1 gegen 5.0 (kleine Bildfläche, dieselbe Umgebung, abwechselnd gemess
 - [ ] Offen: Hören auf echten Geräten. Der Weg über Stummschalter und Lautsprecher eines iPhones lässt sich hier nur
   nachbilden, nicht hören.
 
-## Tageszeit und Winter
+## Tageszeit und Wetter
 
 - [x] Alle vier Tageszeiten auf Startbild und im Lauf angesehen, mit und ohne Schnee, Antworttafeln auch nachts gut lesbar.
 - [x] Schnee von Dezember bis Februar, auf Wunsch immer oder nie, in der Tempelstadt nie (e2e und Unit-Test).
 - [x] In Tunneln und unter dem Hallendach liegt kein Schnee, und es fallen dort keine Flocken (e2e und angesehen).
 - [x] Dieselben Tunnel- und Lesbarkeitsprüfungen wie im Sommer auch im Schnee bestanden (`--monat=0`).
 - [x] Der Schnee kostet in der Software-Grafik 3 bis 4 % mehr Zeichenzeit.
+- [x] Regen auf Wunsch sofort und in beiden Welten. Bei „Auto“ regnet es nie am Anfang und nie zweimal hintereinander, und er
+  beginnt und endet immer in einem Tunnel (Unit-Tests und e2e).
+- [x] In Tunneln, in der Kristallhöhle und unter dem Hallendach bleibt es trocken (angesehen). Bei Schnee regnet es nicht.
+- [x] Pfützen nur auf Straße, Platten und Erde, nicht auf Holz und Schotter. Alle zehn Orte beider Welten bei Tag angesehen,
+  Straße und Dschungel auch bei Nacht, dazu alle drei Grafikstufen.
+- [x] Dieselben Tunnel- und Lesbarkeitsprüfungen wie bei klarem Wetter auch im Regen bestanden (`--wetter=regen`).
+- [x] Mit „Bewegung reduzieren“ fällt gut ein Drittel der Tropfen (e2e).
+- [x] Regen kostet in der Software-Grafik 14 % mehr Zeichenzeit in der hohen Stufe und 7 % in der niedrigen, dort ohne
+  Spiegelungen. Die Rechenzeit steigt von 1,7 auf 1,8 ms je Bild.
+- [ ] Offen: Regen auf echten Handys, Bildrate und Klang.
 
 ## Spiel
 
@@ -310,6 +323,8 @@ Version 5.1 gegen 5.0 (kleine Bildfläche, dieselbe Umgebung, abwechselnd gemess
 - [x] Erfolge werden schon während der Runde freigeschaltet, genau einmal belohnt und sind nach dem Neuladen noch da
   (Unit-Test und e2e).
 - [x] Bestenliste mit den zehn besten Läufen (Unit-Test und e2e).
+- [x] Geldbeutel in der Auswertung: Die Zahl zählt nur vorwärts und endet genau beim gespeicherten Stand, auch beim Test. Liegt
+  er auf kleinen Bildschirmen unter dem Rand, warten die Münzen, bis man dort ist (Unit-Tests, e2e und angesehen).
 
 ### Lesbarkeit der Antworttore
 
@@ -365,6 +380,9 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Runden und Lernuhr bringen die Reise weiter, auch über mehrere Tage und nach dem Neuladen. Jede Etappe wird genau einmal
   gestempelt, Pausen zählen nicht (Unit-Tests und e2e mit vorgestellter Uhr).
 - [x] Pausieren, fortsetzen, anpassen, abbrechen, ankommen und von dort weiterfliegen (e2e).
+- [x] Ankunft: Das Flugzeug setzt am Ziel auf, danach kommt die Karte mit dem Stempel. Die Landung lässt sich wiederholen,
+  auch wenn man dabei am Globus dreht. Nach dem Neuladen läuft sie nicht noch einmal (Unit-Tests und e2e).
+- [x] Mit „Bewegung reduzieren“ stehen Karte und Stempel sofort da, alle Knöpfe sind bedienbar (e2e).
 - [x] Globus und Karte: Wischen, Aufziehen mit zwei Fingern, Maus, Mausrad, Pfeiltasten und Knöpfe (e2e).
 - [x] Nach dem ersten Besuch auch ohne Netz da. Fehlt die Karte, steht das dort, mit einem Knopf für den nächsten Versuch (e2e).
 - [x] Kein Kartendienst, keine Anfrage an fremde Adressen (e2e, jede Anfrage geprüft).
@@ -379,6 +397,10 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Im Spiel verdeckt der kleine Würfel keine Anzeige, Wischen über ihm steuert weiter die Figur, und die große Ansicht lässt
   keine Eingabe durch (e2e).
 - [x] Zeit um: Hinweis am Rand, Klang nur bei eingeschaltetem Ton, das Spiel läuft weiter (e2e).
+- [x] Tropfen laufen auf der Oberfläche des Eises nach unten und schlagen Ringe in der Pfütze (Unit-Tests). Am Ende glitzert
+  das Wasser gut drei Sekunden, danach wird nichts mehr gezeichnet (e2e).
+- [x] Das Bild kostet so viel wie in 5.1: 26, 28 und 21 ms in Software-Grafik statt 23, 27 und 22 ms bei 15, 50 und 85 %
+  geschmolzen.
 - [ ] Offen: Ist die Seite ganz geschlossen oder das Handy gesperrt, kann eine Website ohne Server kein Signal geben. Der
   Hinweis erscheint dann beim nächsten Öffnen.
 
@@ -461,6 +483,14 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 5.2 gefundene und behobene Fehler
+
+Alle vor der Veröffentlichung gefunden:
+
+- Mit „Bewegung reduzieren“ war die Ankunftskarte zerlegt und ihre Knöpfe nicht bedienbar.
+- Auf 320 Pixel breiten Handys ragte „Weiterfliegen“ über die Karte, im Querformat verdeckte die Kopfzeile den Stempel.
+- Der Münzflug konnte ausbleiben, wenn der Browser zwei Meldungen über die Sichtbarkeit auf einmal schickte.
 
 ## In Version 5.1 gefundene und behobene Fehler
 

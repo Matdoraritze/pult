@@ -601,6 +601,22 @@ const SOUNDS = {
       ),
     -30,
   ],
+  // Regen: feines Rauschen in der Luft, darunter einzelne Tropfen auf Stein und Blech
+  rain: [
+    () =>
+      loop(
+        wide(5.5, 381, (b, r, side) => {
+          noise(b, 0, 5.5, 0.7, r, { kind: 'band', f: (u) => 3400 + 260 * Math.sin(u * 17 + side), q: 0.35, env: (u) => 0.85 + 0.15 * Math.sin(u * 23 + side) });
+          noise(b, 0, 5.5, 0.35, r, { kind: 'band', f: 1100, q: 0.5, env: (u) => 0.8 + 0.2 * Math.sin(u * 41) });
+          for (let t = 0.03; t < 5.4; t += 0.012 + r() * 0.05) {
+            const f = 1500 + r() * 2600;
+            partial(b, t, f, 0.05 + 0.13 * r() * r(), 0.012 + r() * 0.02, { to: f * 0.7, glide: 0.01, attack: 0.002 });
+          }
+        }),
+        1,
+      ),
+    -31,
+  ],
   // Grillen und Frösche der Dschungelnacht
   crickets: [
     () =>
@@ -656,7 +672,7 @@ export const ROOMS = {
 /** Klänge, die nur die Musik braucht: Ist sie aus, werden sie gar nicht erst berechnet. */
 const MUSIC = /^(kick|snap|hat|shaker|open|tom|pad:|bass:|pluck:)/;
 /** Kommt zuletzt dran: Umgebung und Seltenes */
-const LATE = /^(bird|firework|wind|tunnel|water|crickets|drip|glass|crash|powerdown|crate|jar)/;
+const LATE = /^(bird|firework|wind|tunnel|water|rain|crickets|drip|glass|crash|powerdown|crate|jar)/;
 
 /** Alle Klänge in der Reihenfolge, in der sie gebraucht werden: Bewegung und Antworten, Räume, Musik, Umgebung. */
 export function bankKeys(music = true): string[] {
@@ -667,7 +683,7 @@ export function bankKeys(music = true): string[] {
 }
 
 /** Umgebung in Schleife */
-export const LOOPS = new Set(['wind', 'tunnel', 'water', 'crickets']);
+export const LOOPS = new Set(['wind', 'tunnel', 'water', 'rain', 'crickets']);
 
 export interface Rendered {
   data: Sound;

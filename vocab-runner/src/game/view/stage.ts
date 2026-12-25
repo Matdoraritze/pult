@@ -2,9 +2,10 @@
 // gemeinsam – was hier eingestellt wird, gilt für alles im Bild.
 import { Color, Vector3, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { WorldId } from '../../modi/welten';
+import type { Season } from '../../vocab/types';
 import { clamp, damp, smoothstep } from '../util';
 import { LEAF_TEX, leafUrls, loadLeaves } from './materials';
-import { cloneMood, mixMood, moodsOf, type Mood } from './moods';
+import { cloneMood, mixMood, moodsOf, rainFor, rainy, type Mood } from './moods';
 import { Pipeline, defaultLook, hdrSupported, type Look } from './pipeline';
 import { QUALITY, type Quality, type QualityName } from './quality';
 import { U, setFeatures } from './shading';
@@ -14,6 +15,10 @@ import { Surfaces, surfaceUrls } from './surfaces';
 import type { TunnelSpan } from './world';
 
 const _v = new Vector3();
+
+/** Je Welt vier Tageszeiten; dahinter stehen dieselben noch einmal bei Regen */
+const TIMES = 4;
+const withRain = (dry: readonly Mood[]) => [...dry, ...dry.map(rainy)];
 
 /** Höhle bzw. Tunnel je Welt: halbe Breite und Höhe des dunklen Raums, Farbe seines Lichts. */
 const BORE: Record<WorldId, { w: number; h: number; light: readonly [number, number, number] }> = {
@@ -88,7 +93,7 @@ export class Stage {
     this.hdr = hdrSupported(renderer);
     this.sky = new Sky(this.hdr);
     this.world = this.wantedWorld = world;
-    this.moods = moodsOf(world);
+    this.moods = withRain(moodsOf(world));
     this.mood = cloneMood(this.moods[0]);
     scene.add(this.sky.mesh);
     this.build();
@@ -150,8 +155,8 @@ export class Stage {
     }
     if (this.wantedWorld !== world) return;
     this.world = world;
-    this.moods = moodsOf(world, this.snow);
-    this.from = this.to = mood % this.moods.length;
+    this.moods = withRain(moodsOf(world, this.snow));
+    this.from = this.to = this.moodAt(mood);
     this.mix = 1;
     this.applied = '';
     this.applyWorld();
@@ -163,9 +168,33 @@ export class Stage {
   setSnow(on: boolean) {
     if (on === this.snow) return;
     this.snow = on;
-    this.moods = moodsOf(this.world, on);
+    this.moods = withRain(moodsOf(this.world, on));
     this.applied = '';
     this.applyWorld();
+  }
+
+  private season: Season = 'none';
+  /** Macht das Wetter von „Auto“ bei jedem Besuch anders */
+  weatherSeed = Math.random();
+  /** Abschnitt zwischen zwei Tunneln, in dem die Kamera gerade ist */
+  private section = 0;
+
+  /** Wetter aus den Einstellungen; Schnee und Regen schließen sich aus. */
+  setWeather(season: Season, snow: boolean) {
+    this.setSnow(snow);
+    this.season = season;
+    this.setMood(this.to % TIMES);
+  }
+
+  /** Stelle in der Liste: Tageszeit, bei Regen die Fassung dahinter */
+  private moodAt(time: number, section = this.section) {
+    const i = ((time % TIMES) + TIMES) % TIMES;
+    return !this.snowing && rainFor(this.season, section, this.weatherSeed) ? i + TIMES : i;
+  }
+
+  /** Regen im jetzigen Licht 0–1 */
+  get rain() {
+    return this.mood.rain;
   }
 
   /** Schneit es in der gezeigten Welt? */
@@ -174,6 +203,7 @@ export class Stage {
   }
 
   private applyWorld() {
+    U.uRain.value.y = this.quality.name === 'low' ? 0 : 1;
     U.uSnow.value.set(this.snowing ? 1 : 0, this.snowing && this.quality.name !== 'low' ? 1 : 0);
     const b = BORE[this.world];
     U.uBore.value.set(b.w, b.h);
@@ -247,15 +277,16 @@ export class Stage {
 
   /** Stimmung über eine Zeit wechseln (Menü, neuer Lauf). Ohne Angabe: zurück zur Tageszeit. */
   setMood(i = this.base) {
-    i = ((i % this.moods.length) + this.moods.length) % this.moods.length;
+    i = this.moodAt(i);
     if (this.to === i) return;
     this.from = this.to;
     this.to = i;
     this.mix = 0;
   }
 
+  /** Tageszeit, die gerade gilt (0–3) */
   get moodIndex() {
-    return this.to;
+    return this.to % TIMES;
   }
 
   private applyMood() {
@@ -270,6 +301,7 @@ export class Stage {
     U.uFogB.value.copy(m.fogB);
     U.uFogP.value.set(m.fogStart, m.fogDensity, 0.03, 1);
     U.uLamp.value.set(1, m.lamps, m.windows, m.wet);
+    U.uRain.value.x = m.rain;
     const l = this.look;
     l.contrast = m.contrast;
     l.saturation = m.saturation;
@@ -309,9 +341,10 @@ export class Stage {
     // hinter jedem Tunnel wartet eine andere Tageszeit – der Wechsel geschieht tief im Berg
     if (inside) {
       const len = Number.isFinite(inside.exit) ? inside.exit - inside.entry : 160;
-      const goal = (this.base + inside.index + 1) % this.moods.length;
+      const goal = this.moodAt(this.base + inside.index + 1, inside.index + 1);
       const k = clamp((camS - inside.entry - 12) / Math.min(32, len * 0.32), 0, 1);
       if (k > 0) {
+        this.section = inside.index + 1;
         if (this.to !== goal) {
           this.from = this.to;
           this.to = goal;

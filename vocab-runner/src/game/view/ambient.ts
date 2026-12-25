@@ -22,6 +22,7 @@ import { buildBalloon } from './models/ballon';
 import { buildSail, buildSteamer } from './models/boats';
 import type { WorldId } from '../../modi/welten';
 import type { PropMaterials } from './props';
+import { Rain } from './regen';
 import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, register, shared } from './shading';
 import { Kit } from './world/kit';
 import { WATER_Y } from './world/bridge';
@@ -527,6 +528,8 @@ export interface AmbientInput {
   dark: boolean;
   /** 0 Tag … 1 Nacht */
   night: number;
+  /** Regen 0–1 */
+  rain: number;
   chunks: readonly ChunkInfo[];
 }
 
@@ -542,6 +545,7 @@ export class Ambient {
   private flock = new Flock();
   private motes: Mesh;
   private flakes = flakesMesh();
+  readonly rain = new Rain();
   private flies = butterflies(26);
   private jungle = false;
   private boats: Batch[];
@@ -564,7 +568,7 @@ export class Ambient {
       return new Batch([[k.g.build(), mats.solid]], 1);
     });
     this.flies.visible = false;
-    this.group.add(this.lanterns, ...this.balloons.flatMap((b) => b.meshes), this.flock.mesh, this.motes, this.flakes, this.flies, ...this.boats.flatMap((b) => b.meshes));
+    this.group.add(this.lanterns, ...this.balloons.flatMap((b) => b.meshes), this.flock.mesh, this.motes, this.flakes, ...this.rain.meshes, this.flies, ...this.boats.flatMap((b) => b.meshes));
   }
 
   setWorld(world: WorldId) {
@@ -587,7 +591,8 @@ export class Ambient {
     this.time += p.dt;
     this.flock.update(p.dt, p.cam, p.dark);
     // nachts schlafen die Falter, dann leuchten die Glühwürmchen
-    this.flies.visible = this.jungle && !p.dark && p.night < 0.5;
+    this.flies.visible = this.jungle && !p.dark && p.night < 0.5 && p.rain < 0.5;
+    this.rain.update(p.dt, p.cam.z, p.rain);
     for (const b of this.boats) b.begin();
     for (const c of p.chunks) {
       if (c.kind !== 'bridge') continue;
@@ -607,7 +612,7 @@ export class Ambient {
     // Ballons bei Tag und Abendlicht über der Stadt; sie ziehen viel langsamer vorbei als die Häuser
     this.balloons.forEach((b, i) => {
       b.begin();
-      if (!this.jungle && !p.dark && p.night < 0.6) {
+      if (!this.jungle && !p.dark && p.night < 0.6 && p.rain < 0.5) {
         const d = BALLOONS[i];
         const u = (d.at * SKY.depth + p.cam.z * 0.3 + 1e6 * SKY.depth) % SKY.depth;
         // Rand weich: Sie sinken aus dem Dunst heran und steigen darüber hinweg

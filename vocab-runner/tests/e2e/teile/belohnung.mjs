@@ -1,5 +1,5 @@
 // Handy: Power-ups, Schild, Combos, Kollision, Auswertung, Erfolge und Bestenliste.
-import { PHONE, assert, check, drop, focus, hurry, info, shot, shotSettled, until, wall, watch } from '../lib.mjs';
+import { PHONE, assert, check, drop, focus, hurry, info, shot, shotSettled, stored, until, wall, watch } from '../lib.mjs';
 
 export default async function ({ browser, BASE }) {
   const phone = await browser.newContext(PHONE);
@@ -224,9 +224,33 @@ export default async function ({ browser, BASE }) {
   let runScore = 0;
   await check('Runde beenden und Auswertung', async () => {
     await page.evaluate(() => (window.__engine.autopilot = 'correct'));
+    // Geldbeutel vom ersten Bild an mitschreiben: jeder gezeigte Stand und wie viele Münzen gleichzeitig unterwegs sind
+    await page.evaluate(() => {
+      const seen = (window.__purse = { list: [], flying: 0 });
+      const look = () => {
+        const text = document.querySelector('.purse-main b')?.textContent;
+        if (text) {
+          const n = Number(text.replace(/\D/g, ''));
+          if (seen.list[seen.list.length - 1] !== n) seen.list.push(n);
+          seen.flying = Math.max(seen.flying, document.getAnimations().filter((a) => a.effect.target?.classList?.contains('purse-fly')).length);
+        } else if (seen.list.length) return;
+        requestAnimationFrame(look);
+      };
+      look();
+    });
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Runde beenden' }).click();
     await page.waitForSelector('.summary-sheet', { timeout: 5000 });
+    // Münzen fliegen in den Geldbeutel, die Zahl zählt mit und endet genau beim gespeicherten Stand
+    let coins = 0;
+    const shown = () => page.evaluate(() => window.__purse.list);
+    await until(async () => (coins = (await stored(page, 'profile')).coins) > 0 && (await shown()).at(-1) === coins, 12000, async () => `Geldbeutel ${await shown()} statt ${coins}`);
+    const seen = await page.evaluate(() => window.__purse);
+    assert(seen.list[0] === 0 && seen.list.length > 3, `Geldbeutel zeigt nur ${seen.list}`);
+    assert(seen.list.every((n, i) => !i || n > seen.list[i - 1]), `zählt nicht nur vorwärts: ${seen.list}`);
+    assert(seen.flying >= 3 && seen.flying <= 16, `${seen.flying} Münzen in der Luft`);
+    const spoken = await page.getByRole('group', { name: /^Geldbeutel/ }).getAttribute('aria-label');
+    assert(spoken.replace(/\./g, '').includes(`${coins} Münzen`), spoken);
     await shotSettled(page, '06-auswertung');
     runScore = Number((await page.locator('.summary-score').textContent()).replace(/\D/g, ''));
     assert(runScore > 0, 'keine Punkte in der Auswertung');
