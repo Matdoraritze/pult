@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 30 Dateien) | 522 von 522 bestanden |
-| Build (`npm run build`) | bestanden: JS 1,63 MB (531 kB gzip), CSS 90 kB (20 kB gzip); PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | alle 91 Prüfungen in 13 Teilen bestanden, auf zufälligen Strecken |
+| Unit-Tests (`npm test`, 35 Dateien) | 607 von 607 bestanden |
+| Build (`npm run build`) | bestanden: JS 1,70 MB (554 kB gzip), CSS 100 kB (22 kB gzip); die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | 113 Prüfungen in 16 Teilen auf zufälligen Strecken: 112 im Gesamtlauf bestanden, die letzte nach Korrektur einer Lücke in der Prüfung selbst |
 
 ## Grafik
 
