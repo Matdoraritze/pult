@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 46 Dateien) | 727 von 727 bestanden |
-| Build (`npm run build`) | bestanden: JS beim Start 1,79 MB (585 kB gzip, 24 kB mehr als 5.2.0), CSS 151 kB (32 kB gzip); Prüfungen, Quiz, Fehlerliste, die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | 139 Prüfungen in 19 Teilen auf zufälligen Strecken: 138 im Gesamtlauf bestanden. Die Übernahme einer neuen Version dauerte dabei einmal länger als die erlaubten 15 s, während nebenher ein Build lief; in zwei Wiederholungen klappte sie nach 0,7 s |
+| Unit-Tests (`npm test`, 51 Dateien) | 814 von 814 bestanden |
+| Build (`npm run build`) | bestanden: JS beim Start 1,94 MB (632 kB gzip, 49 kB mehr als 6.0.0), CSS 184 kB (39 kB gzip); Lernkarten und Mindmaps sind darin enthalten; Prüfungen, Quiz, Fehlerliste, die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | 165 Prüfungen in 22 Teilen auf zufälligen Strecken: 162 im Gesamtlauf bestanden. Drei in zwei Teilen liefen in ein Zeitlimit von 3 bis 5 s, während nebenher zwei weitere 3D-Durchgänge rechneten (eine davon als Folge der anderen). Beide Teile bestanden danach vollständig, der eine zusätzlich zwölfmal unter vierfacher Last. An den zwei Stellen wartet der Test jetzt so lange auf das Laden wie überall sonst |
 
 ## Grafik
 
@@ -99,6 +99,11 @@ Version 5.1 gegen 5.0 (kleine Bildfläche, dieselbe Umgebung, abwechselnd gemess
 
 Version 5.2 gegen 5.1 bei klarem Wetter (gleicher Lauf, gleiche Stelle, abwechselnd gemessen): Faktor 0,99 bis 1,00 in der
 niedrigen und hohen Stufe, 5.1 gegen sich selbst 0,99. Was der Regen kostet, steht unter „Tageszeit und Wetter“.
+
+Version 7 gegen 6.0.0 (kleine Bildfläche, gleiche Strecke, abwechselnd gemessen): 0,84 zu 0,84 ms je Bild in der niedrigen und 0,99 zu
+1,10 ms in der hohen Stufe, ein Zeichenaufruf mehr. Die lebendige Welt kostet also praktisch nichts. Beim ersten Besuch (Prozessor auf
+ein Viertel gedrosselt, 10 Mbit/s, Dateien ungepackt) steht die Startwelt nach 1,4 s. Spielbereit ist 7.0.0 nach 10,0 bis 10,2 s,
+6.0.0 nach 9,8 s. Die Bilder der Startwelt sind rund 400 kB groß und kommen nur beim ersten Mal aus dem Netz.
 
 - [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 2,5 km gemessen).
 - [x] Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Lichtschein und Lichtstrahlen, zuletzt gilt die
@@ -447,8 +452,9 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 25 Seiten in drei Größen, Startseite in allen
   Spielmodi, dazu Lernreise unterwegs und am Ziel, Timer und Auswertung mit Ghost).
 - [x] Helle und dunkle Darstellung (e2e).
-- [x] Kontrast: Auf 20 Seiten hell und dunkel nachgemessen, jeder lesbare Text hat mindestens 4,5 : 1 (große Schrift 3 : 1). Text auf
-  Bildern und gesperrte Knöpfe sind davon ausgenommen.
+- [x] Kontrast: Auf 23 Seiten hell und dunkel, mit vollem und leichtem Glas am fertigen Bild nachgemessen (je 812 Texte). Jeder Text hat
+  mindestens 4,5 : 1 (große Schrift 3 : 1). Ausgenommen sind Text auf Bildern, gesperrte Knöpfe und Zeilen, die gerade unter eine
+  Leiste rollen.
 
 ### Glas, Übergänge und Startwelt
 
@@ -518,7 +524,8 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
   hat sich geändert. Was dort zuletzt falsch war, steht in der neuen Fehlerliste (mit beiden fertigen Versionen im Browser
   geprüft).
 - [x] Umstieg von der veröffentlichten 6.0.0 auf 7.0.0 mit einem dort erspielten Stand samt eigenem Material und angefangener
-  Prüfung: UMSTIEG
+  Prüfung: kein gespeicherter Wert hat sich geändert. Die Prüfung lässt sich fortsetzen, alle sieben dort verdienten Trophäen stehen im
+  Trophäenraum, und aus dem alten Material entstehen Lernkarten und eine Mindmap (mit beiden fertigen Versionen im Browser geprüft).
 - [x] Beschädigte Einträge halten die App nicht auf: Alles andere lädt, das Unlesbare wird beiseitegelegt und lässt sich in den
   Einstellungen als Datei speichern (Unit-Tests und e2e).
 - [x] Umstieg von 3.0.0 mit einem dort erspielten Stand: Vokabeln, Münzen, Rekord, Bestenliste, Figuren, Erfolge und
@@ -560,7 +567,7 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 ## Plattform und Veröffentlichung
 
 - [x] Die App läuft unter einem Unterpfad (`/pult/vocab-runner/`), alle Pfade sind relativ (e2e).
-- [x] Start ohne Netz über den Service Worker, auch Prüfung, Quiz und Fehlerliste (e2e). Beim ersten Besuch werden 5,6 MB vorgeladen,
+- [x] Start ohne Netz über den Service Worker, auch Prüfung, Quiz und Fehlerliste (e2e). Beim ersten Besuch werden 6,8 MB vorgeladen,
   weitere Figuren und PDF.js erst, wenn man sie braucht.
 - [x] Eine neue Version erscheint beim nächsten Öffnen, und die App tauscht ihre gespeicherten Dateien sofort aus (e2e).
 - [x] Über `http://` geöffnet: Beim ersten Besuch wechselt die App auf `https://`, wenn es dort erreichbar ist.
@@ -584,6 +591,9 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
   sofort.
 - Entzog das Gerät die 3D-Grafik, stand die Startseite oben leer. Jetzt springt die Startwelt ein.
 - In der Auswertung ragte ein Verlauf auf kleinen Handys 20 Punkte über das Blatt hinaus.
+- In dunklem Glas waren Nebenschrift und Umschalter knapp zu blass, und die Schlösser an gesperrten Figuren nicht zu sehen. Ein
+  Unit-Test verhindert, dass Glas noch einmal als Schrift- oder Randfarbe benutzt wird.
+- Im Eiswürfel-Timer und beim Lernen mit Karten war auf schmalen Handys Text abgeschnitten oder überdeckt.
 - Zwei Bereiche benutzten denselben Klassennamen: Im Trophäenraum zählte dadurch ein Platz zu viel.
 - Drei Hinweisflächen im Glas waren ohne Unschärfe leicht durchsichtig, Text dahinter schien durch. Sie sind jetzt ganz dicht.
 

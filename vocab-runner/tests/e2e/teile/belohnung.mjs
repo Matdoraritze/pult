@@ -305,7 +305,7 @@ export default async function ({ browser, BASE }) {
     const card = (name) => page.locator('.trails-strip').getByRole('option', { name: new RegExp(name) });
     await card('Sternenstaub').waitFor({ timeout: 60000 });
     await card('Sternenstaub').click();
-    await page.getByText('Dafür: 50 schwere Fragen richtig beantworten.').waitFor({ timeout: 3000 });
+    await page.getByText('Dafür: 50 schwere Fragen richtig beantworten.').waitFor({ timeout: 15000 }); // die Spur wird dabei zum ersten Mal gezeichnet
     const button = page.locator('.chars-panel .btn-lg');
     assert((await button.isDisabled()) && /von 50/.test(await button.textContent()), 'gesperrte Spur lässt sich wählen');
     // Eine Spur, die schon verdient ist: die Bedingung (15 in Folge) hat die Zeitlupen-Prüfung nicht erfüllt, also hier eintragen

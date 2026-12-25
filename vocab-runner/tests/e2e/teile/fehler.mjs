@@ -135,6 +135,7 @@ export default async function ({ browser, BASE }) {
     await page.goto(`${BASE}#/einstellungen`);
     await page.getByRole('group', { name: 'Serien feiern' }).getByRole('button', { name: 'Keine' }).click();
     await page.goto(`${BASE}#/quiz`);
+    await page.locator('.option').first().waitFor({ timeout: 30000 });
     for (let i = 0; i < 2; i++) {
       await answer(true);
       await next();
