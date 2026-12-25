@@ -55,6 +55,16 @@ export default async function ({ browser, BASE }) {
   const read = async (pages, ms) => {
     await until(async () => (await page.locator('.page-row.done').count()) === pages, ms, `nicht alle Seiten gelesen (${await page.locator('.page-row.done').count()} von ${pages})`);
   };
+  /** Vorschau ansehen und bestätigen: Erst danach gibt es das Material */
+  const save = async () => {
+    await next.click();
+    await page.locator('.card-list').first().waitFor({ timeout: 8000 });
+    await next.click();
+    await page.waitForURL(/#\/material\//, { timeout: 8000 });
+    // Das Abbild der alten Seite liegt beim Wechsel noch kurz daneben, außerhalb von #app
+    await page.locator('#app .test-options').waitFor({ timeout: 8000 });
+    await page.locator('#app .card-list').waitFor({ timeout: 8000 });
+  };
   const cards = () => page.$$eval('#app .card-row', (l) => l.map((r) => ({ q: r.querySelector('.card-q').textContent, a: r.querySelector('.card-a').textContent, w: r.querySelector('.card-w').textContent.split(' · ') })));
   let text = '';
   let count = 0;
@@ -78,8 +88,7 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Fragen stammen aus dem Material und haben drei verschiedene Antworten', async () => {
-    await next.click();
-    await page.locator('.card-list').waitFor({ timeout: 8000 });
+    await save();
     const list = await cards();
     count = list.length;
     assert(count >= 10, `nur ${count} Fragen`);
@@ -155,8 +164,7 @@ export default async function ({ browser, BASE }) {
     await read(1, 60000);
     await page.locator('.cover .row').first().waitFor({ timeout: 8000 });
     assert(/Abbildungen/.test(await page.locator('.gaps').textContent()), 'kein Hinweis auf die Abbildung');
-    await next.click();
-    await page.locator('.card-list').waitFor({ timeout: 8000 });
+    await save();
     const list = await cards();
     const amylase = list.find((c) => /Amylase/.test(c.q) && /Bildungsort/.test(c.q));
     assert(amylase?.a === 'Speicheldrüsen' && amylase.w.every((w) => ['Magen', 'Bauchspeicheldrüse'].includes(w)), `Tabelle nicht verstanden: ${JSON.stringify(list.map((c) => c.q))}`);

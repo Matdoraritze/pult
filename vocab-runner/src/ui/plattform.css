@@ -1578,6 +1578,10 @@
   padding-left: 18px;
 }
 
+.doubt li button {
+  text-align: left;
+}
+
 .exam-advice {
   margin: 12px 4px 22px;
   font-size: 15px;
@@ -2216,6 +2220,21 @@ textarea.page-text {
   min-height: 44vh;
   line-height: 1.45;
   resize: vertical;
+}
+
+.page-original {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  border-radius: 12px;
+}
+
+.problem {
+  display: block;
+}
+
+.problem + .problem {
+  margin-top: 6px;
 }
 
 .page-range {

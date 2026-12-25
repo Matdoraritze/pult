@@ -147,6 +147,8 @@ export function lowerFirst(s: string): string {
   if (LOWER_START.test(first)) return s[0].toLowerCase() + s.slice(1);
   // Adjektiv vor Substantiv: „Französische Truppen“ – aber „Französische Revolution“ ist ein Eigenname
   if (/(?:ische|ischen|ischer|liche|lichen|reiche|große|neue|junge|arme|adlige|weitere|andere)$/.test(first) && /^\p{Lu}/u.test(second) && !/^(?:Revolution|Reich|Republik|Nationalversammlung|Kaiser|König|Krieg|Bund)/.test(second)) return s[0].toLowerCase() + s.slice(1);
+  // „Saurer Regen“, „Warme Luft“ – nicht „Weimarer Verfassung“, „Schwarzer Tod“
+  if (/^(?:Sau(?:er|r)|Warm|Kalt|Heiß|Ho(?:ch|h)|Niedrig|Stark|Schwach|Klein|Trocken|Feucht|Flüssig|Fest|Schnell|Langsam|Lang|Kurz|Rein|Hell|Dunkel|Viel|Wenig|Einig|Mehrer|Verschieden|Bestimmt|Einfach|Wichtig|Schwer|Leicht|Frisch|Gut|Schlecht)(?:e|er|es|en)$/.test(first) && /^\p{Lu}/u.test(second)) return s[0].toLowerCase() + s.slice(1);
   return s;
 }
 

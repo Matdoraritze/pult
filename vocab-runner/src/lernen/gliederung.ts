@@ -1,8 +1,8 @@
 // Seiten gliedern: Überschriften, Fließtext, Aufzählungen, Tabellen, Merksätze, Bildunterschriften und Aufgaben
 // auseinanderhalten. Was sich nicht sicher lesen lässt, wird gemeldet statt geraten.
-import { findVerb } from './satz';
+import { findVerb, sentences } from './satz';
 
-export type BlockType = 'heading' | 'text' | 'list' | 'table' | 'caption' | 'task';
+export type BlockType = 'heading' | 'text' | 'list' | 'table' | 'caption' | 'task' | 'noise';
 
 export interface Block {
   type: BlockType;
@@ -13,12 +13,26 @@ export interface Block {
   level?: number;
   /** Punkte einer Aufzählung */
   items?: string[];
+  /** durchgehend nummeriert (1., 2., 3. …) */
+  ordered?: boolean;
   /** Tabelle: Zeilen mit Zellen; `head`, wenn die erste Zeile die Spalten benennt */
   rows?: string[][];
   head?: string[];
   /** Merksatz, Kasten „Wichtig“ */
   key?: boolean;
+  /** Zeile aus Zeittafel, Glossar oder Notizen: linke und rechte Seite */
+  entry?: Entry;
 }
+
+/** `pfeil`: „Dampfmaschine → mehr Fabriken“ – die Notiz sagt nicht, was der Pfeil bedeutet */
+export interface Entry {
+  left: string;
+  right: string;
+  sign: 'punkt' | 'pfeil' | 'formel';
+}
+
+/** steht im Text, wo eine Zeile nicht zu lesen war */
+export const LOST = '▒';
 
 /** Aufgaben und Arbeitsaufträge aus Büchern und Arbeitsblättern */
 export const TASK_LINE =
@@ -34,8 +48,52 @@ const SPLIT = /\s*\t\s*|\s{3,}|\s*\|\s*/;
 /** „M1“, „Q 3a“: Kennungen von Materialien und Quellen */
 const MARK = /^(?:M|Q|D|T|VT)\s?\d{1,3}[a-z]?\s+(?=\p{Lu})/u;
 
+const YEARS = '(?:(?:um|ca\\.|ab|seit) )?(?:\\d{1,2}\\. ?(?:\\p{L}+ |\\d{1,2}\\. ?))?\\d{3,4}(?:\\s?(?:–|-|/|bis)\\s?\\d{2,4})?(?: [vn]\\. Chr\\.)?';
+/** „1945 Konferenz von Potsdam“, „1948/49: Berlin-Blockade“ */
+const YEAR_LINE = new RegExp(`^(${YEARS})\\s?(?:[:–-]\\s)?\\s*(?=["(]?\\p{Lu})(.{3,})$`, 'u');
+/** „homozygot: reinerbig“, „Allel – Variante eines Gens“ */
+const TERM_LINE = /^(["']?\p{L}[\p{L}' -]{2,38}?["']?)(?:: | – | - )(\S.{2,})$/u;
+/** „Kirche -> Kolping“, „Soziale Frage = Elend der Arbeiter“ */
+const ARROW_LINE = /^(\S.{1,60}?)\s*(?:-{1,2}>|=>|[→⇒➔➜►])\s*(\S.{1,140})$/u;
+/** „F = m · a“ */
+const FORMULA_LINE = /^(\p{L}[\p{L}\d₀-₉Δ]{0,5}) = ([^=.]{1,40})$/u;
+const EQUAL_LINE = /^(\p{L}[\p{L}' -]{2,48}) = (\p{L}.{2,140})$/u;
+
+/** Zeile mit linker und rechter Seite. Einzeln könnte es auch ein Satz sein – ob es ein Eintrag ist, zeigt oft erst die Nachbarzeile (`sure`). */
+export function entryLine(line: string): (Entry & { sure: boolean; type: string }) | null {
+  let m = YEAR_LINE.exec(line);
+  // „1500 Menschen“ ist eine Zahl, kein Jahr
+  if (m && !/^(?:Menschen|Soldaten|Einwohner|Jahren?|Tote|Meter|Kilometer|Tonnen|Mark|Euro|Liter|Gramm|Kilogramm|Watt|Volt|Grad|Personen|Arten|Schiffe|Arbeiter)\b/.test(m[2])) {
+    const arrow = ARROW_LINE.exec(m[2]);
+    return { left: m[1], right: arrow ? `${arrow[1]} (→ ${arrow[2]})` : m[2], sign: 'punkt', sure: false, type: 'jahr' };
+  }
+  m = ARROW_LINE.exec(line);
+  if (m) return { left: m[1], right: m[2], sign: 'pfeil', sure: true, type: 'pfeil' };
+  m = FORMULA_LINE.exec(line);
+  if (m) return { left: m[1], right: m[2], sign: 'formel', sure: true, type: 'formel' };
+  m = EQUAL_LINE.exec(line);
+  if (m) return { left: m[1], right: m[2], sign: 'punkt', sure: true, type: 'gleich' };
+  m = TERM_LINE.exec(line);
+  if (m && m[1].split(' ').length <= 4) return { left: m[1], right: m[2], sign: 'punkt', sure: false, type: 'begriff' };
+  return null;
+}
+
+/**
+ * Reste, die keine Zeile Text sind („rn lI ~~ 4 .. x|“)? Kürzel, Formeln und Zahlenreihen zählen nicht dazu – erst wenn
+ * kaum ein Wort übrig bleibt und Zeichen vorkommen, die in Schultexten nichts zu suchen haben.
+ */
+export function noiseLine(line: string): boolean {
+  if (line.length < 5 || /=/.test(line)) return false;
+  const parts = line.split(' ');
+  const odd = parts.filter((w) => /[|~\\{}<>^_#@¦¬°]|\.\.|[^\p{L}\d\s]{3,}/u.test(w) || /^(?:rn|lI|Il|ll|II1|l1|1l)$/.test(w)).length;
+  const good = parts.filter((w) => /^["'(]?\p{L}*[aeiouäöüyAEIOUÄÖÜ]\p{L}+["').,;:!?]*$/u.test(w) && w.length >= 4).length;
+  return odd >= 2 && good <= Math.floor(parts.length / 4);
+}
+
 const normal = (raw: string) =>
   raw
+    // „-->“, „->“ und „=>“ sind getippte Pfeile
+    .replace(/(^|[\s\p{L}\d)])(?:-{1,3}|=)>(?=\s|\p{L}|\d|$)/gu, '$1→')
     .replace(/\r/g, '')
     .replace(/[\u00ad\u200b\ufeff]/g, '')
     .replace(/[\u00a0\u2007\u202f]/g, ' ')
@@ -89,11 +147,21 @@ export function readPage(raw: string, page = 0): Block[] {
   // Umbrochener Fließtext? Dann enden viele lange Zeilen mitten im Satz
   const wrapped = lines.filter((l) => l.length > usual * 0.7 && l.length > 24 && !/[.!?:]["')]?$/.test(l)).length > 2;
   let cur = '';
+  let curEntry: Entry | null = null;
   let tasks = false;
   let list: Block | null = null;
+  const entries = entryRuns(lines);
 
   const flush = () => {
     if (!cur) return;
+    if (curEntry) {
+      const { left, sign } = curEntry;
+      const right = cur.slice(left.length + 2);
+      out.push({ type: 'text', page, text: sign === 'pfeil' ? `${left} → ${right}` : sign === 'formel' ? `${left} = ${right}` : cur, entry: { left, right, sign } });
+      curEntry = null;
+      cur = '';
+      return;
+    }
     const key = KEY.test(cur);
     const text = cur.replace(KEY, '');
     if (text) out.push({ type: 'text', page, text, ...(key ? { key: true } : {}) });
@@ -118,6 +186,13 @@ export function readPage(raw: string, page = 0): Block[] {
       endList();
       continue;
     }
+    if (noiseLine(line)) {
+      // Mitten im Satz fehlt jetzt etwas: Die Lücke bleibt sichtbar, der Satz wird nicht zusammengezogen
+      if (cur && (!/[.!?:]["')]?$/.test(cur) || /^\p{Ll}/u.test(next))) cur += ` ${LOST}`;
+      else flush();
+      out.push({ type: 'noise', page, text: line });
+      continue;
+    }
 
     // Tabelle: mehrere Zeilen mit gleich vielen Zellen
     const row = cells(source[i]);
@@ -137,6 +212,17 @@ export function readPage(raw: string, page = 0): Block[] {
         i = k - 1;
         continue;
       }
+    }
+
+    const entry = entries.get(i);
+    if (entry) {
+      flush();
+      endList();
+      curEntry = { left: entry.left, right: entry.right, sign: entry.sign };
+      cur = `${entry.left}: ${entry.right}`;
+      // Fortsetzung in der nächsten Zeile gehört dazu, alles andere beginnt neu
+      if (!next || entries.has(i + 1) || (/^["(]?[\p{Lu}\d]/u.test(next) && (/[.!?]$/.test(line) || line.length < Math.max(usual * 0.75, 28)))) flush();
+      continue;
     }
 
     if (TASK_HEAD.test(line)) {
@@ -190,19 +276,29 @@ export function readPage(raw: string, page = 0): Block[] {
     }
 
     if (bullet && (SIGN.test(line) || numberedList || list)) {
-      const lead = cur;
       if (!list) {
+        // Steht die Einleitung am Ende eines Absatzes, bleibt der Absatz davor, was er ist
+        const parts = /:$/.test(cur) ? sentences(cur) : [];
+        const lead = parts.length > 1 ? parts[parts.length - 1].text : cur;
+        if (parts.length > 1) {
+          cur = cur.slice(0, cur.length - lead.length).trim();
+          flush();
+          cur = lead;
+        }
         // „Man unterscheidet drei Arten:“ direkt davor leitet die Aufzählung ein
         const intro = /:$/.test(lead) ? lead : '';
         if (intro) cur = '';
         flush();
         const before = out[out.length - 1];
-        const label = intro || (before?.type === 'text' && /:$/.test(before.text) ? before.text : '');
-        if (!intro && label) out.pop();
-        list = { type: 'list', page, text: label.replace(/:$/, ''), items: [] };
+        const all = !intro && before?.type === 'text' && !before.entry && /:$/.test(before.text) ? sentences(before.text) : [];
+        const label = intro || (all[all.length - 1]?.text ?? '');
+        if (all.length > 1) before.text = before.text.slice(0, before.text.length - label.length).trim();
+        else if (all.length) out.pop();
+        list = { type: 'list', page, text: label.replace(/:$/, ''), items: [], ordered: true };
         out.push(list);
       }
       list.items!.push(body);
+      if (Number(/^\d{1,2}(?=[.)])/.exec(line)?.[0]) !== list.items!.length) delete list.ordered;
       continue;
     }
     if (list?.items?.length) {
@@ -236,6 +332,29 @@ export function readPage(raw: string, page = 0): Block[] {
   return out;
 }
 
+/**
+ * Zeilen, die Einträge sind. Jahreszahlen und „Begriff: Erklärung“ zählen erst, wenn eine Nachbarzeile genauso gebaut
+ * ist (Leerzeilen dazwischen stören nicht): Mitten im Fließtext kann auch einmal eine Zeile mit „1789“ beginnen.
+ */
+function entryRuns(lines: readonly string[]): Map<number, Entry> {
+  const out = new Map<number, Entry>();
+  const all = lines.map((l) => (BULLET.test(l) || KEY.test(l) || CAPTION.test(l) || SOURCE.test(l) || FORM.test(l) || TASK_LINE.test(l) ? null : entryLine(l)));
+  const mate = (i: number, step: 1 | -1): boolean => {
+    for (let k = i + step, gap = 0; k >= 0 && k < lines.length && gap < 3; k += step, gap++) {
+      if (all[k]?.type === all[i]!.type) return true;
+      // Eine Fortsetzungszeile („… Lande⏎verteilt“) unterbricht die Reihe nicht
+      if (lines[k] && !(gap === 0 && /^\p{Ll}/u.test(lines[k]) && !/[.!?]$/.test(lines[k - 1] ?? ''))) return false;
+    }
+    return false;
+  };
+  all.forEach((e, i) => {
+    if (!e) return;
+    // „Begriff: Erklärung“ mit großem Anfang erkennt die Auswertung auch allein
+    if (e.sure || mate(i, 1) || mate(i, -1)) out.set(i, { left: e.left, right: e.right, sign: e.sign });
+  });
+  return out;
+}
+
 /** „1789: Sturm auf die Bastille“, „Inflation: rascher Wertverlust“ */
 const ENTRY = /^(?:(?:\d{1,2}\. ?\p{L}+ )?\d{3,4}(?: ?(?:–|-|bis) ?\d{3,4})?(?: [vn]\. Chr\.)?\s?[:–-]\s|\p{Lu}[\p{L} -]{2,38}: )\S/u;
 
@@ -262,6 +381,7 @@ export function cleanText(raw: string): string {
   return readPage(raw).map(blockText).filter(Boolean).join('\n\n');
 }
 export function blockText(b: Block): string {
+  if (b.type === 'noise') return '';
   if (b.type === 'list') return [b.text && `${b.text}:`, ...b.items!].filter(Boolean).join('\n\n');
   if (b.type === 'table') return [...(b.head ? [b.head] : []), ...b.rows!].map((r) => r.join(' · ')).join('\n\n');
   return b.text;
@@ -285,8 +405,46 @@ export const hash = (s: string) => {
   return h >>> 0;
 };
 
+/**
+ * Kopf- und Fußzeilen, die auf vielen Seiten gleich dastehen („Biologie 8 · Das Herz“, „© Verlag · Seite 14“): Sie
+ * zerschneiden sonst Sätze, die über den Seitenwechsel laufen. Nur für die Auswertung – der gespeicherte Text bleibt,
+ * wie er ist. Der Titel des Kapitels zählt beim ersten Mal.
+ */
+export function withoutRunning<P extends { text: string }>(pages: readonly P[]): readonly P[] {
+  if (pages.length < 3) return pages;
+  const split = pages.map((p) => p.text.split('\n'));
+  /** Zeilennummern der ersten und letzten zwei Zeilen mit Inhalt */
+  const edges = split.map((lines) => {
+    const full = lines.map((l, i) => (l.trim() ? i : -1)).filter((i) => i >= 0);
+    return full.length > 5 ? [...full.slice(0, 2), ...full.slice(-2)] : [];
+  });
+  // Seitenzahlen wachsen mit der Seite: „12 | Das Herz“ und „13 | Das Herz“ sind dieselbe Zeile
+  const keys = (line: string, page: number): string[] => {
+    const l = tidy(line).toLowerCase();
+    if (l.length < 4 || l.length > 90 || (/[.!?:]$/.test(l) && !/©|www\./.test(l)) || TASK_HEAD.test(l) || KEY.test(l) || BULLET.test(l)) return [];
+    return [l, ...[...l.matchAll(/\d{1,4}/g)].map((m) => `${l.slice(0, m.index)}#${+m[0] - page}${l.slice(m.index! + m[0].length)}`)];
+  };
+  const seen = new Map<string, Set<number>>();
+  edges.forEach((list, page) => {
+    for (const i of list) for (const k of keys(split[page][i], page)) seen.set(k, (seen.get(k) ?? new Set()).add(page));
+  });
+  const need = Math.max(3, pages.length * 0.4);
+  const met = new Set<string>();
+  return pages.map((p, page) => {
+    const gone = edges[page].filter((i, n) => {
+      const k = keys(split[page][i], page).find((x) => (seen.get(x)?.size ?? 0) >= need);
+      if (!k) return false;
+      const first = !met.has(k) && n < 2 && headingLike(tidy(split[page][i]));
+      met.add(k);
+      return !first;
+    });
+    return gone.length ? { ...p, text: split[page].filter((_, i) => !gone.includes(i)).join('\n').trim() } : p;
+  });
+}
+
 /** Alle Seiten zu Abschnitten zusammenfassen. */
-export function outline(pages: readonly { text: string; name?: string }[]): Section[] {
+export function outline(all: readonly { text: string; name?: string }[]): Section[] {
+  const pages = withoutRunning(all);
   const out: Section[] = [];
   let title = '';
   let chapter = '';
@@ -330,7 +488,7 @@ export function outline(pages: readonly { text: string; name?: string }[]): Sect
 /** Geht der letzte Satz der vorigen Seite hier weiter? */
 const continues = (s: Section, b: Block) => {
   const last = s.blocks[s.blocks.length - 1];
-  return !!last && last.type === 'text' && b.type === 'text' && !/[.!?:]["')]?$/.test(last.text) && /^\p{Ll}/u.test(b.text) && last.page < b.page;
+  return !!last && last.type === 'text' && b.type === 'text' && !last.entry && !b.entry && !/[.!?:]["')]?$/.test(last.text) && /^\p{Ll}/u.test(b.text) && last.page < b.page;
 };
 
 /** Name des Materials: erste echte Überschrift, sonst Dateiname, sonst Datum. Kopfzeilen („Name: ____“) zählen nicht. */
@@ -339,6 +497,6 @@ export function titleOf(pages: readonly { text: string; name?: string }[]): stri
   const head = (first?.parent || first?.title || '').replace(/^(?:M ?)?\d+(?:\.\d+)*\.?\s+/, '').trim();
   if (head.length >= 4 && head.length <= 48 && !/[.!?;,:]$/.test(head) && /\p{L}{3}/u.test(head)) return head;
   const file = pages[0]?.name ?? '';
-  if (file && !/^(?:Seite|Text) \d+$/.test(file)) return file.replace(/ · S\. \d+$/, '');
+  if (file && !/^(?:Seite|Text) \d+$/.test(file)) return file.replace(/ · (?:S\.|Teil) \d+$/, '');
   return `Material vom ${new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`;
 }

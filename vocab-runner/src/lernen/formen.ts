@@ -5,13 +5,13 @@ import type { Draft, Group } from './ablenker';
 import { headStem, mayBeTrue, nounClass, related, wrongNumbers } from './ablenker';
 import { hash } from './gliederung';
 import { accusative, fromSubclause, isAdverbial, isNegated, lowerSubject, singular, takeList, takePhrase, textOf, toStatement, toSubclause, type Statement } from './bau';
-import { cap, key, noParens, stems, strip, YEARISH, type Analysis, type Fact } from './inhalte';
-import { ANY_YEAR, DASH, DATE, findPeople, findPlace, findTime, isSurname, useNames, YEAR, type When } from './namen';
+import { brokenWord, cap, key, noParens, stems, strip, YEARISH, type Analysis, type Fact } from './inhalte';
+import { ACTORS, ANY_YEAR, DASH, DATE, findPeople, findPlace, findTime, isSurname, PERSONS, useNames, YEAR, type When } from './namen';
 import { ask, core, coreOf, lowerFirst, MONTHS, splitClause, squeeze, trimTail } from './satz';
 import { COPULA, isAux, isParticiple, isPlural, PARTICLES, verbForm } from './verben';
-import { opposites } from './vorrat';
+import { effects, opposites } from './vorrat';
 import { FIRST_NAMES, PLACES } from './woerter';
-import type { Level } from './typen';
+import type { Level, SubjectId } from './typen';
 
 export const MAX_ANSWER = 62;
 export const MAX_PROMPT = 130;
@@ -25,11 +25,9 @@ const DANGLING = /\b(?:dies(?:er|e|es|em|en)?|jene[rsnm]?|dort|dabei|daran|darin
 const goodSubject = (s: string) => s.length > 1 && s.length <= 70 && !vague(s) && (!/,/.test(s) || takeList(s.split(' '))?.size === s.split(' ').length);
 const removeAt = (s: string, at: number, len: number) => squeeze(`${s.slice(0, at)} ${s.slice(at + len)}`);
 /** Subjekte, nach denen zu fragen nichts bringt */
-export const TOO_WIDE = /^(?:(?:Der|Die|Das|Viele|Alle|Manche|Einige|Etwa|Rund|Fast) )*(?:Mensch(?:en)?|Leute|Dinge|Sache|Teil|Zahl|Prozent|Drittel|Hälfte|Beispiel|Personen|\d.*)(?: |$)/;
+export const TOO_WIDE = /^(?:(?:Der|Die|Das|Ein|Eine|Viele|Alle|Manche|Einige|Etwa|Rund|Fast|\p{Ll}+(?:e|er|es|en)) )*(?:Mensch(?:en)?|Leute|Dinge|Sache|Teil|Zahl|Prozent|Drittel|Hälfte|Beispiele?|Personen|\d.*)(?: |$)/u;
 /** „Ursachen der Revolution waren …“ zählt auf und wird anders abgefragt */
-const LISTING = /^(?:(?:Ein|Eine) (?:weitere|wesentliche|wichtige|zentrale|andere|große)[rs]? |(?:Wichtige|Weitere|Zentrale|Die|Die wichtigsten) )?(?:Ursachen?|Folgen?|Gründe?|Auswirkungen|Ziele?|Forderungen|Merkmale|Aufgaben|Vorteile|Nachteile)\b/;
-/** Wer? statt Was? */
-const PERSONS = /(?:Menschen|Leute|leute|Bauern?|Adel|Klerus|König(?:e|in)?|Kaiser(?:in)?|Kinder|Frauen|Männer|Soldaten|Truppen|Bürger|Herr(?:en|scher)?|herr(?:en)?|Fürst(?:en)?|Papst|Mönche|Geistlichen?|Arbeiter(?:innen)?|arbeiter|Handwerker|Händler|Ritter|Sklaven|Römer|Griechen|Germanen|Franzosen|Deutschen|Engländer|Siedler|Forscher|Lehnsherr(?:en)?|Vasall(?:en)?|Jakobiner|Alliierten|Professoren|Vertreter|Mitglieder|Bewohner|Richter|Täufer|Reformierten|Protestanten|Katholiken|Christen|Juden|Muslime|Bischöfe|Pfarrer|Pastoren|Priester|Gläubigen?|Kanzler|Präsident(?:en)?|Minister|chefs?|führer|Führer|Beamten|Offiziere|Kaufleute|Unternehmer|Zünfte|Gelehrten?|Schüler(?:innen)?|Lehrer(?:innen)?|Forscher(?:innen)?|Wissenschaftler(?:innen)?|Politiker(?:innen)?|Sozialdemokraten|Kommunisten|Nationalsozialisten|Historiker(?:in)?|meister|Aufständischen|Rebellen|Bevölkerung|Eltern|Jugendlichen?|Verbraucher|Patienten)$/;
+export const LISTING = /^(?:(?:Ein|Eine) (?:weitere|wesentliche|wichtige|zentrale|andere|große)[rs]? |(?:Wichtige|Weitere|Zentrale|Die|Die wichtigsten) )?(?:Ursachen?|Folgen?|Gründe?|Auswirkungen|Ziele?|Forderungen|Merkmale|Aufgaben|Vorteile|Nachteile)\b/;
 /** Tätigkeiten, die nur Menschen ausüben: „Karlstadt leitete …“ */
 const HUMAN = /^(?:leitete|zog|floh|reiste|kehrte|schrieb|verfasste|predigte|heiratete|studierte|lehrte|regierte|herrschte|dankte|glaubte|dachte|wusste|sagte|sprach|las|malte|komponierte|erfand|entdeckte|forschte|kämpfte|starb|beschloss|weigerte|befahl|interessierte|versuchte|hoffte|kritisierte|reagierte)$/;
 export const isPerson = (front: string) => isSurname(front) || PERSONS.test(takePhrase(front.split(' '))?.head ?? '') || findPeople(front).some((p) => front.endsWith(p.name));
@@ -51,7 +49,7 @@ const clean = (s: string) => trimTail(squeeze(s), MAX_ANSWER);
 
 const TERM = /^(?:(?:Der|Die|Das|Ein|Eine|Den|Dem|der|die|das|dem|den|einer|einem|ein|eine) )?"?(?:\p{Lu}[\p{L}-]+|pH-Werte?|[\p{Ll}]+(?:e|er|es|en) \p{Lu}[\p{L}-]+)(?: (?:und|von|der|des|im|in) \p{Lu}[\p{L}-]+| \p{Lu}[\p{L}-]+| \p{Ll}{4,9}$)*"?$/u;
 /** Begriffe, die keine sind („Der Grund ist …“) */
-export const VAGUE = /^(?:(?:Der|Die|Das|Ein|Eine|Wichtige|Weitere|Zentrale|Typisch[es]?) ?)?(?:wichtigste[nr]? )?(?:Grund|Gründe|Ursachen?|Folgen?|Ziel|Ziele|Forderungen|Auswirkungen|Ergebnis|Problem|Anlass|Auslöser|Situation|Menschen|Mensch|Folge|Lage|Zahl|Idee|Rest|Text|Bild|Abbildung|Quelle|Winter|Sommer|Temperatur(?:en)?|Löhne|Preise)(?: .*)?$/;
+export const VAGUE = /^(?:(?:Der|Die|Das|Ein|Eine|Wichtige|Weitere|Zentrale|Typisch[es]?) ?)?(?:wichtigste[nr]? )?(?:Grund|Gründe|Ursachen?|Folgen?|Ziel|Ziele|Forderungen|Auswirkungen|Ergebnis|Problem|Anlass|Auslöser|Situation|Menschen|Mensch|Folge|Lage|Zahl|Idee|Rest|Text|Bild|Abbildung|Quelle|Beispiele?|Unterschied|Besonderheit|Vorteil|Nachteil|Merkmal|Voraussetzung|Ort|Zeitpunkt|Name|Winter|Sommer|Temperatur(?:en)?|Löhne|Preise)(?: .*)?$/;
 const ADVERBIAL = /^(?:Vor|Nach|In|Im|An|Am|Auf|Aus|Bei|Mit|Von|Durch|Für|Zu|Zur|Zum|Um|Seit|Unter|Während|Wegen|Trotz|Zwischen|Gegen|Ohne|Als|Damals|Heute|Dort|Später|Zuerst|Schließlich|Besonders|Auch|Nur|Typisch|Weiter)\s/;
 
 /** Artikel weglassen und das Eigenschaftswort anpassen: „Der Dritte Stand“ → „Dritter Stand“ */
@@ -70,6 +68,9 @@ export function bareTerm(t: string): string {
 /** „Unter der Sozialen Frage“ → „Soziale Frage“, „Unter Osmose“ → „Osmose“ */
 const termOf = (t: string) => {
   const m = /^(der|dem) (\p{L}+)en (\p{Lu}.*)$/u.exec(t);
+  // „Unter den Goldenen Zwanzigern“: dritter Fall Mehrzahl
+  const many = /^den (?:(\p{L}+)en )?(\p{Lu}\p{L}+)$/u.exec(t);
+  if (many) return cap(`${many[1] ? `${many[1]}e ` : ''}${many[2].replace(/((?:er|el|en|e))n$/, (x, y: string) => (y === 'en' ? x : y))}`);
   if (m) return cap(m[1] === 'der' ? `${m[2]}e ${m[3]}` : `${m[2]}er ${m[3]}`);
   return bareTerm(t);
 };
@@ -85,6 +86,10 @@ export function tangled(prompt: string, answer: string): boolean {
   if (/^W/.test(q) && /: /.test(q.replace(/["„][^"“]*["“]/g, ''))) return true;
   // „weil sie dem Evangelium widerspreche“: wiedergegebene Meinung
   if (/ (?:sei|seien|habe|werde|könne|müsse|solle|dürfe|gebe|komme|gehe|stehe|widerspreche|bestehe|bedeute)$/.test(answer)) return true;
+  // „mit Blutgefäßen:“, „Faktoren, z. B. Licht“: angefangene Aufzählung
+  if (/:$|: |\bz\. ?B\.|\bzum Beispiel\b/.test(answer) && !/^[^:]{2,20}: /.test(prompt)) return true;
+  // „wird vom Rhonetal“: Das Verb am Ende fehlt
+  if (/^(?:wird|werden|wurde|wurden) (?:vo[nm]|durch|in|im|an|am|auf|aus|mit|bei|zu[mr]?|für) /.test(answer) && !answer.split(' ').some((w, i) => i > 0 && (isParticiple(w) || /^\p{Ll}+(?:t|en|ig|lich|isch)$/u.test(w) && i === answer.split(' ').length - 1))) return true;
   // Verweise in der Antwort („um dieser Gefahr zu begegnen“)
   if (/\bdies(?:er|e|es|em|en)\b/i.test(answer)) return true;
   // zwei Satzaussagen ohne Komma: „ist eine Republik war ein Kompromiss“
@@ -92,7 +97,7 @@ export function tangled(prompt: string, answer: string): boolean {
   // „ihren Verfasser“: Wessen? Und „eine Art“ sagt nichts
   if (/^(?:Ende|Anfang|Mitte) |^(?:ihr|sein)(?:e|en|er|em|es)? \p{L}|^(?:eine Art|ein Teil|einen Teil|die Hälfte)$/u.test(answer)) return true;
   // „zahlte pro Person drei?“, „… als eine der?“: Beim Kürzen ging das Ende verloren
-  if (/ (?:pro|von|für|mit|der|die|das|den|dem|des|eine|einer|einem|einen|und|oder|sowie|zwei|drei|vier|fünf|als|wie|sehr)\?$/.test(q)) return true;
+  if (/ (?:pro|von|für|mit|der|die|das|den|dem|des|eine|einer|einem|einen|und|oder|sowie|zwei|drei|vier|fünf|als|wie|sehr|immer|weder|sowohl|zwischen)\?$/.test(q)) return true;
   if (!/,/.test(answer) && / (?:einer|eines|einem|der|des|dem|den|die) (?:(?:von|in|mit|durch) (?:\p{Lu}\S+ (?:und )?)+)?(?:\p{Ll}+ )*\p{Ll}+en$/u.test(` ${answer}`) && !/ (?:zu|um) /.test(answer) && !verbForm(answer.split(' ')[0])) return true;
   // Eigenschaftswort ohne Hauptwort als Antwort: „die unter anderen“
   return /^(?:der|die|das|den|dem|ein|eine|einen) (?:\p{Ll}+ ?)+$/u.test(answer);
@@ -114,19 +119,37 @@ interface Ctx {
 
 // ---------------------------------------------------------------- Einstieg
 
+/** „Wo befindet die Iris sich?“ → „Wo befindet sich die Iris?“ */
+export function reflexive(q: string): string {
+  if (!/\?$/.test(q) || !/ sich[ ?]/.test(q)) return q;
+  const at = q.search(/(?:^|[.:!?] )W\p{Ll}/u);
+  if (at < 0) return q;
+  const from = q[at] === 'W' ? at : at + 2;
+  const words = q.slice(from, -1).split(' ');
+  const verb = words.findIndex((w, i) => i > 0 && i < 4 && (!!verbForm(w) || isAux(w)));
+  const pos = words.indexOf('sich');
+  // Im Nebensatz oder vor einer Grundform mit „zu“ gehört „sich“ dorthin, wo es steht
+  if (verb < 0 || pos <= verb + 1 || words.slice(0, pos).some((w) => /[,:]$/.test(w)) || words.slice(pos).includes('zu')) return q;
+  words.splice(pos, 1);
+  words.splice(verb + 1, 0, 'sich');
+  return `${q.slice(0, from)}${words.join(' ')}?`;
+}
+
 const ROBUST = /^(?:zeit|begriff|erklaerung|zahl|luecke|geburt|tod|person)$/;
 /** Alle Fragen, die sich zu einer einzelnen Aussage bilden lassen. */
 export function draftsOf(a: Analysis, f: Fact): Draft[] {
   useNames(a.names);
   const out: Draft[] = [];
+  if (f.foreign) return out;
   const weak = f.resolved === 'person' || !!f.unsure;
   // Lange Schachtelsätze versteht die Zerlegung nicht zuverlässig: dort nur die einfachsten Bauarten
   const long = f.kind === 'satz' ? f.text.split(' ').length : 0;
   // Weiterer Satz zu einem Eintrag („Transformstörung: … Dabei …“): Der Begriff gehört in die Frage
   const lead = f.kind === 'satz' && f.term && !f.dangling ? `${f.term}: ` : '';
   const add = (d: New) => {
-    const prompt = squeeze(lead + (/^W/.test(d.prompt) || /\?$/.test(d.prompt) ? d.prompt.replace(/(\p{L}) (?:zudem|somit|demnach|daraufhin|unterdessen|allerdings|jedoch|aber|freilich|hingegen|außerdem|doch(?= auch))(?= \p{L})/gu, '$1') : d.prompt));
+    const prompt = reflexive(squeeze(lead + (/^W/.test(d.prompt) || /\?$/.test(d.prompt) ? d.prompt.replace(/(\p{L}) (?:zudem|somit|demnach|daraufhin|unterdessen|allerdings|jedoch|aber|freilich|hingegen|außerdem|doch(?= auch))(?= \p{L})/gu, '$1') : d.prompt)));
     const answer = squeeze(d.answer);
+    if (brokenWord(`${prompt} ${answer}`)) return;
     if (long > 24 && !ROBUST.test(d.form)) return;
     if (!answer || answer.length > MAX_ANSWER || prompt.length > MAX_PROMPT || prompt.length < 8 || tangled(prompt, answer)) return;
     out.push({ ...d, prompt, answer, facts: [f], ...(weak || d.weak ? { weak: true } : {}) });
@@ -139,9 +162,16 @@ export function draftsOf(a: Analysis, f: Fact): Draft[] {
   else {
     lifeDates(c);
     definition(c);
+    if (!f.dangling) contrast(c);
     const why = causes(c);
     if (f.dangling) {
       follow(c);
+      // „Deshalb berief der König die Generalstände ein“ steht ohne „deshalb“ für sich
+      if (f.linked && c.st) {
+        objects(c, c.st);
+        circumstances(c, c.st);
+        subject(c, c.st);
+      }
       gap(c);
     } else {
       dates(c, why);
@@ -162,6 +192,7 @@ export function draftsOf(a: Analysis, f: Fact): Draft[] {
 
 function timeline({ f, add }: Ctx) {
   const m = new RegExp(`^(${ANY_YEAR})${DASH}(${ANY_YEAR})$`).exec(f.term!);
+  // „1789 (→ Republik)“ steht so nur in Notizen; gefragt wird nach dem Ereignis
   const answer = m ? `${m[1]} bis ${m[2]}` : f.term!;
   const group: Group = m ? 'zeitraum' : new RegExp(`^${DATE}$`).test(answer) ? 'datum' : 'jahr';
   add({ kind: 'jahr', level: m ? 2 : 1, prompt: `Zeittafel: ${cap(f.value!)}`, answer, group, form: 'zeit', rank: 9 });
@@ -173,6 +204,19 @@ function entry(c: Ctx) {
   const term = f.term!;
   const value = f.value!.replace(/, (?:hier|dort|dabei) .*$/, '');
   const head = a.sections.find((s) => s.id === f.section);
+  // Notiz mit Pfeil: Was er bedeutet, steht nirgends – gefragt wird nur nach dem, was dahinter steht
+  if (f.arrow) {
+    const e = clean(value);
+    if (e.length <= MAX_ANSWER) add({ kind: 'zusammenhang', level: 1, prompt: `Ergänze: ${term} → …`, answer: cap(e), group: 'punkt', match: 'pfeil', owner: term, form: 'eintrag', rank: 8 });
+    return;
+  }
+  const formula = /^(\S{1,8}) = (.{3,30})$/.exec(value);
+  if (formula || f.formula) {
+    const right = formula ? formula[2] : value;
+    const wrong = formulaTraps(right);
+    if (wrong.length >= 2) add({ kind: 'merkmal', level: 2, prompt: formula ? `${term}: Ergänze die Formel ${formula[1]} = …` : `Ergänze die Formel: ${term} = …`, answer: right, group: 'verfahren', owner: term, form: 'formel', rank: 9, wrong });
+    return;
+  }
   const words = value.split(' ').length;
   // „Energiequelle: Sonnenlicht“
   if (words <= 2 && !/^(?:ein|eine|der|die|das) /i.test(value)) {
@@ -196,6 +240,18 @@ function entry(c: Ctx) {
   }
 }
 
+/** „m · a“ → „m / a“, „a / m“, „m + a“: dieselben Größen, falsch verknüpft */
+export function formulaTraps(right: string): string[] {
+  const m = /^(\S+) ([·*×/:+−-]) (\S+)$/.exec(right.trim());
+  if (!m || m[1] === m[3]) return [];
+  const [, x, op, y] = m;
+  const times = /[*×]/.test(op) ? op : '·';
+  const over = op === ':' ? ':' : '/';
+  if (/[·*×]/.test(op)) return [`${x} ${over} ${y}`, `${y} ${over} ${x}`, `${x} + ${y}`];
+  if (/[/:]/.test(op)) return [`${y} ${over} ${x}`, `${x} ${times} ${y}`, `${x} − ${y}`];
+  return [op === '+' ? `${x} − ${y}` : `${x} + ${y}`, `${x} ${times} ${y}`, `${x} ${over} ${y}`];
+}
+
 function point({ a, f, add }: Ctx) {
   const g = f.group!;
   if (key(f.plain).includes(key(g))) return;
@@ -205,7 +261,7 @@ function point({ a, f, add }: Ctx) {
     const rest = f.siblings!.filter((x) => key(x) !== key(f.plain)).slice(0, 3);
     return add({ kind: 'merkmal', level: 2, prompt: `„${g}“: Neben ${rest.join(', ')} gehört dazu auch …`, answer: f.plain, group: 'punkt', owner: g, avoid: f.siblings, form: 'aufzaehlung', rank: 7 });
   }
-  add({ kind: 'merkmal', level: 1, prompt: `Was gehört zu „${g}“?`, answer: f.plain, group: 'punkt', owner: g, avoid: f.siblings, form: 'aufzaehlung', rank: 7 });
+  add({ kind: 'merkmal', level: 1, prompt: `Was nennt das Material unter „${g}“?`, answer: f.plain, group: 'punkt', owner: g, avoid: f.siblings, form: 'aufzaehlung', rank: 7 });
 }
 
 // Spaltenüberschriften: „Welches Enzym …?“ braucht das Geschlecht. Ist es nicht sicher, fragt die Tabelle neutral.
@@ -239,6 +295,8 @@ function definition({ f, add, weak }: Ctx) {
     if (/^(?:der|die|das|ein|eine|kein|keine) /.test(e) && !takePhrase(e.split(' '))) return;
     // „Attraktiv waren Ideen …“, „Charakteristisch ist …“
     if (/^\p{Lu}\p{Ll}+(?:iv|lich|ig|isch|sam|bar|haft|los|ell|al|ent|ant|end)$/u.test(t) && !/^(?:Metall|Kristall|Kanal|Kapital|Element|Kontinent|Elefant|Dialekt|Honig|Käfig|Pfennig|König|Tribunal|Potenzial|Mineral|Signal|Tisch|Fisch|Motiv|Archiv|Adjektiv|Substantiv|Perfekt|Parlament|Fundament|Pigment|Experiment|Moment|Segment|Testament|Instrument|Dokument|Medikament|Student|Präsident|Quotient|Koeffizient|Gradient|Akzent|Prozent|Hydrant|Konsonant|Diamant|Garant)$/.test(t) && !f.kind.startsWith('ein')) return;
+    // „30 bis 70 km dick“, „teilweise zähflüssig“: eine Eigenschaft, keine Erklärung
+    if (!takePhrase(e.split(' ')) && !/^(?:wenn|dass) /.test(e)) return;
     if (e.length < 5 || t.length > 44 || VAGUE.test(t) || LISTING.test(t) || PRONOUN.test(t) || ADVERBIAL.test(t)) return;
     const verb = plural ? (past ? 'waren' : 'sind') : past ? 'war' : 'ist';
     const plain = bareTerm(t);
@@ -264,6 +322,25 @@ function definition({ f, add, weak }: Ctx) {
     add({ kind: 'begriff', level: 1, prompt: `Wie nennt man ${lowerFirst(e)}?`, answer: cap(bare(m[2]).replace(/^(?:der|die|das|ein|eine|einen|den) /, '')), group: 'begriff', form: 'begriff', rank: 10 });
     return;
   }
+  // „Die Stelle, an der der Sehnerv das Auge verlässt, heißt blinder Fleck“, „… wird Pupille genannt“
+  m = /^(?!(?:Dies|Das) h)(.{4,110}?),? (heißt|heißen|hieß|hießen) (?:auch |daher |deshalb )?(.{3,44})$/.exec(s);
+  if (m && naming(m[1], m[3])) {
+    // „Die Elektronenpaarbindung heißt auch Atombindung“
+    if (/^.{4,110}?,? (?:heißt|heißen|hieß|hießen) auch /.test(s)) return add({ kind: 'begriff', level: 1, prompt: `Welcher andere Name steht für „${bareTerm(m[1])}“?`, answer: cap(bareTerm(bare(m[3]))), group: 'begriff', owner: m[1], form: 'begriff', rank: 10 });
+    add({ kind: 'begriff', level: 1, prompt: `Wie ${m[2]} ${lowerSubject(m[1])}?`, answer: cap(bareTerm(bare(m[3]))), group: findPeople(m[3]).length ? 'person' : 'begriff', form: 'begriff', rank: 10 });
+    return;
+  }
+  m = /^(?!(?:Dies|Das) w)(.{4,110}?),? (wird|werden|wurde|wurden) (?:auch |daher |deshalb |oft |häufig )?(?:als )?(["(]?\p{Lu}.{2,40}) (genannt|bezeichnet)$/u.exec(s);
+  if (m && naming(m[1], m[3])) {
+    add({ kind: 'begriff', level: 1, prompt: `Wie ${m[2]} ${lowerSubject(m[1])} ${m[4]}?`, answer: cap(bareTerm(bare(m[3]))), group: findPeople(m[3]).length ? 'person' : 'begriff', form: 'begriff', rank: 10 });
+    return;
+  }
+  // „Ein Beispiel für eine Schwermetallvergiftung ist …“
+  m = /^(Ein|Das bekannteste|Ein bekanntes|Ein typisches|Ein wichtiges) Beispiel für (.{3,50}?) (ist|sind|war|waren) (.{3,})$/.exec(s);
+  if (m && takeList(m[2].split(' '))?.size === m[2].split(' ').length) {
+    add({ kind: 'merkmal', level: 2, prompt: `Was ${m[3].replace('sind', 'ist').replace('waren', 'war')} ${m[1][0].toLowerCase()}${m[1].slice(1)} Beispiel für ${m[2]}?`, answer: shortDefinition(m[4]), group: 'subjekt', owner: m[2], form: 'beispiel', rank: 9.5 });
+    return;
+  }
   // „Taucht eine Platte unter eine andere ab, spricht man von Subduktion“
   m = /^(.{12,90}), spricht man vo[nm] (?:eine[mr] |der |dem )?(\p{Lu}[\p{L} -]{2,40})$/u.exec(s);
   if (m) {
@@ -287,6 +364,13 @@ function definition({ f, add, weak }: Ctx) {
     if (part === 'an') add({ kind: 'begriff', level: 2, prompt: `Was gibt an, ${m[3]}?`, answer: m[1], group: 'subjekt', owner: m[1], form: 'begriff', rank: 9 });
   }
 }
+/** Benennt der Satz eine Sache? „Die Öffnung, durch die …“ / „Pupille“ – aber nicht „Er“ / „es“ */
+const naming = (what: string, name: string) => {
+  const w = what.split(' ');
+  const p = takePhrase(w);
+  const whole = !!p && (p.size === w.length || /,$/.test(w[p.size - 1]) || /^(?:in|im|an|am|auf|aus|mit|von|vor|zwischen|unter|über|bei|für)$/.test(w[p.size] ?? ''));
+  return whole && !vague(what) && !isAdverbial(what) && !DANGLING.test(what.split(',')[0]) && TERM.test(name.replace(/^["']|["']$/g, '').replace(/^(\p{Ll}\p{L}*(?:er|e|es)) (?=\p{Lu})/u, 'der $1 ')) && !/^(?:es|sie|er|also|zu)\b/i.test(name);
+};
 /** Steht vor dem Namen nichts oder nur ein Titel? */
 const plainTitle = (t: string) => !t.trim() || /^(?:(?:Der|Die|Auch|Nur) )?(?:\p{Ll}+(?:e|er) )?(?:\p{Lu}[\p{L}-]+(?:er|in|or|ist|iker|kaiser|könig|Kaiser|König|Papst|Mönch|Zar|Graf|Herzog|Arzt|General|Kanzler|Präsident|Philosoph|Biologe|Geograph|Geologe|Theologe) )?$/u.test(t);
 const isPersonName = (front: string) => isSurname(front) || findPeople(front).some((p) => front.endsWith(p.name));
@@ -345,6 +429,26 @@ function causes(c: Ctx): boolean {
       return true;
     }
   }
+  // „Um die Ausgaben zu decken, druckte der Staat Geld“
+  m = /^Um (.{4,} zu \p{Ll}+|.{4,}zu\p{Ll}+en), (\p{Ll}+) (.{6,})$/u.exec(s);
+  if (m && !open && verbForm(m[2]) && !DANGLING.test(m[3])) {
+    why(`Wozu ${m[2]} ${m[3]}?`, `um ${m[1]}`, 'grund', { owner: takePhrase(m[3].split(' '))?.text });
+    return true;
+  }
+  // „Der Boden ist gefroren, deshalb wachsen dort keine Bäume“: Grund und Folge in einem Satz
+  m = /^(.{12,100}?)[,;] (?:und )?(deshalb|daher|darum|deswegen|somit|folglich) (\p{Ll}+ .{6,})$/u.exec(s);
+  if (m && !open) {
+    const cause = toStatement(m[1]);
+    const st = toStatement(`Dann ${m[3]}`);
+    if (cause && st && !vague(cause.front) && !DANGLING.test(textOf(cause))) {
+      const effect = drop(st, 'dann');
+      const reason = toSubclause('weil', { ...cause, rest: core(cause.rest) });
+      const clear = !DANGLING.test(textOf(effect)) && !vague(effect.front);
+      if (reason && clear) why(ask('Warum', effect.verb, effect.front, effect.rest), reason, 'grund', { owner: effect.front });
+      why(`${m[1]}. Was ${PAST(effect.verb) ? 'war' : 'ist'} die Folge?`, textOf(effect), 'folge', { owner: cause.front, form: 'folge', rank: 9 });
+      return true;
+    }
+  }
   // „Deshalb …“, „… dadurch …“: Der Grund steht im Satz davor
   const link = /\b(?:Deshalb|Daher|Darum|Aus diesem Grund|Deswegen|Dadurch|Somit|Folglich)\b/i.exec(s) ?? /^Dann\b/.exec(s);
   if (link && f.context) {
@@ -392,8 +496,8 @@ function causes(c: Ctx): boolean {
     const word = cap(m[1].toLowerCase());
     const ONE: readonly [RegExp, string][] = [[/^Grün/, 'ein Grund'], [/^Ziel/, 'ein Ziel'], [/^Forder/, 'eine Forderung'], [/^Auswirk/, 'eine Auswirkung'], [/^Folge/, 'eine Folge'], [/^Merkm/, 'ein Merkmal'], [/^Aufgab/, 'eine Aufgabe'], [/^Bestand/, 'ein Bestandteil'], [/^Vorteil/, 'ein Vorteil'], [/^Nachteil/, 'ein Nachteil'], [/./, 'eine Ursache']];
     const one = ONE.find(([re]) => re.test(word))![1];
-    const past = PAST(m[3]);
-    for (const it of items.slice(0, 2)) why(`Was ${past ? 'war' : 'ist'} ${one} ${m[2]}?`, it, /^(?:Folge|Auswirk)/.test(word) ? 'folge' : 'grund', { avoid: items.map((x) => cap(x)), form: `ursache-${key(it)}` });
+    // „als Ursache nennt das Material“: Weitere Ursachen kann es immer geben, belegt sind nur diese
+    for (const it of items.slice(0, 2)) why(`Was nennt das Material als ${one.replace(/^eine? /, '')} ${m[2]}?`, it, 'grund', { match: 'nennt', avoid: items.map((x) => cap(x)), form: `ursache-${key(it)}` });
     return items.length > 0;
   }
   m = /^(.{12,100}?), um (.{8,} zu \p{Ll}+|.{8,}zu\p{Ll}+en)$/u.exec(s);
@@ -444,7 +548,8 @@ function causes(c: Ctx): boolean {
       return true;
     }
   }
-  m = /^(\p{Lu}\p{Ll}+ .{6,90}?), (?:so |dann )?(\p{Ll}+ .{4,})$/u.exec(s);
+  // Mit „so“ ist klar, wo die Bedingung endet – auch wenn sie selbst einen Nebensatz enthält
+  m = /^(\p{Lu}\p{Ll}+ .{6,110}), so (\p{Ll}+ .{4,})$/u.exec(s) ?? /^(\p{Lu}\p{Ll}+ .{6,90}?), (?:so |dann )?(\p{Ll}+ .{4,})$/u.exec(s);
   if (m && verbForm(m[1].split(' ')[0].toLowerCase()) && verbForm(m[2].split(' ')[0]) && !/^spricht man/.test(m[2])) {
     const cond = unfold(m[1]);
     const st = mainOf(m[2]);
@@ -494,6 +599,12 @@ function follow({ f, add }: Ctx) {
   if (m) return put(`Wie ${m[2] === 'nannte' ? 'nannte' : 'nennt'} man ${m[1][0].toLowerCase()}${m[1].slice(1)}?`, cap(bareTerm(m[3])), 'begriff', { level: 1, rank: 10 });
   m = /^(Diese[rs]? .{3,40}?|Dies|Das) (?:heißt|heißen) (.{3,44})$/.exec(s);
   if (m) return put(`Wie heißt ${m[1][0].toLowerCase()}${m[1].slice(1)}?`, cap(bareTerm(m[2])), 'begriff', { level: 1, rank: 10 });
+  // „Elektronenpaarbindung: … Sie heißt auch Atombindung“
+  m = f.term ? /^(?:Sie|Er|Es) (?:heißt|heißen) auch (.{3,44})$/.exec(s) : null;
+  if (m) return add({ kind: 'begriff', level: 1, prompt: `Welcher andere Name steht für „${f.term}“?`, answer: cap(bareTerm(m[1])), group: 'begriff', owner: f.term, form: 'begriff', rank: 10, explain: `${f.context}. ${f.text}` });
+  // „Das führte zu einer Hungersnot“
+  m = /^(?:Dies|Das) (führte|führt) (dazu, dass .{6,}|zu[mr]? .{4,})$/.exec(s);
+  if (m) return put(`Wozu ${m[1]} das?`, cap(m[2].replace(/^dazu, /, '')), 'folge', { kind: 'zusammenhang', form: 'folge', rank: 10 });
   m = /^(?:Man spricht (?:dort|hier|dabei|deshalb|daher|dann|auch)|(?:Dort|Hier|Dabei|Deshalb|Daher|Dann) spricht man) (?:auch )?vo[mn] (?:eine[mr] |der |dem )?(\p{Lu}[\p{L} -]{2,40})$/u.exec(s);
   if (m) return put('Welcher Fachbegriff passt dazu?', m[1], 'begriff', { rank: 10 });
   m = /^(Dort|Hier|Dabei|In dieser Zeit|In ihr|In ihm) (gibt|gab|entsteht|entstehen|entstand|entstanden) (?:es )?(.{4,})$/.exec(s);
@@ -614,7 +725,7 @@ function dates({ f, add, weak }: Ctx, why: boolean) {
   }
 }
 
-const UNIT = 'Prozent|%|Millionen|Milliarden|Tausend|Kilometern?|km|Metern?|Zentimetern?|cm|mm|m|Jahren?|Tagen?|Monaten?|Wochen|Stunden|Minuten|Sekunden|Litern?|Menschen|Soldaten|Einwohnern?|Staaten|Ländern?|Tonnen|Kilogramm|kg|Gramm|g|Arten|Knochen|Grad|°C|Chromosomen|Tote|Mitgliedern?|Abgeordneten?|Stände|Teile|Volt|Ampere|Euro|Mark';
+const UNIT = 'Prozent|%|Millionen|Milliarden|Tausend|Kilometern?|km|Metern?|Zentimetern?|cm|mm|m|Jahren?|Tagen?|Monaten?|Wochen|Stunden|Minuten|Sekunden|Litern?|Menschen|Soldaten|Einwohnern?|Staaten|Ländern?|Tonnen|Kilogramm|kg|Gramm|g|Arten|Knochen|Grad|°C|Chromosomen|Tote|Mitgliedern?|Abgeordneten?|Stände|Teile|Volt|Ampere|Euro|Mark|Mal';
 const NUMBER = new RegExp(`(?:^| )(\\d{1,3}(?:[. ]\\d{3})+|\\d+(?:,\\d+)?)( bis (?:zu )?(?:\\d{1,3}(?:[. ]\\d{3})+|\\d+(?:,\\d+)?))? ?(${UNIT})(?=[\\s,.;)]|$)`);
 
 /** Zahlen als Lücke: „Rund ___ Millionen Menschen starben …“ */
@@ -635,7 +746,7 @@ function numbers({ f, add }: Ctx) {
 /** führende Umstandsangaben: „1712“, „täglich“, „zusätzlich“, „meist“ */
 function leading(words: string[]): number {
   let i = 0;
-  while (i < words.length && (/^(?:täglich|jährlich|zusätzlich|meist|meistens|oft|häufig|auch|bereits|erst|schon|heute|damals|später|früher|zunächst|zuerst|dann|vor allem|hauptsächlich|vorwiegend|insgesamt|ebenfalls|immer|noch|dauerhaft|besonders|direkt|schließlich|nur|rund|etwa|also|so|ständig)$/.test(words[i]) || /^1\d{3}$|^20\d{2}$/.test(words[i]))) i++;
+  while (i < words.length && (/^(?:täglich|jährlich|zusätzlich|meist|meistens|oft|häufig|auch|bereits|erst|schon|heute|damals|später|früher|zunächst|zuerst|dann|vor allem|hauptsächlich|vorwiegend|insgesamt|ebenfalls|noch|dauerhaft|besonders|direkt|schließlich|nur|rund|etwa|also|so|ständig)$/.test(words[i]) || /^1\d{3}$|^20\d{2}$/.test(words[i]))) i++;
   // „vor allem“
   if (words[i] === 'vor' && words[i + 1] === 'allem') i += 2;
   // „im Jahr 1712“
@@ -643,6 +754,17 @@ function leading(words: string[]): number {
   // „rund 2 Liter“ gehört zum Objekt
   while (i > 0 && /^(?:rund|etwa|nur|auch)$/.test(words[i - 1])) i--;
   return i;
+}
+
+/**
+ * „Was bestimmt die Iris?“ kann nach beidem fragen: was sie bestimmt und wovon sie bestimmt wird. Eindeutig ist die
+ * Frage nur, wenn das Subjekt an der Form zu erkennen ist („der Muskel“, Mehrzahl), ein Mensch handelt oder das Verb nur
+ * eine Richtung zulässt („Was enthält das Blut?“).
+ */
+const ONE_WAY = /^(?:enth[aä]lt|enthielt|besitzt|besaß|umfasst|umfasste|produziert|produzierte|erzeugt|erzeugte|benötigt|benötigte|braucht|brauchte|betreibt|speichert|speicherte|transportiert|transportierte|nimmt|nahm|gibt|gab|erhält|erhielt|bekam|verlor|gewann|forderte|fordert|verbraucht|liefert|lieferte|verlangte|verkauft|verkaufte|baute|gründete|scheidet|filtert|spaltet|zerlegt|beinhaltet|leistet|leistete|importiert|exportiert|atmet|frisst|bietet|bot|besetzte|eroberte|plante|versprach|führte|wollte)$/;
+export function twoWays(st: Statement): boolean {
+  if (st.plural || ONE_WAY.test(st.verb) || isPerson(st.front) || ACTORS.test(st.front.split(' ')[1] ?? '')) return false;
+  return !/^(?:Der|Ein \p{Ll}+er|Dieser|Jeder|Kein \p{Ll}+er)$/u.test(/^(?:Ein|Kein) /.test(st.front) ? st.front.split(' ').slice(0, 2).join(' ') : st.front.split(' ')[0]);
 }
 
 /** abgetrennte Vorsilbe am Satzende: „gibt Enzyme … ab“ */
@@ -662,6 +784,8 @@ function objects(c: Ctx, st: Statement) {
   const full = core(st.rest);
   // „vertraten die Auffassung, dass …“: Ohne den Nebensatz sagt die Antwort nichts aus
   if (hollow(st.rest, full)) return;
+  // „erlaubte den Fürsten, den Glauben zu bestimmen“: Gefragt wäre nach „wem“, nicht nach „was“
+  if (/, (?!um |ohne |statt |anstatt )(?:.* )?(?:zu \p{Ll}+n|\p{Ll}+zu\p{Ll}+en)\.?$/u.test(st.rest)) return;
   const [rest, part] = particle(st, full);
 
   let m = /^(?:vor allem |hauptsächlich |überwiegend |meist )?aus (.{3,})$/.exec(rest);
@@ -680,6 +804,8 @@ function objects(c: Ctx, st: Statement) {
 
   // „mussten Abgaben leisten“: Was mussten die Bauern tun?
   if (/^(?:muss|müssen|musste|mussten|darf|dürfen|durfte|durften|wollte|wollten|will|wollen)$/.test(st.verb) && /\p{Ll}+(?:en|ern|eln)$/u.test(full) && !isNegated(full)) {
+    // „Was mussten viele Betriebe tun? – schließen“ prüft nichts
+    if (!full.includes(' ')) return;
     add({ kind: 'merkmal', level: 1, prompt: `Was ${st.verb} ${subj} tun?`, answer: clean(full), group: 'ergaenzung', match: 'tun', owner: st.front, form: 'objekt', rank: 8 });
     return;
   }
@@ -688,14 +814,19 @@ function objects(c: Ctx, st: Statement) {
   if (words[0] === 'sich') return;
   const at = leading(words);
   const list = takeList(words.slice(at));
-  if (!list || /^(?:dem|der|des|einer|einem|eines|beide|jeder)$/i.test(list.first.det) || findPeople(words.slice(at).join(' ')).some((p) => p.at < 12)) return;
+  if (!list || /^(?:dem|der|des|einer|einem|eines|beide|jeder|allen|vielen|beiden|einigen|diesen)$/i.test(list.first.det) || findPeople(words.slice(at).join(' ')).some((p) => p.at < 12)) return;
   // Umstände gehören in die Frage („… in kleinere Bruchstücke“), Beifügungen zur Antwort („die Nachfrage nach Eisen“)
   const tail = words.slice(at + list.size);
   const apart = tail.length > 0 && (/^(?:durch|auf|davor|täglich|jährlich|ins|zu|zum|zur|als|bis|unter|gegen|während)$/.test(tail[0]) || (tail[0] === 'in' && /^(?:den|die|das|eine|einen|\p{Ll}+e)$/u.test(tail[1] ?? '')) || /^\p{Ll}+$/u.test(tail[tail.length - 1]));
   const answer = apart ? list.text : clean(words.slice(at).join(' '));
   // „den Aufstieg der NSDAP | zu einer bedeutenden Kraft“: Der Rest gehört noch zum Hauptwort
+  // „Was mussten viele Betriebe tun? schließen“ und „Was gewannen …? immer mehr Stimmen“
+  if (/^(?:mehr|weniger|größer|kleiner|öfter|wieder|weiter)\b/.test(answer) && words[at - 1] === 'immer') return;
   if (apart && (list.text.split(' ').length > 5 || /(?:stieg|gang|kehr|nahme|tritt|spruch|ung|tion)(?: |$)/.test(list.text)) && /^(?:zu|zum|zur|als|auf|in|gegen)$/.test(tail[0])) return;
-  add({ kind: 'merkmal', level: 1, prompt: `${squeeze(`Was ${st.verb} ${subj} ${words.slice(0, at).join(' ')} ${apart ? tail.join(' ') : ''} ${part}`)}?`, answer, group: 'ergaenzung', match: 'objekt', owner: st.front, form: 'objekt', rank: 8.5 });
+  const open = twoWays(st);
+  const before = words.slice(0, at).join(' ');
+  const after = squeeze(`${apart ? tail.join(' ') : ''} ${part}`);
+  add({ kind: 'merkmal', level: 1, prompt: open ? squeeze(`${st.front} ${st.verb} ${before} ${after ? `___ ${after}.` : '…'}`) : `${squeeze(`Was ${st.verb} ${subj} ${before} ${after}`)}?`, answer, group: 'ergaenzung', match: 'objekt', owner: st.front, form: 'objekt', rank: 8.5 });
 }
 
 const NO_PLACE = /^(?:Regel|Folge|Fall|Zeit|Jahre?n?|Jahrhunderts?|Monate?n?|Stunden?|Lage|Art|Weise|Form|Teile?|Wirklichkeit|Gegensatz|Verbindung|Bezug|Stufen|Schritte?n?|Sommer|Winter|Frühjahr|Herbst|Nacht|Tag|Mitte|Ende|Anfang|Beginn|Laufe|Vergleich|Grund|Hinsicht|Prozess|Bewegung|Gefahr|Kraft|Dienst|Krieg|Menge|Ernte|Kontakt|Zustand|Zusammenhang|Alter|Abständen|Stände|Kindesalter|Interesse|Zentrum|Vordergrund|Mittelpunkt|Hand|Händen|Besitz|Rahmen|Sinne?|Spitze|Seite|Gang|Umlauf|Stelle|Rolle|Anspruch|Verlauf|Rückgang|Verdacht)$/;
@@ -727,7 +858,7 @@ function circumstances(c: Ctx, st: Statement) {
     const p = words[i];
     if (!/^(?:im|in|am|an|auf|zwischen|unter|bei|beim|vor|hinter|über|neben)$/.test(p) || (i > 0 && /^\p{Lu}/u.test(words[i - 1]) && i > 1 && !isAux(st.verb))) continue;
     const np = takePhrase(words.slice(i + 1));
-    if (!np || NO_PLACE.test(np.head) || /^(?:die|das|einen|ein|eine)$/.test(np.det) || /\d/.test(np.text)) continue;
+    if (!np || NO_PLACE.test(np.head) || /(?:teile|hälften|gruppen|arten|schritten|formen)$/i.test(np.head) || /^(?:die|das|einen|ein|eine|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|zwölf|mehrere|verschiedene|viele|einige)$/.test(np.det) || /\d/.test(np.text)) continue;
     // „in den Dünndarm“ (wohin) und „in den Chloroplasten“ (wo) unterscheidet hier nur das Verb
     if (np.det === 'den' && /^(?:gibt|kommt|kam|gab)$/.test(st.verb)) continue;
     let n = np.size + 1;
@@ -753,11 +884,12 @@ function subject(c: Ctx, st: Statement) {
   if (COPULA.test(st.verb) && /^(?:ein|eine|der|die|das|\p{Lu})/u.test(rest)) return;
   // „Was war rechtlich gesehen Vereine?“
   if (COPULA.test(st.verb) && isPlural(st.verb) && /^(?:\p{Ll}+ )*\p{Lu}[\p{L}-]+$/u.test(rest) && !/ (?:in|im|an|am|auf|aus|bei|beim|mit|von|vom|zu|zum|zur|für|gegen|über|unter|vor|nach|durch) (?:\p{Ll}+ )*\p{Lu}[\p{L}-]+$/u.test(` ${rest}`)) return;
-  const wer = isPerson(front) || (/^\p{Lu}[\p{L}-]+(?: \p{Lu}[\p{L}.-]*)*$/u.test(front) && !PLACES.has(front) && HUMAN.test(st.verb));
+  const wer = isPerson(front) || ACTORS.test(takePhrase(front.split(' '))?.head ?? '') || (/^\p{Lu}[\p{L}-]+(?: \p{Lu}[\p{L}.-]*)*$/u.test(front) && !PLACES.has(front) && HUMAN.test(st.verb));
   // „Was hatte das Ende zur Folge?“, „Was enthält das Enzym?“: Wer hier Subjekt ist, verrät die Frage nicht
   const next = rest.split(' ').slice(leading(rest.split(' ')));
   const object = takeList(next);
-  if (object && !isAux(st.verb) && !COPULA.test(st.verb) && /^(?:die|das|eine|ein|)$/.test(object.first.det) && !/ (?:und|sowie|oder) |,/.test(object.text) && !/^\p{Ll}/u.test(object.first.det ? '' : next[0])) return;
+  // „Wer besaß das Land?“ ist eindeutig: „Wer“ fragt immer nach dem Handelnden
+  if (!wer && object && !isAux(st.verb) && !COPULA.test(st.verb) && /^(?:die|das|eine|ein|)$/.test(object.first.det) && !/ (?:und|sowie|oder) |,/.test(object.text) && !/^\p{Ll}/u.test(object.first.det ? '' : next[0])) return;
   if (/^(?:hatte|hat)$/.test(verb) && / zur Folge$/.test(rest)) return;
   // zweites Mehrzahlverb im Rest („… und stehen am Anfang“) passt nicht zur Einzahl
   if (st.plural && / und \p{Ll}+en /u.test(` ${rest} `)) return;
@@ -778,7 +910,24 @@ function complete(c: Ctx, st: Statement) {
 export function predicate(st: Statement): string | null {
   if (hollow(st.rest, coreOf(st.verb, st.rest))) return null;
   const t = squeeze(`${st.verb} ${coreOf(st.verb, st.rest)}`);
+  // „wird vom Rhonetal“, „kann sich“: Das zweite Verb ist beim Kürzen verloren gegangen
+  if (/^(?:wird|werden|wurde|wurden|kann|können|muss|müssen|soll|sollen|darf|dürfen|konnte|konnten|musste|mussten|hat|haben|hatte|hatten) (?:vo[nm]|durch|in|im|an|am|auf|aus|mit|bei|sich|zu[mr]?|für) /.test(t) && !/ (?:\p{Ll}+(?:en|t|n|ig|lich|isch|sam|bar))$/u.test(t)) return null;
   return t.length <= MAX_ANSWER && t.includes(' ') ? t : null;
+}
+
+const DATIVE_SG = /^(?:im|am|zum|vom|beim|dem|einem)$/;
+/** gleiche Endung („Anionen“ / „Kationen“) macht einen Ablenker glaubwürdig */
+const alike = (x: string, y: string) => {
+  let n = 0;
+  while (n < Math.min(x.length, y.length) && x[x.length - 1 - n].toLowerCase() === y[y.length - 1 - n].toLowerCase()) n++;
+  return n >= 3 ? n * 2 : 0;
+};
+
+/** „In den Tropen gibt es keine Jahreszeiten, sondern ein Tageszeitenklima“: Gefragt ist, was stattdessen stimmt */
+function contrast({ f, add }: Ctx) {
+  const m = /^(.{8,120}, sondern) (.{3,70})$/.exec(f.plain);
+  if (!m || !/\b(?:kein|keine|keinen|keinem|keiner|nicht)\b/.test(m[1]) || /\bnicht nur\b/.test(m[1]) || DANGLING.test(m[1]) || vague(m[1]) || /[,;]/.test(m[2])) return;
+  add({ kind: 'merkmal', level: 2, prompt: `${m[1]} …`, answer: m[2], group: 'ergaenzung', owner: splitClause(m[1])?.front, form: 'ergaenzen', rank: 8 });
 }
 
 const context0 = (f: Fact) => !!f.dangling && !!f.context;
@@ -789,14 +938,23 @@ function gap({ a, f, add }: Ctx) {
   const context = f.dangling ? f.context : '';
   if (f.dangling && !context) return;
   if (!context && (DANGLING.test(s) || vague(s))) return;
-  const list = [...s.matchAll(/(?:(?:^|\s)(der|die|das|den|dem|des|ein|eine|einen|einem|einer)\s(?:\p{Ll}+(?:e|en|er|es)\s)?)?(\p{Lu}[\p{L}-]{4,})/giu)].filter((m) => /^\p{Lu}/u.test(m[2]) && m.index! > 0 && !PERSONS.test(m[2]) && !a.names.has(m[2]) && !FIRST_NAMES.has(m[2]) && !/^(?:Jahre?n?|Beispiel|Prozent|Millionen|Liter|Meter|Stand|Mittelalter|Menschen)/.test(m[2]) && !key(context ?? '').includes(key(m[2])) && ((a.terms.get(m[2]) ?? 0) >= 2 || f.weight >= 2 || !!context || s.length <= 60));
+  const list = [...s.matchAll(/(?:(?:^|\s)(der|die|das|den|dem|des|ein|eine|einen|einem|einer|im|am|zum|zur|vom|beim)\s(?:\p{Ll}+(?:e|en|er|es)\s)?)?(\p{Lu}[\p{L}-]{4,})(?![\p{L}-])/giu)].filter((m) => /^\p{Lu}/u.test(m[2]) && m.index! > 0 && !PERSONS.test(m[2]) && !a.names.has(m[2]) && !FIRST_NAMES.has(m[2]) && !/^(?:Jahre?n?|Beispiel|Prozent|Millionen|Liter|Meter|Stand|Mittelalter|Menschen)/.test(m[2]) && !key(context ?? '').includes(key(m[2])) && ((a.terms.get(m[2]) ?? 0) >= 2 || f.weight >= 2 || !!context || s.length <= 60));
   const value = (w: string) => (a.terms.get(w) ?? 0) * 3 + w.length;
   for (const m of list.sort((x, y) => value(y[2]) - value(x[2])).slice(0, 2)) {
     const [word, det] = [m[2], (m[1] ?? '').toLowerCase()];
-    const fits = [...a.dets].filter(([w, seen]) => w !== word && w.length > 3 && seen.has(det) && w.slice(-1) === word.slice(-1) && !key(s).includes(key(w)) && !PERSONS.test(w) && !related(w, word)).map(([w]) => w);
+    // Nach „mit“, „aus“, „von“ … steht das Wort gebeugt; ohne Artikel ist nicht zu sehen, ob ein anderes ebenso passt
+    const before = s.slice(0, m.index! + m[0].length - word.length);
+    const bent = !det && /(?:^|\s)(?:mit|von|aus|bei|zu|nach|seit|außer|in|an|auf|unter|über|vor|zwischen|neben)(?:\s\p{Ll}+en)?\s$/iu.test(before);
+    const same = DATIVE_SG.test(det) ? DATIVE_SG : null;
+    const mine = a.number.get(word);
+    const fits = [...a.dets]
+      .filter(([w, seen]) => w !== word && w.length > 3 && (bent ? seen.has('dativ') : same ? [...seen].some((d) => same.test(d)) : seen.has(det)) && w.slice(-1) === word.slice(-1) && !key(s).includes(key(w)) && !PERSONS.test(w) && !related(w, word))
+      // Einzahl neben Mehrzahl verrät die Lösung schon durch die Grammatik
+      .filter(([w]) => (!mine || !a.number.get(w) ? !!det && det !== 'die' && det !== 'den' : mine === a.number.get(w)) && nounClass(w) === nounClass(word))
+      .map(([w]) => w);
     if (fits.length < 2 || /^(?:Folge|Regel|Lage|Rahmen|Bezug|Grunde|Reihe|Linie|Hinsicht|Weise|Anfang|Ende|Mitte)$/.test(word)) continue;
     const at = m.index! + m[0].length - word.length;
-    add({ kind: 'luecke', level: 2, prompt: `${context ? `${context}. ` : ''}${s.slice(0, at)}___${s.slice(at + word.length)}.`, answer: word, group: 'begriff', match: 'luecke', form: 'luecke', rank: 3, owner: word, wrong: fits.sort((x, y) => value(y) - value(x)).slice(0, 4) });
+    add({ kind: 'luecke', level: 2, prompt: `${context ? `${context}. ` : ''}${s.slice(0, at)}___${s.slice(at + word.length)}.`, answer: word, group: 'begriff', match: 'luecke', form: 'luecke', rank: 3, owner: word, wrong: fits.sort((x, y) => value(y) + alike(y, word) - value(x) - alike(x, word)).slice(0, 4) });
     return;
   }
 }
@@ -804,17 +962,17 @@ function gap({ a, f, add }: Ctx) {
 // ---------------------------------------------------------------- Fragen über mehrere Aussagen
 
 const sentenceOf = (f: Fact): string | null => {
-  if (f.dangling || f.unsure || f.resolved === 'person' || (f.kind === 'satz' && f.text.split(' ').length > 24)) return null;
+  if (f.foreign || f.dangling || f.unsure || f.resolved === 'person' || (f.kind === 'satz' && f.text.split(' ').length > 24)) return null;
   if (f.kind === 'zelle' && f.value && f.row) return null;
   if (f.kind === 'satz' && !f.statement) return f.plain.length <= MAX_ANSWER && f.plain.length >= 20 && splitClause(f.plain) && !vague(f.plain) && !DANGLING.test(f.plain) && !/[,:"]/.test(f.plain) ? f.plain : null;
   if (f.kind !== 'satz' || !f.statement || vague(f.statement.front) || DANGLING.test(f.statement.rest)) return null;
-  if (hollow(f.statement.rest, coreOf(f.statement.verb, f.statement.rest))) return null;
+  if (hollow(f.statement.rest, coreOf(f.statement.verb, f.statement.rest)) || /^(?:Ein|Das) (?:\p{Ll}+ )?Beispiel /u.test(f.plain)) return null;
   const t = textOf({ ...f.statement, rest: coreOf(f.statement.verb, f.statement.rest) });
   return t.length <= MAX_ANSWER && t.length >= 12 ? t : null;
 };
 
 /** Vergleichen, Beurteilen, Ordnen: Fragen, die mehrere Aussagen verbinden */
-export function composites(a: Analysis): Draft[] {
+export function composites(a: Analysis, subject?: SubjectId): Draft[] {
   useNames(a.names);
   const out: Draft[] = [];
   const add = (d: New, facts: Fact[]) => {
@@ -828,9 +986,10 @@ export function composites(a: Analysis): Draft[] {
     judge(a, good, about, add);
     compare(a, facts, good, add);
     lists(a, facts, add);
-    causesListed(a, facts, add);
+    causesListed(a, facts, add, subject);
   }
   order(a, add);
+  steps(a, add);
   thresholds(a, add);
   return out;
 }
@@ -848,6 +1007,9 @@ function twisted(a: Analysis, x: Good, others: readonly Good[]): string[] {
     if (y === x || !x.f.statement || !y.f.statement || x.f.statement.plural !== y.f.statement.plural) continue;
     if (related(x.f.statement.front, y.f.statement.front) || nounClass(x.f.statement.front) !== nounClass(y.f.statement.front)) continue;
     // „Kinder lebten in Mietskasernen“ stimmt womöglich genauso: Bei Menschen und Mengen wird nicht getauscht
+ // Vertauscht wird nur, was der Text selbst nebeneinanderstellt („Stäbchen und Zapfen“) oder was offensichtlich ein
+    // Gegenstück ist – bei allem anderen könnte die Aussage auch so stimmen
+    if (!counterpart(x.f.statement.front, y.f.statement.front) && !coordinated(a, x.f.statement.front, y.f.statement.front)) continue;
     if (/^(?:Auch|Nur|Selbst|Sogar) /.test(y.f.statement.front) || /^(?:Auch|Nur|Selbst|Sogar) /.test(x.f.statement.front) || nounClass(x.f.statement.front) === 'mensch' || TOO_WIDE.test(y.f.statement.front) || TOO_WIDE.test(x.f.statement.front) || isPersonName(y.f.statement.front)) continue;
     const rest = coreOf(x.f.statement.verb, x.f.statement.rest);
     // Erklärungen („war ein Gefängnis in Paris“) und Datiertes passen nur zu einem echten Gegenstück, sonst wird es albern
@@ -861,6 +1023,20 @@ function twisted(a: Analysis, x: Good, others: readonly Good[]): string[] {
     if (t.length <= MAX_ANSWER) out.push(t);
   }
   return [...out, ...wrongNumbers(x.t, hash(x.t)).filter(fits)];
+}
+
+/** Nennt das Material beides in einem Atemzug: „Stäbchen und Zapfen“, „Zellkern, Mitochondrien und Vakuole“? */
+export function coordinated(a: Analysis, x: string, y: string): boolean {
+  const [p, q] = [headStem(x), headStem(y)];
+  if (!p || !q || p === q) return false;
+  return (a.index.get(p) ?? []).some((f) => {
+    if (!f.stems.has(q)) return false;
+    if (f.kind === 'punkt') return false;
+    const w = f.plain.split(' ');
+    const at = (h: string) => w.findIndex((t) => /^\p{Lu}/u.test(t) && headStem(t) === h);
+    const [i, j] = [at(p), at(q)].sort((m, n) => m - n);
+    return i >= 0 && j > i && j - i <= 6 && w.slice(i, j).some((t) => /,$|^(?:und|sowie|oder)$/.test(t)) && w.slice(i + 1, j).every((t) => /^(?:und|sowie|oder|der|die|das|den)$|^\p{Lu}/u.test(t));
+  }) || a.facts.some((f) => f.kind === 'punkt' && headStem(f.plain) === p && f.siblings!.some((s) => headStem(s) === q));
 }
 
 function judge(a: Analysis, good: readonly Good[], about: string, add: Put) {
@@ -914,30 +1090,55 @@ function compare(a: Analysis, facts: readonly Fact[], good: readonly Good[], add
   }
 }
 
-/** „Was gehört NICHT zu …?“ – fragt mehrere Punkte einer Aufzählung auf einmal ab */
+/** „Was nennt das Material nicht unter …?“ – fragt mehrere Punkte einer Aufzählung auf einmal ab */
+// „Gehört nicht zu Organe“ wäre strittig, wenn das Blatt nur einige aufzählt – was im Material steht, ist eindeutig
 function lists(a: Analysis, facts: readonly Fact[], add: Put) {
   const groups = new Map<string, Fact[]>();
   for (const f of facts) if (f.kind === 'punkt') groups.set(f.group!, [...(groups.get(f.group!) ?? []), f]);
   for (const [name, items] of groups) {
     if (items.length < 2) continue;
-    const foreign = a.facts.find((f) => f.kind === 'punkt' && f.group !== name && !items.some((i) => key(i.plain) === key(f.plain)) && f.plain.length <= MAX_ANSWER);
-    if (foreign) add({ kind: 'merkmal', level: 2, prompt: `Was gehört nicht zu „${name}“?`, answer: foreign.plain, group: 'punkt', form: 'nicht', rank: 7.5, wrong: items.map((i) => i.plain).slice(0, 4), explain: `Zu „${name}“ gehören: ${items.map((i) => i.plain).join(', ')}.` }, items);
+    // Steht die Aufzählung unter der Überschrift des Abschnitts, gehören auch die anderen Punkte des Blatts dazu
+    const wide = a.sections.some((s) => s.id === items[0].section && (key(s.title) === key(name) || related(s.title, name)));
+    const foreign = a.facts.find((f) => f.kind === 'punkt' && f.group !== name && !(f.section === items[0].section && (wide || related(f.group!, name))) && !items.some((i) => key(i.plain) === key(f.plain)) && f.plain.length <= MAX_ANSWER);
+    if (foreign) add({ kind: 'merkmal', level: 2, prompt: `Was nennt das Material nicht unter „${name}“?`, answer: foreign.plain, group: 'punkt', form: 'nicht', rank: 7.5, wrong: items.map((i) => i.plain).slice(0, 4), explain: `Zu „${name}“ gehören: ${items.map((i) => i.plain).join(', ')}.` }, items);
   }
 }
 
 /** „Ursachen der Revolution waren …“: Was nennt das Material nicht? Das ist sicher, auch wenn es weitere Ursachen gab. */
-function causesListed(a: Analysis, facts: readonly Fact[], add: Put) {
+function causesListed(a: Analysis, facts: readonly Fact[], add: Put, subject?: SubjectId) {
   for (const f of facts) {
     const m = /^(?:Wichtige |Weitere |Zentrale |Die |Die wichtigsten )?(Ursache|Folge|Grund|Gründe|Auswirkung|Ziel|Forderung|Merkmal|Aufgabe|Vorteil|Nachteil)(?:en|n|e)? (.{3,60}?) (?:waren|sind) (.{6,})$/.exec(f.plain);
     if (!m || f.dangling) continue;
     const items = m[3].split(/, | und | sowie /).map((x) => cap(squeeze(x))).filter((x) => x.length > 2 && x.length <= MAX_ANSWER);
     if (items.length < 2) continue;
-    const foreign = a.facts
+    const own = a.facts
       .filter((x) => x !== f && x.statement && !x.dangling && !x.unsure && x.statement.front.length <= 40 && !vague(x.statement.front) && !isPerson(x.statement.front) && !PLACES.has(x.statement.front) && !TOO_WIDE.test(x.statement.front) && !LISTING.test(x.statement.front) && !stems(x.statement.front).has(headStem(m[2])) && ![...stems(x.statement.front)].some((s) => f.stems.has(s)))
       .map((x) => x.statement!.front)
-      .find((x) => takePhrase(x.split(' ')) && !related(x, m[2]));
+      // Gleichartiges, sonst fällt es auf: neben „Hunger“ und „Krieg“ kein Gegenstand
+      .find((x) => takePhrase(x.split(' ')) && !related(x, m[2]) && items.some((i) => nounClass(i) === nounClass(x) && nounClass(x) !== 'ding'));
     const word = m[1] === 'Gründe' ? 'Grund' : m[1];
+    // sonst etwas Übliches aus dem Fach, das im Material nirgends vorkommt
+    const other = effects(subject).find((t) => ![...stems(t)].some((x) => a.index.has(x)));
+    const foreign = own ?? (other && !/^eine? /i.test(items[0]) ? cap(other.replace(/^eine? /, '')) : other && cap(other));
     if (foreign) add({ kind: 'zusammenhang', level: 2, prompt: `Was nennt das Material nicht als ${word} ${m[2]}?`, answer: foreign, group: 'punkt', form: 'nicht', rank: 8.5, wrong: items.slice(0, 4), explain: `${strip(f.text)}.` }, [f]);
+  }
+}
+
+/** Nummerierte Abläufe: Was kommt zuerst, was folgt worauf? */
+function steps(a: Analysis, add: Put) {
+  const chains = new Map<string, Fact[]>();
+  for (const f of a.facts) if (f.chain && !f.dangling && !f.unsure && !f.foreign) chains.set(`${f.section}|${f.chain}`, [...(chains.get(`${f.section}|${f.chain}`) ?? []), f]);
+  for (const list of chains.values()) {
+    const t = list.map((f) => cap(strip(f.plain)));
+    // Nur lückenlos: Fehlt ein Schritt, wäre „folgt direkt“ falsch
+    if (list.length < 3 || list.some((f, i) => f.step !== i + 1) || t.some((x) => x.length > MAX_ANSWER) || new Set(t.map(key)).size < t.length) continue;
+    const name = list[0].chain!;
+    const explain = t.map((x, i) => `${i + 1}. ${x}`).join(' · ');
+    const put = (prompt: string, right: number, wrong: number[], facts: Fact[]) => add({ kind: 'ablauf', level: right ? 3 : 2, prompt, answer: t[right], group: 'aussage', form: 'reihenfolge', rank: 9, wrong: wrong.map((i) => t[i]), explain }, facts);
+    const all = t.map((_, i) => i);
+    put(`„${name}“: Was kommt zuerst?`, 0, all.slice(1, 4), [list[0]]);
+    // „Mund“ zu nennen genügt, ein ganzer Satz steht in Anführungszeichen
+    if (t.length >= 4) for (let i = 1; i < t.length - 1; i += 2) put(`„${name}“: Was folgt direkt auf „${t[i]}“?`, i + 1, all.filter((x) => x !== i && x !== i + 1).sort((x, y) => Math.abs(x - i) - Math.abs(y - i)).slice(0, 3), [list[i + 1], list[i]]);
   }
 }
 

@@ -18,7 +18,8 @@ export type Route =
   | { name: 'duel'; code?: string }
   | { name: 'treasures' }
   | { name: 'material'; id: string }
-  | { name: 'upload'; subject: SubjectId; id?: string }
+  /** step: die Vorschau der Fragen vor dem Speichern */
+  | { name: 'upload'; subject: SubjectId; id?: string; step?: 'check' }
   | { name: 'lists' }
   | { name: 'list'; id: string }
   | { name: 'import'; id: string }
@@ -87,7 +88,7 @@ export function parse(hash: string): Route {
     case 'material':
       return parts[1] ? { name: 'material', id: parts[1] } : { name: 'learn' };
     case 'hochladen':
-      return { name: 'upload', subject: isSubject(parts[1]) ? parts[1] : 'geschichte', ...(parts[2] ? { id: parts[2] } : {}) };
+      return { name: 'upload', subject: isSubject(parts[1]) ? parts[1] : 'geschichte', ...(parts[2] && parts[2] !== 'neu' ? { id: parts[2] } : {}), ...(parts[3] === 'pruefen' ? { step: 'check' as const } : {}) };
     case 'listen':
       return parts[1] ? { name: 'list', id: parts[1] } : { name: 'lists' };
     case 'scan':
@@ -149,7 +150,7 @@ export function href(r: Route): string {
     case 'material':
       return `#/material/${encodeURIComponent(r.id)}`;
     case 'upload':
-      return `#/hochladen/${r.subject}${r.id ? `/${encodeURIComponent(r.id)}` : ''}`;
+      return `#/hochladen/${r.subject}${r.id ? `/${encodeURIComponent(r.id)}` : r.step ? '/neu' : ''}${r.step ? '/pruefen' : ''}`;
     case 'lists':
       return '#/listen';
     case 'list':

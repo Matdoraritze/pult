@@ -127,13 +127,21 @@ Rechte Herzkammer|Linke Herzkammer|Rechter Vorhof|Linker Vorhof
 Quelle|Mündung|Delta|Mäander
 Natrium|Kalium|Kalzium|Magnesium
 Liberalismus|Konservatismus|Sozialismus|Nationalismus`.split('\n').map((l) => l.split('|'));
+/** Geschlecht der Einzahlwörter daraus – alle übrigen stehen in der Mehrzahl */
+const GENDER = new Map(
+  Object.entries({
+    die: 'Legislative Exekutive Judikative Mitose Meiose Befruchtung Oxidation Reduktion Neutralisation Erdkruste Amylase Lipase Wurzel Blüte Quelle Mündung',
+    der: 'Wasserstoff Sauerstoff Stickstoff Erdmantel Erdkern Spross Zenit Äquator Pol Wendekreis Mäander Liberalismus Konservatismus Sozialismus Nationalismus',
+    das: 'Chlor Helium Pepsin Insulin Blatt Delta Natrium Kalium Kalzium Magnesium',
+  }).flatMap(([g, list]) => list.split(' ').map((w): [string, string] => [w, g])),
+);
 export function siblings(term: string): string[] {
   const bare = term.replace(/^(?:der|die|das|den|ein|eine|einen) /i, '');
   const art = term.slice(0, term.length - bare.length);
   const set = SETS.find((s) => s.includes(bare));
-  // Mit Artikel nur, wenn alle dasselbe Geschlecht haben: sicher ist das bei der Mehrzahl
-  if (!set || (art && !/n$|e$/.test(bare))) return [];
-  return set.filter((x) => x !== bare).map((x) => art + x);
+  if (!set || (art && bare.includes(' '))) return [];
+  // „Die Erdkruste“, aber nicht „Die Erdmantel“: Mit Artikel zählt nur dasselbe Geschlecht
+  return set.filter((x) => x !== bare && (!art || GENDER.get(x) === GENDER.get(bare))).map((x) => art + x);
 }
 
 /** Übliche Folgen im Fach, als falsche Antworten auf „Wozu führte …?“ und „Was löste … aus?“ */
@@ -168,7 +176,9 @@ export function reserveSubject(text: string, chosen?: SubjectId): SubjectId | un
   if (!chosen) return guessSubject(text);
   const n = signs(text);
   const own = n.find((x) => x.id === chosen)?.n ?? 0;
-  return n[0].n >= 4 && n[0].n >= own * 2 ? n[0].id : chosen;
+  if (n[0].n >= (own ? 4 : 2) && n[0].n >= own * 2) return n[0].id;
+  // Kein einziges Wort des gewählten Fachs in einem längeren Text: Dann passt auch dessen Wortschatz nicht
+  return own || text.length < 500 ? chosen : undefined;
 }
 
 /** Gegensätze: Ein ausgetauschtes Wort macht aus einer richtigen Aussage eine falsche, die trotzdem glaubhaft klingt. */
@@ -192,6 +202,8 @@ for (const w of ['auf', 'weg', 'mit', 'zu', 'ab', 'nimmt', 'gibt', 'ohne', 'frei
 const TWO: readonly [RegExp, string][] = [
   [/\b(nimmt|nehmen|nahm|nahmen) (.*?)\bzu\b/, '$1 $2ab'],
   [/\b(nimmt|nehmen|nahm|nahmen) (.*?)\bab\b/, '$1 $2zu'],
+  [/\bvom (\p{Lu}\p{L}+) weg\b/u, 'zum $1 hin'],
+  [/\bzum (\p{Lu}\p{L}+) hin\b/u, 'vom $1 weg'],
   [/\bvoneinander weg\b/, 'aufeinander zu'],
   [/\baufeinander zu\b/, 'voneinander weg'],
   [/\bunter (?=\d)/, 'über '],
@@ -211,6 +223,8 @@ export function opposites(s: string): string[] {
     const t = FLIP.get(w);
     // „mehr als 2000 mm“ → „weniger als …“; „immer mehr“ bliebe unklar
     if (!t || (w === 'mehr' && /immer|nicht|kein/.test(parts.slice(Math.max(0, i - 3), i).join('')))) return;
+    // „12 Zeichen lang“ ist ein Maß, kein Gegensatz zu „kurz“
+    if (/^(?:lang|hoch|dick|schwer|alt)$/.test(w) && /(?:\d|eine?n?|halben?|viele|wenige|mehrere) \p{Lu}\p{L}* $/u.test(parts.slice(0, i).join(''))) return;
     if (w === 'immer' && /^ ?(?:\p{Ll}+er|weiter|mehr|wieder)\b/u.test(parts.slice(i + 1).join('').trim())) return;
     if (/^(?:steigt|steigen|stieg|stiegen)$/.test(w) && /\bauf\b/.test(parts.slice(i).join(''))) return;
     // „in Säuren rot und in Laugen blau“: beide tauschen, sonst widerspricht sich der Satz selbst

@@ -66,16 +66,18 @@ export function coverage(a: Analysis, cards: readonly Card[]): Cover {
     const topic = c.topic ?? facts[0]?.section;
     if (topic) count.set(topic, (count.get(topic) ?? 0) + 1);
   }
+  // Englische Sätze kann die Auswertung nicht abfragen – darauf weist sie eigens hin, statt sie als Lücke zu zählen
+  const known = a.facts.filter((f) => !f.foreign || asked.has(f.id));
   const topics = a.sections.map((s): TopicCover => {
-    const facts = a.facts.filter((f) => f.section === s.id);
+    const facts = known.filter((f) => f.section === s.id);
     const hit = facts.filter((f) => asked.has(f.id));
     const sum = (l: readonly Fact[]) => l.reduce((n, f) => n + f.weight, 0);
     const share = facts.length ? sum(hit) / sum(facts) : 0;
     return { id: s.id, title: s.title, parent: s.parent, page: s.page, facts: facts.length, asked: hit.length, questions: count.get(s.id) ?? 0, share, state: stateOf(share), missing: facts.filter((f) => !asked.has(f.id)).sort((x, y) => y.weight - x.weight || x.order - y.order) };
   });
-  const total = a.facts.reduce((n, f) => n + f.weight, 0);
-  const got = a.facts.reduce((n, f) => n + (asked.has(f.id) ? f.weight : 0), 0);
-  return { topics, facts: a.facts.length, asked: asked.size, share: total ? got / total : 0 };
+  const total = known.reduce((n, f) => n + f.weight, 0);
+  const got = known.reduce((n, f) => n + (asked.has(f.id) ? f.weight : 0), 0);
+  return { topics, facts: known.length, asked: asked.size, share: total ? got / total : 0 };
 }
 
 // ---------------------------------------------------------------- Auswahl aus allen möglichen Fragen

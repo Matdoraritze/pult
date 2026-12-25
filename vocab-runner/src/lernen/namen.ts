@@ -108,3 +108,8 @@ export function findPlace(s: string): { place: string; text: string; at: number 
   }
   return null;
 }
+
+/** Wer? statt Was? */
+export const PERSONS = /(?:Menschen|Leute|leute|Bauern?|Adel|Klerus|König(?:e|in)?|Kaiser(?:in)?|Kinder|Frauen|Männer|Soldaten|Truppen|Bürger|Herr(?:en|scher)?|herr(?:en)?|Fürst(?:en)?|Papst|Mönche|Geistlichen?|Arbeiter(?:innen)?|arbeiter|Handwerker|Händler|Ritter|Sklaven|Römer|Griechen|Germanen|Franzosen|Deutschen|Engländer|Siedler|Forscher|Lehnsherr(?:en)?|Vasall(?:en)?|Jakobiner|Alliierten|Professoren|Vertreter|Mitglieder|Bewohner|Richter|Täufer|Reformierten|Protestanten|Katholiken|Christen|Juden|Muslime|Bischöfe|Pfarrer|Pastoren|Priester|Gläubigen?|Kanzler|Präsident(?:en)?|Minister|chefs?|führer|Führer|kanzler|präsident(?:en)?|minister|könige?|kaiser|papst|soldaten|truppen|bürger|bauern|forscher(?:innen)?|politiker(?:innen)?|Beamten|Offiziere|Kaufleute|Unternehmer|Zünfte|Gelehrten?|Schüler(?:innen)?|Lehrer(?:innen)?|Forscher(?:innen)?|Wissenschaftler(?:innen)?|Politiker(?:innen)?|Sozialdemokraten|Kommunisten|Nationalsozialisten|Historiker(?:in)?|meister|Aufständischen|Rebellen|Bevölkerung|Eltern|Jugendlichen?|Verbraucher|Patienten)$/;
+/** Einrichtungen, die handeln wie Personen: „Wer beschloss …? – Die Nationalversammlung“ */
+export const ACTORS = /(?:[Rr]egierung(?:en)?|[Vv]ersammlung|Reichstag|Bundestag|[Pp]arlament|Armeen?|Heer|Polizei|Reichswehr|Partei(?:en)?|Verbündeten|Siegermächte|Großmächte)$/;

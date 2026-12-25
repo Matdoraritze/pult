@@ -6,7 +6,7 @@
 import { addWrong, type Draft, type Group, type Option, type Pool } from './ablenker';
 import { choose, factsOf, nearTwin, type Candidate } from './abdeckung';
 import { toSubclause, textOf } from './bau';
-import { composites, draftsOf, isPerson, MAX_ANSWER, MAX_PROMPT, predicate, TOO_WIDE, VAGUE } from './formen';
+import { composites, draftsOf, isPerson, LISTING, MAX_ANSWER, MAX_PROMPT, predicate, TOO_WIDE, VAGUE } from './formen';
 import { hash } from './gliederung';
 import { usable } from './guete';
 import { analyse, cap, key, words, stem, type Analysis, type Fact, type SourcePage } from './inhalte';
@@ -35,7 +35,7 @@ function poolOf(a: Analysis, drafts: readonly Draft[], subject?: SubjectId): Poo
     if (f.kind === 'eintrag') add({ text: f.term!, group: 'begriff', owner: f.term!, fact: f });
     if (f.kind === 'punkt') add({ text: f.plain, group: 'punkt', owner: f.group!, fact: f });
     const st = f.statement;
-    if (!st || f.dangling || f.unsure) continue;
+    if (!st || f.dangling || f.unsure || f.foreign) continue;
     const text = textOf(st);
     // Aussagen als denkbare Gründe und Folgen
     const why = toSubclause('weil', st);
@@ -46,8 +46,8 @@ function poolOf(a: Analysis, drafts: readonly Draft[], subject?: SubjectId): Poo
     add({ text, group: 'aussage', owner: st.front, fact: f });
     const p = predicate(st);
     // Subjekte sind untereinander austauschbar: „Wer besaß …?“ – Grundherr, Klerus, Bauern
-    if (st.front.length <= 45 && !/^(?:Auch|Nur|Man|Es|Er|Sie|Etwa|Rund|Fast|Kein|Keine) ?\b/.test(st.front) && !/[,"]/.test(st.front)) add({ text: st.front, group: 'subjekt', owner: st.front, fact: f, ...(isPerson(st.front) ? { match: 'wer' } : {}) });
-    if (p) add({ text: p, group: 'praedikat', owner: st.front, fact: f, match: st.plural ? 'pl' : 'sg' });
+    if (st.front.length <= 45 && !/^(?:Auch|Nur|Man|Es|Er|Sie|Etwa|Rund|Fast|Kein|Keine) ?\b/.test(st.front) && !/[,"]/.test(st.front) && !TOO_WIDE.test(st.front) && !LISTING.test(st.front)) add({ text: st.front, group: 'subjekt', owner: st.front, fact: f, ...(isPerson(st.front) ? { match: 'wer' } : {}) });
+    if (p && !LISTING.test(st.front) && !TOO_WIDE.test(st.front)) add({ text: p, group: 'praedikat', owner: st.front, fact: f, match: st.plural ? 'pl' : 'sg' });
   }
   // Wovon das Material handelt: Überschriften und Satzanfänge aus einem einzigen Hauptwort („Der Dünndarm …“)
   const things: Pool['things'] = new Map();
@@ -76,13 +76,21 @@ function poolOf(a: Analysis, drafts: readonly Draft[], subject?: SubjectId): Poo
 
 const cache = new WeakMap<object, { subject?: SubjectId; all: Candidate[] }>();
 
+/** Vorrat an falschen Antworten zu diesen Seiten (für Auswertung und Tests einzeln zugänglich) */
+export function poolFor(pages: readonly SourcePage[], subject?: SubjectId): Pool {
+  const a = analyse(pages);
+  const reserve = reserveSubject(pages.map((p) => p.text).join(' '), subject);
+  return poolOf(a, [...a.facts.flatMap((f) => draftsOf(a, f)), ...composites(a, reserve)], reserve);
+}
+
 /** Alles, was die Regeln zu diesen Seiten hergeben – geprüft, aber noch nicht ausgewählt. */
 export function candidates(pages: readonly SourcePage[], subject?: SubjectId): Candidate[] {
   const known = cache.get(pages);
   if (known && known.subject === subject) return known.all;
   const a = analyse(pages);
-  const drafts = [...a.facts.flatMap((f) => draftsOf(a, f)), ...composites(a)];
-  const pool = poolOf(a, drafts, reserveSubject(pages.map((p) => p.text).join(' '), subject));
+  const reserve = reserveSubject(pages.map((p) => p.text).join(' '), subject);
+  const drafts = [...a.facts.flatMap((f) => draftsOf(a, f)), ...composites(a, reserve)];
+  const pool = poolOf(a, drafts, reserve);
   const out: Candidate[] = [];
   const ids = new Set<string>();
   for (const d of drafts) {
@@ -108,7 +116,7 @@ export function candidates(pages: readonly SourcePage[], subject?: SubjectId): C
 /** Themen des Materials mit der Zahl ihrer Lerninhalte – wird mit dem Material gespeichert. */
 export function topicsOf(pages: readonly SourcePage[]): MaterialTopic[] {
   const a = analyse(pages);
-  return a.sections.map((s) => ({ id: s.id, title: s.title, facts: a.facts.filter((f) => f.section === s.id).length }));
+  return a.sections.map((s) => ({ id: s.id, title: s.title, facts: a.facts.filter((f) => f.section === s.id && !f.foreign).length }));
 }
 
 /** Aus allen Seiten eines Materials Fragen bilden: jeder Lerninhalt möglichst einmal, wichtige öfter. */
@@ -141,7 +149,13 @@ export function renewCards(old: readonly Card[], pages: readonly SourcePage[], o
   const known = new Map(old.map((c) => [c.id, c]));
   const prompts = new Set(old.map((c) => key(c.prompt)));
   if (onlyFrom > 0) return [...old, ...fresh.filter((c) => (c.page ?? 0) >= onlyFrom && !known.has(c.id) && !prompts.has(key(c.prompt)))];
+  return keepEdits(old, fresh);
+}
+
+/** Neu gebildete Fragen, aber mit allem, was jemand daran schon geändert hat: eigene, bearbeitete, abgewählte und gelöschte. */
+export function keepEdits(old: readonly Card[], fresh: readonly Card[], dropped: ReadonlySet<string> = new Set()): Card[] {
+  const known = new Map(old.map((c) => [c.id, c]));
   const mine = old.filter((c) => c.edited || c.kind === 'eigene');
   const kept = new Set(mine.map((c) => c.id));
-  return [...fresh.filter((c) => !kept.has(c.id)).map((c) => (known.get(c.id)?.on === false ? { ...c, on: false } : c)), ...mine].sort((x, y) => (x.page ?? 1e6) - (y.page ?? 1e6));
+  return [...fresh.filter((c) => !kept.has(c.id) && !dropped.has(c.id)).map((c) => (known.get(c.id)?.on === false ? { ...c, on: false } : c)), ...mine].sort((x, y) => (x.page ?? 1e6) - (y.page ?? 1e6));
 }
