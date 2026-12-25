@@ -15,8 +15,8 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 42 Dateien) | 709 von 709 bestanden |
-| Build (`npm run build`) | bestanden: JS beim Start 1,77 MB (577 kB gzip, 23 kB mehr als 5.1.0), CSS 151 kB (32 kB gzip); Prüfungen, Quiz, Fehlerliste, die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Unit-Tests (`npm test`, 46 Dateien) | 726 von 726 bestanden |
+| Build (`npm run build`) | bestanden: JS beim Start 1,79 MB (585 kB gzip, 24 kB mehr als 5.2.0), CSS 151 kB (32 kB gzip); Prüfungen, Quiz, Fehlerliste, die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
 | Browser-Test (`npm run test:e2e`) | 113 Prüfungen in 16 Teilen auf zufälligen Strecken: 112 im Gesamtlauf bestanden, die letzte nach Korrektur einer Lücke in der Prüfung selbst |
 
 ## Grafik
@@ -466,7 +466,7 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Umstieg von der veröffentlichten 5.0.0 auf 5.1.0 mit einem dort erspielten Stand samt eigenem Material: Alle gespeicherten
   Felder sind gleich, der alte Stand liegt zusätzlich unverändert als Kopie bereit (mit beiden fertigen Versionen im Browser
   geprüft).
-- [x] Umstieg von der veröffentlichten 5.1.0 auf 6.0.0 mit einem dort erspielten Stand samt eigenem Material: kein gespeicherter Wert
+- [x] Umstieg von 5.1.0 und von der veröffentlichten 5.2.0 auf 6.0.0 mit einem dort erspielten Stand samt eigenem Material: kein gespeicherter Wert
   hat sich geändert. Was dort zuletzt falsch war, steht in der neuen Fehlerliste (mit beiden fertigen Versionen im Browser
   geprüft).
 - [x] Beschädigte Einträge halten die App nicht auf: Alles andere lädt, das Unlesbare wird beiseitegelegt und lässt sich in den

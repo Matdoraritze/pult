@@ -130,8 +130,8 @@
   top: 0;
   left: 0;
   right: 0;
-  height: calc(var(--safe-t) + 250px);
-  background: linear-gradient(var(--bg) 0, var(--bg-veil) 34%, var(--bg-clear));
+  height: calc(var(--safe-t) + 264px);
+  background: linear-gradient(var(--bg) 0, var(--bg-veil) 50%, var(--bg-clear));
   pointer-events: none;
 }
 

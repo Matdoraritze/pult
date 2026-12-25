@@ -158,12 +158,18 @@ export default async function ({ browser, server, BASE }) {
     for (const [route, there] of [
       ['#/quiz', '.option'],
       ['#/pruefung', '.start-bar .btn-primary'],
-      ['#/muendlich', '.start-bar .btn-primary'],
       ['#/fehler', '.tone-fehler .empty, .tone-fehler .answer'],
     ]) {
       await page.goto(`${BASE}${route}`);
       await page.locator(there).first().waitFor({ timeout: 10000 });
     }
+    // Zu Vokabeln gibt es nichts frei zu erklären: ein Fach mit eigenen Fragen wählen
+    await page.goto(`${BASE}#/muendlich`);
+    await page.getByRole('button', { name: 'Biologie' }).click();
+    await page.locator('.start-bar .btn-primary').click();
+    await page.locator('textarea.desk-field').waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Mündliche Prüfung unterbrechen' }).click();
+    await page.locator('.sheet').getByRole('button', { name: 'Später fortsetzen' }).click();
     await page.goto(`${BASE}#/`);
     await page.waitForSelector('.play-btn:not([disabled])', { timeout: 30000 });
     await phone.setOffline(false);

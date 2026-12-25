@@ -158,7 +158,7 @@ Gibt der Stoff nicht genug her, wird die Runde kürzer. Erfunden wird nichts.
 
 ### Lernreise
 
-Der Globus auf der Startseite macht aus Lernzeit einen Flug. Man wählt Start und Ziel aus 367 Städten oder tippt auf die
+Die Lernreise unter **Sammlung** macht aus Lernzeit einen Flug. Man wählt Start und Ziel aus 367 Städten oder tippt auf die
 Karte und legt die Lernzeit fest. Vorgeschlagen wird die echte Flugzeit.
 
 - Jede Runde zählt mit ihrer Dauer. Wer ohne Spiel lernt, benutzt die Lernuhr auf derselben Seite.
