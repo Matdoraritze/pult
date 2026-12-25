@@ -777,6 +777,10 @@
   backdrop-filter: none;
 }
 
+:root[data-glas='leicht'] .nav::before {
+  background: linear-gradient(to bottom, var(--schleier) 58%, transparent);
+}
+
 :root[data-glas='leicht'] .nav::before,
 :root[data-glas='leicht'] .start-bar::before,
 :root[data-glas='leicht'] .sticky-bottom::before {

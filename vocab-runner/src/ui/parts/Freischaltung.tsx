@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { ACHIEVEMENTS, type AchievementDef } from '../../vocab/achievements';
 import { useStore } from '../../vocab/store';
 import { go } from '../router';
-import { Badge } from './Badge';
+import { Trophaee } from './Trophaee';
 
 const SHOWN = 5200;
 
@@ -34,7 +34,7 @@ export function UnlockHost({ quiet }: { quiet: boolean }) {
   return (
     <div class="freischaltung" key={a.id} role="status">
       <button class="freischaltung-text" onClick={() => setQueue((q) => q.slice(1))} aria-label={`Trophäe freigeschaltet: ${a.name}. ${a.desc}. Meldung schließen`}>
-        <Badge a={a} size={44} />
+        <Trophaee a={a} now />
         <span class="row-main">
           <small>Trophäe freigeschaltet</small>
           <b>{a.name}</b>

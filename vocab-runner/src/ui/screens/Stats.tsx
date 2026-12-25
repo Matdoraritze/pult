@@ -388,8 +388,8 @@ export function Stats() {
           <div class="v">{num(learned)}</div>
           <div class="k-sub">{`${week} in 7 Tagen`}</div>
         </div>
-        <button class="stat-card" onClick={() => go({ name: 'trophies' })} aria-label={`${trophies} von ${ACHIEVEMENTS.length} Erfolgen. Ansehen`}>
-          <div class="k">Erfolge</div>
+        <button class="stat-card" onClick={() => go({ name: 'trophies' })} aria-label={`${trophies} von ${ACHIEVEMENTS.length} Trophäen. Ansehen`}>
+          <div class="k">Trophäen</div>
           <div class="v icon-v gold">
             <IconTrophy />
             {trophies}
@@ -478,11 +478,11 @@ export function Stats() {
       <button class="btn btn-danger btn-block section-gap" onClick={() => setConfirm(true)} disabled={!profile.gamesPlayed && !answered}>
         Statistik zurücksetzen
       </button>
-      <p class="section-note center">Level, Münzen, Figuren, Welten, Schätze, Erfolge und deine Inhalte bleiben erhalten.</p>
+      <p class="section-note center">Level, Münzen, Figuren, Welten, Schätze, Trophäen und deine Inhalte bleiben erhalten.</p>
       <Confirm
         open={confirm}
         title="Statistik zurücksetzen?"
-        text="Rekorde, Bestenliste, Zähler, Prüfungen, Fehlerliste und der Lernstand aller Themen und Vokabeln werden gelöscht. Level, Münzen, Figuren, Welten, Schätze, Erfolge und deine Inhalte bleiben."
+        text="Rekorde, Bestenliste, Zähler, Prüfungen, Fehlerliste und der Lernstand aller Themen und Vokabeln werden gelöscht. Level, Münzen, Figuren, Welten, Schätze, Trophäen und deine Inhalte bleiben."
         confirm="Zurücksetzen"
         danger
         onConfirm={() => {

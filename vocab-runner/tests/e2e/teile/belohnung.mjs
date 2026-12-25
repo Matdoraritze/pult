@@ -265,18 +265,31 @@ export default async function ({ browser, BASE }) {
     return `${runScore} Punkte`;
   });
 
-  await check('Erfolge: freigeschaltet, sichtbar, nach Neuladen noch da', async () => {
-    const label = await page.getByRole('button', { name: /^Erfolge/ }).getAttribute('aria-label');
+  await check('Trophäenraum: Neues wird gezeigt, Regale stimmen, nach Neuladen noch da', async () => {
+    const label = await page.getByRole('button', { name: /^Trophäen/ }).getAttribute('aria-label');
     const n = Number(label.match(/(\d+) von/)?.[1]);
-    assert(n >= 4, `nur ${n} Erfolge`);
-    await page.getByRole('button', { name: /^Erfolge/ }).click();
-    const done = page.locator('.trophy:not(.locked)');
-    await until(async () => (await done.count()) === n, 4000, async () => `${await done.count()} statt ${n} Abzeichen`);
-    await shotSettled(page, '16-erfolge');
-    await page.getByRole('button', { name: /^Dreierserie/ }).click();
+    assert(n >= 4, `nur ${n} Trophäen`);
+    await page.getByRole('button', { name: /^Trophäen/ }).click();
+    const done = page.locator('.platz.da');
+    await until(async () => (await done.count()) === n, 4000, async () => `${await done.count()} statt ${n} Trophäen`);
+    // Alle 52 stehen da, die fehlenden als Umriss mit ihrer Bedingung
+    const all = await page.locator('.platz').count();
+    assert(all === 52, `${all} statt 52 Plätze`);
+    const open = await page.locator('.platz:not(.da)').first().getAttribute('aria-label');
+    assert(/Noch offen, \d+ von \d+/.test(open), `Bedingung fehlt: ${open}`);
+    await shotSettled(page, '16-trophaeen');
+    // Bereich und „nur freigeschaltete“ grenzen die Regale ein
+    await page.getByRole('button', { name: /^Laufen: / }).click();
+    assert((await page.locator('.regal').count()) === 1, 'Bereich wirkt nicht');
+    await page.getByRole('button', { name: /^Alle: / }).click();
+    await page.getByRole('button', { name: 'Nur freigeschaltete zeigen' }).click();
+    assert((await page.locator('.platz').count()) === n, 'Filter zeigt auch offene');
+    await page.getByRole('button', { name: 'Nur freigeschaltete zeigen' }).click();
+    await page.locator('.platz', { hasText: 'Dreierserie' }).click();
     await page.getByText(/^Freigeschaltet am/).waitFor({ timeout: 3000 });
+    assert(await page.locator('.saal-detail img').evaluate((i) => i.decode().then(() => i.naturalWidth > 0)), 'Bild der Trophäe fehlt');
     await page.reload();
-    await until(async () => (await done.count()) === n, 15000, 'Erfolge nach dem Neuladen verloren');
+    await until(async () => (await done.count()) === n, 15000, 'Trophäen nach dem Neuladen verloren');
     return `${n} freigeschaltet`;
   });
 

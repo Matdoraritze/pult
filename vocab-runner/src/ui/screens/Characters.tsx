@@ -186,7 +186,7 @@ export function Characters({ engine, tab: first }: { engine: Engine | null; tab?
             ? `${def.name} braucht einmal eine Internetverbindung, um hier zu erscheinen.`
             : fresh === shown
               ? `${def.name} ist freigeschaltet und läuft ab jetzt für dich.`
-              : 'Münzen sammelst du beim Laufen, mit Combos und für Erfolge.'}
+              : 'Münzen sammelst du beim Laufen, mit Combos und für Trophäen.'}
         </p>
           </>
         )}

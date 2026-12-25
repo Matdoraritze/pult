@@ -796,7 +796,7 @@ function NewsCard({ news }: { news: News }) {
       <div class="ach-toast" role="status">
         <Badge a={news.def} size={38} />
         <span class="ach-text">
-          <small>Erfolg freigeschaltet</small>
+          <small>Trophäe freigeschaltet</small>
           <b>{news.def.name}</b>
         </span>
         {news.def.reward > 0 && (

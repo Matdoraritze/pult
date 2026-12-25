@@ -139,6 +139,8 @@ export interface AchievementDef {
   /** Münzen als Belohnung. */
   reward: number;
   goal: number;
+  /** Wert, mit dem jeder anfängt (Level 1, eine Welt) – zählt nicht als Fortschritt */
+  from?: number;
   value(p: Progress): number;
 }
 
@@ -174,8 +176,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'material-1', name: 'Eigener Stoff', desc: 'Aus eigenen Seiten Fragen gemacht', icon: 'page', shelf: 'lernen', tier: 'silver', reward: 100, goal: 1, value: (p) => p.materials },
   { id: 'days-3', name: 'Dranbleiben', desc: 'An 3 Tagen gelernt – egal, wann', icon: 'sun', shelf: 'lernen', tier: 'bronze', reward: 60, goal: 3, value: (p) => p.days },
   { id: 'days-7', name: 'Sieben Lerntage', desc: 'An 7 Tagen gelernt – Pausen sind erlaubt', icon: 'week', shelf: 'lernen', tier: 'gold', reward: 250, goal: 7, value: (p) => p.days },
-  { id: 'level-5', name: 'Aufsteiger', desc: 'Level 5 erreicht', icon: 'level', shelf: 'lernen', tier: 'silver', reward: 100, goal: 5, value: (p) => p.level },
-  { id: 'level-10', name: 'Zweistellig', desc: 'Level 10 erreicht', icon: 'crown', shelf: 'lernen', tier: 'gold', reward: 250, goal: 10, value: (p) => p.level },
+  { id: 'level-5', name: 'Aufsteiger', desc: 'Level 5 erreicht', icon: 'level', shelf: 'lernen', tier: 'silver', reward: 100, goal: 5, from: 1, value: (p) => p.level },
+  { id: 'level-10', name: 'Zweistellig', desc: 'Level 10 erreicht', icon: 'crown', shelf: 'lernen', tier: 'gold', reward: 250, goal: 10, from: 1, value: (p) => p.level },
   { id: 'exam-1', name: 'Prüfling', desc: 'Eine Prüfung bis zum Ende geschrieben', icon: 'exam', shelf: 'lernen', tier: 'bronze', reward: 50, goal: 1, value: (p) => p.exams },
   { id: 'exam-top', name: 'Glatte Eins', desc: 'Eine Prüfung mit der Note 1 bestanden', icon: 'one', shelf: 'lernen', tier: 'gold', reward: 300, goal: 1, value: (p) => (p.exams && p.bestGrade === 1 ? 1 : 0) },
   { id: 'boss-1', name: 'Wächterbezwinger', desc: 'Den ersten Wächter besiegt', icon: 'mask', shelf: 'spiel', tier: 'silver', reward: 100, goal: 1, value: (p) => p.bossWins },
@@ -184,7 +186,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'treasures-all', name: 'Volle Schatzkammer', desc: 'Jeden Schatz einmal gefunden', icon: 'gem', shelf: 'entdecken', tier: 'gold', reward: 600, goal: TREASURES.length, value: (p) => p.treasures },
   { id: 'time-10', name: 'Auf die Sekunde', desc: '10 Richtige in einem Zeitrennen', icon: 'stopwatch', shelf: 'spiel', tier: 'silver', reward: 100, goal: 10, value: (p) => p.bestTimed },
   { id: 'duel-1', name: 'Handschlag', desc: 'Ein Duell gespielt', icon: 'swords', shelf: 'spiel', tier: 'bronze', reward: 50, goal: 1, value: (p) => p.duels },
-  { id: 'world-2', name: 'Hinter dem letzten Tunnel', desc: 'Die Versunkene Tempelstadt entdeckt', icon: 'temple', shelf: 'entdecken', tier: 'silver', reward: 75, goal: 2, value: (p) => p.worlds },
+  { id: 'world-2', name: 'Hinter dem letzten Tunnel', desc: 'Die Versunkene Tempelstadt entdeckt', icon: 'temple', shelf: 'entdecken', tier: 'silver', reward: 75, goal: 2, from: 1, value: (p) => p.worlds },
   { id: 'stars-24', name: 'Kartenleser', desc: '24 Sterne im Abenteuer', icon: 'map', shelf: 'entdecken', tier: 'silver', reward: 200, goal: 24, value: (p) => p.stars },
   { id: 'stars-all', name: 'Die ganze Karte', desc: 'Alle Sterne im Abenteuer', icon: 'stars', shelf: 'entdecken', tier: 'gold', reward: 600, goal: STAGES.length * 3, value: (p) => p.stars },
   { id: 'modes-all', name: 'Alles ausprobiert', desc: 'Jeden Spielmodus einmal gespielt', icon: 'dice', shelf: 'entdecken', tier: 'silver', reward: 150, goal: MODES.length, value: (p) => p.modes },
@@ -252,5 +254,32 @@ export function newlyReached(p: Profile, prog: Progress): AchievementDef[] {
 
 /** Fortschritt 0–1 für die Anzeige. */
 export function fraction(a: AchievementDef, prog: Progress): number {
-  return Math.max(0, Math.min(1, a.value(prog) / a.goal));
+  const from = a.from ?? 0;
+  return Math.max(0, Math.min(1, (a.value(prog) - from) / (a.goal - from)));
+}
+
+/** Trophäen in der Reihenfolge des Regals: innerhalb eines Bereichs nach Stufe, sonst wie in der Liste */
+const TIERS: readonly Tier[] = ['bronze', 'silver', 'gold'];
+export const onShelf = (shelf: Shelf) => ACHIEVEMENTS.filter((a) => a.shelf === shelf).sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier));
+
+/** Freigeschaltete Trophäen, die neueste zuerst */
+export const earned = (p: Profile) => ACHIEVEMENTS.filter((a) => p.achievements[a.id]).sort((a, b) => p.achievements[b.id] - p.achievements[a.id]);
+
+/** Mehr als so viele auf einmal werden nicht einzeln enthüllt */
+const MAX_FRESH = 6;
+
+/**
+ * Was seit dem letzten Besuch im Trophäenraum dazugekommen ist, in der Reihenfolge der Freischaltung. Wer schon eine
+ * Sammlung hat und den Raum zum ersten Mal betritt, bekommt sie nicht Stück für Stück vorgeführt.
+ */
+export function freshTrophies(p: Profile): AchievementDef[] {
+  const list = earned(p).filter((a) => p.achievements[a.id] > p.trophiesSeen);
+  return list.length > MAX_FRESH ? [] : list.reverse();
+}
+
+/** Womit es am schnellsten weitergeht: angefangene Trophäen zuerst, bei Gleichstand die kleinere Hürde */
+export function nextTrophies(p: Profile, prog: Progress, max = 3): AchievementDef[] {
+  return ACHIEVEMENTS.filter((a) => !p.achievements[a.id])
+    .sort((a, b) => fraction(b, prog) - fraction(a, prog) || TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.reward - b.reward)
+    .slice(0, max);
 }
