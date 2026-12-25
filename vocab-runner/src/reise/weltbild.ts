@@ -52,6 +52,21 @@ const TOP = millerY(84);
 const BOTTOM = millerY(-60);
 
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
+const smooth = (a: number, b: number, k: number) => {
+  const u = clamp((k - a) / (b - a), 0, 1);
+  return u * u * (3 - 2 * u);
+};
+
+const DUST_MS = 1100;
+
+/** Anteil der Landung, bei dem die Räder aufsetzen */
+export const TOUCH = 0.76;
+
+/** Ablauf der Landung, k: 0–1. Weg: zügig heran, dann lange ausrollen. Höhe: steigen, sinken, bei TOUCH am Boden. */
+export function landing(k: number): { way: number; high: number } {
+  const u = clamp(k, 0, 1);
+  return { way: 1 - (1 - u ** 1.5) ** 3, high: smooth(0, 0.24, u) * (1 - smooth(0.4, TOUCH, u)) };
+}
 const FONT = "-apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, system-ui, sans-serif";
 
 export class WorldView {
@@ -81,6 +96,11 @@ export class WorldView {
   private spin = { x: 0, y: 0 };
   private flight: { t0: number; ms: number; from: [number, number, number]; to: [number, number, number]; arc: boolean; done?: () => void } | null = null;
   private travel: { t0: number; ms: number; from: number; to: number; done?: () => void } | null = null;
+  /** Höhe des Flugzeugs über dem Boden 0–1 (nur beim Landen) */
+  private high = 0;
+  private arrival: { t0: number; ms: number; from: number; back: number; done?: () => void } | null = null;
+  /** Staub der aufsetzenden Räder: Stelle auf der Route und Beginn */
+  private dust: { k: number; t0: number } | null = null;
   private last = 0;
   private flat: { land: Path2D; lakes: Path2D; borders: Path2D } | null = null;
   private flatOf = new Map<string, Path2D>();
@@ -396,6 +416,33 @@ export class WorldView {
     this.draw();
   }
 
+  /**
+   * Am Ziel landen: Der Blick kommt heran, das Flugzeug sinkt, setzt auf und rollt aus. Wer dabei dreht oder heranholt,
+   * hält nur den Blick an, gelandet wird trotzdem. Ergebnis: Dauer in Millisekunden.
+   */
+  land(from: number, done?: () => void): number {
+    const r = this.route;
+    if (!r) return 0;
+    if (this.calm) {
+      r.at = 1;
+      this.draw();
+      done?.();
+      return 0;
+    }
+    const w = Math.max(0.01, angle(r.from, r.to));
+    const rest = Math.max(0, 1 - from) * w;
+    // Kurzer Rest: näher heran, damit vom Anflug etwas zu sehen ist, und notfalls ein Stück ausholen
+    const unit = (this.mode === 'globus' ? this.radius : this.scale) / this.zoom;
+    const zoom = clamp(150 / unit / Math.max(rest, 0.01), 3.4, 8);
+    const ms = 3300 + Math.min(1000, rest * 900);
+    this.travel = null;
+    this.arrival = { t0: 0, ms, from, back: Math.max(0, Math.min(from, 1 - 0.07 / w)), done };
+    this.dust = null;
+    this.flyTo(r.to, zoom, ms * 0.62);
+    this.draw();
+    return ms;
+  }
+
   /** Etappenziel feiern */
   celebrate(k: number) {
     if (this.calm) return;
@@ -447,6 +494,26 @@ export class WorldView {
         if (f.done) done.push(f.done);
       }
     }
+    if (this.arrival && this.route) {
+      const f = this.arrival;
+      f.t0 ||= t;
+      const k = clamp((t - f.t0) / f.ms, 0, 1);
+      const { way, high } = landing(k);
+      const start = f.from + (f.back - f.from) * smooth(0, 0.2, k);
+      this.route.at = start + (1 - start) * way;
+      this.high = high;
+      if (k >= TOUCH) this.dust ??= { k: this.route.at, t0: t };
+      if (k < 1) busy = true;
+      else {
+        this.arrival = null;
+        this.high = 0;
+        if (f.done) done.push(f.done);
+      }
+    }
+    if (this.dust) {
+      if (t - this.dust.t0 > DUST_MS) this.dust = null;
+      else busy = true;
+    }
     if (this.pulse) {
       this.pulse.t0 ||= t;
       if (t - this.pulse.t0 > 1400) this.pulse = null;
@@ -461,7 +528,8 @@ export class WorldView {
 
   /** Bilder je Sekunde beim Bewegen: im Mittel unter 22 heißt, die Kugel ist diesem Gerät zu viel */
   private rate(ms: number) {
-    if (!this.onSlow || this.mode !== 'globus') return;
+    // nicht mitten in der Landung umschalten
+    if (!this.onSlow || this.mode !== 'globus' || this.arrival) return;
     this.slow.push(ms);
     if (this.slow.length < 24) return;
     const mid = [...this.slow].sort((a, b) => a - b)[12];
@@ -487,6 +555,7 @@ export class WorldView {
     else this.paintMap();
     if (this.route) this.paintRoute(t);
     this.paintNames();
+    this.paintPlane(t);
     if (this.mode === 'globus' && this.zoom < 6) {
       // Rundung der Kugel: nur ein schmaler Schatten am Rand
       const r = this.radius;
@@ -685,22 +754,68 @@ export class WorldView {
           g.globalAlpha = 1;
         }
     }
-    if (route.at === null) return;
+  }
+
+  /** Flugzeug an seiner Stelle der Route, über Punkten und Namen */
+  private paintPlane(t: number) {
+    const route = this.route;
+    if (!route || route.at === null) return;
+    const at = route.at;
     const here = this.project(along(route.from, route.to, at));
     const next = this.project(along(route.from, route.to, Math.min(1, at + 0.004)));
     const prev = this.project(along(route.from, route.to, Math.max(0, at - 0.004)));
     if (!here) return;
     const a = next && prev ? Math.atan2(next.y - prev.y, next.x - prev.x) : 0;
+    if (this.dust) this.puffs(this.project(along(route.from, route.to, this.dust.k)), a, clamp((t - this.dust.t0) / DUST_MS, 0, 1));
     this.plane(here.x, here.y, a);
+  }
+
+  /** Staub hinter den Rädern: weicht zu beiden Seiten aus und verfliegt */
+  private puffs(p: { x: number; y: number } | null, a: number, k: number) {
+    if (!p) return;
+    const { g, colors: c } = this;
+    g.save();
+    g.translate(p.x, p.y);
+    g.rotate(a);
+    g.fillStyle = c.text;
+    const out = 1 - (1 - k) ** 3;
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 ? 1 : -1;
+      const far = 0.55 + 0.15 * ((i * 5) % 4);
+      g.globalAlpha = 0.3 * (1 - k) ** 1.4;
+      g.beginPath();
+      g.arc(-6 - (4 + i * 3.2) * out, side * (4 + 13 * far * out), 1.6 + (3 + (i % 3)) * out, 0, 7);
+      g.fill();
+    }
+    g.restore();
   }
 
   /** Flugzeug von oben, Nase in Richtung a */
   private plane(x: number, y: number, a: number) {
-    const { g, colors: c } = this;
-    g.save();
-    g.translate(x, y);
-    g.rotate(a);
-    g.scale(1.18, 1.18);
+    const { g, colors: c, high } = this;
+    // Im Anflug: Je höher, desto größer und desto weiter weg liegt der Schatten
+    for (const shadow of high > 0.01 ? [true, false] : [false]) {
+      const size = shadow ? 1.18 : 1.18 + 0.62 * high;
+      g.save();
+      g.translate(x + (shadow ? 9 * high : 0), y + (shadow ? 20 * high : 0));
+      g.rotate(a);
+      g.scale(size, size);
+      this.outline();
+      if (shadow) {
+        g.fillStyle = `rgba(0,0,0,${0.3 - 0.14 * high})`;
+      } else {
+        g.strokeStyle = c.halo;
+        g.lineWidth = 3.4;
+        g.stroke();
+        g.fillStyle = c.way;
+      }
+      g.fill();
+      g.restore();
+    }
+  }
+
+  private outline() {
+    const { g } = this;
     g.beginPath();
     g.moveTo(13, 0);
     g.quadraticCurveTo(11.5, -2, 8, -2);
@@ -722,12 +837,6 @@ export class WorldView {
     g.lineTo(8, 2);
     g.quadraticCurveTo(11.5, 2, 13, 0);
     g.closePath();
-    g.strokeStyle = c.halo;
-    g.lineWidth = 3.4;
-    g.stroke();
-    g.fillStyle = c.way;
-    g.fill();
-    g.restore();
   }
 
   private readonly widths = new Map<string, number>();
@@ -782,9 +891,11 @@ export class WorldView {
         g.fill();
       }
       const tw = this.width(city.name);
+      // Steht das Flugzeug schon hier, rückt der Name zur Seite
+      const beside = kind === 'to' && (this.route?.at ?? 0) > 0.985 ? 22 : 11;
       const spots = [
-        [p.x + 11, p.y],
-        [p.x - 11 - tw, p.y],
+        [p.x + beside, p.y],
+        [p.x - beside - tw, p.y],
         [p.x - tw / 2, p.y - 18],
         [p.x - tw / 2, p.y + 18],
       ];

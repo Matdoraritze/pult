@@ -154,7 +154,7 @@ function cleanSettings(s: Partial<Settings> | undefined): Settings {
     builtin: m.builtin !== false,
     voices: Object.fromEntries(Object.entries(m.voices && typeof m.voices === 'object' ? m.voices : {}).filter(([, v]) => typeof v === 'string')),
     daytime: oneOf(m.daytime, ['auto', 'morning', 'day', 'evening', 'night'], d.daytime),
-    season: oneOf(m.season, ['auto', 'winter', 'none'], d.season),
+    season: oneOf(m.season, ['auto', 'winter', 'none', 'rain'], d.season),
     motion: oneOf(m.motion, ['auto', 'less'], d.motion),
     camera: m.camera !== false,
     dodge: m.dodge !== false,

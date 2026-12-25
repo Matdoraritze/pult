@@ -37,6 +37,8 @@ export interface Mood {
   lamps: number;
   windows: number;
   wet: number;
+  /** Regen 0–1 */
+  rain: number;
   /** Belichtung und Farbabstimmung */
   exposure: number;
   contrast: number;
@@ -84,6 +86,7 @@ export const MOODS: readonly Mood[] = [
     lamps: 0,
     windows: 0.12,
     wet: 0,
+    rain: 0,
     exposure: 1,
     contrast: 1.04,
     saturation: 1.12,
@@ -119,6 +122,7 @@ export const MOODS: readonly Mood[] = [
     lamps: 0.28,
     windows: 0.55,
     wet: 0.3,
+    rain: 0,
     exposure: 1.06,
     contrast: 1.05,
     saturation: 1.12,
@@ -154,6 +158,7 @@ export const MOODS: readonly Mood[] = [
     lamps: 1,
     windows: 1.25,
     wet: 0.85,
+    rain: 0,
     exposure: 1.32,
     contrast: 1.03,
     saturation: 1.1,
@@ -189,6 +194,7 @@ export const MOODS: readonly Mood[] = [
     lamps: 0.1,
     windows: 0.25,
     wet: 0.25,
+    rain: 0,
     exposure: 1,
     contrast: 1.03,
     saturation: 1.08,
@@ -325,6 +331,49 @@ function winter(m: Mood): Mood {
 }
 const WINTER_MOODS = MOODS.map(winter);
 
+/** Regenlicht: geschlossene Wolken, weiches Licht ohne harte Schatten, Laternen und Fenster an. Die Farben bleiben kräftig. */
+export function rainy(m: Mood): Mood {
+  const w = cloneMood(m);
+  const day = 1 - Math.min(1, m.lamps);
+  const lum = (x: Color) => x.r * 0.3 + x.g * 0.55 + x.b * 0.15;
+  const grey = (x: Color, k: number, by: number, tint = c(0.93, 1.0, 1.1)) => {
+    const l = lum(x);
+    x.lerp(new Color(l * tint.r, l * tint.g, l * tint.b), k).multiplyScalar(by);
+  };
+  w.sunCol.multiplyScalar(0.2 + 0.25 * (1 - day));
+  grey(w.sunCol, 0.6, 1);
+  // Was die Sonne nicht mehr gibt, streut die Wolkendecke
+  grey(w.ambSky, 0.55, 1.12);
+  grey(w.ambGround, 0.4, 1.1);
+  grey(w.ambSun, 0.7, 0.75);
+  const h = lum(m.horizon);
+  w.zenith.lerp(new Color(h * 0.4, h * 0.44, h * 0.5), 0.92);
+  grey(w.horizon, 0.7, 0.72);
+  grey(w.horizonSun, 0.75, 0.6);
+  grey(w.ground, 0.5, 0.75);
+  w.disc.setRGB(0, 0, 0);
+  w.halo = m.halo * 0.12;
+  grey(w.cloudLit, 0.8, 0.2);
+  grey(w.cloudShade, 0.75, 0.62);
+  w.cloudBack = m.cloudBack * 0.25;
+  w.cloudAmount = 1;
+  w.stars = 0;
+  grey(w.fogA, 0.6, 0.74);
+  grey(w.fogB, 0.7, 0.62);
+  w.fogStart = m.fogStart * 0.78;
+  w.fogDensity = m.fogDensity * 1.14;
+  w.lamps = Math.max(m.lamps, 0.34);
+  w.windows = Math.max(m.windows, 0.62);
+  w.rain = 1;
+  w.exposure = m.exposure * (1 + 0.1 * day);
+  w.saturation = m.saturation * 1.02;
+  w.shadowTint.lerp(c(0.95, 1.0, 1.06), 0.6);
+  w.lightTint.lerp(c(1.02, 1.0, 0.98), 0.6);
+  w.shafts = 0;
+  w.bloom = m.bloom * 1.1;
+  return w;
+}
+
 /** Schnee liegt nur in der Wortstadt – im Dschungel bleibt es warm. */
 export const moodsOf = (world: WorldId, snow = false): readonly Mood[] => (world === 'tempel' ? TEMPLE_MOODS : snow ? WINTER_MOODS : MOODS);
 
@@ -362,3 +411,17 @@ export function moodFor(daytime: Daytime, hour: number): number {
 
 /** Liegt Schnee? „Auto“ folgt dem Kalender: Dezember bis Februar (month: 0 = Januar). */
 export const snowFor = (season: Season, month: number): boolean => (season === 'auto' ? month === 11 || month < 2 : season === 'winter');
+
+/**
+ * Regnet es hinter dem Tunnel mit dieser Nummer? „Auto“: ab und zu, nie zweimal hintereinander und nie am Anfang
+ * (0). Die Nummern zählen die Tunnel seit dem Öffnen der Seite; seed macht jeden Besuch anders.
+ */
+export function rainFor(season: Season, section: number, seed = 0): boolean {
+  if (season !== 'auto') return season === 'rain';
+  if (section < 1) return false;
+  const draw = (n: number) => {
+    const x = Math.sin(n * 12.9898 + seed * 78.233) * 43758.5453;
+    return x - Math.floor(x) < 0.36;
+  };
+  return draw(section) && !(section > 1 && rainFor(season, section - 1, seed));
+}

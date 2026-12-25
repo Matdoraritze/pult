@@ -92,10 +92,36 @@ export default async function ({ browser, BASE }) {
     await page.reload();
     await page.getByRole('region', { name: 'Lernuhr' }).getByRole('button', { name: 'Fertig' }).click();
     await page.getByRole('button', { name: /eintragen$/ }).first().click();
-    await page.getByRole('heading', { name: 'Angekommen in New York' }).waitFor();
+    // Erst landet das Flugzeug, dann kommt die Karte mit dem Stempel
+    const landing = page.getByText('Landeanflug auf New York');
+    const title = page.getByRole('heading', { name: 'Angekommen in New York' });
+    await landing.waitFor();
+    assert((await title.count()) === 0, 'Karte schon vor der Landung');
+    await title.waitFor();
+    assert((await landing.count()) === 0, 'Landeanflug steht noch da');
+    await until(async () => Math.abs((await trip()).shown - (await trip()).done) < 1, 4000, 'Landung nicht gemerkt');
     await sleep(2500);
     await shotSettled(page, '47-reise-angekommen');
     await fits(page, 'Reise angekommen');
+
+    // Noch mal ansehen – und dabei an der Kugel drehen: Gelandet wird trotzdem
+    await page.getByRole('button', { name: 'Landung noch mal ansehen' }).click();
+    await landing.waitFor();
+    await page.locator('.world canvas').hover();
+    await page.mouse.wheel(0, 120);
+    await title.waitFor({ timeout: 15000 });
+    assert(await title.evaluate((el) => el === document.activeElement), 'Tastatur steht nach der Landung im Leeren');
+
+    // Beim nächsten Öffnen ist die Reise schon angekommen, auch mit weniger Bewegung: kein Anflug, alles bedienbar
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await open('reise');
+    await title.waitFor();
+    assert((await landing.count()) === 0, 'landet nach dem Neuladen noch einmal');
+    assert((await page.locator('.stamper').count()) === 0, 'Stempel bewegt sich trotz weniger Bewegung');
+    assert((await page.locator('.arrival').evaluate((el) => getComputedStyle(el).position)) === 'static', 'Karte liegt über der Seite');
+    await fits(page, 'Reise angekommen, ruhig');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.getByRole('button', { name: 'Weiterfliegen' }).click();
     await page.locator('.route-pick .row').filter({ hasText: 'New York' }).waitFor();
     const book = (await stored(page, 'reise')).data;

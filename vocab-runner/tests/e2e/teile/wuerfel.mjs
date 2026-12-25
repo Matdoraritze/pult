@@ -7,6 +7,15 @@ const MIN = 60000;
 export default async function ({ browser, BASE }) {
   const context = await browser.newContext(PHONE);
   await context.addInitScript(shiftableClock);
+  // Wie oft wird der Eiswürfel gezeichnet?
+  await context.addInitScript(() => {
+    window.__ice = 0;
+    const draw = WebGLRenderingContext.prototype.drawArrays;
+    WebGLRenderingContext.prototype.drawArrays = function (...a) {
+      if (this.canvas.className === 'ice') window.__ice++;
+      return draw.apply(this, a);
+    };
+  });
   const page = await context.newPage();
   focus(page);
   const problems = [];
@@ -168,6 +177,16 @@ export default async function ({ browser, BASE }) {
     const now = await page.evaluate(() => Date.now());
     await pass(t.endsAt - now + 300);
     await page.locator('.cube-call').waitFor({ timeout: 5000 });
+    // Ein letztes Glitzern: Es wird laufend gezeichnet und hört von selbst wieder auf
+    const painted = async (ms) => {
+      const before = await page.evaluate(() => window.__ice);
+      await sleep(ms);
+      return (await page.evaluate(() => window.__ice)) - before;
+    };
+    const glitter = await painted(1200);
+    assert(glitter >= 3, `beim Ablauf nur ${glitter} Bilder`);
+    await sleep(3000);
+    assert((await painted(1200)) <= 1, 'Würfel wird nach dem Glitzern weiter gezeichnet');
     assert(/^Zeit ist um/.test(await page.title()), await page.title());
     await shot(page, '53-timer-um');
     assert((await info(page)).mode === 'run', 'Signal hält das Spiel an');

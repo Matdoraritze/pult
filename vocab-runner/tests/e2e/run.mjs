@@ -22,9 +22,9 @@
 //              Überlegen alle drei Tafeln groß im Bild
 //   desktop    Tastatur und dunkle Darstellung
 //   hoeren     Hörmodus: eingebaute Stimme wirklich hörbar, Gerätestimme, Ausfall, ohne Netz, Einstellungen, kleine Handys
-//   winter     Licht nach Tageszeit, Schnee nach Kalender und Wahl, trockene Tunnel und Halle
+//   winter     Licht nach Tageszeit, Schnee nach Kalender und Wahl, Regen, trockene Tunnel und Halle
 //   ghost      Ghost Runner, Hammer und Kisten, knappes Ausweichen mit Zeitlupe, Kamera, Schalter dafür
-//   reise      Lernreise planen und über Tage fortsetzen, Lernuhr, Globus mit Fingern, Maus und Tastatur, ohne Netz
+//   reise      Lernreise planen und über Tage fortsetzen, Lernuhr, Landung, Globus mit Fingern, Maus und Tastatur, ohne Netz
 //   wuerfel    Eiswürfel-Timer im Menü und im Spiel, Neuladen, Signal; alte und beschädigte Spielstände
 // Bildschirmfotos landen in test-results/e2e/.
 import { fork } from 'node:child_process';
@@ -42,6 +42,7 @@ const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'ste
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 
 const month = option('monat');
+const rain = option('wetter') === 'regen';
 
 /** Einen Teil in diesem Prozess ausführen. */
 async function runPart(name) {
@@ -57,6 +58,22 @@ async function runPart(name) {
     await context.addInitScript(pageHelpers);
     // --monat=0: alles im verschneiten Januar prüfen statt im Juni
     if (month !== undefined) await context.addInitScript((m) => (window.__month ??= m), Number(month));
+    // --wetter=regen: überall Regen, egal was eingestellt ist
+    if (rain)
+      await context.addInitScript(() => {
+        let engine;
+        Object.defineProperty(window, '__engine', {
+          configurable: true,
+          get: () => engine,
+          set: (e) => {
+            engine = e;
+            if (!e) return;
+            const set = e.stage.setWeather.bind(e.stage);
+            e.stage.setWeather = () => set('rain', false);
+            e.applySeason();
+          },
+        });
+      });
     return context;
   };
   try {
@@ -75,7 +92,7 @@ async function runAll(names, limit) {
   const total = { ok: 0, all: 0 };
   const worker = async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
-      const child = fork(fileURLToPath(import.meta.url), [`--teil=${name}`, '--kind', ...process.argv.slice(2).filter((a) => a === '--headed' || a.startsWith('--monat='))], { silent: true });
+      const child = fork(fileURLToPath(import.meta.url), [`--teil=${name}`, '--kind', ...process.argv.slice(2).filter((a) => a === '--headed' || a.startsWith('--monat=') || a.startsWith('--wetter='))], { silent: true });
       for (const stream of [child.stdout, child.stderr]) createInterface({ input: stream }).on('line', (l) => l.trim() && console.log(`${name.padEnd(9)} ${l}`));
       let report = { ok: 0, all: 1 }; // abgestürzt, wenn nichts anderes kommt
       child.on('message', (m) => (report = m));
