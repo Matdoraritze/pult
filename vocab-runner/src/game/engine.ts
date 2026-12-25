@@ -498,6 +498,11 @@ export class Engine {
     return next;
   }
 
+  /** Fertig, sobald kein Umbau der Spielwelt mehr aussteht */
+  settled(): Promise<unknown> {
+    return this.trip;
+  }
+
   private async move(world: WorldId, region: Region | null, clearSky: boolean): Promise<boolean> {
     if (world === this.world.theme && region === this.region && clearSky === this.clearSky) return true;
     if (world !== this.world.theme) {
@@ -612,6 +617,29 @@ export class Engine {
       copy.classList.add('out');
       setTimeout(() => copy.remove(), 520);
     };
+  }
+
+  /** Das jetzige Bild ganz klein, in Bildpunkten (Licht hinter den Seiten, src/ui/design/Kulisse.tsx). null: gerade kein Bild */
+  picture(width = 72): { w: number; h: number; data: Uint8ClampedArray } | null {
+    if (this.lost || this.moving) return null;
+    const canvas = this.renderer.domElement;
+    if (canvas.width < 2 || canvas.height < 2) return null;
+    const h = Math.max(8, Math.min(160, Math.round((width * canvas.height) / canvas.width)));
+    const small = document.createElement('canvas');
+    small.width = width;
+    small.height = h;
+    const ctx = small.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    // Seiten liegen darüber: Tageszeit oder Wetter können sich seit dem letzten Bild geändert haben
+    if (!this.active) this.frame(0);
+    // ohne Figur, sonst steht ihr Schatten als grauer Fleck im Licht. Zeichnen und kopieren im selben Takt.
+    const { mesh } = this.character;
+    const seen = [mesh.visible, this.shadow.visible];
+    mesh.visible = this.shadow.visible = false;
+    this.stage.render(this.rig.cam);
+    [mesh.visible, this.shadow.visible] = seen;
+    ctx.drawImage(canvas, 0, 0, width, h);
+    return { w: width, h, data: ctx.getImageData(0, 0, width, h).data };
   }
 
   private attractSim() {

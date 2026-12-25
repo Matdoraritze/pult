@@ -16,7 +16,8 @@ import { flush, useStore } from '../../vocab/store';
 import type { VocabList } from '../../vocab/types';
 import { CHARACTERS } from '../../game/characters';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
-import { IconChart, IconChest, IconChevron, IconCube, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
+import { useGlassDepth } from '../design/Kulisse';
+import { IconCards, IconChart, IconChest, IconChevron, IconCube, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
 import { Sheet, num, plural } from '../kit';
 import { Runway, Steps } from '../parts/Ladebild';
 import { LevelRing } from '../parts/Level';
@@ -42,6 +43,7 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
   const card = useRef<HTMLDivElement>(null);
   useStageSlot(props.engine, card, bar);
   const profile = useStore((s) => s.profile);
+  useGlassDepth(props.engine, props.engineState === 'ready', card, `${profile.choice.world} ${profile.settings.daytime} ${profile.settings.season}`);
   const listen = useStore((st) => st.profile.settings.listen);
   const damaged = useStore((st) => st.damaged.length > 0);
   const content = useContent();
@@ -191,6 +193,15 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
             <StartButton loading={loading} disabled={failed} />
           )}
 
+          <nav class="home-kacheln" aria-label="Ohne Spiel lernen">
+            <button class="kachel" onClick={() => go({ name: 'cards' })}>
+              <IconCards />
+              <span>
+                <b>Lernkarten</b>
+                <small>Umdrehen und merken</small>
+              </span>
+            </button>
+          </nav>
           <nav class="home-nav five" aria-label="Bereiche">
             <button onClick={() => go({ name: 'characters' })} aria-label={canUnlock ? 'Figuren – neue Figur verfügbar' : 'Figuren'}>
               <IconPerson />
@@ -209,9 +220,9 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
               Reise
               {trip && <small class="nav-count">{Math.floor((trip.done / trip.total) * 100)} %</small>}
             </button>
-            <button onClick={() => go({ name: 'trophies' })} aria-label={`Erfolge – ${trophies} von ${ACHIEVEMENTS.length}`}>
+            <button onClick={() => go({ name: 'trophies' })} aria-label={`Trophäen – ${trophies} von ${ACHIEVEMENTS.length}`}>
               <IconTrophy />
-              Erfolge
+              Trophäen
               <small class="nav-count">
                 {trophies}/{ACHIEVEMENTS.length}
               </small>

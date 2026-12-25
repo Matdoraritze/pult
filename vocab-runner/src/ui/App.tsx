@@ -5,14 +5,20 @@ import type { QualityName } from '../game/view/quality';
 import { speaker } from '../vocab/speech';
 import { prepareVoice, setVoiceOut, usesBuiltin } from '../vocab/vorlesen';
 import { getState, useStore, openWorlds } from '../vocab/store';
-import { useFeel } from './bewegung';
+import { isCalm, useCalm, useFeel } from './bewegung';
+import { useGlass, useSheen } from './design/glanz';
+import { Kulisse } from './design/Kulisse';
+import { usePassage } from './design/passage';
 import { ToastHost } from './kit';
 import { href, useRoute } from './router';
+import { UnlockHost } from './parts/Freischaltung';
 import { bootDone } from './parts/Ladebild';
 import { TravelRoute } from './parts/Reise';
 import { IceCube, useBigCube } from './parts/Wuerfel';
 import { Adventure } from './screens/Adventure';
+import { Cards } from './screens/Cards';
 import { Characters } from './screens/Characters';
+import { DeckPage } from './screens/DeckPage';
 import { DuelScreen } from './screens/DuelScreen';
 import { Ghosts } from './screens/Ghosts';
 import { Home, type EngineState } from './screens/Home';
@@ -25,6 +31,7 @@ import { Lists } from './screens/Lists';
 import { Play } from './screens/Play';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
+import { Study } from './screens/Study';
 import { Treasures } from './screens/Treasures';
 import { Trophies } from './screens/Trophies';
 import { Upload } from './screens/Upload';
@@ -43,7 +50,7 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const character = useStore((s) => s.profile.character);
   const world = useStore((s) => s.profile.choice.world);
-  const { sound, volume, music, graphics, daytime, season, listen, builtin } = useStore((s) => s.profile.settings);
+  const { sound, volume, music, graphics, daytime, season, listen, builtin, glass } = useStore((s) => s.profile.settings);
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
@@ -106,6 +113,9 @@ export function App() {
   useEffect(() => engine?.setSeason(season), [engine, season]);
   useEffect(() => engine?.sfx.setSpeech(listen), [engine, listen]);
   useFeel(engine);
+  useSheen(useCalm());
+  useGlass(glass, quality);
+  usePassage(`${ready} ${href(route)}`, isCalm);
   // iPhone und iPad lassen die Sprachausgabe erst nach einer Berührung zu – als solche gilt das Loslassen, nicht pointerup
   useEffect(() => {
     if (!listen) return;
@@ -151,6 +161,7 @@ export function App() {
   return (
     <>
       <div class="stage" ref={stage} hidden={!onStage} />
+      <Kulisse engine={engine} on={!onStage} ready={engineState === 'ready'} stamp={`${world} ${daytime} ${season}`} />
       {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} />}
       {ready && route.name === 'play' && <Play key={href(route)} what={route.what ?? { kind: 'mode' }} engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} />}
       {ready && route.name === 'learn' && <Learn subject={route.subject} engineState={engineState} />}
@@ -169,7 +180,12 @@ export function App() {
       {ready && route.name === 'settings' && <Settings engine={engine} quality={quality} />}
       {ready && route.name === 'characters' && <Characters key={route.tab ?? 'figures'} engine={engine} tab={route.tab} />}
       {ready && route.name === 'trophies' && <Trophies />}
+      {ready && route.name === 'cards' && <Cards />}
+      {ready && route.name === 'deck' && <DeckPage key={route.id} id={route.id} />}
+      {ready && route.name === 'study' && <Study key={route.id} id={route.id} />}
       {ready && <IceCube engine={engine} place={route.name === 'play' ? 'spiel' : route.name === 'home' || route.name === 'characters' ? 'buehne' : 'seite'} />}
+      {/* im Raum selbst enthüllt sich eine neue Trophäe an ihrem Platz */}
+      <UnlockHost quiet={route.name === 'play' || route.name === 'trophies'} />
       <ToastHost />
     </>
   );

@@ -6,7 +6,7 @@ import type { Engine } from '../../game/engine';
 import type { QualityName } from '../../game/view/quality';
 import { lang } from '../../vocab/languages';
 import { activeList, backupBeforeUpdate, damagedData, dismissDamage, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
-import type { Direction, Graphics, MotionChoice, Settings as Values, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
+import type { Direction, GlassChoice, Graphics, MotionChoice, Settings as Values, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
 import { useCalm } from '../bewegung';
 import { IconClock, IconDownload, IconInfo, IconSound, IconSoundLow, IconUpload } from '../icons';
 import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
@@ -187,6 +187,23 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
           ? `Auto richtet sich nach deinem Gerät, gerade: ${GRAPHICS_NAME[quality]}. Wird es zu langsam, schaltet das Spiel von selbst zurück.`
           : 'Niedrig spart Akku und läuft auf älteren Geräten flüssiger. Hoch zeigt weiche Schatten, Reliefs und Sonnenstrahlen.'}
       </p>
+
+      <div class="group section-gap-sm">
+        <div class="row row-stack">
+          <span class="row-title">Glasflächen</span>
+          <Segmented<GlassChoice>
+            label="Glasflächen"
+            value={settings.glass}
+            onChange={(v) => updateSettings({ glass: v })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'full', label: 'Klar' },
+              { value: 'light', label: 'Dicht' },
+            ]}
+          />
+        </div>
+      </div>
+      <p class="section-note">Klares Glas zeigt die Spielwelt unscharf durch Karten und Leisten. Dichtes Glas spart Rechenzeit und hebt Texte stärker ab. „Auto“ nimmt es auf schwächeren Geräten und wenn du Transparenz am Gerät reduziert hast.</p>
 
       <MotionSettings settings={settings} />
 

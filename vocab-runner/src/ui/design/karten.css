@@ -1,0 +1,1105 @@
+/* Lernkarten: Übersicht, Stapelseite und der Tisch mit der Karte zum Umdrehen. */
+
+:root {
+  --sicher: #1f9d63;
+  --unsicher: #f0a30a;
+  --wiederholen: #e5484d;
+  --sicher-ink: #14693f;
+  --unsicher-ink: #7d5200;
+  --wiederholen-ink: #b3232b;
+  --papier: #fdfdfb;
+  --papier-rand: rgba(40, 46, 66, 0.1);
+  --papier-hinten: #f1f8f6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sicher: #3ecb87;
+    --unsicher: #ffc04a;
+    --wiederholen: #ff7a7a;
+    --sicher-ink: #7be3b0;
+    --unsicher-ink: #ffd27a;
+    --wiederholen-ink: #ffa09c;
+    --papier: #333847;
+    --papier-rand: rgba(255, 255, 255, 0.14);
+    --papier-hinten: #243f46;
+  }
+}
+
+/* ---------------------------------------------------------------- Startseite: Lernkarten und Mindmaps */
+
+.home-kacheln {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.kachel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 9px 12px;
+  border-radius: 20px;
+  background-color: var(--glas-innen);
+  box-shadow: var(--schliff), var(--saum);
+  text-align: left;
+  color: var(--text);
+  transition: transform var(--kurz) var(--ease), background-color var(--kurz);
+}
+
+.kachel:active {
+  transform: scale(0.97);
+}
+
+.kachel > svg {
+  flex: none;
+  width: 27px;
+  height: 27px;
+  color: var(--petrol-ink);
+}
+
+.kachel span {
+  display: grid;
+  min-width: 0;
+}
+
+.kachel b {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.kachel small {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 330px) {
+  .home-card .kachel {
+    gap: 8px;
+    padding: 8px 9px;
+  }
+
+  .home-card .kachel > svg {
+    width: 23px;
+    height: 23px;
+  }
+
+  .home-card .kachel b {
+    font-size: 13.5px;
+  }
+}
+
+@media (max-height: 660px) {
+  .home-kacheln {
+    margin-top: 8px;
+  }
+
+  .kachel {
+    min-height: 46px;
+    padding-block: 6px;
+  }
+
+  .kachel small {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- Stand: drei Farben, überall gleich */
+
+.stand-balken {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg-fill-strong);
+}
+
+.stand-balken i {
+  flex: none;
+  min-width: 0;
+  transition: width var(--lang) var(--ease);
+}
+
+.stand-balken .sicher {
+  background: var(--sicher);
+}
+
+.stand-balken .unsicher {
+  background: var(--unsicher);
+}
+
+.stand-balken .wiederholen {
+  background: var(--wiederholen);
+}
+
+.stand-marke {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: var(--bg-fill);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.stand-marke.sicher {
+  background: color-mix(in srgb, var(--sicher) 16%, transparent);
+  color: var(--sicher-ink);
+}
+
+.stand-marke.unsicher {
+  background: color-mix(in srgb, var(--unsicher) 20%, transparent);
+  color: var(--unsicher-ink);
+}
+
+.stand-marke.wiederholen {
+  background: color-mix(in srgb, var(--wiederholen) 15%, transparent);
+  color: var(--wiederholen-ink);
+}
+
+/* ---------------------------------------------------------------- Übersicht */
+
+.weiter-karte {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 18px 0 22px;
+  padding: 16px;
+  border-radius: var(--r-l);
+  background: var(--glas-stark);
+  box-shadow: var(--schliff), var(--saum), var(--shadow);
+  text-align: left;
+  color: var(--text);
+  transition: transform var(--kurz) var(--ease);
+}
+
+.weiter-karte:active {
+  transform: scale(0.985);
+}
+
+.weiter-karte .row-main {
+  display: grid;
+  gap: 4px;
+}
+
+.weiter-karte b {
+  overflow: hidden;
+  font-family: var(--font-titel);
+  font-size: 20px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weiter-karte small {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.karten-filter {
+  margin-top: 14px;
+}
+
+.stapel-raster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+}
+
+.stapel {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 14px 16px 14px 14px;
+  border-radius: 24px;
+  background-color: var(--bg-elev);
+  box-shadow: var(--schliff), var(--saum);
+  text-align: left;
+  color: var(--text);
+  transition: transform var(--kurz) var(--ease);
+}
+
+.stapel:active {
+  transform: scale(0.98);
+}
+
+/* Drei Karten, die beim Überfahren ein Stück auffächern */
+.stapel-karten {
+  position: relative;
+  flex: none;
+  width: 62px;
+  height: 78px;
+}
+
+.stapel-karten i {
+  position: absolute;
+  inset: 0 6px 0 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 5px;
+  border-radius: 12px;
+  background: var(--papier);
+  box-shadow: 0 0 0 0.5px var(--papier-rand), 0 3px 8px -3px rgba(20, 24, 40, 0.28);
+  font-style: normal;
+  transform-origin: 50% 110%;
+  transition: transform var(--mittel) var(--kommt);
+}
+
+.stapel-karten i:nth-child(1) {
+  transform: translate(7px, 1px) rotate(7deg);
+  opacity: 0.75;
+}
+
+.stapel-karten i:nth-child(2) {
+  transform: translate(3.5px, 0) rotate(3.5deg);
+  opacity: 0.9;
+}
+
+.stapel-karten b {
+  font-family: var(--font-titel);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .stapel:hover .stapel-karten i:nth-child(1) {
+    transform: translate(11px, 0) rotate(13deg);
+  }
+
+  .stapel:hover .stapel-karten i:nth-child(2) {
+    transform: translate(5px, -1px) rotate(5deg);
+  }
+
+  .stapel:hover .stapel-karten i:nth-child(3) {
+    transform: translate(-1px, -2px) rotate(-3deg);
+  }
+}
+
+.stapel-text {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stapel-text .stand-balken {
+  margin: 3px 0 1px;
+}
+
+.stapel-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 640;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.stapel-sub {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- Stapelseite */
+
+.stapel-kopf {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 18px;
+  font-size: 16px;
+}
+
+.stapel-kopf > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.stapel-kopf small {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.stand-karte {
+  padding: 16px;
+  border-radius: var(--r-l);
+  background: var(--bg-elev);
+  box-shadow: var(--schliff), var(--saum);
+}
+
+.stand-karte .stand-balken {
+  height: 10px;
+}
+
+.stand-zahlen {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 10px -6px -6px;
+}
+
+.stand-zahlen button {
+  display: grid;
+  justify-items: center;
+  min-height: 56px;
+  padding: 6px 2px;
+  border-radius: 14px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.stand-zahlen button:disabled {
+  opacity: 0.45;
+}
+
+.stand-zahlen button[aria-pressed='true'] {
+  background: var(--glas-stark);
+  box-shadow: var(--schliff), var(--saum);
+  color: var(--text);
+}
+
+.stand-zahlen b {
+  font-family: var(--font-titel);
+  font-size: 22px;
+  font-weight: 680;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.stand-zahlen .sicher b {
+  color: var(--sicher-ink);
+}
+
+.stand-zahlen .unsicher b {
+  color: var(--unsicher-ink);
+}
+
+.stand-zahlen .wiederholen b {
+  color: var(--wiederholen-ink);
+}
+
+.abschnitt-kopf {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.abschnitt-kopf .chip-btn {
+  margin-bottom: 8px;
+}
+
+.row-symbol {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--text-3);
+}
+
+.karten-zeile .row-title {
+  white-space: pre-line;
+}
+
+.karte-klein {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.karten-formular .field.kurz {
+  min-height: 62px;
+  resize: vertical;
+  line-height: 1.35;
+}
+
+.karten-formular .label:not(:first-child) {
+  margin-top: 14px;
+}
+
+.karten-bild {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.karten-bild img {
+  max-width: 120px;
+  max-height: 90px;
+  border-radius: 12px;
+}
+
+.karten-bild-knopf {
+  position: relative;
+  margin-top: 10px;
+}
+
+.karten-bild-knopf:focus-within {
+  outline: 3px solid var(--fokus);
+  outline-offset: 2px;
+}
+
+.form-error {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--red-ink);
+}
+
+/* ---------------------------------------------------------------- Kleine Knöpfe mit Symbol */
+
+.chip-btn:has(svg) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px 0 11px;
+  font-size: 14px;
+}
+
+.chip-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------------------------------------------------------------- Der Tisch */
+
+.lernseite .lern-stand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 560px;
+  margin: 2px auto 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.lern-stand .stand-balken {
+  flex: 1;
+}
+
+.tisch {
+  --hoehe: clamp(208px, calc(100dvh - var(--safe-t) - var(--safe-b) - 322px), 500px);
+  position: relative;
+  width: min(100%, 560px);
+  height: var(--hoehe);
+  margin: 20px auto 44px;
+  perspective: 1500px;
+  perspective-origin: 50% 40%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.karte-griff {
+  --kx: 0;
+  --ky: 0;
+  --zug: 0px;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  touch-action: pan-y;
+  transform: translateX(var(--zug)) rotate(calc(var(--zug) / 18px * 1deg)) rotateX(calc(var(--ky) * -4deg)) rotateY(calc(var(--kx) * 5deg));
+  transform-style: preserve-3d;
+  transition: transform var(--mittel) var(--kommt);
+}
+
+/* Browser ohne Division zweier Längen: ohne Schräglage */
+@supports not (transform: rotate(calc(10px / 18px * 1deg))) {
+  .karte-griff {
+    transform: translateX(var(--zug)) rotateX(calc(var(--ky) * -4deg)) rotateY(calc(var(--kx) * 5deg));
+  }
+}
+
+.karte-griff.gezogen {
+  transition: none;
+}
+
+.karte-griff.neu {
+  animation: karte-kommt 0.34s var(--kommt);
+}
+
+@keyframes karte-kommt {
+  from {
+    transform: translateY(13px) scale(0.955);
+  }
+}
+
+.karte {
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  transition: transform 0.58s cubic-bezier(0.3, 0.72, 0.22, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.karte.um {
+  transform: rotateY(180deg);
+}
+
+.karte:focus-visible {
+  outline: 3px solid var(--fokus);
+  outline-offset: 5px;
+}
+
+.seite {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 20px 22px;
+  border-radius: 30px;
+  background: linear-gradient(158deg, color-mix(in srgb, var(--papier) 100%, #fff 0%), color-mix(in srgb, var(--papier) 94%, #8a93ad));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 0 0 1px var(--papier-rand);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.hinten {
+  background: linear-gradient(158deg, var(--papier-hinten), color-mix(in srgb, var(--papier-hinten) 90%, var(--petrol)));
+  transform: rotateY(180deg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .seite {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px var(--papier-rand);
+  }
+}
+
+.seite-kopf {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.hinten .seite-kopf {
+  color: var(--petrol-ink);
+}
+
+.seite-mitte {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
+  container-type: inline-size;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  text-align: center;
+}
+
+/* mittig, aber bei langem Text von oben an lesbar */
+.seite-mitte::before,
+.seite-mitte::after {
+  content: '';
+  flex: 1 0 0;
+}
+
+.seite-mitte > * {
+  flex: none;
+  max-width: 100%;
+}
+
+.seite-text {
+  margin: 0;
+  font-family: var(--font-titel);
+  /* 0,6 em je Zeichen: Das längste Wort passt in eine Zeile, solange es dabei lesbar bleibt */
+  font-size: max(17px, min(var(--groesse, 28px), 100cqw / (var(--wort, 8) * 0.6)));
+  font-weight: 660;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  white-space: pre-line;
+}
+
+.seite-notiz {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+.seite-mitte img {
+  max-height: 62%;
+  min-height: 80px;
+  border-radius: 16px;
+  object-fit: contain;
+}
+
+/* Lichtstreifen, der beim Umdrehen über die Karte zieht und dem Zeiger folgt */
+.seite-glanz {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.seite-glanz i {
+  position: absolute;
+  inset: -40% -60%;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.55) 50%, transparent 58%);
+  opacity: 0.5;
+  transform: translateX(calc(-46% + var(--kx) * 12%));
+  transition: transform 0.62s cubic-bezier(0.3, 0.72, 0.22, 1);
+}
+
+.karte.um .seite-glanz i {
+  transform: translateX(calc(46% + var(--kx) * 12%));
+}
+
+@media (prefers-color-scheme: dark) {
+  .seite-glanz i {
+    opacity: 0.14;
+  }
+}
+
+.karte-schatten {
+  position: absolute;
+  inset: 30% 4% -30px;
+  border-radius: 44px;
+  background: rgba(20, 26, 48, 0.34);
+  filter: blur(22px);
+}
+
+.karte-darunter {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--papier) 93%, #6c7690);
+  box-shadow: inset 0 0 0 1px var(--papier-rand), 0 6px 14px -8px rgba(20, 24, 40, 0.3);
+  transform: translateY(12px) scale(0.955);
+  transform-origin: 50% 100%;
+}
+
+.karte-darunter.zwei {
+  background: color-mix(in srgb, var(--papier) 86%, #6c7690);
+  transform: translateY(23px) scale(0.91);
+}
+
+/* Marken beim Ziehen */
+.zug-marke {
+  position: absolute;
+  top: 20px;
+  z-index: 3;
+  padding: 7px 15px;
+  border-radius: 14px;
+  font-family: var(--font-titel);
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateZ(2px);
+}
+
+.zug-marke.wiederholen {
+  right: 20px;
+  background: #cf3037;
+  opacity: var(--links, 0);
+}
+
+.zug-marke.sicher {
+  left: 20px;
+  background: #17794b;
+  opacity: var(--rechts, 0);
+}
+
+/* Weggelegte Karten: Abbild gleitet hinaus, je nach Einschätzung nach links, unten oder rechts */
+.karte-griff.geht {
+  z-index: 3;
+  pointer-events: none;
+  animation: karte-geht 0.38s cubic-bezier(0.4, 0.1, 0.7, 0.6) forwards;
+}
+
+.karte-griff.geht .karte {
+  transition: none;
+}
+
+.geht.sicher {
+  --hin: 130%;
+  --kipp: 14deg;
+}
+
+.geht.wiederholen {
+  --hin: -130%;
+  --kipp: -14deg;
+}
+
+.geht.unsicher {
+  --hin: 0%;
+  --runter: 60%;
+  --kipp: 0deg;
+}
+
+@keyframes karte-geht {
+  70% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(var(--hin), var(--runter, 6%)) rotate(var(--kipp));
+  }
+}
+
+/* Schwächeres Gerät: Umdrehen ja, Beiwerk nein */
+.tisch.einfach .seite-glanz,
+.tisch.einfach .karte-darunter.zwei {
+  display: none;
+}
+
+.tisch.einfach .karte-schatten {
+  background: radial-gradient(closest-side, rgba(20, 26, 48, 0.4), transparent);
+  filter: none;
+}
+
+/* Weniger Bewegung: überblenden statt drehen */
+.tisch.ruhig .karte-griff,
+.tisch.ruhig .karte,
+.tisch.ruhig .hinten {
+  animation: none;
+  transform: none;
+  transition: none;
+}
+
+.tisch.ruhig .karte-griff.gezogen {
+  transform: translateX(var(--zug));
+}
+
+.tisch.ruhig .seite {
+  transition: opacity 0.16s linear;
+}
+
+.tisch.ruhig .karte:not(.um) .hinten,
+.tisch.ruhig .karte.um .vorn {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tisch.ruhig .seite-glanz {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- Knöpfe unter der Karte */
+
+.lern-werkzeug {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  max-width: 560px;
+  margin: 0 auto 14px;
+}
+
+.lern-werkzeug .chip-btn:disabled {
+  opacity: 0.4;
+}
+
+.lern-knoepfe {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.lern-knoepfe.offen {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.urteil {
+  position: relative;
+  min-width: 0;
+  min-height: 58px;
+  padding: 0 4px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--farbe) 17%, var(--glas-stark));
+  box-shadow: var(--schliff), inset 0 0 0 1px color-mix(in srgb, var(--farbe) 34%, transparent);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--farbe-ink);
+  transition: transform var(--kurz) var(--ease);
+}
+
+.urteil:active {
+  transform: scale(0.96);
+}
+
+.urteil.sicher {
+  --farbe: var(--sicher);
+  --farbe-ink: var(--sicher-ink);
+}
+
+.urteil.unsicher {
+  --farbe: var(--unsicher);
+  --farbe-ink: var(--unsicher-ink);
+}
+
+.urteil.wiederholen {
+  --farbe: var(--wiederholen);
+  --farbe-ink: var(--wiederholen-ink);
+}
+
+.urteil kbd {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .urteil:hover {
+    background: color-mix(in srgb, var(--farbe) 26%, var(--glas-stark));
+  }
+
+  .urteil kbd {
+    display: inline;
+    margin-left: 7px;
+    font: inherit;
+    font-size: 13px;
+    opacity: 0.6;
+  }
+}
+
+@media (max-width: 350px) {
+  .urteil {
+    font-size: 13.5px;
+    letter-spacing: -0.03em;
+  }
+}
+
+/* Handy quer: Karte links, Knöpfe rechts daneben */
+@media (max-height: 480px) and (min-aspect-ratio: 5/4) {
+  .lernraum {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 190px;
+    column-gap: 24px;
+    align-content: start;
+  }
+
+  .lernseite .lern-stand {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: none;
+  }
+
+  .lernseite .tisch {
+    --hoehe: max(170px, calc(100dvh - var(--safe-b) - 134px));
+    grid-row: 2 / span 2;
+    margin: 12px auto 24px;
+  }
+
+  .lernseite .lern-werkzeug {
+    align-self: end;
+    justify-self: center;
+    margin: 12px 0;
+  }
+
+  .lernseite .chip-btn {
+    padding: 0 10px;
+  }
+
+  .lernseite .lern-knoepfe,
+  .lernseite .lern-knoepfe.offen {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .lernseite .lern-knoepfe {
+    align-self: start;
+  }
+
+  .lernseite .urteil {
+    min-height: 46px;
+  }
+}
+
+/* ---------------------------------------------------------------- Trophäe außerhalb einer Runde */
+
+.freischaltung {
+  position: fixed;
+  top: calc(var(--safe-t) + 58px);
+  left: 12px;
+  right: 12px;
+  z-index: 58;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 440px;
+  margin: 0 auto;
+  border-radius: 26px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 12%, transparent), transparent 60%), var(--glas-blatt-dicht);
+  box-shadow: var(--schliff), var(--saum), var(--shadow-lg);
+  animation: freischaltung 5.2s var(--ease) both;
+}
+
+@keyframes freischaltung {
+  0% {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.94);
+  }
+
+  8%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.98);
+  }
+}
+
+.freischaltung-text {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 4px 10px 12px;
+  text-align: left;
+  color: var(--text);
+}
+
+.freischaltung .row-main {
+  display: grid;
+  gap: 1px;
+}
+
+.freischaltung small {
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: var(--text-2);
+}
+
+.freischaltung b {
+  font-family: var(--font-titel);
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+}
+
+.freischaltung-zu {
+  align-self: stretch;
+  padding: 0 16px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+/* ---------------------------------------------------------------- Durchgang geschafft */
+
+.lern-ende {
+  max-width: 560px;
+  margin: 8px auto 0;
+  text-align: center;
+}
+
+.lern-ende-zeichen {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sicher) 18%, var(--glas-stark));
+  box-shadow: var(--schliff), var(--saum);
+  color: var(--sicher-ink);
+  animation: zeichen-da 0.5s var(--feder);
+}
+
+.lern-ende-zeichen svg {
+  width: 36px;
+  height: 36px;
+}
+
+@keyframes zeichen-da {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-14deg);
+  }
+}
+
+.lern-zahlen {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 20px 0 16px;
+}
+
+.lern-zahlen div {
+  padding: 12px 4px;
+  border-radius: 20px;
+  background: var(--bg-elev);
+  box-shadow: var(--schliff), var(--saum);
+}
+
+.lern-zahlen dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.lern-zahlen dd {
+  margin: 0;
+  font-family: var(--font-titel);
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lern-zahlen .sicher dd {
+  color: var(--sicher-ink);
+}
+
+.lern-zahlen .unsicher dd {
+  color: var(--unsicher-ink);
+}
+
+.lern-zahlen .wiederholen dd {
+  color: var(--wiederholen-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stapel-karten i,
+  .stand-balken i {
+    transition: none;
+  }
+
+  .lern-ende-zeichen {
+    animation: none;
+  }
+
+  .freischaltung {
+    animation: none;
+  }
+}

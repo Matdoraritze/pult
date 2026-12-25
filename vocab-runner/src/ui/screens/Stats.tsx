@@ -12,6 +12,7 @@ import { setPractice } from '../../modi/plan';
 import { TIME_CHOICES, mode as modeDef } from '../../modi/modi';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
 import { isMastered } from '../../vocab/srs';
+import { resetOwnStats } from '../../karten/karten';
 import { getState, resetStats, useStore } from '../../vocab/store';
 import { answerKey } from '../../vocab/text';
 import { IconChevron, IconTrophy } from '../icons';
@@ -484,7 +485,10 @@ export function Stats() {
         text="Rekorde, Bestenliste, Zähler, Prüfungen, Fehlerliste und der Lernstand aller Themen und Vokabeln werden gelöscht. Level, Münzen, Figuren, Welten, Schätze, Erfolge und deine Inhalte bleiben."
         confirm="Zurücksetzen"
         danger
-        onConfirm={resetStats}
+        onConfirm={() => {
+          resetStats();
+          resetOwnStats();
+        }}
         onClose={() => setConfirm(false)}
       />
     </Screen>

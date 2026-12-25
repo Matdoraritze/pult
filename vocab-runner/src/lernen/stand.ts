@@ -43,6 +43,8 @@ export interface DayStats {
   wrong: number;
   xp: number;
   runs: number;
+  /** eingeschätzte Lernkarten (ältere Tage: fehlt) */
+  cards?: number;
 }
 
 export const MAX_DAYS = 120;
@@ -56,8 +58,8 @@ export function dayKey(at: number): string {
 export function addToDay(days: readonly DayStats[], at: number, add: Partial<Omit<DayStats, 'day'>>): DayStats[] {
   const day = dayKey(at);
   const last = days[days.length - 1];
-  const cur = last?.day === day ? last : { day, correct: 0, wrong: 0, xp: 0, runs: 0 };
-  const next = { day, correct: cur.correct + (add.correct ?? 0), wrong: cur.wrong + (add.wrong ?? 0), xp: cur.xp + (add.xp ?? 0), runs: cur.runs + (add.runs ?? 0) };
+  const cur: DayStats = last?.day === day ? last : { day, correct: 0, wrong: 0, xp: 0, runs: 0 };
+  const next = { day, correct: cur.correct + (add.correct ?? 0), wrong: cur.wrong + (add.wrong ?? 0), xp: cur.xp + (add.xp ?? 0), runs: cur.runs + (add.runs ?? 0), ...(cur.cards || add.cards ? { cards: Math.max(0, (cur.cards ?? 0) + (add.cards ?? 0)) } : {}) };
   return [...(cur === last ? days.slice(0, -1) : days), next].slice(-MAX_DAYS);
 }
 
@@ -96,11 +98,18 @@ export function spans(days: readonly DayStats[], now: number, unit: 'day' | 'wee
   return out;
 }
 
-/** Lerntage: Tage mit mindestens einer Antwort. Es zählt jeder Tag, nicht die Folge – eine Pause kostet nichts. */
-export const learnDays = (days: readonly DayStats[]) => days.filter((d) => d.correct + d.wrong > 0).length;
+/** So viele Lernkarten machen aus einem Tag ohne Runde einen Lerntag */
+export const CARDS_PER_DAY = 5;
+const learned = (d: DayStats) => d.correct + d.wrong > 0 || (d.cards ?? 0) >= CARDS_PER_DAY;
+
+/** Lerntage: Tage mit mindestens einer Antwort oder ein paar Lernkarten. Es zählt jeder Tag, nicht die Folge – eine Pause kostet nichts. */
+export const learnDays = (days: readonly DayStats[]) => days.filter(learned).length;
 
 /** Welche der letzten sieben Tage Lerntage waren (heute zuletzt) */
-export const lastWeek = (days: readonly DayStats[], now: number) => spans(days, now, 'day', 7).map((d) => d.correct + d.wrong > 0);
+export const lastWeek = (days: readonly DayStats[], now: number) => {
+  const by = new Set(days.filter(learned).map((d) => d.day));
+  return spans(days, now, 'day', 7).map((d) => by.has(dayKey(d.from)));
+};
 
 export function updateTopic(prev: TopicStats | undefined, correct: boolean, level: Level, now: number): TopicStats {
   const p = prev ?? { seen: 0, correct: 0, skill: 0.4, recent: '', last: 0 };

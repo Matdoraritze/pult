@@ -9,6 +9,7 @@ import { ACHIEVEMENTS, achievementById, fraction, newlyReached, progressOf, type
 import { memoryKv, type KV } from '../../src/vocab/kv';
 import {
   addEntries,
+  addExam,
   buyCharacter,
   chooseTrail,
   createList,
@@ -24,6 +25,8 @@ import {
   importBackup,
   initStore,
   isUntouched,
+  noteCards,
+  noteMap,
   recordAnswer,
   resetStats,
   restoreEntries,
@@ -118,7 +121,7 @@ describe('Speicher', () => {
     expect(finishRun(run(120, 7)).newHighscore).toBe(true);
     expect(finishRun(run(80, 3)).newHighscore).toBe(false);
     const p = getState().profile;
-    expect([p.highscore, p.coins, p.gamesPlayed]).toEqual([120, 10, 2]);
+    expect([p.highscore, p.coins, p.gamesPlayed]).toEqual([120, 10 + achievementById('games-1')!.reward, 2]);
   });
 
   it('Sicherung exportieren und in einen leeren Browser importieren', async () => {
@@ -208,7 +211,7 @@ describe('Spielstände aus Version 1', () => {
     const p = profile();
     for (const k of ['highscore', 'coins', 'coinsCollected', 'gamesPlayed', 'correct', 'wrong', 'bestStreak', 'totalDistance', 'onboarded'] as const) expect(p[k], k).toEqual(V1[k]);
     // Einstellungen bleiben, wie sie waren; was es damals noch nicht gab, hat den Standardwert
-    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto', think: 7, listen: false, onlineVoices: false, builtin: true, voices: {}, daytime: 'auto', season: 'auto', motion: 'auto', camera: true, dodge: true, effects: 'full' });
+    expect(p.settings).toEqual({ ...V1.settings, volume: 0.8, music: true, graphics: 'auto', think: 7, listen: false, onlineVoices: false, builtin: true, voices: {}, daytime: 'auto', season: 'auto', motion: 'auto', camera: true, dodge: true, effects: 'full', glass: 'auto' });
     expect(p.characters).toEqual([DEFAULT_CHARACTER]);
     expect(p.character).toBe(DEFAULT_CHARACTER);
     expect(p.achievements).toEqual({});
@@ -240,7 +243,7 @@ describe('Spielstände aus Version 1', () => {
     expect(p.highscores[1]).toEqual({ score: 5, distance: 0, correct: 0, at: 0, character: DEFAULT_CHARACTER });
     expect([p.combos, p.powerups]).toEqual([0, 0]);
     await open({ ...V1, settings: { questionInterval: 'oft', direction: 'quer', tempo: 'fast', sound: false, volume: 7, music: 'ja', graphics: 'ultra', fremd: 1 } });
-    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto', think: 7, listen: false, onlineVoices: false, builtin: true, voices: {}, daytime: 'auto', season: 'auto', motion: 'auto', camera: true, dodge: true, effects: 'full' });
+    expect(profile().settings).toEqual({ questionInterval: 10, direction: 'forward', tempo: 'fast', sound: false, volume: 1, music: true, haptics: true, graphics: 'auto', think: 7, listen: false, onlineVoices: false, builtin: true, voices: {}, daytime: 'auto', season: 'auto', motion: 'auto', camera: true, dodge: true, effects: 'full', glass: 'auto' });
     await open({ ...V1, settings: { listen: 'ja', onlineVoices: 1, voices: { en: 'daniel', fr: 4 }, daytime: 'mitternacht', builtin: 0, season: 'sommer', motion: 'wild', camera: 'an', dodge: 0, effects: 3 } });
     expect(profile().settings).toEqual({ ...DEFAULT_SETTINGS, voices: { en: 'daniel' } });
     await open({ ...V1, settings: null });
@@ -260,8 +263,8 @@ describe('Figuren', () => {
     expect(profile().characters).toEqual([DEFAULT_CHARACTER]);
     finishRun(run(50, ben.price + 30));
     expect(buyCharacter('ben')).toBe(true);
-    // Preis abgezogen, Belohnung für „Neuer Look“ gutgeschrieben
-    expect(profile().coins).toBe(30 + achievementById('character-1')!.reward);
+    // Preis abgezogen, Belohnungen für „Erster Lauf“ und „Neuer Look“ gutgeschrieben
+    expect(profile().coins).toBe(30 + achievementById('games-1')!.reward + achievementById('character-1')!.reward);
     expect(profile().character).toBe('ben');
     await reload();
     expect(profile().characters).toEqual([DEFAULT_CHARACTER, 'ben']);
@@ -370,7 +373,7 @@ describe('Erfolge', () => {
       xp: 999999, subjects: ['vokabeln', 'geschichte', 'mathe', 'chemie', 'bio', 'geo'], bossWins: 99, chests: 99, duels: 9, worlds: ['stadt', 'tempel'], modes: MODES.map((m) => m.id),
       treasures: Object.fromEntries(TREASURES.map((t) => [t.id, 1])), adventure: Object.fromEntries(STAGES.map((s) => [s.id, 3])), bests: { 'zeit.60': 12 },
       exams: [{ at: 1, subject: 'mathe', title: 'Alle Themen', total: 15, correct: 15, grade: 1, topics: [] }],
-      fixed: 99, hard: 99, focusRuns: 9,
+      fixed: 99, hard: 99, focusRuns: 9, cards: 999, maps: 3, records: 2,
       topics: Object.fromEntries(['a', 'b', 'c'].map((id) => [id, { seen: 99, correct: 90, skill: 1, recent: '1'.repeat(30), last: 1, days: 9, goal: 3 as const }])),
       days: Array.from({ length: 9 }, (_, i) => ({ day: dayKey(Date.now() - (8 - i) * 864e5), correct: 3, wrong: 1, xp: 30, runs: 1 })),
     };
@@ -394,18 +397,45 @@ describe('Erfolge', () => {
     expect(profile().coins).toBe(reward);
     expect(grantAchievements(during({ bestStreak: 4, powerups: 2 }))).toEqual([]);
     const s = finishRun({ ...run(400, 10), bestStreak: 4, powerups: 2, powerKinds: ['magnet'], combos: 1 });
-    expect(s.unlocked).toEqual([]);
-    expect(profile().coins).toBe(reward + 10);
+    expect(s.unlocked).toEqual(['games-1']);
+    const after = reward + achievementById('games-1')!.reward + 10;
+    expect(profile().coins).toBe(after);
     await reload();
-    expect(Object.keys(profile().achievements).sort()).toEqual(['power-1', 'streak-3']);
+    expect(Object.keys(profile().achievements).sort()).toEqual(['games-1', 'power-1', 'streak-3']);
     expect(profile().achievements['streak-3']).toBeGreaterThan(1.6e12); // Zeitpunkt
     expect(grantAchievements()).toEqual([]);
-    expect(profile().coins).toBe(reward + 10);
+    expect(profile().coins).toBe(after);
+  });
+
+  it('ein Rekord zählt erst, wenn ein eigener Wert übertroffen ist', () => {
+    expect(finishRun(run(100)).unlocked).not.toContain('record-1');
+    expect(finishRun(run(90)).unlocked).not.toContain('record-1');
+    expect(finishRun(run(130)).unlocked).toContain('record-1');
+    expect(finishRun(run(150)).unlocked).not.toContain('record-1');
+    expect(profile().records).toBe(2);
+  });
+
+  it('Lernen ohne Runner wird genauso belohnt: Karten, Mindmap und alle vier Wege', async () => {
+    noteCards(24);
+    expect(grantAchievements()).toEqual([]);
+    noteCards(1);
+    expect(grantAchievements().map((a) => a.id)).toEqual(['cards-25']);
+    noteMap();
+    noteMap();
+    expect(profile().maps).toBe(2);
+    expect(profile().achievements['map-1']).toBeGreaterThan(0);
+    finishRun(run(50));
+    expect(profile().achievements['ways-4']).toBeUndefined();
+    addExam({ at: 1, subject: 'mathe', title: 'Alle Themen', total: 15, correct: 9, grade: 3, topics: [] });
+    expect(grantAchievements().map((a) => a.id)).toEqual(expect.arrayContaining(['ways-4', 'exam-1']));
+    await reload();
+    expect(grantAchievements()).toEqual([]);
+    expect(profile()).toMatchObject({ cards: 25, maps: 2 });
   });
 
   it('am Rundenende: Zähler, Belohnungen und Zusammenfassung stimmen', async () => {
     const s = finishRun({ ...run(12000, 40), distance: 1500, bestStreak: 10, powerups: 4, powerKinds: ['magnet', 'shield', 'double', 'boost'], shieldSaves: 1, combos: 3, comboCoins: 40 });
-    expect([...s.unlocked!].sort()).toEqual(['distance-1000', 'power-1', 'power-all', 'score-10000', 'shield-1', 'streak-10', 'streak-3']);
+    expect([...s.unlocked!].sort()).toEqual(['distance-1000', 'games-1', 'power-1', 'power-all', 'score-10000', 'shield-1', 'streak-10', 'streak-3']);
     const rewards = s.unlocked!.reduce((n, id) => n + achievementById(id)!.reward, 0);
     await reload();
     const p = profile();
@@ -419,7 +449,8 @@ describe('Erfolge', () => {
     const list = getState().lists[0];
     const e = list.entries[0];
     for (let i = 0; i < 9; i++) recordAnswer({ listId: list.id, entryId: e.id, prompt: e.term, correctAnswer: e.translation, chosen: e.translation, correct: true, asked: 'term', at: i });
-    expect(grantAchievements()).toEqual([]);
+    // acht Antworten zu einem Thema: das erste Lernziel, aber noch keine zehn Richtigen
+    expect(grantAchievements().map((a) => a.id)).toEqual(['goal-1']);
     recordAnswer({ listId: list.id, entryId: e.id, prompt: e.term, correctAnswer: e.translation, chosen: e.translation, correct: true, asked: 'term', at: 10 });
     expect(grantAchievements().map((a) => a.id)).toEqual(['correct-10']);
   });

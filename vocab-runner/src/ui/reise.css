@@ -494,7 +494,7 @@
   box-shadow:
     inset 0 0 0 3px var(--bg-elev),
     inset 0 0 0 4px var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink);
   transform: rotate(-11deg);
   animation: stamp-in 0.5s cubic-bezier(0.3, 1.3, 0.5, 1) both;
 }

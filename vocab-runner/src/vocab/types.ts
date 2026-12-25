@@ -51,6 +51,7 @@ export type Daytime = 'auto' | 'morning' | 'day' | 'evening' | 'night';
 
 /** Bewegung der Oberfläche und der Kamera: wie am Gerät eingestellt oder immer reduziert */
 export type MotionChoice = 'auto' | 'less';
+export type GlassChoice = 'auto' | 'full' | 'light';
 
 /** Üblich sind sieben Sekunden; zwölf geben mehr Zeit zum Lesen. */
 export type ThinkTime = 0 | 7 | 12;
@@ -86,6 +87,8 @@ export interface Settings {
   dodge: boolean;
   /** Splitter, Funken und Staub: volle oder halbe Menge */
   effects: 'full' | 'less';
+  /** Glasflächen der Oberfläche: nach Gerät, immer mit Unschärfe oder dichter und ohne */
+  glass: GlassChoice;
 }
 
 /** Zuletzt gewähltes Fach, Thema und Spielmodus (Startseite). */
@@ -273,6 +276,12 @@ export interface Profile {
   fixed: number;
   hard: number;
   focusRuns: number;
+  /** eingeschätzte Lernkarten, angelegte Mindmaps, übertroffene eigene Rekorde */
+  cards: number;
+  maps: number;
+  records: number;
+  /** Wann der Trophäenraum zuletzt offen war: Neuere Trophäen werden dort enthüllt */
+  trophiesSeen: number;
   /** freigeschaltete Laufspuren und die gewählte */
   trails: TrailId[];
   trail: TrailId;
@@ -300,6 +309,7 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: true,
   dodge: true,
   effects: 'full',
+  glass: 'auto',
 };
 
 export const DEFAULT_CHOICE: Choice = { subject: 'vokabeln', topics: {}, materials: {}, level: 'auto', mode: 'lauf', world: 'stadt', seconds: 60, test: 'normal', testLevel: 'gemischt' };
@@ -345,6 +355,10 @@ export function defaultProfile(): Profile {
     fixed: 0,
     hard: 0,
     focusRuns: 0,
+    cards: 0,
+    maps: 0,
+    records: 0,
+    trophiesSeen: 0,
     trails: ['keine'],
     trail: 'keine',
     runs: [],

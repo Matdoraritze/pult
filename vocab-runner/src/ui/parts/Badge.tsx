@@ -305,6 +305,58 @@ const GLYPHS: Record<BadgeIcon, JSX.Element> = {
       <path d="M12 7.6h.01M7.2 12.4h.01M8.8 16.2h.01M15.2 14.4h.01M16.8 13.2h.01M16 16.4h.01" />
     </g>
   ),
+  // Laufschuh
+  shoe: (
+    <g {...S}>
+      <path d="M3.4 8.2 7 6.4c.6 2.2 1.9 3.6 4 4.2l6.4 2c1.9.6 3.2 1.7 3.2 3.4H4.4c-.9 0-1.4-.6-1.4-1.5l.4-6.3Z" />
+      <path d="M3 18.8h17.6M10.4 13l1.4-2M13.4 13.8l1.2-1.9" />
+    </g>
+  ),
+  podium: (
+    <g {...S}>
+      <path d="M9 20V9.4h6V20M3.4 20v-6.4H9M15 12h5.6v8M2.6 20h18.8" />
+      <path d="m12 2.8.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2.8-1.6Z" />
+    </g>
+  ),
+  cards: (
+    <g {...S}>
+      <rect x="4" y="7" width="11" height="13.4" rx="2.2" />
+      <path d="m9 4.6 8.4-1a2 2 0 0 1 2.2 1.7l1.2 9.6a2 2 0 0 1-1.7 2.2l-1.2.2" />
+      <path d="m7 14 1.8 1.8 3.2-3.6" />
+    </g>
+  ),
+  // Karteikasten
+  deck: (
+    <g {...S}>
+      <path d="M3.6 11h16.8l-1.2 9H4.8l-1.2-9Z" />
+      <path d="M5.6 11V7.6h12.8V11M7.6 7.6V4.4h8.8v3.2M10 15.4h4" />
+    </g>
+  ),
+  mindmap: (
+    <g {...S}>
+      <circle cx="12" cy="12" r="3.2" />
+      <circle cx="4.8" cy="6" r="1.9" />
+      <circle cx="19.2" cy="6" r="1.9" />
+      <circle cx="4.8" cy="18" r="1.9" />
+      <circle cx="19.2" cy="18" r="1.9" />
+      <path d="m9.6 9.9-3.3-2.7M14.4 9.9l3.3-2.7M9.6 14.1l-3.3 2.7M14.4 14.1l3.3 2.7" />
+    </g>
+  ),
+  // Wegweiser
+  paths: (
+    <g {...S}>
+      <path d="M12 21V3.2" />
+      <path d="M12 5h6l2 2.1-2 2.1h-6V5ZM12 11H6l-2 2.1 2 2.1h6V11Z" />
+      <path d="M8.8 21h6.4" />
+    </g>
+  ),
+  sprout: (
+    <g {...S}>
+      <path d="M12 20.4v-8.6" />
+      <path d="M12 13.4c-4.4.4-7-1.8-7.2-6.2 4.4-.4 7 1.8 7.2 6.2ZM12 11c0-4 2.2-6.4 6.8-6.6.2 4.6-2.2 7-6.8 6.6Z" />
+      <path d="M7.4 20.4h9.2" />
+    </g>
+  ),
 };
 
 export function Badge(props: { a: AchievementDef; locked?: boolean; size?: number; class?: string }) {

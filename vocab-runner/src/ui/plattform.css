@@ -281,10 +281,6 @@
   pointer-events: auto;
 }
 
-/* Die Seite selbst schiebt sich herein – die feste Leiste soll dabei nicht mitwandern */
-.screen.has-bar {
-  animation-name: fade-in;
-}
 
 /* ------------------------------------------------------------------ Lernen: Fächer und Themen */
 
@@ -374,7 +370,7 @@
 }
 
 .row-action {
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
   font-size: 16px;
 }
@@ -404,7 +400,7 @@
   flex: none;
   align-self: stretch;
   padding: 0 16px 0 12px;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 15px;
   font-weight: 600;
 }
@@ -1288,7 +1284,7 @@
 }
 
 .xp-plus {
-  color: var(--accent);
+  color: var(--accent-ink);
   white-space: nowrap;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -2424,7 +2420,7 @@
 
 .link {
   padding: 0;
-  color: var(--accent);
+  color: var(--accent-ink);
   font: inherit;
   font-weight: 600;
   text-align: left;

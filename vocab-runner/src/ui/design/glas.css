@@ -1,0 +1,846 @@
+/* Glas: das Material der Oberfläche. Wird als letztes Stylesheet geladen und legt sich über die Grundbausteine.
+
+   Drei Tiefen: Kulisse (Licht der Spielwelt) → Glasflächen (Karten, Leisten) → Blätter (Dialoge).
+   Echte Unschärfe gibt es nur dort, wo sich dahinter etwas bewegt: Startkarte, Leisten beim Scrollen, Blätter.
+   Alle anderen Flächen liegen vor einer schon weichen Kulisse und brauchen sie nicht – das spart jedes Bild Rechenzeit.
+   Ohne backdrop-filter, bei niedriger Grafikstufe oder „Transparenz reduzieren“ werden dieselben Flächen dichter. */
+
+/* ------------------------------------------------------------------ Kulisse */
+
+.kulisse {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 12% 0%, #fbe3d6 0, rgba(251, 227, 214, 0) 60%),
+    radial-gradient(110% 80% at 100% 18%, #d9e9ee 0, rgba(217, 233, 238, 0) 62%),
+    linear-gradient(180deg, #eff1f5 0, #e6e9ef 100%);
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(1.06);
+  transition: opacity var(--lang) var(--ease), transform 0.7s var(--kommt), visibility 0s var(--lang);
+  pointer-events: none;
+}
+
+.kulisse.on {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.3s var(--ease), transform 0.7s var(--kommt), visibility 0s;
+}
+
+.kulisse canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+
+.kulisse.filled canvas.front {
+  opacity: 1;
+}
+
+/* Ein Hauch Lichtgefälle, damit auch eine gleichmäßige Welt Tiefe bekommt */
+.kulisse > i {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(90% 60% at 18% -8%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(80% 50% at 90% 108%, rgba(255, 255, 255, 0.35) 0, rgba(255, 255, 255, 0) 70%);
+}
+
+@media (prefers-color-scheme: dark) {
+  .kulisse {
+    background:
+      radial-gradient(120% 80% at 12% 0%, #3a261d 0, rgba(58, 38, 29, 0) 60%),
+      radial-gradient(110% 80% at 100% 18%, #14282c 0, rgba(20, 40, 44, 0) 62%),
+      linear-gradient(180deg, #12141b 0, #0b0d12 100%);
+  }
+
+  .kulisse > i {
+    background:
+      radial-gradient(90% 60% at 18% -8%, rgba(255, 255, 255, 0.07) 0, rgba(255, 255, 255, 0) 70%),
+      linear-gradient(180deg, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.28) 100%);
+  }
+}
+
+/* Die Bühne bleibt unter der Kulisse stehen, bis diese deckt: kein leeres Zwischenbild */
+.stage[hidden] {
+  transition: visibility 0s 0.34s;
+}
+
+/* ------------------------------------------------------------------ Seiten */
+
+.screen {
+  --bg: var(--glas-innen);
+  --bg-elev: var(--glas);
+  background: transparent;
+}
+
+.large-title,
+.wordmark,
+.sheet-title,
+.section-title,
+.subject-title,
+.chars-info h2,
+.summary-title,
+.empty h3 {
+  font-family: var(--font-titel);
+  font-variation-settings: 'opsz' 40;
+}
+
+.large-title {
+  margin: 10px 0 8px;
+  font-size: clamp(33px, 9.6vw, 42px);
+  line-height: 1.02;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.subtitle {
+  font-size: 16px;
+  line-height: 1.42;
+}
+
+.section-title {
+  margin: 34px 4px 10px;
+  font-size: 19px;
+  line-height: 1.2;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  color: var(--text);
+}
+
+.section-note {
+  margin: 10px 6px 0;
+  line-height: 1.42;
+}
+
+/* Alle Karten auf Seiten: Füllung aus den Tokens, dazu Schliff, Saum und Schatten */
+.screen :is(.group, .trophy-summary, .add-grid button, .add-grid label, .review-row, .notice, .stat-card, .tips, .raw-text, .mistakes, .material-hero, .mode, .subject, .score-card, .duel-answers, .level-card, .dev, .treasure, .flight div, .trip-progress, .trip-content, .learn-clock, .stamp-card, .arrival, .ideas button, .route-swap, .place),
+.home .notice {
+  box-shadow: var(--schliff), var(--saum), var(--shadow);
+}
+
+.screen :is(.group, .trophy-summary, .mistakes, .material-hero, .mode, .level-card, .dev, .score-card, .duel-answers, .trip-progress, .trip-content, .learn-clock, .stamp-card, .arrival) {
+  border-radius: 24px;
+}
+
+.group .row,
+.mistakes .row {
+  background: transparent;
+}
+
+.row {
+  min-height: 54px;
+}
+
+@media (hover: hover) {
+  .group button.row:hover,
+  .group a.row:hover,
+  .group label.row:hover {
+    background: linear-gradient(90deg, var(--glas-innen), rgba(255, 255, 255, 0));
+  }
+}
+
+.group button.row:active,
+.group a.row:active {
+  background: var(--bg-fill);
+}
+
+.row-icon,
+.lang-tag {
+  border-radius: 30%;
+}
+
+.row-icon,
+.tile {
+  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.45), inset 0 -6px 12px -6px rgba(0, 0, 0, 0.22), 0 3px 8px -3px rgba(20, 24, 40, 0.35);
+}
+
+/* Auswahl: farbiger Ring statt Kante, dichteres Glas */
+.screen :is(.mode.on, .subject.on) {
+  background: var(--glas-stark);
+  box-shadow: inset 0 0 0 2px var(--tile, var(--accent)), 0 0 0 4px color-mix(in srgb, var(--tile, var(--accent)) 14%, transparent), var(--shadow);
+}
+
+/* ------------------------------------------------------------------ Leiste oben: schwebende Knöpfe, weicher Übergang */
+
+.nav {
+  z-index: 6;
+  min-height: 48px;
+  padding-top: calc(var(--safe-t) + 10px);
+  padding-bottom: 8px;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.nav::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -20px;
+  z-index: -1;
+  background: linear-gradient(to bottom, var(--schleier) 30%, transparent);
+  -webkit-backdrop-filter: var(--tiefe-klein);
+  backdrop-filter: var(--tiefe-klein);
+  -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent);
+  mask-image: linear-gradient(to bottom, #000 58%, transparent);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.24s, visibility 0s 0.24s;
+  pointer-events: none;
+}
+
+.nav.scrolled::before {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.24s;
+}
+
+.nav-title {
+  font-family: var(--font-titel);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  transform: translate(-50%, 6px);
+  transition: opacity 0.24s, transform 0.32s var(--kommt);
+}
+
+.nav.scrolled .nav-title {
+  transform: translate(-50%, 0);
+}
+
+/* Steht der Titel in der Leiste, machen ihm die Beschriftungen der Knöpfe Platz */
+@media (max-width: 360px) {
+  .nav.scrolled > .nav-btn span {
+    display: none;
+  }
+
+  .nav.scrolled > .nav-btn {
+    padding-right: 9px;
+  }
+}
+
+@media (max-width: 480px) {
+  .nav.scrolled .nav-right .nav-btn:has(svg) span {
+    display: none;
+  }
+}
+
+.nav-btn {
+  padding: 0 15px 0 9px;
+  border-radius: 999px;
+  background: var(--glas-stark);
+  box-shadow: var(--schliff), var(--saum), var(--shadow);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 560;
+  transition: transform var(--kurz) var(--ease), background var(--kurz);
+}
+
+.nav-btn svg {
+  color: var(--accent);
+}
+
+.nav-right .nav-btn {
+  padding: 0 15px;
+}
+
+.nav-right .nav-btn:has(svg:only-child) {
+  padding: 0 11px;
+}
+
+.nav-btn:active {
+  opacity: 1;
+  transform: scale(0.95);
+}
+
+.nav-btn:disabled {
+  opacity: 0.45;
+}
+
+/* ------------------------------------------------------------------ Knöpfe */
+
+.btn {
+  position: relative;
+  transition: transform var(--kurz) var(--ease), opacity var(--kurz), filter var(--kurz), box-shadow var(--kurz), background-color var(--kurz);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #2b2f3a 0, #1a1d25 100%);
+  color: #fff;
+  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.3), inset -0.5px -1px 0 rgba(255, 255, 255, 0.1), 0 10px 22px -10px rgba(18, 20, 30, 0.55);
+}
+
+.btn-secondary {
+  background: var(--glas-innen);
+  box-shadow: var(--schliff), var(--saum), 0 4px 12px -6px rgba(28, 34, 54, 0.2);
+}
+
+.btn-destructive {
+  background: linear-gradient(180deg, #f2473c, #d3180c);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 0 0 0.5px rgba(255, 255, 255, 0.18), 0 8px 20px -8px rgba(200, 20, 10, 0.55);
+}
+
+/* Die Linse: Der eine Knopf, der losläuft. Nur er ist orange. */
+.btn-accent,
+.play-btn {
+  background: linear-gradient(180deg, #fb6733 0, #ee5220 100%);
+  color: #fff;
+  font-family: var(--font-titel);
+  font-size: 20px;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  box-shadow:
+    inset 0.5px 1.5px 0.5px rgba(255, 255, 255, 0.6),
+    inset -0.5px -1px 0.5px rgba(255, 220, 180, 0.55),
+    inset 0 0 18px rgba(255, 170, 110, 0.35),
+    0 14px 30px -12px rgba(232, 72, 26, 0.7);
+}
+
+.btn:active,
+.btn-row .btn:active {
+  transform: scale(0.965);
+  filter: brightness(0.96);
+}
+
+@media (hover: hover) {
+  .btn:not(.btn-plain, .btn-danger):hover {
+    filter: brightness(1.05);
+  }
+
+  .btn-plain:hover,
+  .btn-danger:hover {
+    background: var(--bg-fill);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .btn-primary:not(.btn-accent, .play-btn) {
+    background: linear-gradient(180deg, #fcfcfe 0, #dfe2e9 100%);
+    color: #14161c;
+    box-shadow: inset 0 1px 0 #fff, 0 10px 26px -12px rgba(0, 0, 0, 0.8);
+  }
+}
+
+.icon-btn,
+.chip-btn,
+.round-btn,
+.place-pill,
+.chip {
+  background: var(--glas-innen);
+  box-shadow: var(--schliff), var(--saum), 0 3px 10px -5px rgba(28, 34, 54, 0.25);
+}
+
+@media (hover: hover) {
+  .icon-btn:hover,
+  .round-btn:hover,
+  .place-pill:hover,
+  .chip-btn:hover {
+    background: var(--glas-stark);
+  }
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--fokus);
+  outline-offset: 3px;
+}
+
+.field:focus-visible {
+  outline: none;
+}
+
+/* ------------------------------------------------------------------ Eingaben und Umschalter */
+
+.field {
+  border-radius: 15px;
+  background: var(--bg-fill);
+  box-shadow: var(--mulde);
+  transition: box-shadow 0.2s, background-color 0.2s;
+}
+
+.field:focus {
+  background-color: var(--glas-innen);
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft);
+}
+
+.segmented {
+  padding: 3px;
+  border-radius: 14px;
+  box-shadow: var(--mulde);
+}
+
+.segmented button {
+  min-height: 38px;
+  border-radius: 11px;
+  transition: background-color 0.2s var(--ease), box-shadow 0.2s;
+}
+
+.segmented button[aria-pressed='true'],
+.segmented button[aria-selected='true'] {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 0.5px rgba(32, 38, 58, 0.1), 0 4px 10px -4px rgba(28, 34, 54, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  .segmented button[aria-pressed='true'],
+  .segmented button[aria-selected='true'] {
+    background: rgba(255, 255, 255, 0.24);
+    box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.35), 0 4px 10px -4px rgba(0, 0, 0, 0.6);
+  }
+}
+
+.switch {
+  box-shadow: var(--mulde);
+}
+
+.switch[aria-checked='true'] {
+  background: linear-gradient(180deg, #2bb150, #3bd367);
+}
+
+.stepper {
+  border-radius: 14px;
+  box-shadow: var(--mulde);
+}
+
+.stepper button {
+  height: 40px;
+  border-radius: 14px;
+}
+
+.toggles button {
+  border-radius: 16px;
+  box-shadow: var(--mulde);
+}
+
+.toggles button[aria-pressed='true'] {
+  background: var(--glas-innen);
+  box-shadow: var(--schliff), var(--saum), 0 3px 10px -5px rgba(28, 34, 54, 0.25);
+}
+
+.filter {
+  background: var(--glas);
+  box-shadow: var(--schliff), var(--saum);
+}
+
+.filter[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* ------------------------------------------------------------------ Leisten am unteren Rand */
+
+.start-bar,
+.sticky-bottom {
+  background: none;
+}
+
+.start-bar::before,
+.sticky-bottom::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, var(--schleier) 40%, transparent);
+  -webkit-backdrop-filter: var(--tiefe-klein);
+  backdrop-filter: var(--tiefe-klein);
+  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
+  mask-image: linear-gradient(to top, #000 55%, transparent);
+  pointer-events: none;
+}
+
+.start-bar {
+  isolation: isolate;
+}
+
+/* ------------------------------------------------------------------ Blätter */
+
+.sheet-backdrop {
+  background: rgba(16, 18, 26, 0.34);
+}
+
+.sheet {
+  --bg: var(--glas-innen);
+  --bg-elev: var(--glas-innen);
+  right: 8px;
+  bottom: calc(var(--safe-b) * 0.6 + 8px);
+  left: 8px;
+  max-height: calc(100% - var(--safe-t) - var(--safe-b) * 0.6 - 24px);
+  padding: 8px 20px 20px;
+  border-radius: var(--r-xl);
+  background: var(--glas-blatt);
+  -webkit-backdrop-filter: blur(36px) saturate(1.8);
+  backdrop-filter: blur(36px) saturate(1.8);
+  box-shadow: var(--schliff), var(--saum), var(--shadow-lg);
+}
+
+.sheet:focus-visible {
+  outline: none;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(calc(100% + 24px));
+  }
+}
+
+@media (min-width: 700px) {
+  .sheet {
+    bottom: auto;
+    border-radius: var(--r-xl);
+  }
+}
+
+.sheet-title {
+  font-size: 26px;
+  font-weight: 720;
+  letter-spacing: -0.03em;
+}
+
+.sheet :is(.group, .notice, .trip-line, .ghost-entry) {
+  border-radius: 20px;
+  box-shadow: var(--schliff), var(--saum);
+}
+
+/* Der feste Fuß der Auswertung ist eine eigene Scheibe über dem scrollenden Inhalt */
+.summary > .btn-row:last-child {
+  background: none;
+}
+
+.summary > .btn-row:last-child::before {
+  inset: -22px -20px -40px;
+  height: auto;
+  z-index: -1;
+  background: linear-gradient(to top, var(--glas-blatt-dicht) 62%, transparent);
+}
+
+/* ------------------------------------------------------------------ Startseite: eine Scheibe vor der Spielwelt */
+
+.home-bottom {
+  padding: 0 calc(var(--safe-r) + 10px) calc(var(--safe-b) * 0.7 + 10px) calc(var(--safe-l) + 10px);
+}
+
+.home-card,
+.chars-panel {
+  /* --hinten: gemessene Helligkeit der Welt hinter der Scheibe. Je dunkler sie ist, desto dichter wird helles Glas. */
+  background: rgba(250, 251, 253, calc(0.88 - var(--hinten, 0.4) * 0.26));
+  -webkit-backdrop-filter: var(--tiefe);
+  backdrop-filter: var(--tiefe);
+  box-shadow: var(--schliff), var(--saum), var(--shadow-lg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .home-card,
+  .chars-panel {
+    background: rgba(18, 20, 27, calc(0.58 + var(--hinten, 0.4) * 0.3));
+  }
+}
+
+/* Durchsichtigkeit eines Vorfahren schaltet die Unschärfe ab – deshalb kommt jede Scheibe für sich herein */
+.home,
+.chars {
+  animation: none;
+}
+
+.home-top,
+.chars-top {
+  animation: leiste-da 0.5s var(--kommt) backwards;
+}
+
+.home-card,
+.chars-panel {
+  animation: scheibe-da 0.56s var(--kommt) backwards;
+}
+
+@keyframes leiste-da {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes scheibe-da {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.98);
+  }
+}
+
+@media (min-aspect-ratio: 5/4) {
+  @keyframes scheibe-da {
+    from {
+      opacity: 0;
+      transform: translateX(-34px) scale(0.98);
+    }
+  }
+
+  .home-bottom {
+    width: calc(clamp(320px, 38vw, 500px) + var(--safe-l) + clamp(20px, 6vw, 96px));
+    padding: calc(var(--safe-t) + 12px) clamp(10px, 3vw, 48px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + clamp(10px, 3vw, 48px));
+  }
+}
+
+.home-card {
+  --bg-elev: var(--glas-innen);
+  padding: 18px 16px 12px;
+  border-radius: 36px;
+}
+
+.wordmark {
+  font-weight: 760;
+  letter-spacing: -0.05em;
+}
+
+.home-head {
+  padding: 0 4px;
+}
+
+.choice {
+  border-radius: 24px;
+  box-shadow: var(--schliff), var(--saum);
+}
+
+@media (hover: hover) {
+  .choice-row:hover {
+    background: var(--glas-innen);
+  }
+}
+
+/* Über der bewegten Welt: feste Dichte statt Unschärfe, die Marken sind klein */
+.level-pill,
+.pill-stat,
+.round-btn.light,
+.chars-top h1,
+.chars-top .round-btn {
+  background: rgba(255, 255, 255, 0.84);
+  box-shadow: inset 0.5px 1px 0 #fff, 0 0 0 0.5px rgba(32, 38, 58, 0.08), 0 6px 18px -6px rgba(20, 24, 40, 0.3);
+}
+
+.pill-stat,
+.level-pill {
+  font-family: var(--font-titel);
+}
+
+@media (prefers-color-scheme: dark) {
+  .level-pill,
+  .pill-stat,
+  .round-btn.light,
+  .chars-top h1,
+  .chars-top .round-btn {
+    background: rgba(24, 27, 36, 0.8);
+    color: #f4f5f7;
+    box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.3), 0 6px 18px -6px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* ------------------------------------------------------------------ Figuren */
+
+.chars-panel {
+  --bg-elev: var(--glas-innen);
+  width: min(calc(100% - 20px), 560px);
+  margin-bottom: calc(var(--safe-b) * 0.7 + 10px);
+  padding-bottom: 16px;
+  border-radius: var(--r-xl);
+}
+
+.char-card {
+  box-shadow: var(--schliff), var(--saum);
+}
+
+.char-card.shown {
+  background: var(--glas-stark);
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.char-lock {
+  color: var(--on-primary);
+}
+
+.char-lock,
+.char-active,
+.nav-dot {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+@media (prefers-color-scheme: dark) {
+  .char-lock,
+  .char-active,
+  .nav-dot {
+    box-shadow: 0 0 0 2px #262a35;
+  }
+}
+
+/* ------------------------------------------------------------------ Im Lauf: Glaskanten ohne Unschärfe, die Bildrate geht vor */
+
+.hud-pill,
+.hud-combo,
+.power-chip,
+.think,
+.combo-banner,
+.toast-life {
+  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 4px 14px -4px rgba(0, 0, 0, 0.35);
+}
+
+.qcard {
+  border-radius: 26px;
+  box-shadow: inset 0.5px 1px 0 #fff, 0 0 0 0.5px rgba(32, 38, 58, 0.08), 0 16px 40px -12px rgba(10, 14, 26, 0.4);
+}
+
+.ach-toast {
+  border-radius: 24px;
+  box-shadow: inset 0.5px 1px 0 #fff, 0 0 0 0.5px rgba(32, 38, 58, 0.08), 0 16px 40px -12px rgba(10, 14, 26, 0.45);
+}
+
+.hud-pill,
+.combo-count,
+.float-score,
+.finish-call {
+  font-family: var(--font-titel);
+}
+
+/* ------------------------------------------------------------------ Kleinteile */
+
+.toast {
+  padding: 13px 18px;
+  border-radius: 22px;
+  background: rgba(28, 31, 41, 0.9);
+  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), var(--shadow-lg);
+}
+
+/* Verbindungslinien und Ringe, die sonst die Seitenfarbe nachahmen */
+.stop-dot {
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 0 0 5px var(--glas-stark), 0 8px 20px -6px rgba(20, 24, 40, 0.45);
+}
+
+.stop-check {
+  box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.9);
+}
+
+.stop-lock {
+  background: var(--bg-elev);
+}
+
+.world-card,
+.chapter-card {
+  box-shadow: inset 0.5px 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 0.5px rgba(255, 255, 255, 0.25), 0 12px 28px -12px rgba(20, 24, 40, 0.5);
+}
+
+.dev-grid i {
+  background: none;
+}
+
+.stamp {
+  box-shadow: inset 0 0 0 4px var(--accent);
+}
+
+/* ------------------------------------------------------------------ Lichtpunkt unter dem Zeiger (glanz.ts) */
+
+@media (hover: hover) and (pointer: fine) {
+  .glanz-an :is(.kachel, .choice-row, .subject, .mode, .trophy, .stapel, .char-card, .group button.row):hover {
+    background-image: radial-gradient(180px circle at var(--gx, 50%) var(--gy, 0%), var(--glanz), transparent 72%);
+  }
+
+  .glanz-an .btn-primary:hover,
+  .glanz-an .btn-accent:hover,
+  .glanz-an .play-btn:hover {
+    --licht: radial-gradient(110px circle at var(--gx, 50%) var(--gy, 0%), rgba(255, 255, 255, 0.32), transparent 72%);
+  }
+
+  .glanz-an .btn-primary:hover::after,
+  .glanz-an .btn-accent:hover::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--licht);
+    pointer-events: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Leichtes Glas: ohne Unschärfe, dafür dichter */
+
+:root[data-glas='leicht'] {
+  --glas: rgba(255, 255, 255, 0.72);
+  --glas-stark: rgba(255, 255, 255, 0.92);
+  --glas-blatt: var(--glas-blatt-dicht);
+  --schleier: rgba(240, 242, 246, 0.95);
+}
+
+:root[data-glas='leicht'] :is(.home-card, .chars-panel, .sheet, .nav::before, .start-bar::before, .sticky-bottom::before) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-glas='leicht'] .nav::before,
+:root[data-glas='leicht'] .start-bar::before,
+:root[data-glas='leicht'] .sticky-bottom::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-glas='leicht'] :is(.home-card, .chars-panel) {
+  background: rgba(247, 248, 251, 0.95);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-glas='leicht'] {
+    --glas: rgba(255, 255, 255, 0.095);
+    --glas-stark: rgba(58, 63, 78, 0.94);
+    --schleier: rgba(14, 16, 22, 0.94);
+  }
+
+  :root[data-glas='leicht'] :is(.home-card, .chars-panel) {
+    background: rgba(21, 24, 32, 0.95);
+  }
+}
+
+/* Browser ohne backdrop-filter bekommen dieselben dichten Flächen, auch wenn das Skript nichts gesetzt hat */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glas-blatt: var(--glas-blatt-dicht);
+    --schleier: rgba(240, 242, 246, 0.95);
+  }
+
+  .home-card,
+  .chars-panel {
+    background: rgba(247, 248, 251, 0.95);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --schleier: rgba(14, 16, 22, 0.94);
+    }
+
+    .home-card,
+    .chars-panel {
+      background: rgba(21, 24, 32, 0.95);
+    }
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --glas: rgba(255, 255, 255, 0.94);
+    --glas-innen: rgba(255, 255, 255, 0.94);
+    --glas-blatt: var(--glas-blatt-dicht);
+    --text-2: #3b3f48;
+    --sep: rgba(38, 44, 62, 0.4);
+    --saum: 0 0 0 1px rgba(32, 38, 58, 0.45);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --glas: #242833;
+      --glas-innen: #2c313d;
+      --text-2: #d8dbe1;
+      --sep: rgba(255, 255, 255, 0.4);
+      --saum: 0 0 0 1px rgba(255, 255, 255, 0.45);
+    }
+  }
+}

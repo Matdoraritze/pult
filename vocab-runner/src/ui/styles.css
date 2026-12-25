@@ -1,62 +1,6 @@
-/* Vocab Runner – ruhige, klare Oberfläche nach Apple-Art: Systemschrift, viel Luft, wenige Farben. */
+/* Vocab Runner – Grundbausteine der Oberfläche. */
 
-:root {
-  --font: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
-  --bg: #f5f5f7;
-  --bg-veil: rgba(245, 245, 247, 0.88);
-  --bg-clear: rgba(245, 245, 247, 0);
-  --bg-elev: #ffffff;
-  --bg-elev-0: rgba(255, 255, 255, 0);
-  --bg-fill: rgba(118, 118, 128, 0.12);
-  --bg-fill-strong: rgba(118, 118, 128, 0.2);
-  --text: #1d1d1f;
-  --text-2: #6e6e73;
-  --text-3: #a1a1a6;
-  --sep: rgba(60, 60, 67, 0.16);
-  --primary: #1d1d1f;
-  --on-primary: #ffffff;
-  --accent: #ff6a3d;
-  --accent-soft: rgba(255, 106, 61, 0.12);
-  --green: #34c759;
-  --green-ink: #1f8a3f;
-  --red: #ff3b30;
-  --red-ink: #d70015;
-  --amber: #ff9f0a;
-  --gold: #f5b700;
-  --blue: #0a84ff;
-  --radius: 14px;
-  --radius-lg: 22px;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.16);
-  --ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #000000;
-    --bg-veil: rgba(0, 0, 0, 0.88);
-    --bg-clear: rgba(0, 0, 0, 0);
-    --bg-elev: #1c1c1e;
-    --bg-elev-0: rgba(28, 28, 30, 0);
-    --bg-fill: rgba(118, 118, 128, 0.24);
-    --bg-fill-strong: rgba(118, 118, 128, 0.36);
-    --text: #f5f5f7;
-    --text-2: #98989d;
-    --text-3: #636366;
-    --sep: rgba(84, 84, 88, 0.6);
-    --primary: #f5f5f7;
-    --on-primary: #1d1d1f;
-    --accent-soft: rgba(255, 106, 61, 0.2);
-    --green-ink: #30d158;
-    --red-ink: #ff453a;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  }
-}
+/* Farben, Schriften, Radien, Zeiten: design/tokens.css · Glasflächen: design/glas.css (wird zuletzt geladen) */
 
 * {
   box-sizing: border-box;
@@ -160,20 +104,12 @@ button {
   -webkit-overflow-scrolling: touch;
   background: var(--bg);
   padding: 0 calc(var(--safe-r) + 20px) calc(var(--safe-b) + 40px) calc(var(--safe-l) + 20px);
-  animation: screen-in 0.42s var(--ease) both;
   overscroll-behavior: contain;
 }
 
 .screen-inner {
   max-width: 680px;
   margin: 0 auto;
-}
-
-@keyframes screen-in {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
 }
 
 @keyframes fade-in {
@@ -237,7 +173,7 @@ button {
   gap: 2px;
   min-height: 44px;
   padding: 0 8px;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 17px;
   border-radius: 10px;
 }
@@ -452,7 +388,7 @@ a.row:active {
 .btn-plain {
   min-height: 44px;
   padding: 0 12px;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 500;
 }
 
@@ -866,7 +802,7 @@ textarea.field {
   padding: 0 8px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -978,15 +914,6 @@ textarea.field {
 
 .home-bottom {
   padding: 64px calc(var(--safe-r) + 20px) calc(var(--safe-b) + 22px) calc(var(--safe-l) + 20px);
-  background: linear-gradient(to bottom, rgba(245, 245, 247, 0) 0, rgba(245, 245, 247, 0.92) 64px, #f5f5f7 120px);
-  color: #1d1d1f;
-}
-
-@media (prefers-color-scheme: dark) {
-  .home-bottom {
-    background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0.88) 64px, #000 120px);
-    color: #f5f5f7;
-  }
 }
 
 .home-card {
@@ -1067,7 +994,7 @@ textarea.field {
   height: 40px;
   border-radius: 11px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.02em;
@@ -1205,7 +1132,6 @@ textarea.field {
     width: clamp(340px, 46vw, 600px);
     padding: calc(var(--safe-t) + 14px) clamp(36px, 6vw, 96px) calc(var(--safe-b) + 14px) calc(var(--safe-l) + clamp(18px, 4vw, 64px));
     overflow-y: auto;
-    background: linear-gradient(to right, #f5f5f7 0, rgba(245, 245, 247, 0.94) 72%, rgba(245, 245, 247, 0) 100%);
   }
 
   /* mittig, aber bei wenig Höhe von oben an scrollbar */
@@ -1219,12 +1145,6 @@ textarea.field {
     top: 0;
     right: 0;
     gap: 10px;
-  }
-}
-
-@media (min-aspect-ratio: 5/4) and (prefers-color-scheme: dark) {
-  .home-bottom {
-    background: linear-gradient(to right, #000 0, rgba(0, 0, 0, 0.9) 72%, rgba(0, 0, 0, 0) 100%);
   }
 }
 

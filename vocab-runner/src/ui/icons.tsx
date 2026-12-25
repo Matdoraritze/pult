@@ -67,6 +67,13 @@ export const IconText = (p: P) => base([<path d="M5 6h14M5 10.5h14M5 15h9M5 19.5
 export const IconDownload = (p: P) => base([<path d="M12 4v11" />, <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />, <path d="M4.5 19.5h15" />], p);
 export const IconUpload = (p: P) => base([<path d="M12 15V4" />, <path d="M7.5 8.5 12 4l4.5 4.5" />, <path d="M4.5 19.5h15" />], p);
 export const IconRefresh = (p: P) => base([<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />, <path d="M19.5 4.5v4h-4" />], p);
+export const IconUndo = (p: P) => base([<path d="M8.5 5 4 9.5 8.5 14" stroke-width="2.1" />, <path d="M4.5 9.5h9.3a5.4 5.4 0 0 1 0 10.8H9" stroke-width="2.1" />], p);
+/** Lernkarten: zwei Karten, die vordere leicht gedreht */
+export const IconCards = (p: P) =>
+  base([<path d="M8.8 4.6 18 3.4a1.8 1.8 0 0 1 2 1.6l1 9.3a1.8 1.8 0 0 1-1.6 2l-1.6.2" />, <rect x="3.4" y="6.6" width="12.2" height="14" rx="2.4" />, <path d="M7 11.4h5M7 15h3.2" />], p);
+/** Mindmap: Mitte mit drei Ästen */
+export const IconMap = (p: P) =>
+  base([<circle cx="9" cy="12" r="3.4" />, <circle cx="19" cy="5" r="2" />, <circle cx="20" cy="13" r="2" />, <circle cx="15.5" cy="20" r="2" />, <path d="m11.8 10 5.6-3.8M12.4 12.3l5.6.5M11 14.8l3.2 3.6" />], p);
 export const IconSparkle = (p: P) => base(<path d="M12 3.5 13.9 10l6.6 2-6.6 2L12 20.5 10.1 14l-6.6-2 6.6-2L12 3.5Z" />, p, true);
 export const IconArrow = ({ to, ...p }: Omit<P, 'to'> & { to: 'left' | 'right' | 'up' | 'down' }) => {
   const rot = { up: 0, right: 90, down: 180, left: 270 }[to];
