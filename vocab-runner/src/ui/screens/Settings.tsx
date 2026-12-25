@@ -234,7 +234,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         <OldData />
       </div>
       <p class="section-note">
-        Alles bleibt in diesem Browser – kein Konto, kein Server. In der Sicherung stecken Listen, Material, Fortschritt, Ghosts und Lernreisen. Damit ziehst du auch auf ein anderes Gerät um. Importieren ergänzt nur und löscht nichts.
+        Alles bleibt in diesem Browser – kein Konto, kein Server. In der Sicherung stecken Listen, Material, Lernkarten, Mindmaps, Fortschritt, Ghosts und Lernreisen. Damit ziehst du auch auf ein anderes Gerät um. Importieren ergänzt nur und löscht nichts.
       </p>
 
       <h2 class="section-title">Über</h2>

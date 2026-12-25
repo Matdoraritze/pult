@@ -5,7 +5,7 @@ import leafCover from '../assets/blatt.a.webp?url';
 import leafColor from '../assets/blatt.c.webp?url';
 import jungleCover from '../assets/dschungel.a.webp?url';
 import jungleColor from '../assets/dschungel.c.webp?url';
-import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, PACKED_VERTEX, register, shared } from './shading';
+import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, PACKED_VERTEX, STIR_GLSL, register, shared } from './shading';
 import { PAINT_VERTEX, loadBitmap, paint } from './surfaces';
 
 export const LEAF_TEX = { value: null as Texture | null };
@@ -70,7 +70,9 @@ export function leafMaterial(smooth: boolean): ShaderMaterial {
 ${BEND_GLSL}
 ${FOG_GLSL}
 ${PACKED_VERTEX}
+${STIR_GLSL}
 uniform float uTime;
+uniform vec4 uEcho;
 varying vec3 vW, vP, vN, vTint;
 varying vec2 vUv;
 varying float vAo;
@@ -79,11 +81,14 @@ void main() {
   mat4 m = objectMatrix();
   vec4 w = m * vec4(position.xyz, 1.0);
   float ph = aMat.w * 6.2831853 + w.x * 0.35 + w.z * 0.22;
-  float gust = 0.65 + 0.35 * sin(uTime * 0.55 + w.z * 0.05);
-  float a = aMat.y * gust;
+  float gust = 0.65 + 0.35 * sin(uTime * 0.55 + w.z * 0.05) + 0.9 * uEcho.z;
+  // Sprünge und Treffer der Figur laufen durchs Laub
+  vec3 stir = stirAt(w.xyz);
+  float a = aMat.y * (gust + min(1.6, stir.y * 2.2));
   w.x += (sin(uTime * 1.9 + ph) + 0.4 * sin(uTime * 4.7 + ph * 2.3)) * a * 0.16;
   w.y += sin(uTime * 2.6 + ph * 1.7) * a * 0.06;
-  w.z += cos(uTime * 1.6 + ph * 1.3) * a * 0.10;
+  w.z += cos(uTime * 1.6 + ph * 1.3) * a * 0.10 + aMat.y * 0.28 * uEcho.z;
+  w.xz += stir.xz * aMat.y * 0.62;
   vW = w.xyz;
   vP = bendWorld(w.xyz);
   vFog = fogAt(vP, vW);
@@ -211,6 +216,8 @@ void main() {
   float ndv = clamp(dot(n, v), 0.02, 1.0);
   // abends brennt in den meisten Zimmern Licht (die Bahnen haben ihr eigenes, siehe unten)
   float lit = kind > 3.5 ? 0.0 : step(h1(seed * 7.0 + 0.3), 0.72) * uLamp.z;
+  // Mit jeder Serie werden mehr Zimmer wach, auch am Tag; Münzen lassen sie kurz aufleuchten
+  if (kind < 3.5) lit = max(lit, (0.55 + 0.75 * uEcho.y) * smoothstep(0.0, 0.12, uEcho.x * 0.85 - h1(seed * 19.7 + 0.1)));
   vec3 dayIn = ambientAt(n) * day;
 
   if (kind < 4.5) {
@@ -364,6 +371,11 @@ void main() {
     vec3 fl = (steel ? vec3(0.05, 0.055, 0.06) : vec3(0.80, 0.78, 0.74)) * (dayIn + uSunCol * max(0.0, dot(n, uSunDir)) * L.sun);
     col = mix(fl, col, clear);
   }
+  // die Lichtwelle zieht über die Scheiben
+  if (uPulse.y > 0.0) {
+    float q = vW.z - uPulse.x;
+    col += uPulseCol * (uPulse.y * 0.34 * exp(q < 0.0 ? q * 0.7 : -q / uPulse.z) * exp(-vW.y * 0.05));
+  }
   col *= vAo;
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
@@ -386,8 +398,10 @@ export function clearMaterial(): ShaderMaterial {
 ${BEND_GLSL}
 ${FOG_GLSL}
 ${PACKED_VERTEX}
+${STIR_GLSL}
 varying vec3 vW, vP, vN, vTint;
 varying vec2 vUv;
+varying float vStir;
 flat varying vec2 vKind;
 void main() {
   mat4 m = objectMatrix();
@@ -399,6 +413,7 @@ void main() {
   vTint = aTint.rgb * aTint.rgb * 1.6;
   vUv = aUv * 32.0;
   vKind = vec2(floor(aMat.x * 255.0 + 0.5), aMat.y);
+  vStir = vKind.x > 8.5 ? stirAt(vW).y : 0.0;
   gl_Position = project(vP);
 }`,
       fragmentShader: /* glsl */ `
@@ -406,6 +421,7 @@ ${LIGHT_GLSL}
 varying vec4 vFog;
 varying vec3 vW, vP, vN, vTint;
 varying vec2 vUv;
+varying float vStir;
 flat varying vec2 vKind;
 float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float soft(vec2 p) {
@@ -420,12 +436,14 @@ void flame() {
   float x = vUv.x + sway;
   float lick = soft(vec2(x * 2.6 + seed, y * 2.1 - t * 2.4)) * 0.65 + soft(vec2(x * 5.5, y * 4.6 - t * 3.9 + seed)) * 0.35;
   float body = 1.0 - smoothstep(0.0, 1.0, abs(x) / (0.80 * pow(max(1.0 - y, 0.0), 0.62) * smoothstep(-0.10, 0.22, y) + 0.02));
-  float k = body * 1.35 - (1.0 - lick) * (0.25 + 0.95 * y);
+  // ein Stoß lässt das Feuer auflodern, eine Serie nährt es
+  float fan = min(0.5, vStir * 0.7) + 0.18 * uEcho.x + 0.15 * uEcho.y;
+  float k = body * (1.35 + fan) - (1.0 - lick) * (0.25 + 0.95 * y);
   float a = smoothstep(0.04, 0.34, k) * smoothstep(1.0, 0.8, abs(vUv.x)) * smoothstep(1.0, 0.85, y);
   if (a < 0.01) discard;
   vec3 c = mix(vec3(1.0, 0.10, 0.01) * 1.1, vec3(1.0, 0.30, 0.03) * 1.7, smoothstep(0.08, 0.45, k));
   c = mix(c, vec3(1.0, 0.60, 0.16) * 2.3, smoothstep(0.45, 1.0, k) * smoothstep(0.75, 0.15, y));
-  gl_FragColor = finish(mix(c * steady(), vFog.rgb, vFog.a * 0.7));
+  gl_FragColor = finish(mix(c * (steady() * (1.0 + 0.8 * fan)), vFog.rgb, vFog.a * 0.7));
   gl_FragColor.a = a;
 }
 /** Gischt am Fuß eines Wasserfalls: weiche Schwaden, die aufsteigen. */
@@ -604,7 +622,7 @@ void main() {
   vec3 alb = t.rgb * vTint;
   Light L = lightAt(vW, n);
   vec3 col = shade(alb, n, 0.5 * (1.0 - vMat.y), 0.0, vAo, vW, v, L);
-  col += alb * vMat.w * glow(0.25 + 1.5 * uLamp.z + 1.2 * L.inside, 0.95);
+  col += alb * vMat.w * glow(0.25 + 1.5 * uLamp.z + 1.2 * L.inside + 0.35 * uEcho.x + 0.4 * uEcho.y, 0.95);
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 }`,
     }),

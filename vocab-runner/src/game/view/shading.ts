@@ -16,6 +16,7 @@ import {
   type ShaderMaterialParameters,
   type Texture,
 } from 'three';
+import { ECHO, STIR, STIRS } from './echo';
 
 /** Uniforms, die alle Materialien teilen (dieselben Objekte – einmal ändern genügt). */
 export const U = {
@@ -52,6 +53,9 @@ export const U = {
   /** Lichtwelle bei großen Combos: z der Front, Stärke (0 = aus), Länge des Schweifs */
   uPulse: { value: new Vector3(0, 0, 14) },
   uPulseCol: { value: new Color(1, 0.7, 0.25) },
+  /** Echo der Welt (echo.ts): Stöße (x, z, Front, Wucht) und Wachheit, Aufleuchten, Fahrtwind */
+  uStir: { value: STIR },
+  uEcho: { value: ECHO },
   uShadow: { value: null as DepthTexture | null },
   uShadowM: { value: new Matrix4() },
   /** Schattenkarte: Texel u, Texel v, Stärke, Reichweite (z-Ende in der Welt) */
@@ -203,6 +207,33 @@ vec3 eyeSpace(vec3 p) { return mat3(viewMatrix) * (p - cameraPosition); }
 vec4 project(vec3 p) { return projectionMatrix * vec4(eyeSpace(p), 1.0); }
 `;
 
+/**
+ * Stöße an einer Stelle der Welt (echo.ts): xz = wohin es drückt, y = wie sehr es rauscht. Vor der Front ist es still,
+ * dahinter schwingt es aus. Die Sparfassung kennt nur den neuesten Stoß.
+ */
+export const STIR_GLSL = /* glsl */ `
+uniform vec4 uStir[${STIRS}];
+#ifdef LITE
+const int STIRS = 1;
+#else
+const int STIRS = ${STIRS};
+#endif
+vec3 stirAt(vec3 w) {
+  vec3 s = vec3(0.0);
+  for (int i = 0; i < STIRS; i++) {
+    vec4 q = uStir[i];
+    if (q.w == 0.0) continue;
+    vec2 d = w.xz - q.xy;
+    float r = length(d) + 0.01;
+    float b = q.z - r;
+    float k = q.w * (b < 0.0 ? exp(b * 1.1) : exp(-b * 0.22) * cos(b * 0.9)) / (1.0 + r * 0.05);
+    s.xz += d / r * k;
+    s.y += abs(k);
+  }
+  return s;
+}
+`;
+
 /** Krümmung der Welt – in jedem Vertex-Shader. */
 export const BEND_GLSL = /* glsl */ `
 ${VIEW_GLSL}
@@ -221,6 +252,7 @@ uniform vec3 uSunDir, uSunCol, uSunSide, uAmbSky, uAmbGround, uAmbSun, uFogA, uF
 uniform vec4 uFogP, uTunnel, uLamp, uRoof;
 uniform vec2 uBore, uSnow, uRain;
 uniform vec3 uTube, uPulse, uPulseCol;
+uniform vec4 uEcho;
 uniform float uTime;
 uniform samplerCube uEnv;
 ${FINISH_GLSL}
@@ -671,7 +703,7 @@ void main() {
     float fr = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
     col += lampStreaks(vW, reflect(-v, normalize(mix(n, ng, 0.75)))) * (fr * wet * uLamp.y * (1.0 - L.inside) * (1.0 - smoothstep(0.25, 0.7, rough) * 0.85));
   }
-  col += alb * (vMat.w * vMat.w * 9.0 * (1.0 - snow));
+  col += alb * (vMat.w * vMat.w * (9.0 + 5.0 * uEcho.x + 4.0 * uEcho.y) * (1.0 - snow));
   gl_FragColor = finish(mix(col, vFog.rgb, vFog.a));
 #ifdef FADE
   gl_FragColor.a = uFade;

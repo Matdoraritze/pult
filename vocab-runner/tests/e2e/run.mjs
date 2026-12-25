@@ -26,6 +26,9 @@
 //   ghost      Ghost Runner, Hammer und Kisten, knappes Ausweichen mit Zeitlupe, Kamera, Schalter dafür
 //   reise      Lernreise planen und über Tage fortsetzen, Lernuhr, Landung, Globus mit Fingern, Maus und Tastatur, ohne Netz
 //   wuerfel    Eiswürfel-Timer im Menü und im Spiel, Neuladen, Signal; alte und beschädigte Spielstände
+//   spielwelt  Laub, Lichter und Vögel antworten auf den Lauf, ohne ihn zu verändern; Prüfung bleibt geheim, Speicher gleich
+//   karten     Lernkarten drehen, bewerten, schreiben, löschen; Mindmap aus Text, bearbeiten, sichern, daraus Karten und Fragen
+//   uebergang  Start- und Ladewelt, Fehlerwege, Seitenwechsel, reduzierte Bewegung, Ersatz ohne Unschärfe, alle Größen
 // Bildschirmfotos landen in test-results/e2e/.
 import { fork } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -37,7 +40,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel', 'spielwelt', 'karten', 'uebergang'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 

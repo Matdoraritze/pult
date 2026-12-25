@@ -543,6 +543,13 @@ textarea.field {
   transition: background 0.25s var(--ease);
 }
 
+/* größere Tippfläche, ohne dass der Schalter größer aussieht */
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
 .switch::after {
   content: '';
   position: absolute;

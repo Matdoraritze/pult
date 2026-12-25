@@ -1,7 +1,7 @@
 // Der Tisch: eine Karte zum Umdrehen, darunter die Kanten der nächsten. Drehen, Heben und Weglegen macht der Browser
 // (Transformationen auf der Grafikkarte); was gilt, entscheidet allein der Zustand. Schnelles Tippen überholt deshalb
 // höchstens die Bewegung, nie den Durchgang.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cardImages, type FlashCard, type Rating } from '../../karten/karten';
 import { softHyphens } from '../../game/view/silben';
 import { htmlLang } from '../../vocab/languages';
@@ -96,15 +96,9 @@ export function Table(props: {
     const item: Gone = { key: last.turn, card: last.card, to: last.to, x: thrown.current, turned: true };
     thrown.current = 0;
     setGone((g) => [...g.slice(-2), item]);
-    const t = setTimeout(() => setGone((g) => g.filter((x) => x.key !== item.key)), 420);
-    return () => clearTimeout(t);
+    // bewusst ohne Abbruch beim nächsten Wechsel: Jede Karte räumt sich selbst weg, auch wenn schon die übernächste geht
+    setTimeout(() => setGone((g) => g.filter((x) => x.key !== item.key)), 420);
   }, [props.last?.turn]);
-  // Ein Wechsel mitten im Räumen lässt nichts liegen
-  useEffect(() => {
-    if (!gone.length) return;
-    const t = setTimeout(() => setGone([]), 900);
-    return () => clearTimeout(t);
-  }, [gone]);
 
   // Beim Umdrehen hebt die Karte ab; der Schatten wird dabei weiter und heller
   const first = useRef(true);
