@@ -218,7 +218,8 @@ export default async function ({ browser, BASE }) {
                 const more = getComputedStyle(b, '::before').content !== 'none' ? -2 * parseFloat(getComputedStyle(b, '::before').top || 0) : 0;
                 return { r: { width: r.width, height: r.height + Math.max(0, more || 0) }, t: (b.getAttribute('aria-label') ?? b.textContent).trim().slice(0, 30) };
               })
-              .filter(({ r }) => r.width && (r.height < 32 || r.width < 32))
+              // Tagesbalken der Statistik sind schmal, aber hoch und ohne Lücke dazwischen
+              .filter(({ r }) => r.width && (r.height < 36 || (r.width < 36 && r.height < 100)))
               .map(({ r, t }) => `${t} ${Math.round(r.width)}×${Math.round(r.height)}`),
           );
           if (small.length) bad.push(`${route || 'Start'} ${width}×${height}: zu klein ${small.slice(0, 3).join(', ')}`);

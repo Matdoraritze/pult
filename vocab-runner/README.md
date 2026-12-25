@@ -46,6 +46,28 @@ Die App läuft komplett im Browser. Sie braucht kein Konto, keinen Server und ke
     Doppelpunkt und einfachen Tabellen, weniger gut bei Handschrift und losen Notizen. Ein Blick in die Liste lohnt sich
     deshalb immer.
 
+### Lernkarten
+
+- **Räumliche Karten:** Antippen dreht die Karte um, mit Tiefe, Licht und Schatten. Danach schätzt du ein: Wiederholen,
+  Unsicher oder Sicher. Am Handy geht das auch durch Wischen, am Computer mit Leertaste und 1, 2, 3.
+- **Stapel:** Jede Vokabelliste, jedes Thema und jedes eigene Material ist von selbst ein Stapel. Eigene Stapel lassen sich
+  anlegen, benennen und einem Fach zuordnen, Karten mit Text, Erklärung und Bild selbst schreiben, ändern und löschen.
+- **Ein Lernstand:** Karten und Runner teilen sich den Stand jeder Aufgabe. Was hier „Wiederholen“ ist, kommt auch im Lauf
+  öfter dran.
+- Ein angefangener Durchgang geht dort weiter, wo du aufgehört hast. Schwierige Karten lassen sich einzeln wiederholen.
+
+### Mindmaps
+
+- **Aus eigenem Material:** Text, Foto, PDF, vorhandenes Lernmaterial oder ein Kartenstapel wird zu einer Mindmap mit
+  Hauptthema, Ästen und Details. Das übernehmen feste Regeln auf dem Gerät: Überschriften werden Äste, Definitionen,
+  Zeittafeln, Tabellenzeilen und Aufzählungen werden Knoten. Jeder Text darin steht so im Material. Es ist keine KI,
+  deshalb gibt es vor dem Öffnen eine Vorschau, und unsichere Knoten sind zum Prüfen markiert.
+- **Bearbeiten:** Knoten verschieben, umhängen, umbenennen, einfärben, ergänzen, löschen und einklappen, mit Fingern, Maus
+  oder Tastatur. Rückgängig und Wiederholen gehen jederzeit, gespeichert wird von selbst.
+- **Ausgeben:** als Bild, als PDF, gedruckt oder als Gliederung in Textform.
+- **Lernen:** Aus einem Ast oder der ganzen Mindmap werden Lernkarten oder Fragen für den Runner. Beim zweiten Mal werden
+  sie aktualisiert, nicht verdoppelt.
+
 ### Spielmodi
 
 | Modus | Worum es geht |
@@ -112,8 +134,15 @@ nacheinander, nicht gleichzeitig.
   Eine falsche Antwort unterbricht die Serie nur. Wer die Frage in der zweiten Chance richtig hat, macht dort weiter, wo die
   Serie stand. Als Bestleistung zählen nur Antworten ohne Unterbrechung.
 
-- **Lebendige Welt:** Vögel fliegen bei großen Serien auf, über der Stadt fahren tagsüber Heißluftballons, abends steigen
-  Himmelslaternen.
+- **Lebendige Welt:** Die Umgebung antwortet auf den Lauf. Alles davon ist nur Bild: Strecke, Hindernisse und Punkte bleiben
+  gleich, und es passiert neben der Bahn.
+  - Sprung, Landung, Power-ups und Combos laufen als Stoß durch Laub, Staub und Flammen. Der Magnet zieht sie heran.
+  - Mit jeder Serie werden Fenster, Lampen und Glühwürmchen heller, nach einem Fehler beruhigen sie sich wieder.
+  - Tauben und Papageien am Wegrand fliegen auf, wenn die Figur kommt. Im Regen spritzt die Landung, im Winter stäubt sie.
+  - Bei großen Serien fliegen Vogelschwärme auf, über der Stadt fahren tagsüber Heißluftballons, abends steigen
+    Himmelslaternen.
+  - In der Prüfung bleibt die Welt neutral, damit sie nichts verrät. „Bewegung reduzieren“ schaltet die Reaktionen ab, die
+    niedrigste Grafikstufe vereinfacht sie.
 - **Zeitlupe:** Bei 10, 20 und 30 richtigen Antworten in Folge läuft das Spiel einen Moment langsamer: Die Kamera geht
   nah heran, die Zahl erscheint in Gold, und die Figur springt vor Freude. Jede Stufe ist größer als die vorige.
   Steuern lässt sich dabei wie sonst.
@@ -185,8 +214,9 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 - **Figuren:** acht Läuferinnen und Läufer mit eigenem Aussehen. Juna ist von Anfang an dabei, die anderen
   schaltest du mit Münzen frei: Ben (250), Lia (500), Kenji (800), Zoe (1.200), Flinn (2.000), Robo R7 (3.500) und
   Nova (5.000).
-- **Erfolge:** 45 Abzeichen in Bronze, Silber und Gold, jeweils mit Münzen als Belohnung. Die Übersicht zeigt
-  Bedingung und Fortschritt.
+- **Trophäenraum:** 52 Trophäen in Bronze, Silber und Gold stehen in den Regalen Lernen, Laufen und Entdecken, jede mit
+  Münzen als Belohnung. Neues wird auf dem Podest enthüllt, Fehlendes steht als Umriss da. Bedingung und Stand sind immer
+  zu sehen, dazu die nächsten Ziele und die Bestleistungen.
 - **Geldbeutel:** In der Auswertung fliegen die Münzen der Runde hinein, und die Zahl zählt mit. Darunter steht, was gesammelt
   und was Belohnung war.
 - **Statistik:** Entwicklung über Tage, Wochen und die letzten Runden, richtig und falsch je Fach, Lernziele je Thema,
@@ -194,6 +224,16 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
   üben.
 - **Ohne Druck:** keine Tagesserien, keine Zufallsbelohnungen, nichts läuft ab, keine Push-Nachrichten. Nach etwa 20 Minuten
   am Stück gibt es einen Hinweis auf eine Pause. Die Begründungen mit Quellen stehen in [docs/LERNDESIGN.md](docs/LERNDESIGN.md).
+
+### Oberfläche
+
+- **Glas:** Karten, Leisten und Blätter sind durchscheinend, mit geschliffener Kante und Licht, das der Bewegung folgt. Unter
+  **Einstellungen → Glasflächen** gibt es auch eine dichte Fassung. Auf schwachen Geräten und in Browsern ohne Unschärfe
+  werden die Flächen von selbst dicht.
+- **Übergänge:** Tiefer geht es durch die Scheibe hindurch, zurück auf demselben Weg. Die neue Seite ist sofort bedienbar,
+  es gibt keine Wartezeit.
+- **Start:** Beim Laden läuft die Figur schon durch die gewählte Welt, bei der richtigen Tageszeit. Antippen lässt sie
+  springen. Der Balken zeigt die wirklichen Schritte, und wenn etwas nicht lädt, steht da, was hilft.
 
 ### Vokabeln
 
@@ -212,7 +252,8 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 - Alles wird lokal im Browser gespeichert, in IndexedDB oder ersatzweise in localStorage. Spielstände aus
   früheren Versionen werden übernommen.
 - Hochgeladene Seiten verlassen das Gerät nicht. Gespeichert werden nur der erkannte Text und die Fragen.
-- Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren. Ghosts und Lernreisen sind dabei.
+- Eine Sicherung lässt sich als Datei exportieren und auf einem anderen Gerät importieren. Lernkarten, Mindmaps, Ghosts und
+  Lernreisen sind dabei.
 - Vor dem ersten Start einer neuen Fassung des Speichers wird der alte Stand aufgehoben. Er lässt sich unter
   **Einstellungen → Daten** herunterladen.
 - Beschädigte Einträge werden beiseitegelegt, nicht gelöscht. Der Rest lädt normal, und die Startseite sagt Bescheid.
@@ -259,10 +300,13 @@ Der Browser-Test spielt die App wirklich durch:
 - Ton erst nach der ersten Berührung, Klänge aller Aktionen, Lautstärke, Ton und Musik an und aus
 - Grafikstufen umschalten, alle acht Figuren, Verlust der 3D-Grafik, ältere Browser
 - Vokabeln verwalten und Foto-Import mit echter Texterkennung
+- Lernkarten drehen, bewerten und schreiben; Mindmap aus Text, mit Fingern bearbeiten, sichern, drucken, daraus Karten und Fragen
+- Reaktionen der Spielwelt: gleicher Lauf mit und ohne, nichts über der Strecke, Grafikspeicher bleibt gleich
+- Startwelt, Fehlerwege, Seitenwechsel ohne leeres Bild, reduzierte Bewegung, Ersatz ohne Unschärfe
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
 Mit `--monat=0` läuft alles im verschneiten Januar statt im Juni, mit `--wetter=regen` alles im Regen.
-Er besteht aus sechzehn unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Er besteht aus neunzehn unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)
@@ -297,12 +341,14 @@ Inhalt von `dist/` hochzuladen.
 | --- | --- |
 | `src/game/` | Spiel: Simulation ohne Grafik (`sim.ts`, `runner.ts`, `track.ts`, `quiz.ts`), Figuren (`characters.ts`), Werte zum Einstellen (`config.ts`), Darstellung mit Three.js (`engine.ts`, `view/`) und Ton (`audio.ts`, `klang/`) |
 | `src/lernen/` | Fächer, Themen und Aufgaben, Auswahl nach Lernstand, eigenes Material: Text → Gliederung und Lerninhalte (`gliederung.ts`, `inhalte.ts`) → Fragen (`fragen.ts`, `formen.ts`, `ablenker.ts`) → Prüfung und Abdeckung (`guete.ts`, `abdeckung.ts`) → Test (`test.ts`) |
+| `src/karten/` | Lernkarten: Stapel aus vorhandenen Inhalten, eigene Stapel, Durchgang |
+| `src/mindmap/` | Mindmaps: Text → Baum, Anordnung, Zeichnung, Bild und PDF, Karten und Fragen aus Knoten |
 | `src/modi/` | Spielmodi: Regeln je Runde (`plan.ts`), Prüfung, Duell, Abenteuer, Schätze, Welten, Ghosts |
 | `src/reise/` | Lernreise: Orte, Länder, Fortschritt (`reise.ts`), Globus und Karte (`weltbild.ts`), Kartendaten (`daten/`) |
 | `src/timer/` | Eiswürfel-Timer: Zeitrechnung (`timer.ts`) und das schmelzende Eis (`eis.ts`) |
 | `src/vocab/` | Vokabellisten, Speicher (`store.ts`, `ablage.ts`), Erfolge, Ablenker, Eingabe-Parser, Wiederholung, Sprachen |
 | `src/ocr/` | Texterkennung: `handschrift/` (übernommen), `scan.ts` (Ablauf), `vocab-extract.ts` (Zeilen → Vokabelpaare), `lesen.ts` (Zeilen → Fließtext), `pdf.ts` |
-| `src/ui/` | Oberfläche (Preact) |
+| `src/ui/` | Oberfläche (Preact); Aussehen, Glas und Übergänge in `design/` |
 | `scripts/` | `prepare-ocr-assets.mjs`: Erkennungsmodelle bereitstellen |
 | `stimme/` | Werkstatt: hat die Aufnahmen der eingebauten Stimme erzeugt (nur für die Entwicklung) |
 | `grafik/` | Werkstatt: erzeugt Texturen, Figuren, Porträts und die Weltkarte (nur für die Entwicklung) |
@@ -318,7 +364,7 @@ Inhalt von `dist/` hochzuladen.
 - PP-OCRv6 (PaddleOCR): Apache-2.0
 - tesseract.js und Tesseract: Apache-2.0
 - PDF.js: Apache-2.0
-- Schrift Inter: SIL OFL 1.1
+- Schriften Inter und Bricolage Grotesque: SIL OFL 1.1
 - Weltkarte: Natural Earth, gemeinfrei
 - Eingebaute Stimme: erzeugt mit Piper aus einer Stimme auf Grundlage des CSTR VCTK Corpus (Yamagishi, Veaux, MacDonald),
   CC BY 4.0, einzelne Wörter mit der gemeinfreien Stimme „cori“, siehe [stimme/README.md](stimme/README.md)

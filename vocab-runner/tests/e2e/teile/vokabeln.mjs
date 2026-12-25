@@ -18,7 +18,7 @@ export default async function ({ browser, server, BASE }) {
   await check('Vokabel eintippen', async () => {
     await page.getByRole('button', { name: /^Fach: Vokabeln, Englisch – Starter/ }).click();
     await page.getByRole('button', { name: 'Listen verwalten' }).click();
-    await page.getByText('Englisch – Starter', { exact: true }).click();
+    await page.locator('#app').getByText('Englisch – Starter', { exact: true }).click();
     await page.waitForSelector('text=Eintippen');
     const n = await count();
     await page.getByRole('button', { name: 'Eintippen' }).click();

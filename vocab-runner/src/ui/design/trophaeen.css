@@ -517,7 +517,7 @@
   padding: 0 calc(var(--safe-r) + 10px) 0 calc(var(--safe-l) + 10px);
 }
 
-.platz {
+.regal-platz {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -528,7 +528,7 @@
   border-radius: 20px;
 }
 
-.platz .trophaee {
+.regal-platz .trophaee {
   flex: none;
   z-index: 1;
   width: var(--bild);
@@ -539,7 +539,7 @@
 }
 
 /* Lampe über jeder Trophäe, die schon da ist, und ihr Schatten auf dem Brett */
-.platz.da::before {
+.regal-platz.da::before {
   content: '';
   position: absolute;
   top: calc(var(--brett) - var(--bild) * 1.5);
@@ -551,7 +551,7 @@
   pointer-events: none;
 }
 
-.platz::after {
+.regal-platz::after {
   content: '';
   position: absolute;
   top: calc(var(--brett) - 3px);
@@ -564,7 +564,7 @@
   pointer-events: none;
 }
 
-.platz b {
+.regal-platz b {
   display: -webkit-box;
   overflow: hidden;
   max-width: 100%;
@@ -579,12 +579,12 @@
   -webkit-line-clamp: 2;
 }
 
-.platz:not(.da) b {
+.regal-platz:not(.da) b {
   color: #d3e2e5;
   font-weight: 540;
 }
 
-.platz small {
+.regal-platz small {
   margin-top: 3px;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
@@ -592,7 +592,7 @@
   text-shadow: 0 1px 3px rgba(0, 24, 32, 0.55);
 }
 
-.platz small.neu {
+.regal-platz small.neu {
   padding: 1px 8px;
   border-radius: 9px;
   background: #ffd06a;
@@ -601,16 +601,16 @@
   text-shadow: none;
 }
 
-.platz:active .trophaee {
+.regal-platz:active .trophaee {
   transform: scale(0.95);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .platz:hover .trophaee {
+  .regal-platz:hover .trophaee {
     transform: translateY(-5px) rotate(-1.2deg);
   }
 
-  .platz:hover .trophaee-glanz {
+  .regal-platz:hover .trophaee-glanz {
     opacity: 1;
     animation: glanz-zug 3.4s linear;
   }
@@ -628,11 +628,11 @@
     grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   }
 
-  .platz b {
+  .regal-platz b {
     font-size: 15px;
   }
 
-  .platz small {
+  .regal-platz small {
     font-size: 13.5px;
   }
 }
@@ -785,7 +785,7 @@
 }
 
 [data-motion='less'] .trophaee,
-[data-motion='less'] .platz:hover .trophaee {
+[data-motion='less'] .regal-platz:hover .trophaee {
   transform: none;
   transition: none;
 }

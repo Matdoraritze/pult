@@ -270,12 +270,12 @@ export default async function ({ browser, BASE }) {
     const n = Number(label.match(/(\d+) von/)?.[1]);
     assert(n >= 4, `nur ${n} Trophäen`);
     await page.getByRole('button', { name: /^Trophäen/ }).click();
-    const done = page.locator('.platz.da');
+    const done = page.locator('.regal-platz.da');
     await until(async () => (await done.count()) === n, 4000, async () => `${await done.count()} statt ${n} Trophäen`);
     // Alle 52 stehen da, die fehlenden als Umriss mit ihrer Bedingung
-    const all = await page.locator('.platz').count();
+    const all = await page.locator('.regal-platz').count();
     assert(all === 52, `${all} statt 52 Plätze`);
-    const open = await page.locator('.platz:not(.da)').first().getAttribute('aria-label');
+    const open = await page.locator('.regal-platz:not(.da)').first().getAttribute('aria-label');
     assert(/Noch offen, \d+ von \d+/.test(open), `Bedingung fehlt: ${open}`);
     await shotSettled(page, '16-trophaeen');
     // Bereich und „nur freigeschaltete“ grenzen die Regale ein
@@ -283,9 +283,9 @@ export default async function ({ browser, BASE }) {
     assert((await page.locator('.regal').count()) === 1, 'Bereich wirkt nicht');
     await page.getByRole('button', { name: /^Alle: / }).click();
     await page.getByRole('button', { name: 'Nur freigeschaltete zeigen' }).click();
-    assert((await page.locator('.platz').count()) === n, 'Filter zeigt auch offene');
+    assert((await page.locator('.regal-platz').count()) === n, 'Filter zeigt auch offene');
     await page.getByRole('button', { name: 'Nur freigeschaltete zeigen' }).click();
-    await page.locator('.platz', { hasText: 'Dreierserie' }).click();
+    await page.locator('.regal-platz', { hasText: 'Dreierserie' }).click();
     await page.getByText(/^Freigeschaltet am/).waitFor({ timeout: 3000 });
     assert(await page.locator('.saal-detail img').evaluate((i) => i.decode().then(() => i.naturalWidth > 0)), 'Bild der Trophäe fehlt');
     await page.reload();

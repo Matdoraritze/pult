@@ -43,4 +43,6 @@ node grafik/klang.mjs toene "lauf|dauer=40&antworten=correct&power=boost@8"
 
 - `schau.mjs` zeigt einzelne Modelle und Weltabschnitte im echten Spiellicht.
 - `spiel.mjs` nimmt Bilder oder Bildreihen aus dem echten Spiel an einer beliebigen Stelle der Strecke auf.
+- `trophaeen.mjs` rechnet die Bilder der Trophäen und des Trophäenraums, `ladewelt.mjs` die Straßenzüge und Laufbilder der
+  Startwelt (`public/start/`), beide aus den Modellen des Spiels.
 - `klang.mjs` rechnet ganze Läufe in WAV-Dateien und misst Lautheit und Spitzen.

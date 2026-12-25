@@ -89,7 +89,6 @@
 .summary-title,
 .empty h3 {
   font-family: var(--font-titel);
-  font-variation-settings: 'opsz' 40;
 }
 
 .large-title {
@@ -742,7 +741,7 @@
 /* ------------------------------------------------------------------ Lichtpunkt unter dem Zeiger (glanz.ts) */
 
 @media (hover: hover) and (pointer: fine) {
-  .glanz-an :is(.kachel, .choice-row, .subject, .mode, .trophy, .stapel, .char-card, .group button.row):hover {
+  .glanz-an :is(.kachel, .choice-row, .subject, .mode, .stapel, .char-card, .group button.row):hover {
     background-image: radial-gradient(180px circle at var(--gx, 50%) var(--gy, 0%), var(--glanz), transparent 72%);
   }
 

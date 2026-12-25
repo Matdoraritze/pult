@@ -1,7 +1,7 @@
 // Lernkarten: Stapel aus vorhandenen Inhalten, Einschätzungen, Durchgang, eigene Stapel, Speichern.
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  COMES_BACK, addCards, arrange, cardBook, createDeck, deckId, deleteDeck, findOwn, fitSession, fitsCard, isHard, listDeck, mark, materialDeck, ownDeck, parseDeckId,
+  COMES_BACK, addCards, addImage, arrange, cardBook, cardImages, createDeck, deckId, deleteDeck, dropImages, findOwn, fitSession, fitsCard, isHard, listDeck, mark, materialDeck, ownDeck, parseDeckId,
   progressOfSession, rateOwn, rateStats, removeCards, resetOwnStats, restoreCards, restoreDeck, setUse, startSession, statusOf, tally, topicDeck, updateCard, useOf,
   type FlashCard, type Session,
 } from '../../src/karten/karten';
@@ -207,5 +207,30 @@ describe('Eigene Stapel', () => {
     expect(b.own[0].cards).toHaveLength(1);
     expect(b.own[0].cards[0].stats).toBeUndefined();
     expect(b.use).toEqual({ b: { at: 0, flip: false, session: null } });
+  });
+});
+
+describe('Bilder auf Karten', () => {
+  it('verschwinden erst nach dem nächsten Öffnen und nur, wenn keine Karte sie mehr zeigt', () => {
+    const d = createDeck('Bilder', 'bio');
+    const [a, b] = [addImage('data:image/png;base64,AAAA'), addImage('data:image/png;base64,BBBB')];
+    addCards(d.id, [{ front: 'eins', back: '1', image: a }, { front: 'zwei', back: '2', image: b }]);
+    dropImages();
+    expect(Object.keys(cardImages.get()).sort()).toEqual([a, b].sort());
+    const gone = findOwn(d.id)!.cards.find((c) => c.image === a)!;
+    removeCards(d.id, [gone.id]);
+    // Widerrufen holt die Karte samt Bild zurück
+    restoreCards(d.id, [gone]);
+    dropImages();
+    expect(cardImages.get()[a]).toBeTruthy();
+    removeCards(d.id, [gone.id]);
+    dropImages();
+    expect(Object.keys(cardImages.get())).toEqual([b]);
+  });
+
+  it('bleiben liegen, wenn die Stapel nicht lesbar waren', () => {
+    const id = addImage('data:image/png;base64,AAAA');
+    dropImages();
+    expect(cardImages.get()[id]).toBeTruthy();
   });
 });

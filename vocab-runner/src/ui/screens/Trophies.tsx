@@ -1,4 +1,5 @@
 // Trophäenraum: In der Nische steht die neueste Trophäe, darunter Regale nach Bereichen. Was noch fehlt, steht als Umriss da.
+import { softHyphens } from '../../game/view/silben';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ACHIEVEMENTS, SHELVES, earned, fraction, freshTrophies, nextTrophies, onShelf, progressOf, type AchievementDef, type Progress, type Shelf } from '../../vocab/achievements';
 import { ownMaterials, trophiesSeen, useStore } from '../../vocab/store';
@@ -83,7 +84,7 @@ export function Trophies() {
               <button key={a.id} class="saal-ziel" onClick={() => setOpen(a)}>
                 <Trophaee a={a} locked now />
                 <span class="row-main">
-                  <b>{a.name}</b>
+                  <b>{softHyphens(a.name)}</b>
                   <small>{a.desc}</small>
                   <Progressbar a={a} prog={prog} />
                 </span>
@@ -114,12 +115,12 @@ export function Trophies() {
                 return (
                   <button
                     key={a.id}
-                    class={`platz${at ? ' da' : ''}`}
+                    class={`regal-platz${at ? ' da' : ''}`}
                     onClick={() => setOpen(a)}
                     aria-label={`${a.name}. ${a.desc}. ${at ? `Freigeschaltet am ${fmtDate(at)}` : `Noch offen, ${num(Math.min(value, a.goal))} von ${num(a.goal)}`}`}
                   >
                     <Trophaee a={a} locked={!at} glint={!!at} />
-                    <b>{a.name}</b>
+                    <b>{softHyphens(a.name)}</b>
                     {fresh.includes(a) ? <small class="neu">Neu</small> : !at && fraction(a, prog) > 0 && a.goal > 1 ? <small>{`${num(Math.min(value, a.goal))} von ${num(a.goal)}`}</small> : null}
                   </button>
                 );
@@ -203,7 +204,7 @@ function Podium({ profile, fresh, next, onOpen }: { profile: Profile; fresh: Ach
         </button>
       </div>
       <div class="podium-text" key={`t${a.id}`}>
-        <h2>{a.name}</h2>
+        <h2>{softHyphens(a.name)}</h2>
         {locked && <p>Hier steht bald deine erste Trophäe. Dafür gibt es sie:</p>}
         <p>{a.desc}</p>
         {!locked && (

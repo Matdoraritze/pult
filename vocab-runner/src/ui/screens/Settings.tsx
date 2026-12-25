@@ -246,7 +246,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         <a class="row" href="ocr/LIZENZEN.txt" target="_blank" rel="noopener">
           <span class="row-main">
             <span class="row-title">Lizenzen</span>
-            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, meshoptimizer, Preact, Inter, CSTR VCTK Corpus (Stimme), Natural Earth (Weltkarte)</span>
+            <span class="row-sub wrap">PaddleOCR, ONNX Runtime, Tesseract.js, three.js, meshoptimizer, Preact, Inter, Bricolage Grotesque, CSTR VCTK Corpus (Stimme), Natural Earth (Weltkarte)</span>
           </span>
         </a>
       </div>

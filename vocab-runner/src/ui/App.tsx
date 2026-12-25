@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Engine, LoadStep } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
+import { dropImages } from '../karten/karten';
 import { speaker } from '../vocab/speech';
 import { prepareVoice, setVoiceOut, usesBuiltin } from '../vocab/vorlesen';
 import { getState, useStore, openWorlds } from '../vocab/store';
@@ -142,6 +143,10 @@ export function App() {
   useEffect(() => {
     if (ready) keepHint(JSON.parse(hint));
   }, [ready, hint]);
+  // Bilder gelöschter Karten erst beim nächsten Öffnen aufräumen: Bis dahin lässt sich das Löschen widerrufen
+  useEffect(() => {
+    if (ready) dropImages();
+  }, [ready]);
   const scenery = onStage && engineState !== 'ready';
   useEffect(() => {
     if (ready) return showScene(scenery, onStage ? 700 : 0);

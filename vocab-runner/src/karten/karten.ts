@@ -461,8 +461,9 @@ export function addImage(dataUrl: string): string {
   return id;
 }
 
-/** Bilder, die keine Karte mehr zeigt, aufräumen */
+/** Bilder, die keine Karte mehr zeigt, aufräumen. Ohne eigene Stapel bleibt alles liegen: Vielleicht war die Ablage unlesbar. */
 export function dropImages() {
+  if (!cardBook.get().own.length) return;
   const used = new Set(cardBook.get().own.flatMap((d) => d.cards.map((c) => c.image)));
   const all = cardImages.get();
   const keep = Object.fromEntries(Object.entries(all).filter(([id]) => used.has(id)));
