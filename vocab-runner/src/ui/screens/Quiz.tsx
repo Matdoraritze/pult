@@ -4,7 +4,7 @@ import '../lernseiten.css';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Engine } from '../../game/engine';
 import type { Question } from '../../game/quiz';
-import { dueMistakes, mistakeKey, mistakes, noteOpen, openMistakes, questionOfMistake, removeMistakes, restoreMistakes, setOrigin, type Mistake } from '../../lernen/fehler';
+import { captionOf, dueMistakes, mistakeKey, mistakes, noteOpen, openMistakes, questionOfMistake, removeMistakes, restoreMistakes, setOrigin, type Mistake } from '../../lernen/fehler';
 import type { QuestionMeta, QuizSession } from '../../lernen/quelle';
 import { createSession, practiceSession, topicLabel } from '../../lernen/runde';
 import { answer, bonusPercent, celebrated, milestoneSize, newRun, type Points, type Run } from '../../lernen/serie';
@@ -69,9 +69,10 @@ function Round({ own, engine, onAgain }: { own: boolean; engine: Engine | null; 
         const list = picked.slice(0, ROUND);
         const qs: Question[] = [];
         for (const m of list) {
-          const q = questionOfMistake(m, qs.length);
+          const words = getState().lists.find((l) => l.id === m.listId);
+          const q = questionOfMistake(m, qs.length, words);
           if (q) qs.push(q);
-          else open.current.push(m);
+          else open.current.push({ ...m, caption: captionOf(m, words) });
         }
         session.current = practiceSession(qs);
         total.current = list.length;

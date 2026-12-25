@@ -3,7 +3,8 @@
 // Tage). Wer nicht wiederholt, verliert nichts: Ein Termin läuft nicht ab, die Frage wartet einfach.
 import type { Question } from '../game/quiz';
 import { shelf } from '../vocab/ablage';
-import type { AnswerRecord } from '../vocab/types';
+import { questionCaption } from '../vocab/languages';
+import type { AnswerRecord, LangCode } from '../vocab/types';
 import type { QuestionMeta } from './quelle';
 import { dayKey } from './stand';
 import type { Level, SubjectId } from './typen';
@@ -235,7 +236,7 @@ export function restoreMistakes(gone: readonly Mistake[]) {
 export const clearMistakes = () => mistakes.set({ items: [], seeded: true });
 
 /** Eintrag wieder als Frage mit drei Antworten. null: Es sind keine falschen Antworten bekannt. */
-export function questionOfMistake(m: Mistake, index: number): Question | null {
+export function questionOfMistake(m: Mistake, index: number, list?: { sourceLang: LangCode; targetLang: LangCode }): Question | null {
   const wrong = m.wrong.filter((w) => w !== m.answer);
   if (m.open || wrong.length < 2) return null;
   const answers = [m.answer, ...wrong.slice(0, 2)];
@@ -252,5 +253,11 @@ export function questionOfMistake(m: Mistake, index: number): Question | null {
     ...(m.where ? { where: m.where } : {}),
     ...(m.level ? { level: m.level } : {}),
   };
-  return { caption: m.caption ?? '', prompt: m.prompt, answers, correctIndex: 0, lang: 'de', promptLang: 'de', meta };
+  const [lang, promptLang]: LangCode[] = !list ? ['de', 'de'] : m.asked === 'term' ? [list.targetLang, list.sourceLang] : [list.sourceLang, list.targetLang];
+  return { caption: captionOf(m, list), prompt: m.prompt, answers, correctIndex: 0, lang, promptLang, meta };
+}
+
+/** Einleitung zur Frage. Bei Vokabeln steht sie nicht im Eintrag, sondern ergibt sich aus der Sprache der Liste. */
+export function captionOf(m: Mistake, list?: { sourceLang: LangCode }): string {
+  return m.caption ?? (m.subject === 'vokabeln' ? questionCaption(list?.sourceLang ?? 'other', m.asked, m.prompt) : '');
 }

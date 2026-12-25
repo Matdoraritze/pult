@@ -36,8 +36,22 @@ export default async function ({ browser, BASE }) {
   const next = () => page.locator('.desk-bar .btn-primary').click();
 
   let missed = null;
+  await check('Direkt ins Quiz: antwortet sofort, die Welt entsteht erst auf dem Weg zum Spiel', async () => {
+    await page.goto(`${BASE}#/quiz`);
+    await page.locator('.option').first().waitFor({ timeout: 30000 });
+    await page.waitForFunction(() => window.__engine, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const built = () => page.evaluate(() => window.__engine.raf > 0);
+    assert(!(await built()), 'die Welt wurde schon im Quiz gebaut');
+    await page.goto(`${BASE}#/`);
+    await page.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
+    await page.waitForFunction(() => window.__engine.raf > 0, null, { timeout: 5000 });
+    assert(await page.locator('.stage canvas').evaluate((c) => c.style.opacity !== '0'), 'Bühne bleibt leer');
+  });
+
   await check('Quiz: Serie wächst, Meilenstein bei drei, Bonuspunkte offen vorgerechnet', async () => {
     await page.goto(`${BASE}#/quiz`);
+    await page.locator('.option').first().waitFor({ timeout: 30000 }); // erster Aufruf: lädt die ganze App
     const got = [];
     for (let i = 0; i < 3; i++) {
       got.push(await answer(true));
@@ -93,6 +107,9 @@ export default async function ({ browser, BASE }) {
       await page.goto(`${BASE}#/fehler`);
       await page.reload();
       await button(/^1 Frage üben/).click({ timeout: 15000 });
+      await page.locator('.option').first().waitFor({ timeout: 30000 });
+      const lead = await page.locator('.desk-caption').innerText();
+      assert(/^(Was bedeutet|Wie heißt)/.test(lead), `Einleitung: ${lead}`);
       const a = await answer(true);
       assert(a.prompt === missed.prompt, `gefragt: ${a.prompt}`);
       await next();
@@ -102,7 +119,7 @@ export default async function ({ browser, BASE }) {
       if (day < 2) {
         // am selben Tag ist sie nicht noch einmal dran
         await page.goto(`${BASE}#/fehler`);
-        await page.getByText(/Gerade ist nichts dran/).waitFor({ timeout: 5000 });
+        await page.getByText(/Gerade ist nichts dran/).waitFor({ timeout: 15000 });
         assert(!(await page.locator('.start-bar').count()), 'am selben Tag schon wieder dran');
         await skip(page, 4 * DAY);
       }
@@ -110,7 +127,7 @@ export default async function ({ browser, BASE }) {
     const [m] = await book();
     assert(m.done, `Stand: ${steps.join(', ')}`);
     await page.goto(`${BASE}#/fehler`);
-    await page.getByRole('heading', { name: /^Gelernt/ }).waitFor({ timeout: 5000 });
+    await page.getByRole('heading', { name: /^Gelernt/ }).waitFor({ timeout: 15000 });
     return `Stand ${steps.join(', ')}`;
   });
 

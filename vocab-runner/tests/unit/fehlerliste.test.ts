@@ -115,6 +115,15 @@ describe('Fehlerliste', () => {
     expect(questionOfMistake({ ...m, wrong: ['Ribosom'] }, 0)).toBeNull();
   });
 
+  it('Vokabelfehler fragen wie im Lauf: Einleitung und Sprachen kommen aus der Liste', () => {
+    const word = { ...withMistake([], rec(), 'lauf')[0], subject: 'vokabeln' as const, caption: undefined, prompt: 'to learn' };
+    const list = { sourceLang: 'en' as const, targetLang: 'de' as const };
+    expect(questionOfMistake({ ...word, asked: 'term' }, 0, list)).toMatchObject({ caption: 'Was bedeutet das englische Wort', promptLang: 'en', lang: 'de' });
+    expect(questionOfMistake({ ...word, asked: 'translation' }, 0, list)).toMatchObject({ caption: 'Wie heißt das auf Englisch?', promptLang: 'de', lang: 'en' });
+    // Liste gelöscht: neutral statt gar nichts
+    expect(questionOfMistake({ ...word, asked: 'term' }, 0)!.caption).toBe('Was bedeutet das Wort');
+  });
+
   it('entfernen und zurückholen', () => {
     recordAnswer(rec());
     recordAnswer(rec({ entryId: 'x', prompt: 'Andere', at: T + 5 }));

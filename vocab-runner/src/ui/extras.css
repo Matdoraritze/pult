@@ -414,7 +414,7 @@
   gap: 12px;
   width: 100%;
   min-height: 60px;
-  margin: 0 0 14px;
+  margin: 14px 0;
   padding: 10px 14px;
   border-radius: 14px;
   background: var(--bg);
@@ -798,8 +798,11 @@
 }
 
 @media (min-width: 371px) {
+  /* nebeneinander: enger, damit „Mindestens“ auch bei 375 Punkten ganz dasteht */
   .timer-sheet .row.stackable {
     flex-wrap: nowrap;
+    gap: 8px;
+    padding-inline: 14px;
   }
 
   .timer-sheet .row.stackable .row-main {
@@ -808,7 +811,7 @@
 }
 
 .timer-sheet .btn-lg {
-  margin-top: 4px;
+  margin-top: 12px;
 }
 
 /* Dauer eingeben (Lernreise, Timer) */

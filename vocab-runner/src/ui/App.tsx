@@ -44,6 +44,9 @@ const Quiz = later<{ from?: 'mistakes'; engine: Engine | null }>('Quiz', { name:
 const Fehler = later<object>('Fehlerliste', { name: 'exams' }, () => import('./screens/Fehler'), 'tone-fehler');
 const LATER = [Pruefung, Muendlich, Quiz, Fehler];
 
+/** Seiten ganz ohne 3D-Welt: Wer hier einsteigt, soll sofort tippen können und nicht auf eine Bühne warten, die niemand sieht */
+const CALM: ReadonlySet<string> = new Set(['exams', 'exam', 'oral', 'quiz', 'mistakes']);
+
 declare global {
   interface Window {
     __engine?: Engine;
@@ -66,6 +69,12 @@ export function App() {
   /** Grafikstufe, die gerade gilt */
   const [quality, setQuality] = useState<QualityName | null>(null);
 
+  /** Welt aufbauen? Ab der ersten Seite, die sie zeigt oder zum Spiel führt */
+  const [build, setBuild] = useState(!CALM.has(route.name));
+  useEffect(() => {
+    if (!CALM.has(route.name)) setBuild(true);
+  }, [route.name]);
+
   // Spielstände aus älteren Fassungen: Was Level oder Abenteuer schon öffnen, ist sofort offen
   useEffect(() => {
     if (!ready) return;
@@ -79,10 +88,9 @@ export function App() {
     let e: Engine | null = null;
     let gone = false;
     stageCode
-      .then(async ({ Engine }) => {
+      .then(({ Engine }) => {
         if (gone) return;
-        const done = (step: LoadStep) => !gone && setLoaded((l) => (l.includes(step) ? l : [...l, step]));
-        done('programm');
+        setLoaded(['programm']);
         try {
           e = new Engine(stage.current!, graphics, getState().profile.choice.world);
         } catch (err) {
@@ -99,8 +107,6 @@ export function App() {
         e.onQuality = setQuality;
         setQuality(e.quality);
         setEngine(e);
-        await e.init(getState().profile.character, done);
-        setEngineState('ready');
       })
       .catch((err) => {
         console.error(err);
@@ -112,6 +118,19 @@ export function App() {
       e?.dispose();
     };
   }, [ready]);
+  useEffect(() => {
+    if (!engine) return;
+    if (!build) return void engine.sfx.prepare(); // Quiz: Töne ja, Welt nein
+    let gone = false;
+    engine
+      .init(getState().profile.character, (step) => !gone && setLoaded((l) => (l.includes(step) ? l : [...l, step])))
+      .then(() => !gone && setEngineState('ready'))
+      .catch((err) => {
+        console.error(err);
+        if (!gone) setEngineState('broken');
+      });
+    return () => void (gone = true);
+  }, [engine, build]);
   useEffect(() => engine?.sfx.set({ sound, volume, music }), [engine, sound, volume, music]);
   useEffect(() => void engine?.setGraphics(graphics), [engine, graphics]);
   useEffect(() => engine?.setDaytime(daytime, true), [engine, daytime]);
@@ -141,17 +160,19 @@ export function App() {
 
   // Prüfung, Quiz und Fehlerliste im Voraus holen, sobald die Bühne nicht mehr lädt
   useEffect(() => {
-    if (engineState === 'loading') return;
+    if (engineState === 'loading' && build) return;
     const t = setTimeout(() => LATER.forEach((p) => p.prefetch()), 1500);
     return () => clearTimeout(t);
-  }, [engineState]);
+  }, [engineState, build]);
 
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
   // Die große Eiswürfel-Ansicht verdeckt die Bühne ganz – dann muss sie auch nicht zeichnen
   const covered = useBigCube();
   useEffect(() => {
-    engine?.setActive(onStage && !covered);
-  }, [engine, onStage, covered]);
+    // Wer beim Laden zur Bühne wechselt, sieht das Ladebild: Gezeichnet wird erst, wenn alles steht
+    const on = onStage && !covered;
+    if (!on || engineState !== 'loading') engine?.setActive(on);
+  }, [engine, onStage, covered, engineState]);
   // Ist auf der Startseite die Bühne weggescrollt, zeichnet sie nicht – die Musik läuft weiter
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => engine?.setResting(scrolled), [engine, scrolled]);
@@ -161,13 +182,13 @@ export function App() {
   }, [engine, trail, route.name]);
   // gewählte Figur auf der Bühne (die Figurenauswahl zeigt zusätzlich ihre Vorschau)
   useEffect(() => {
-    if (!engine || route.name === 'characters') return;
+    if (!engine || !build || route.name === 'characters') return;
     const show = () => void engine.setCharacter(character);
     show();
     // ohne Netz fehlt eine Figur, die auf diesem Gerät noch nie zu sehen war – nachholen, sobald es wieder da ist
     addEventListener('online', show);
     return () => removeEventListener('online', show);
-  }, [engine, character, route.name]);
+  }, [engine, build, character, route.name]);
 
   // Start, Figuren und Auswahlseiten zeigen die gewählte Welt; im Spiel entscheidet der Lauf selbst, wohin es geht
   useEffect(() => {

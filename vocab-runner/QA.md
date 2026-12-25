@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 46 Dateien) | 726 von 726 bestanden |
+| Unit-Tests (`npm test`, 46 Dateien) | 727 von 727 bestanden |
 | Build (`npm run build`) | bestanden: JS beim Start 1,79 MB (585 kB gzip, 24 kB mehr als 5.2.0), CSS 151 kB (32 kB gzip); Prüfungen, Quiz, Fehlerliste, die Lernreise (166 kB, 85 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | 113 Prüfungen in 16 Teilen auf zufälligen Strecken: 112 im Gesamtlauf bestanden, die letzte nach Korrektur einer Lücke in der Prüfung selbst |
+| Browser-Test (`npm run test:e2e`) | 139 Prüfungen in 19 Teilen auf zufälligen Strecken: 138 im Gesamtlauf bestanden. Die Übernahme einer neuen Version dauerte dabei einmal länger als die erlaubten 15 s, während nebenher ein Build lief; in zwei Wiederholungen klappte sie nach 0,7 s |
 
 ## Grafik
 
@@ -537,6 +537,10 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - Auf 320 Punkten Breite ragten Spielmodus und Prüfung über den Rand, im Querformat die Kopfzeile der Lernreise.
 - Lange Fragen waren in Ergebnissen nach zwei Zeilen abgeschnitten.
 - Gesperrte Etappen, verborgene Schätze und einige Hinweise waren zu blass.
+- Wer Quiz, Prüfung oder Fehlerliste direkt öffnete, wartete auf die 3D-Welt, obwohl sie dort nicht zu sehen ist. Im Testbrowser
+  waren das 5 bis 6 Sekunden, in denen kein Tippen ankam. Jetzt entsteht sie erst auf dem Weg zum Spiel.
+- Beim Üben aus der Fehlerliste fehlte über Vokabeln die Einleitung „Was bedeutet das englische Wort“.
+- Im Eiswürfel-Timer stand bei 375 Punkten Breite nur „Mindest…“.
 
 ## In Version 5.2 gefundene und behobene Fehler
 
