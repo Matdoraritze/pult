@@ -51,7 +51,7 @@ export function CardRow({ card, onClick }: { card: FlashCard; onClick?: () => vo
       {card.image && images[card.image] && <img class="karte-klein" src={images[card.image]} alt="" />}
       <span class="row-main">
         <span class="row-title">{card.front || 'Bild'}</span>
-        <span class="row-sub">{card.back}</span>
+        <span class="row-sub">{card.back.replace(/\n/g, ' · ')}</span>
       </span>
       <StatusMark status={statusOf(card.stats)} />
     </>

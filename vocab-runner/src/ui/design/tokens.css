@@ -63,9 +63,8 @@
   --shadow-lg: 0 2px 6px rgba(20, 24, 40, 0.06), 0 28px 70px -18px rgba(20, 24, 40, 0.38);
   --glanz: rgba(255, 255, 255, 0.75);
 
-  /* Unschärfe: nur dort, wo sich dahinter etwas bewegt */
-  --tiefe: blur(26px) saturate(1.7);
-  --tiefe-klein: blur(14px) saturate(1.6);
+  /* Unschärfe nur dort, wo sich dahinter etwas bewegt: blur(26px) saturate(1.7), kleine Flächen blur(14px) saturate(1.6).
+     Sie steht ausgeschrieben in den Regeln, weil Safari vor 18 dort keine Variablen annimmt. */
 
   /* Radien: innen immer Außenradius minus Abstand */
   --r-s: 12px;

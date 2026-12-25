@@ -9,7 +9,7 @@ const read = (f: string) => readFileSync(new URL(f, SRC), 'utf8');
 
 const CODE: [RegExp, string][] = [
   [/\(\?<[=!]/, 'Rückblick in regulären Ausdrücken (Safari 16.4)'],
-  [/\.roundRect\(/, 'roundRect (Safari 16), stattdessen roundedRect aus canvas.ts'],
+  [/\.roundRect\(/, 'roundRect (Safari 16), stattdessen roundedRect aus pfad.ts'],
   [/\.createConicGradient\(/, 'createConicGradient (Safari 16.1)'],
   [/new OffscreenCanvas\(/, 'OffscreenCanvas (Safari 16.4)'],
   [/\.(toSorted|toReversed|toSpliced)\(/, 'toSorted, toReversed, toSpliced (Safari 16)'],
@@ -21,6 +21,7 @@ const CODE: [RegExp, string][] = [
 ];
 const STYLE: [RegExp, string][] = [
   [/color-mix\(/, 'color-mix (Safari 16.2)'],
+  [/backdrop-filter:\s*var\(/, 'Variable in backdrop-filter (mit Vorsilbe, also vor Safari 18, ohne Wirkung)'],
   [/^\s*&/m, 'verschachtelte Regeln (Safari 16.5)'],
   [/:\s*(rgb|hsl|oklch)a?\(from /, 'abgeleitete Farben (Safari 16.4)'],
 ];

@@ -8,6 +8,7 @@ import './ui/plattform.css';
 import './ui/extras.css';
 import './ui/design/glas.css';
 import './ui/design/karten.css';
+import './ui/design/mindmap.css';
 import './ui/design/bewegung.css';
 import { preferHttps } from './https';
 import { App } from './ui/App';

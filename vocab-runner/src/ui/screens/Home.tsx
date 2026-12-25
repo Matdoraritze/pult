@@ -17,7 +17,7 @@ import type { VocabList } from '../../vocab/types';
 import { CHARACTERS } from '../../game/characters';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
 import { useGlassDepth } from '../design/Kulisse';
-import { IconCards, IconChart, IconChest, IconChevron, IconCube, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
+import { IconCards, IconMap, IconChart, IconChest, IconChevron, IconCube, IconGear, IconGlobe, IconInfo, IconPerson, IconPin, IconTrophy } from '../icons';
 import { Sheet, num, plural } from '../kit';
 import { Runway, Steps } from '../parts/Ladebild';
 import { LevelRing } from '../parts/Level';
@@ -198,7 +198,14 @@ export function Home(props: { engine: Engine | null; engineState: EngineState; l
               <IconCards />
               <span>
                 <b>Lernkarten</b>
-                <small>Umdrehen und merken</small>
+                <small>Zum Umdrehen</small>
+              </span>
+            </button>
+            <button class="kachel" onClick={() => go({ name: 'maps' })}>
+              <IconMap />
+              <span>
+                <b>Mindmaps</b>
+                <small>Zum Überblicken</small>
               </span>
             </button>
           </nav>

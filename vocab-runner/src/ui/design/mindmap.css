@@ -1,0 +1,756 @@
+/* Mindmaps: Übersicht, Erstellen und die Zeichenfläche. Die Karte ist die Hauptsache, alles andere schwebt klein davor. */
+
+/* ---------------------------------------------------------------- Abbild */
+
+.mm-mini {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mm-mini path {
+  stroke-linecap: round;
+}
+
+.mm-mini rect.t0 {
+  fill: var(--primary);
+}
+
+.mm-mini rect.t1 {
+  fill: var(--ast);
+}
+
+.mm-mini rect.t2 {
+  fill: rgba(var(--ast-rgb), 0.3);
+}
+
+.mm-mini text {
+  fill: #fff;
+  font-family: var(--font-titel);
+  font-size: 18px;
+  font-weight: 660;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.mm-mini text.t0 {
+  fill: var(--on-primary);
+  font-size: 24px;
+  font-weight: 720;
+}
+
+/* ---------------------------------------------------------------- Übersicht */
+
+.mm-raster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.mm-kachel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 26px;
+  background: var(--glas-stark);
+  box-shadow: var(--schliff), var(--saum), var(--shadow);
+  text-align: left;
+  color: var(--text);
+  transition: transform var(--kurz) var(--ease);
+}
+
+.mm-kachel:active {
+  transform: scale(0.985);
+}
+
+.mm-kachel-bild {
+  display: block;
+  aspect-ratio: 16 / 9;
+  padding: 14px 16px 6px;
+}
+
+.mm-kachel-text {
+  display: grid;
+  gap: 2px;
+  padding: 10px 18px 16px;
+}
+
+.mm-kachel-text b {
+  overflow: hidden;
+  font-family: var(--font-titel);
+  font-size: 19px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mm-kachel-text small {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mm-leer {
+  display: grid;
+  justify-items: center;
+  padding: 4vh 4px 40px;
+  text-align: center;
+}
+
+.mm-leer .mm-mini {
+  max-width: 620px;
+  height: auto;
+  max-height: 38vh;
+}
+
+.mm-leer h2 {
+  margin: 28px 0 6px;
+  font-family: var(--font-titel);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.mm-leer p {
+  max-width: 42ch;
+  margin: 0 0 24px;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+/* ---------------------------------------------------------------- Neue Mindmap */
+
+.mm-themen {
+  margin-bottom: 10px;
+}
+
+.mm-themen summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.mm-themen summary::-webkit-details-marker {
+  display: none;
+}
+
+.mm-themen .chev {
+  transition: transform var(--kurz) var(--ease);
+}
+
+.mm-themen[open] > summary .chev {
+  transform: rotate(90deg);
+}
+
+.mm-text {
+  min-height: min(52vh, 460px);
+  margin-top: 14px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.mm-lesen {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 16vh 16px;
+  text-align: center;
+}
+
+.mm-lesen > svg {
+  width: 44px;
+  height: 44px;
+  color: var(--accent);
+}
+
+.mm-lesen p {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mm-lesen .progress {
+  width: min(280px, 100%);
+}
+
+.mm-vorschau {
+  height: clamp(200px, 40vh, 380px);
+  margin: 14px 0 16px;
+}
+
+.mm-bericht {
+  margin: 16px 2px 12px;
+  color: var(--text-2);
+}
+
+.mm-bericht b {
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- Zeichenfläche */
+
+.mm-seite {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.mm-flaeche {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mm-flaeche.zieht {
+  cursor: grabbing;
+}
+
+.mm-ebene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.mm-flaeche.zieht .mm-ebene {
+  will-change: transform;
+}
+
+.mm-linien {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mm-linien path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity var(--mittel);
+}
+
+.mm-linien .fern {
+  opacity: 0.45;
+}
+
+.mm-knoten {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 13px;
+  background: linear-gradient(rgba(var(--ast-rgb), 0.09), rgba(var(--ast-rgb), 0.09)), var(--papier);
+  box-shadow: 0 0 0 1.2px rgba(var(--ast-rgb), 0.42), 0 0 0 1.2px var(--papier), 0 3px 10px -4px rgba(20, 24, 40, 0.28);
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  text-align: center;
+  color: var(--text);
+  cursor: pointer;
+  -webkit-touch-callout: none;
+}
+
+.mm-knoten b,
+.mm-knoten i {
+  display: block;
+  font-style: normal;
+  white-space: pre;
+}
+
+.mm-knoten b {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.mm-knoten span {
+  display: block;
+  padding-top: 3px;
+}
+
+.mm-knoten i {
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 17px;
+  color: var(--text-2);
+}
+
+.mm-knoten.t1 {
+  border-radius: 18px;
+  background: linear-gradient(168deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 42%), var(--ast);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 10px 22px -12px var(--ast), 0 2px 5px rgba(20, 24, 40, 0.16);
+  color: #fff;
+}
+
+.mm-knoten.t1 b {
+  font-family: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 660;
+  line-height: 23px;
+}
+
+.mm-knoten.t1 i {
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.mm-knoten.t0 {
+  border-radius: 30px;
+  background: linear-gradient(165deg, #3b4152, #1b1e26 58%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 22px 44px -20px rgba(16, 18, 26, 0.75), 0 3px 8px rgba(16, 18, 26, 0.2);
+  color: #fff;
+}
+
+.mm-knoten.t0 b {
+  font-family: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  font-size: 24px;
+  font-weight: 720;
+  line-height: 29px;
+}
+
+.mm-knoten.t0 i {
+  font-size: 14px;
+  line-height: 19px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.mm-knoten:focus-visible,
+.mm-knoten.an {
+  outline: 3px solid var(--fokus);
+  outline-offset: 3px;
+}
+
+.mm-knoten.an {
+  z-index: 2;
+}
+
+.mm-knoten.ziel {
+  outline: 3px dashed var(--accent);
+  outline-offset: 5px;
+}
+
+.mm-frage {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffc531;
+  box-shadow: 0 1px 3px rgba(20, 24, 40, 0.3);
+  font: 760 13px/1 'Inter Variable', system-ui, sans-serif;
+  color: #3b2a00;
+}
+
+.mm-knoten .mm-frage {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+}
+
+.mm-mehr {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 24px;
+  margin-top: -12px;
+  padding: 0 7px;
+  border-radius: 12px;
+  background: var(--bg-elev);
+  box-shadow: 0 0 0 1.5px var(--ast);
+  font: 680 12.5px/1 'Inter Variable', system-ui, sans-serif;
+  color: var(--text);
+}
+
+.mm-mehr.rechts {
+  left: calc(100% + 6px);
+}
+
+.mm-mehr.links {
+  right: calc(100% + 6px);
+}
+
+/* Kopf und Leiste schweben über der Karte */
+
+.mm-kopf {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l));
+  pointer-events: none;
+}
+
+.mm-kopf > *,
+.mm-kopf h1 button {
+  pointer-events: auto;
+}
+
+.mm-rund,
+.mm-kopf h1 button,
+.mm-leiste,
+.mm-zoom,
+.mm-pruefen {
+  background: var(--glas-blatt);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow: var(--schliff), var(--saum), var(--shadow);
+}
+
+.mm-rund {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--text);
+  transition: transform var(--kurz) var(--ease), opacity var(--kurz);
+}
+
+.mm-rund svg {
+  width: 22px;
+  height: 22px;
+}
+
+.mm-rund:active {
+  transform: scale(0.92);
+}
+
+.mm-rund:disabled svg {
+  opacity: 0.3;
+}
+
+.mm-kopf h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+}
+
+.mm-kopf h1 button {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  color: var(--text);
+}
+
+.mm-kopf h1 b {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font-titel);
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Schmal: Platz für den Namen, solange es nichts zu wiederholen gibt */
+@media (max-width: 480px) {
+  .mm-vor:disabled {
+    display: none;
+  }
+
+  .mm-kopf h1 button {
+    padding: 0 14px;
+  }
+}
+
+.mm-leiste {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(14px + var(--safe-b));
+  left: 50%;
+  display: flex;
+  max-width: calc(100% - 20px);
+  padding: 5px;
+  border-radius: 26px;
+  transform: translateX(-50%);
+}
+
+.mm-leiste button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 68px;
+  min-height: 54px;
+  padding: 5px 8px;
+  border-radius: 21px;
+  font-size: 12px;
+  font-weight: 560;
+  white-space: nowrap;
+  color: var(--text);
+  transition: background-color var(--kurz), transform var(--kurz) var(--ease);
+}
+
+.mm-leiste button:active {
+  background: var(--bg-fill-strong);
+  transform: scale(0.96);
+}
+
+.mm-leiste button:disabled {
+  opacity: 0.4;
+}
+
+.mm-leiste svg {
+  width: 21px;
+  height: 21px;
+}
+
+.mm-leiste .chev {
+  width: 12px;
+  transition: transform var(--kurz) var(--ease);
+}
+
+.mm-leiste .haupt {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+@media (hover: hover) {
+  .mm-leiste button:not(.haupt):hover {
+    background: var(--bg-fill);
+  }
+}
+
+@media (max-width: 380px) {
+  .mm-leiste button {
+    min-width: 58px;
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+}
+
+.mm-pruefen {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(92px + var(--safe-b));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px 0 10px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+  transform: translateX(-50%);
+}
+
+.mm-zoom {
+  position: absolute;
+  z-index: 5;
+  right: calc(14px + var(--safe-r));
+  bottom: calc(14px + var(--safe-b));
+  display: grid;
+  border-radius: 22px;
+}
+
+.mm-zoom button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 42px;
+  color: var(--text);
+}
+
+.mm-zoom svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mm-zoom i {
+  width: 14px;
+  height: 2.2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+/* Auf dem Handy zoomen zwei Finger; dort bleibt der Platz für die Karte */
+@media (max-width: 719px) {
+  .mm-zoom {
+    display: none;
+  }
+}
+
+:root[data-glas='leicht'] :is(.mm-rund, .mm-kopf h1 button, .mm-leiste, .mm-zoom, .mm-pruefen) {
+  background: var(--glas-blatt-dicht);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :is(.mm-rund, .mm-kopf h1 button, .mm-leiste, .mm-zoom, .mm-pruefen) {
+    background: var(--glas-blatt-dicht);
+  }
+}
+
+/* ---------------------------------------------------------------- Blätter */
+
+.mm-hinweis {
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+
+.mm-hinweis .btn {
+  display: flex;
+  width: fit-content;
+  margin-top: 10px;
+}
+
+.mm-hinweis > .mm-frage {
+  flex: none;
+}
+
+.mm-farben {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mm-farben button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.mm-farben button::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: var(--ast);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.mm-farben button[aria-pressed='true']::before {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 2.5px var(--bg-elev), 0 0 0 5px var(--ast);
+}
+
+.mm-platz {
+  display: flex;
+  gap: 8px;
+}
+
+.mm-platz select {
+  flex: 1;
+  min-width: 0;
+}
+
+.mm-platz .btn {
+  flex: none;
+  width: 48px;
+  padding: 0;
+}
+
+.mm-quelle {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--bg-fill);
+}
+
+.mm-quelle figcaption {
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.mm-quelle blockquote {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.mm-lernen {
+  margin-top: 14px;
+}
+
+.mm-lernen .row:disabled {
+  opacity: 1;
+}
+
+.mm-lernen .row:disabled .row-title,
+.mm-lernen .row:disabled .row-icon {
+  opacity: 0.45;
+}
+
+.mm-probe {
+  display: grid;
+  gap: 3px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--papier);
+  box-shadow: 0 0 0 0.5px var(--papier-rand), 0 6px 16px -10px rgba(20, 24, 40, 0.4);
+}
+
+.mm-probe small {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.mm-probe span {
+  white-space: pre-line;
+  color: var(--text-2);
+}
+
+/* Zeichen ohne Farbkachel: Hier ist nichts wichtiger als das andere */
+.row-icon.leise {
+  border-radius: 10px;
+  background: var(--bg-fill);
+  color: var(--text);
+}
+
+.row-icon.leise .chev {
+  width: 9px;
+  height: 15px;
+}
+
+/* ---------------------------------------------------------------- Druck */
+
+.mm-druck {
+  display: none;
+}
+
+@media print {
+  body:has(> .mm-druck) > :not(.mm-druck) {
+    display: none !important;
+  }
+
+  body:has(> .mm-druck),
+  html:has(.mm-druck) {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  .mm-druck {
+    display: block;
+  }
+
+  .mm-druck img {
+    display: block;
+    width: 100%;
+    max-height: 180mm;
+    object-fit: contain;
+  }
+}

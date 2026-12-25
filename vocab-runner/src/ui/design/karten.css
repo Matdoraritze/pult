@@ -2,27 +2,47 @@
 
 :root {
   --sicher: #1f9d63;
+  --sicher-zart: rgba(31, 157, 99, 0.17);
+  --sicher-rand: rgba(31, 157, 99, 0.34);
   --unsicher: #f0a30a;
+  --unsicher-zart: rgba(240, 163, 10, 0.17);
+  --unsicher-rand: rgba(240, 163, 10, 0.34);
   --wiederholen: #e5484d;
+  --wiederholen-zart: rgba(229, 72, 77, 0.17);
+  --wiederholen-rand: rgba(229, 72, 77, 0.34);
   --sicher-ink: #14693f;
   --unsicher-ink: #7d5200;
   --wiederholen-ink: #b3232b;
   --papier: #fdfdfb;
+  --papier-fuss: #f6f7f6;
+  --papier-darunter: #f3f4f4;
+  --papier-ganz-unten: #e9eaec;
   --papier-rand: rgba(40, 46, 66, 0.1);
   --papier-hinten: #f1f8f6;
+  --papier-hinten-fuss: #daeeeb;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --sicher: #3ecb87;
+    --sicher-zart: rgba(62, 203, 135, 0.18);
+    --sicher-rand: rgba(62, 203, 135, 0.34);
     --unsicher: #ffc04a;
+    --unsicher-zart: rgba(255, 192, 74, 0.18);
+    --unsicher-rand: rgba(255, 192, 74, 0.34);
     --wiederholen: #ff7a7a;
+    --wiederholen-zart: rgba(255, 122, 122, 0.18);
+    --wiederholen-rand: rgba(255, 122, 122, 0.34);
     --sicher-ink: #7be3b0;
     --unsicher-ink: #ffd27a;
     --wiederholen-ink: #ffa09c;
     --papier: #333847;
+    --papier-fuss: #303443;
+    --papier-darunter: #2d323f;
+    --papier-ganz-unten: #282c38;
     --papier-rand: rgba(255, 255, 255, 0.14);
     --papier-hinten: #243f46;
+    --papier-hinten-fuss: #264c51;
   }
 }
 
@@ -152,17 +172,17 @@
 }
 
 .stand-marke.sicher {
-  background: color-mix(in srgb, var(--sicher) 16%, transparent);
+  background: var(--sicher-zart);
   color: var(--sicher-ink);
 }
 
 .stand-marke.unsicher {
-  background: color-mix(in srgb, var(--unsicher) 20%, transparent);
+  background: var(--unsicher-zart);
   color: var(--unsicher-ink);
 }
 
 .stand-marke.wiederholen {
-  background: color-mix(in srgb, var(--wiederholen) 15%, transparent);
+  background: var(--wiederholen-zart);
   color: var(--wiederholen-ink);
 }
 
@@ -430,7 +450,7 @@
   object-fit: cover;
 }
 
-.karten-formular .field.kurz {
+:is(.karten-formular, .mm-formular, .sheet) .field.kurz {
   min-height: 62px;
   resize: vertical;
   line-height: 1.35;
@@ -575,14 +595,14 @@
   overflow: hidden;
   padding: 20px 22px;
   border-radius: 30px;
-  background: linear-gradient(158deg, color-mix(in srgb, var(--papier) 100%, #fff 0%), color-mix(in srgb, var(--papier) 94%, #8a93ad));
+  background: linear-gradient(158deg, var(--papier), var(--papier-fuss));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 0 0 1px var(--papier-rand);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
 
 .hinten {
-  background: linear-gradient(158deg, var(--papier-hinten), color-mix(in srgb, var(--papier-hinten) 90%, var(--petrol)));
+  background: linear-gradient(158deg, var(--papier-hinten), var(--papier-hinten-fuss));
   transform: rotateY(180deg);
 }
 
@@ -698,14 +718,14 @@
   inset: 0;
   z-index: 1;
   border-radius: 30px;
-  background: color-mix(in srgb, var(--papier) 93%, #6c7690);
+  background: var(--papier-darunter);
   box-shadow: inset 0 0 0 1px var(--papier-rand), 0 6px 14px -8px rgba(20, 24, 40, 0.3);
   transform: translateY(12px) scale(0.955);
   transform-origin: 50% 100%;
 }
 
 .karte-darunter.zwei {
-  background: color-mix(in srgb, var(--papier) 86%, #6c7690);
+  background: var(--papier-ganz-unten);
   transform: translateY(23px) scale(0.91);
 }
 
@@ -845,8 +865,8 @@
   min-height: 58px;
   padding: 0 4px;
   border-radius: 20px;
-  background: color-mix(in srgb, var(--farbe) 17%, var(--glas-stark));
-  box-shadow: var(--schliff), inset 0 0 0 1px color-mix(in srgb, var(--farbe) 34%, transparent);
+  background: linear-gradient(var(--farbe-zart), var(--farbe-zart)), var(--glas-stark);
+  box-shadow: var(--schliff), inset 0 0 0 1px var(--farbe-rand);
   font-size: 16px;
   font-weight: 650;
   letter-spacing: -0.015em;
@@ -860,16 +880,22 @@
 
 .urteil.sicher {
   --farbe: var(--sicher);
+  --farbe-zart: var(--sicher-zart);
+  --farbe-rand: var(--sicher-rand);
   --farbe-ink: var(--sicher-ink);
 }
 
 .urteil.unsicher {
   --farbe: var(--unsicher);
+  --farbe-zart: var(--unsicher-zart);
+  --farbe-rand: var(--unsicher-rand);
   --farbe-ink: var(--unsicher-ink);
 }
 
 .urteil.wiederholen {
   --farbe: var(--wiederholen);
+  --farbe-zart: var(--wiederholen-zart);
+  --farbe-rand: var(--wiederholen-rand);
   --farbe-ink: var(--wiederholen-ink);
 }
 
@@ -879,7 +905,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .urteil:hover {
-    background: color-mix(in srgb, var(--farbe) 26%, var(--glas-stark));
+    background: linear-gradient(var(--farbe-rand), var(--farbe-rand)), var(--glas-stark);
   }
 
   .urteil kbd {
@@ -951,14 +977,14 @@
   top: calc(var(--safe-t) + 58px);
   left: 12px;
   right: 12px;
-  z-index: 58;
+  z-index: 38; /* unter Blättern (40): Wer gerade etwas bearbeitet, wird nicht überdeckt */
   display: flex;
   align-items: center;
   width: fit-content;
   max-width: 440px;
   margin: 0 auto;
   border-radius: 26px;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 12%, transparent), transparent 60%), var(--glas-blatt-dicht);
+  background: linear-gradient(120deg, rgba(245, 183, 0, 0.12), transparent 60%), var(--glas-blatt-dicht);
   box-shadow: var(--schliff), var(--saum), var(--shadow-lg);
   animation: freischaltung 5.2s var(--ease) both;
 }
@@ -1032,7 +1058,7 @@
   height: 76px;
   margin: 0 auto 14px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--sicher) 18%, var(--glas-stark));
+  background: linear-gradient(var(--sicher-zart), var(--sicher-zart)), var(--glas-stark);
   box-shadow: var(--schliff), var(--saum);
   color: var(--sicher-ink);
   animation: zeichen-da 0.5s var(--feder);

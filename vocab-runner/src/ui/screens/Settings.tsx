@@ -8,6 +8,7 @@ import { lang } from '../../vocab/languages';
 import { activeList, backupBeforeUpdate, damagedData, dismissDamage, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
 import type { Direction, GlassChoice, Graphics, MotionChoice, Settings as Values, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
 import { useCalm } from '../bewegung';
+import { saveFile } from '../datei';
 import { IconClock, IconDownload, IconInfo, IconSound, IconSoundLow, IconUpload } from '../icons';
 import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
 import { back } from '../router';
@@ -365,17 +366,7 @@ async function download() {
   save(exportBackup(), 'vocab-runner-sicherung');
 }
 
-function save(text: string, name: string) {
-  const blob = new Blob([text], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
+const save = (text: string, name: string) => saveFile(new Blob([text], { type: 'application/json' }), `${name}-${new Date().toISOString().slice(0, 10)}.json`);
 
 async function upload(e: Event) {
   const input = e.currentTarget as HTMLInputElement;

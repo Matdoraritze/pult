@@ -23,6 +23,8 @@ import { DuelScreen } from './screens/DuelScreen';
 import { Ghosts } from './screens/Ghosts';
 import { Home, type EngineState } from './screens/Home';
 import { Learn } from './screens/Learn';
+import { MapEditor } from './screens/MapEditor';
+import { Maps, NewMap } from './screens/Maps';
 import { MaterialPage } from './screens/MaterialPage';
 import { Modes } from './screens/Modes';
 import { Import } from './screens/Import';
@@ -183,6 +185,8 @@ export function App() {
       {ready && route.name === 'cards' && <Cards />}
       {ready && route.name === 'deck' && <DeckPage key={route.id} id={route.id} />}
       {ready && route.name === 'study' && <Study key={route.id} id={route.id} />}
+      {ready && route.name === 'maps' && (route.new ? <NewMap key={route.from ?? 'neu'} from={route.from} /> : <Maps />)}
+      {ready && route.name === 'map' && <MapEditor key={route.id} id={route.id} />}
       {ready && <IceCube engine={engine} place={route.name === 'play' ? 'spiel' : route.name === 'home' || route.name === 'characters' ? 'buehne' : 'seite'} />}
       {/* im Raum selbst enthüllt sich eine neue Trophäe an ihrem Platz */}
       <UnlockHost quiet={route.name === 'play' || route.name === 'trophies'} />

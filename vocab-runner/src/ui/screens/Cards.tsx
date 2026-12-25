@@ -38,7 +38,7 @@ export function Cards() {
       right={
         <button class="nav-btn" onClick={() => setAdding(true)} aria-label="Neuer Stapel">
           <IconPlus />
-          <span>Neuer Stapel</span>
+          <span>Neu</span>
         </button>
       }
     >
@@ -145,7 +145,8 @@ export function DeckSheet({ open, onClose, start, onSave }: { open: boolean; onC
   );
 }
 
-function DeckForm({ start, onSave }: { start?: { name: string; subject: SubjectId; topic: string }; onSave: (d: { name: string; subject: SubjectId; topic: string }) => void }) {
+/** Name, Fach und Thema – für Stapel und Mindmaps */
+export function DeckForm({ start, onSave }: { start?: { name: string; subject: SubjectId; topic: string }; onSave: (d: { name: string; subject: SubjectId; topic: string }) => void }) {
   const chosen = useStore((s) => s.profile.choice.subject);
   const [name, setName] = useState(start?.name ?? '');
   const [sub, setSub] = useState<SubjectId>(start?.subject ?? chosen);
