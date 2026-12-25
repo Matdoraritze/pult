@@ -19,7 +19,7 @@ Vocab Runner untersucht.
 | Erkenntnis | Umsetzung |
 | --- | --- |
 | Rückmeldung mit Erklärung wirkt stärker als bloßes „richtig/falsch“ ([Wisniewski, Zierer & Hattie 2020][hattie], 435 Studien). Lange Erklärungen helfen nicht immer ([Studie von 2025][erklaerung]). | Nach einem Fehler: richtige Lösung, die eigene Wahl und höchstens drei Zeilen Erklärung. Das Spiel läuft weiter. |
-| Mittelstarke Effekte motivieren mehr als keine und mehr als übertriebene, vor allem wenn sie an Erfolg hängen ([Kao u. a. 2024][juicy]). | Vier abgestufte Combo-Momente (2, 5, 10, 15). Große Effekte sind selten und kommen nur nach richtigen Antworten. Die Fragekarte bleibt immer frei. |
+| Mittelstarke Effekte motivieren mehr als keine und mehr als übertriebene, vor allem wenn sie an Erfolg hängen ([Kao u. a. 2024][juicy]). | Abgestufte Serien-Momente (3, 5, 10, 15, 20), im Runner wie im Quiz, abschaltbar. Große Effekte sind selten und kommen nur nach richtigen Antworten. Die Fragekarte bleibt immer frei. |
 | Fehler sind Teil des Übens. Bei etwa 85 % Trefferquote lernt ein trainiertes Modell am schnellsten ([Wilson u. a. 2019][wilson]). Auf Schule übertragbar ist das nur grob. | „Automatisch“ hebt die Schwierigkeit mit dem Können an und streut Leichteres ein. |
 
 ## Motivation
@@ -29,8 +29,8 @@ Vocab Runner untersucht.
 | Spielelemente verbessern das Lernen messbar, aber mäßig (kognitiv g ≈ 0,49, Motivation g ≈ 0,36; [Sailer & Homner 2020][sailer]). Auf die innere Motivation ist der Effekt kleiner (g ≈ 0,26; [Übersicht 2023][intrinsisch]). | Das Spiel ist Verpackung, nicht Ersatz: Jede Belohnung hängt an einer Antwort. |
 | Erwartete Belohnungen fürs bloße Mitmachen können die innere Motivation schwächen, sachliches Lob stärkt sie ([Deci, Koestner & Ryan 1999][deci]). | Im Vordergrund stehen Rückmeldungen zum Können: „umgelernt“, „Lernziel erreicht“, „bis ‚Sicher‘ noch 3 Fragen“. Münzen gibt es dazu, Vorteile beim Antworten nie. |
 | Spiele motivieren, wenn man sich kompetent und selbstbestimmt fühlt ([Ryan, Rigby & Przybylski 2006][sdt]). Aufgaben in Reichweite des Könnens begünstigen Flow ([Fong, Zaleski & Leach 2015][flow]). | Thema, Modus, Länge und Schwierigkeit wählt man selbst. Der Fokus-Modus füllt sich nur durch richtige Antworten. |
-| Kurz vor dem Ziel strengt man sich mehr an ([Zielgradient][ziel]). | Sichtbarer Weg zum nächsten Lernziel, zum Fokus und zur nächsten Combo. |
-| Unterbrochene Serien demotivieren ([INSEAD][serien]). Tagesserien wirken über Verlustangst ([Duolingo über die eigene Serie][duolingo]). | Keine Tagesserie. Gezählt werden Lerntage, eine Pause kostet nichts. Eine Combo ist nach einem Fehler nicht verloren: Die Frage kommt noch einmal und bringt die Serie zurück. |
+| Kurz vor dem Ziel strengt man sich mehr an ([Zielgradient][ziel]). | Sichtbarer Weg zum nächsten Lernziel, zum Fokus und zum nächsten Serien-Meilenstein. |
+| Unterbrochene Serien demotivieren ([INSEAD][serien]). Tagesserien wirken über Verlustangst ([Duolingo über die eigene Serie][duolingo]). | Keine Tagesserie. Gezählt werden Lerntage, eine Pause kostet nichts. Eine Serie im Runner ist nach einem Fehler nicht verloren: Die Frage kommt noch einmal und bringt die Serie zurück. |
 
 ## Was es bewusst nicht gibt
 

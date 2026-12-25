@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
     <title>Vocab Runner – Lernen im Laufen</title>
     <meta name="description" content="Lernen in einem Endless Runner: Lauf durch das Tor mit der richtigen Antwort. Vokabeln, Mathe, Chemie, Bio, Geografie und Fragen aus deinen eigenen Seiten – alles bleibt in deinem Browser." />
-    <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#edf2f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1719" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -19,16 +19,16 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <style>
       /* sofort sichtbar, bevor CSS und Skript geladen sind */
-      html, body { margin: 0; height: 100%; background: #f2e2d2; }
-      #boot { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; background: #f2e2d2; color: #1d1d1f; font: 600 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; transition: opacity .35s; }
+      html, body { margin: 0; height: 100%; background: #edf2f0; }
+      #boot { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; background: #edf2f0; color: #10282b; font: 600 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; transition: opacity .35s; }
       /* Startet es schnell, blitzt nichts auf: Die Szene erscheint erst nach einem Moment */
       #boot > * { animation: boot-da .3s .22s both; }
       @keyframes boot-da { from { opacity: 0; } }
       #boot.out { opacity: 0; pointer-events: none; }
       #boot p { margin: 14px 24px 0; text-align: center; line-height: 1.4; }
-      #boot button { margin-top: 18px; padding: 12px 22px; border: 0; border-radius: 999px; background: #1d1d1f; color: #fff; font: inherit; }
+      #boot button { margin-top: 18px; padding: 12px 22px; border: 0; border-radius: 999px; background: #ff6a3d; color: #10282b; font: inherit; }
       #boot [hidden] { display: none; }
-      @media (prefers-color-scheme: dark) { html, body { background: #000; } #boot { background: #000; color: #f5f5f7; } #boot button { background: #f5f5f7; color: #1d1d1f; } }
+      @media (prefers-color-scheme: dark) { html, body { background: #0b1719; } #boot { background: #0b1719; color: #eaf2f0; } }
 
       /* Laufszene des Ladebilds. Dieselbe Szene zeigt später die Oberfläche (src/ui/parts/Ladebild.tsx).
          Bewegt werden nur Verschiebung und Drehung einzelner Kästen: Das macht der Browser neben dem Skript her, und die

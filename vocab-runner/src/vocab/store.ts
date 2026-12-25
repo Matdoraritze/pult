@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CHARACTERS, DEFAULT_CHARACTER } from '../game/characters';
 import { TRAIL_IDS, newTrails, type TrailDef, type TrailId } from '../game/spuren';
 import { SUBJECTS, topicById } from '../lernen/faecher';
+import { noteAnswer, seedMistakes } from '../lernen/fehler';
 import { KIND_NAMES, type Card, type CardKind, type Material, type MaterialTopic, type Page } from '../lernen/material';
 import { XP_FIXED, addToDay, goalCoins, levelOf, levelReward, stayXp, updateTopic, xpForAnswer, xpFromHistory, type DayStats, type TopicStats } from '../lernen/stand';
 import { TEST_LENGTHS, TEST_LEVELS } from '../lernen/testarten';
@@ -159,6 +160,8 @@ function cleanSettings(s: Partial<Settings> | undefined): Settings {
     camera: m.camera !== false,
     dodge: m.dodge !== false,
     effects: oneOf(m.effects, ['full', 'less'], d.effects),
+    streak: oneOf(m.streak, ['alle', 'grosse', 'aus'], d.streak),
+    streakSound: m.streakSound !== false,
   };
 }
 
@@ -382,6 +385,8 @@ export async function initStore(backend?: KV): Promise<void> {
   damaged.push(...(await loadShelves(db)));
   if (rawProfile) await keepOld(db, { profile: rawProfile, lists: rawLists, materials: rawMaterials, tasks: rawTasks });
   kv = db;
+  const boxOf = (r: AnswerRecord) => (r.listId ? lists.find((l) => l.id === r.listId)?.entries.find((e) => e.id === r.entryId)?.stats : tasks[r.entryId])?.box ?? 0;
+  seedMistakes(profile.mistakes, (r) => boxOf(r) === 0);
   const keys: string[] = damaged.length ? ['profile', 'index', 'materials', 'tasks'] : [];
   if (!lists.length && !profile.onboarded) {
     const s = sampleList(now);
@@ -594,12 +599,21 @@ export function recordAnswer(rec: AnswerRecord): number {
     if (ids.length > MAX_TASKS) tasks = Object.fromEntries(Object.entries(tasks).sort((a, b) => b[1].lastSeen - a[1].lastSeen).slice(0, MAX_TASKS * 0.9));
     commit({ profile, tasks }, ['profile', 'tasks']);
   } else commit({ profile }, ['profile']);
+  noteAnswer(rec);
   return xp;
 }
 
 /** Zu Beginn einer Runde aufrufen: Die Serie für die Erfahrungspunkte beginnt neu. */
 export function startAnswers() {
   answerStreak = 0;
+}
+
+/** Längste Antwortserie festhalten (Quiz; der Runner tut es am Rundenende). true: neuer Rekord. */
+export function noteStreak(streak: number): boolean {
+  const p = state.profile;
+  if (streak <= p.bestStreak) return false;
+  commit({ profile: { ...p, bestStreak: streak } }, ['profile']);
+  return true;
 }
 
 /** Eigene Lernmaterialien, aus denen man spielen kann (ohne Beispiele) */
@@ -686,6 +700,17 @@ function levelUps(p: Profile, before: number, stars: Profile['adventure']): { co
   for (let n = before + 1; n <= now; n++) coins += levelReward(n);
   const worlds = WORLDS.filter((w) => p.worlds.includes(w.id) || now >= w.level || reached(w.id, stars)).map((w) => w.id);
   return { coins, worlds };
+}
+
+/** Nach Quiz, Prüfung oder Fehlerübung: Levelbelohnung, offene Welten, Laufspuren und Erfolge – wie am Ende eines Laufs. */
+export function settleLearning(levelBefore: number): { level: number; coins: number; unlocked: AchievementDef[] } {
+  const p = state.profile;
+  const up = levelUps(p, levelBefore, p.adventure);
+  if (up.coins || up.worlds.length > p.worlds.length) commit({ profile: { ...p, coins: p.coins + up.coins, worlds: up.worlds } }, ['profile']);
+  grantTrails();
+  const unlocked = grantAchievements();
+  void flush();
+  return { level: levelOf(state.profile.xp), coins: up.coins, unlocked };
 }
 
 /** Ende eines Laufs: Highscore, Münzen, Zähler, Bestenliste, Erfolge. */

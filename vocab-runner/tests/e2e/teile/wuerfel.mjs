@@ -243,7 +243,8 @@ export default async function ({ browser, BASE }) {
     await putStored(p, 'profile', old);
     await p.goto(BASE);
     await p.waitForSelector('.play-btn:not([disabled])', { timeout: 60000 });
-    assert((await p.locator('.home-top .pill-stat').first().innerText()).trim() === '777', 'Münzen weg');
+    await p.goto(`${BASE}#/sammlung`);
+    assert((await p.locator('.pill-stat').first().innerText()).trim() === '777', 'Münzen weg');
     const now = await stored(p, 'profile');
     assert(now.highscore === 4321 && now.settings.tempo === 'fast', 'Rekord oder Einstellung weg');
     await p.goto(`${BASE}#/einstellungen`);

@@ -254,7 +254,7 @@ export default async function ({ browser, BASE }) {
     await summary();
     await p.done();
     await page.goto(`${BASE}#/statistik`);
-    await page.getByText(/^Prüfungen$/).first().waitFor({ timeout: 5000 });
+    await page.getByText(/^Tests im Runner$/).first().waitFor({ timeout: 5000 });
     await shotSettled(page, '35-fortschritt');
     return '4 von 8, danach 4 Fehler geübt';
   });

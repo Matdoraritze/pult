@@ -246,7 +246,7 @@ export function Slider(props: { value: number; onChange: (v: number) => void; on
         disabled={props.disabled}
         style={`--v:${pct}%`}
         aria-label={props.label}
-        aria-valuetext={`${pct} %`}
+        aria-valuetext={`${pct} %`}
         onInput={(e) => props.onChange(read(e))}
         onChange={(e) => props.onDone?.(read(e))}
       />

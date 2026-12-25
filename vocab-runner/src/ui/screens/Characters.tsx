@@ -9,7 +9,7 @@ import { IconBack, IconCheck, IconLock } from '../icons';
 import { Segmented, num } from '../kit';
 import { Avatar } from '../parts/Avatar';
 import { TrailIcon } from '../parts/Spur';
-import { back } from '../router';
+import { backTo } from '../router';
 import { useStageSlot } from '../stage';
 
 type Tab = 'figures' | 'trails';
@@ -91,7 +91,7 @@ export function Characters({ engine, tab: first }: { engine: Engine | null; tab?
   return (
     <div class="chars" aria-label="Figuren">
       <header class="chars-top" ref={bar}>
-        <button class="round-btn" onClick={() => back({ name: 'home' })} aria-label="Zurück zum Start">
+        <button class="round-btn" onClick={() => backTo({ name: 'collection' }, { name: 'home' })} aria-label="Zurück">
           <IconBack />
         </button>
         <h1>Figuren</h1>
@@ -186,7 +186,7 @@ export function Characters({ engine, tab: first }: { engine: Engine | null; tab?
             ? `${def.name} braucht einmal eine Internetverbindung, um hier zu erscheinen.`
             : fresh === shown
               ? `${def.name} ist freigeschaltet und läuft ab jetzt für dich.`
-              : 'Münzen sammelst du beim Laufen, mit Combos und für Erfolge.'}
+              : 'Münzen sammelst du beim Laufen, für Serien und für Erfolge.'}
         </p>
           </>
         )}

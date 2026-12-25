@@ -1,6 +1,6 @@
 // Hörmodus. Die eingebaute Stimme wird an den echten Aufnahmen gemessen: Kommt am Ausgang des Mischpults Ton an? Für die
 // Stimme des Geräts gibt es hier eine nachgebaute Sprachausgabe, denn die Testumgebung hat keine.
-import { PHONE, assert, check, focus, info, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
+import { PHONE, assert, check, focus, info, offlineReady, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
 
 /** Sprachausgabe mit einer Stimme auf dem Gerät und einer im Netz. window.__voice.mute: nichts passiert. */
 const fakeSpeech = () => {
@@ -262,7 +262,7 @@ export default async function ({ browser, BASE }) {
     focus(p);
     watch(p, problems);
     await p.goto(`${BASE}#/lernen`);
-    await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await offlineReady(p);
     await sleep(1500);
     await p.reload();
     await ready(p);

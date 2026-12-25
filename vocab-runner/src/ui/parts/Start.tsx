@@ -59,9 +59,21 @@ export function StartButton({ loading, disabled }: { loading?: boolean; disabled
   );
 }
 
-/** Leiste am unteren Rand der Auswahlseiten */
-export const StartBar = ({ loading, disabled }: { loading?: boolean; disabled?: boolean }) => (
-  <div class="start-bar">
-    <StartButton loading={loading} disabled={disabled} />
-  </div>
-);
+/** Leiste am unteren Rand der Auswahlseiten. quiz: dieselbe Auswahl auch ohne Lauf */
+export function StartBar({ loading, disabled, quiz }: { loading?: boolean; disabled?: boolean; quiz?: boolean }) {
+  const ready = useContent().ready;
+  return (
+    <div class="start-bar">
+      {quiz && ready ? (
+        <div class="btn-row">
+          <StartButton loading={loading} disabled={disabled} />
+          <button class="btn btn-secondary btn-lg" onClick={() => go({ name: 'quiz' })}>
+            Quiz
+          </button>
+        </div>
+      ) : (
+        <StartButton loading={loading} disabled={disabled} />
+      )}
+    </div>
+  );
+}

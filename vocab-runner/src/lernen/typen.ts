@@ -42,6 +42,9 @@ export interface Task {
   /** eigenes Material: Satz, auf den sich die Frage stützt, und wo er steht („Seite 2 · Der Magen“) */
   source?: string;
   where?: string;
+  /** eigenes Material: Bauart der Frage und abgefragte Lerninhalte (damit eine Prüfung nichts doppelt fragt) */
+  form?: string;
+  facts?: readonly string[];
 }
 
 /** Aufgabenquelle eines Themas: fester Vorrat oder laufend neu gestellte Aufgaben (Mathematik). */

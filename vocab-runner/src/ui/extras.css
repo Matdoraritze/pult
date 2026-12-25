@@ -11,12 +11,12 @@
 /* ------------------------------------------------------------------ Ghost */
 
 :root {
-  --ghost: #3d6df2;
+  --ghost: var(--violet);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --ghost: #7fa6ff;
+    --ghost: #b7a7f5;
   }
 }
 
@@ -77,6 +77,7 @@
 
 .ghost-entry .row-main > span {
   display: block;
+  white-space: normal;
 }
 
 .ghost-list .pick {
@@ -294,7 +295,7 @@
   justify-content: space-between;
   margin-top: 4px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* ------------------------------------------------------------------ Ladebild */
@@ -358,7 +359,7 @@
   place-content: center;
   justify-items: center;
   min-height: 0;
-  color: #1d1d1f;
+  color: var(--ink);
 }
 
 @media (max-aspect-ratio: 5/4) and (max-height: 700px) {
@@ -413,7 +414,7 @@
   gap: 12px;
   width: 100%;
   min-height: 60px;
-  margin: 0 0 14px;
+  margin: 14px 0;
   padding: 10px 14px;
   border-radius: 14px;
   background: var(--bg);
@@ -452,45 +453,9 @@
   transform-origin: left;
 }
 
-.home-nav.five {
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-}
-
-.home-nav.five button {
-  font-size: 12px;
-}
-
-@container (max-width: 330px) {
-  .home-card .home-nav.five button {
-    font-size: 10.5px;
-    letter-spacing: -0.01em;
-  }
-}
-
 /* fünf Knöpfe nebeneinander: Die kleinen Zähler brauchen Platz neben dem Symbol */
-@container (max-width: 460px) {
-  .home-nav.five .nav-count {
-    display: none;
-  }
-}
 
 /* ------------------------------------------------------------------ Eiswürfel-Timer */
-
-/* Mit der Wochenanzeige werden es auf dem Handy zwei Zeilen: Die runden Knöpfe bleiben in der ersten */
-.home-top {
-  align-items: flex-start;
-}
-
-.home-top .home-timer {
-  margin: 0 10px 0 auto;
-}
-
-@media (min-aspect-ratio: 5/4) {
-  .home-top .home-timer {
-    margin: 0;
-  }
-}
 
 /* Kleiner Würfel am Rand */
 .cube {
@@ -525,7 +490,7 @@
 }
 
 .cube.seite {
-  bottom: calc(var(--safe-b) + 92px);
+  bottom: calc(var(--safe-b) + 92px + var(--dock));
 }
 
 .cube-ice {
@@ -537,12 +502,12 @@
   padding: 3px 2px 1px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 10px rgba(var(--ink-rgb), 0.12);
   transition: transform 0.2s var(--ease);
 }
 
 .cube.spiel .cube-ice {
-  background: rgba(28, 28, 30, 0.42);
+  background: rgba(var(--ink-rgb), 0.42);
   box-shadow: none;
 }
 
@@ -752,7 +717,7 @@
 }
 
 .cube-time.halted {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .cube-text {
@@ -833,8 +798,11 @@
 }
 
 @media (min-width: 371px) {
+  /* nebeneinander: enger, damit „Mindestens“ auch bei 375 Punkten ganz dasteht */
   .timer-sheet .row.stackable {
     flex-wrap: nowrap;
+    gap: 8px;
+    padding-inline: 14px;
   }
 
   .timer-sheet .row.stackable .row-main {
@@ -843,7 +811,7 @@
 }
 
 .timer-sheet .btn-lg {
-  margin-top: 4px;
+  margin-top: 12px;
 }
 
 /* Dauer eingeben (Lernreise, Timer) */
