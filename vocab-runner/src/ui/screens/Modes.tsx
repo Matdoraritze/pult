@@ -14,7 +14,7 @@ import { ghostTitle } from '../parts/Ghost';
 import { WorldPicker } from '../parts/Orte';
 import { StartBar } from '../parts/Start';
 import { TestOptions } from '../parts/Test';
-import { back, go } from '../router';
+import { go, wayBack } from '../router';
 import { MODE_COLORS, ModeTile } from '../symbole';
 import type { EngineState } from './Home';
 
@@ -23,7 +23,7 @@ export function Modes({ engineState }: { engineState: EngineState }) {
   const { choice } = profile;
   const ownWorld = choice.mode === 'abenteuer';
   return (
-    <Screen title="Spielmodus" back={() => back({ name: 'home' })} backLabel="Start" class="has-bar">
+    <Screen title="Spielmodus" {...wayBack({ name: 'home' })} class="has-bar">
       <div class="modes" role="radiogroup" aria-label="Spielmodus">
         {MODES.map((m) => {
           const on = choice.mode === m.id;
@@ -123,7 +123,7 @@ function Options({ id, profile }: { id: ModeId; profile: Profile }) {
       return (
         <>
           <TestOptions content={contentOf(choice)} />
-          <Facts items={[['Letzte Prüfung', last ? `Note ${last.grade}, ${GRADE_NAMES[last.grade]} (${last.title})` : 'noch keine']]} />
+          <Facts items={[['Letzter Test', last ? `Note ${last.grade}, ${GRADE_NAMES[last.grade]} (${last.title})` : 'noch keiner']]} />
         </>
       );
     }

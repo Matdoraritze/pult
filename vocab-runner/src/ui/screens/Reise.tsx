@@ -33,7 +33,7 @@ import { LearnClock } from '../reise/Uhr';
 import { CitySearch } from '../reise/Suche';
 import { World, type Picked } from '../reise/Welt';
 import { Duration } from '../parts/Zeit';
-import { backTo, go } from '../router';
+import { go, wayBack } from '../router';
 import { SubjectTile } from '../symbole';
 import type { EngineState } from './Home';
 import '../reise.css';
@@ -41,7 +41,7 @@ import '../reise.css';
 export default function Travel({ engineState }: { engineState: EngineState }) {
   const trip = travel.use((b) => b.trip);
   return (
-    <Screen title="Lernreise" back={() => backTo({ name: 'collection' }, { name: 'home' })} backLabel="Zurück" class="travel-screen">
+    <Screen title="Lernreise" {...wayBack({ name: 'collection' }, { name: 'home' }, { name: 'trophies' })} class="travel-screen">
       {trip ? <Journey key={trip.id} trip={trip} engineState={engineState} /> : <Planner />}
     </Screen>
   );

@@ -230,7 +230,7 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Prüfung: unterwegs keine Lösung, am Ende Note, Themen und Fehler zum Üben', async () => {
-    await p.pick('Prüfung', 'Kurz');
+    await p.pick('Test', 'Kurz');
     await p.start();
     await p.running();
     const r = await p.run('alternate');
@@ -254,7 +254,7 @@ export default async function ({ browser, BASE }) {
     await summary();
     await p.done();
     await page.goto(`${BASE}#/statistik`);
-    await page.getByText(/^Tests im Runner$/).first().waitFor({ timeout: 5000 });
+    await page.getByText(/^Prüfungen und Tests$/).first().waitFor({ timeout: 5000 });
     await shotSettled(page, '35-fortschritt');
     return '4 von 8, danach 4 Fehler geübt';
   });

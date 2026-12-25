@@ -8,7 +8,7 @@ import { IconGhost, IconPlay, IconPlus, IconTrash } from '../icons';
 import { Screen, num, toast } from '../kit';
 import { GhostText } from '../parts/Ghost';
 import { fixRoute, useContent } from '../parts/Start';
-import { back, go } from '../router';
+import { go, wayBack } from '../router';
 import type { EngineState } from './Home';
 
 const TEMPI: [Tempo, string][] = [
@@ -35,7 +35,7 @@ export function Ghosts({ engineState }: { engineState: EngineState }) {
   };
 
   return (
-    <Screen title="Ghost" back={() => back({ name: 'modes' })} backLabel="Spielmodus" class="has-bar">
+    <Screen title="Ghost" {...wayBack({ name: 'modes' }, { name: 'collection' })} class="has-bar">
       <p class="subtitle">Lauf gegen dich selbst: Ein gespeicherter Lauf ist als durchsichtige Figur auf derselben Strecke unterwegs. Er stößt nirgends an und hält dich nicht auf.</p>
 
       {ghosts.length ? (

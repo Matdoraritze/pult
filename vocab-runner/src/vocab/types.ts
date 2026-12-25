@@ -185,6 +185,8 @@ export interface ExamResult {
   /** Länge des Tests (ältere Prüfungen: fehlt) */
   length?: TestLength;
 }
+/** Test im Runner? Geschriebene Prüfungen haben immer Punkte, aber keine Testlänge. */
+export const isRunnerTest = (e: ExamResult) => !!e.length || !e.maxPoints;
 
 export interface RunSummary {
   score: number;

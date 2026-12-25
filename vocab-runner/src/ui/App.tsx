@@ -237,7 +237,7 @@ export function App() {
       {ready && route.name === 'adventure' && <Adventure engineState={engineState} />}
       {ready && route.name === 'duel' && <DuelScreen code={route.code} engineState={engineState} />}
       {ready && route.name === 'treasures' && <Treasures />}
-      {ready && route.name === 'upload' && <Upload key={`${route.subject}/${route.id ?? ''}`} subject={route.subject} id={route.id} step={route.step} />}
+      {ready && route.name === 'upload' && <Upload key={route.id ?? 'neu'} subject={route.subject} id={route.id} step={route.step} />}
       {ready && route.name === 'material' && <MaterialPage key={route.id} id={route.id} engineState={engineState} />}
       {ready && route.name === 'lists' && <Lists />}
       {ready && route.name === 'list' && <ListDetail id={route.id} key={route.id} />}

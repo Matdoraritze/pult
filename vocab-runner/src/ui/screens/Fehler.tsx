@@ -12,7 +12,7 @@ import { Confirm, Screen, plural, toast } from '../kit';
 import { Explain, useExplainer } from '../parts/Erklaerung';
 import { Marked } from '../parts/Erklaerung';
 import { practise } from '../lernseiten';
-import { backTo, go } from '../router';
+import { go, wayBack } from '../router';
 
 const STEP = 20;
 const placeOf = (m: Mistake): Place => ({ subject: m.subject, topic: m.topic, ...(m.listId ? { listId: m.listId } : {}) });
@@ -38,7 +38,7 @@ export default function Fehler() {
   };
 
   return (
-    <Screen title="Fehlerliste" back={() => backTo({ name: 'exams' }, { name: 'home' }, { name: 'stats' })} backLabel="Zurück" class={`tone-fehler${due.length ? ' has-bar' : ''}`}>
+    <Screen title="Fehlerliste" {...wayBack({ name: 'exams' }, { name: 'home' }, { name: 'stats' })} class={`tone-fehler${due.length ? ' has-bar' : ''}`}>
       {!items.length ? (
         <div class="empty">
           <ArtGate />

@@ -2,20 +2,19 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { deckId } from '../../karten/karten';
 import { mapBook } from '../../mindmap/mindmap';
-import { subject as subjectOf } from '../../lernen/faecher';
 import type { TopicCover } from '../../lernen/abdeckung';
 import { moreFor, renewCards, topicsOf } from '../../lernen/fragen';
 import { KIND_NAMES, MIN_CARDS, canPlayMaterial, playable, topicOfCard, type Card, type CardKind, type Material, type Page } from '../../lernen/material';
 import { contentOf, topicQuestions } from '../../lernen/runde';
 import { setPractice } from '../../modi/plan';
 import { deleteMaterial, getState, restoreMaterial, setChoice, updateMaterial, useStore } from '../../vocab/store';
-import { IconCards, IconChevron, IconFile, IconInfo, IconMap, IconPencil, IconPlus } from '../icons';
+import { IconCards, IconCheck, IconChevron, IconExam, IconFile, IconInfo, IconMap, IconPencil, IconPlus } from '../icons';
 import { Confirm, Screen, Sheet, num, plural, toast } from '../kit';
 import { CardForm, CardRow, DoubtLines, blankCard, leftDoubt, needsCheck } from '../parts/Frage';
 import { StartButton } from '../parts/Start';
 import { Gaps, TopicList, TopicSheet, gapsOf, useAnalysis } from '../parts/Stoff';
 import { TestOptions } from '../parts/Test';
-import { back, go } from '../router';
+import { back, go, wayBack } from '../router';
 import type { EngineState } from './Home';
 
 type Filter = 'alle' | 'pruefen' | CardKind | `thema:${string}`;
@@ -64,7 +63,6 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
   const shown = m.cards.filter((c) => (filter === 'alle' ? true : filter === 'pruefen' ? needsCheck(c) : only ? c.topic === only : c.kind === filter));
   const setCards = (cards: Card[]) => updateMaterial(m.id, { cards });
   const ready = canPlayMaterial(m);
-  const s = subjectOf(m.subject);
   const topics = a?.sections.map((x) => ({ id: x.id, title: x.title })) ?? m.topics ?? [];
   const old = !m.topics && m.cards.some((c) => c.kind !== 'eigene');
   const gaps = a ? gapsOf(a.troubles, m.pages) : [];
@@ -116,8 +114,7 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
     <Screen
       title={m.name}
       navTitle="Fragen"
-      back={() => back({ name: 'learn', subject: m.subject })}
-      backLabel={s.name}
+      {...wayBack({ name: 'learn', subject: m.subject }, 'learn', { name: 'home' }, 'deck', 'map')}
       class="has-bar"
       right={
         <button class="nav-btn" onClick={() => setNaming(true)} aria-label="Material umbenennen oder löschen">
@@ -170,7 +167,26 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
           <TopicList a={a} cards={m.cards} onPick={setTopic} />
         </>
       )}
-      <nav class="wege material-wege" aria-label="Ohne Spiel lernen">
+      <h2 class="section-title">Ohne Spiel lernen</h2>
+      <nav class="wege" aria-label="Ohne Spiel lernen">
+        {ready && (
+          <button class="kachel" onClick={() => go({ name: 'quiz' })}>
+            <IconCheck />
+            <span>
+              <b>Quiz</b>
+              <small>Zum Üben</small>
+            </span>
+          </button>
+        )}
+        {ready && (
+          <button class="kachel" onClick={() => go({ name: 'exam' })}>
+            <IconExam />
+            <span>
+              <b>Prüfung</b>
+              <small>Mit Note</small>
+            </span>
+          </button>
+        )}
         <button class="kachel" onClick={() => go({ name: 'deck', id: deckId('material', m.id) })}>
           <IconCards />
           <span>
@@ -190,7 +206,7 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
       </nav>
       {ready && (
         <>
-          <h2 class="section-title">Test</h2>
+          <h2 class="section-title">Test im Lauf</h2>
           <TestOptions content={contentOf({ ...getState().profile.choice, subject: m.subject, materials: { [m.subject]: m.id } })} />
           {mode !== 'pruefung' && (
             <button

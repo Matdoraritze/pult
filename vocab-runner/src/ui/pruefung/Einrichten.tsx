@@ -10,7 +10,7 @@ import { Confirm, Screen, Segmented, Sheet, Stepper, Switch, plural } from '../k
 import { KeySheet, percentText } from '../parts/Schluessel';
 import { fixRoute, useContent } from '../parts/Start';
 import { ContentRow } from '../parts/Wahl';
-import { backTo, go } from '../router';
+import { go, wayBack } from '../router';
 import { Durchsehen } from './Durchsehen';
 
 /** Vorschlag für das Zeitlimit: geschätzte Dauer mit etwas Luft, auf fünf Minuten gerundet */
@@ -75,7 +75,7 @@ export function Einrichten() {
   if (draft && pool) return <Durchsehen items={draft} pool={pool} level={wish.level} title={title} limitText={limitText} onChange={setDraft} onBack={() => setDraft(null)} onStart={() => start(draft)} />;
 
   return (
-    <Screen title="Prüfung" back={() => backTo({ name: 'exams' }, { name: 'home' })} backLabel="Zurück" class="tone-pruefung has-bar">
+    <Screen title="Prüfung" {...wayBack({ name: 'exams' }, { name: 'home' }, 'material')} class="tone-pruefung has-bar">
       <p class="subtitle">Aufgaben aus deinem Stoff, mit Punkten und Note. Lösungen siehst du erst nach der Abgabe.</p>
       {running && (
         <div class="resume">

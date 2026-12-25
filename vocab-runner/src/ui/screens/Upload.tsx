@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { subject as subjectOf } from '../../lernen/faecher';
 import { keepEdits, makeCards, renewCards, topicsOf } from '../../lernen/fragen';
 import { hash, titleOf } from '../../lernen/gliederung';
-import { KIND_NAMES, playable, type Card, type CardKind, type Page } from '../../lernen/material';
+import { KIND_NAMES, MATERIAL_SUBJECTS, playable, type Card, type CardKind, type Page } from '../../lernen/material';
 import type { SubjectId } from '../../lernen/typen';
 import { MAX_CHARS, decodeText, fingerprint, kindOf, sameText, splitText, tidyText } from '../../ocr/dateien';
 import { openPdf, type Pdf } from '../../ocr/pdf';
@@ -18,7 +18,8 @@ import { Confirm, Screen, Sheet, num, plural, toast } from '../kit';
 import { CropStep, progressText, useOcrModels } from '../parts/Foto';
 import { CardForm, CardRow, DoubtLines, blankCard, leftDoubt, needsCheck } from '../parts/Frage';
 import { Gaps, TopicList, gapsOf, useAnalysis } from '../parts/Stoff';
-import { back, go } from '../router';
+import { SubjectChips } from '../parts/Wahl';
+import { back, finishWith, go, rename, wayBack } from '../router';
 
 interface Item {
   id: string;
@@ -50,7 +51,7 @@ const DRAFT = 'vocab-runner-seiten';
 const SHOWN = 60;
 
 type Saved = Pick<Item, 'id' | 'name' | 'source' | 'text' | 'unsure' | 'doubt' | 'pictures' | 'key' | 'page'> & { lost?: true };
-/** `cards`: was in der Vorschau schon von Hand geändert wurde, `dropped`: was dort gelöscht wurde */
+/** Neues Material und Ergänzungen haben getrennte Entwürfe. `cards`: was in der Vorschau schon von Hand geändert wurde, `dropped`: was dort gelöscht wurde */
 type Draft = { subject: string; id?: string; items: Saved[]; cards?: Card[]; dropped?: string[]; name?: string };
 interface Edits {
   cards: Card[];
@@ -59,10 +60,12 @@ interface Edits {
 }
 const NO_EDITS: Edits = { cards: [], dropped: [], name: '' };
 
-function loadDraft(subject: string, id?: string): { items: Item[]; edits: Edits } {
+const draftKey = (id?: string) => (id ? `${DRAFT}:${id}` : DRAFT);
+
+function loadDraft(id?: string): { items: Item[]; edits: Edits } {
   try {
-    const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? '') as Draft;
-    if (d.subject === subject && d.id === id && Array.isArray(d.items))
+    const d = JSON.parse(sessionStorage.getItem(draftKey(id)) ?? '') as Draft;
+    if (d.id === id && Array.isArray(d.items))
       return {
         items: d.items.map(({ lost, ...i }) => (lost ? { ...i, status: 'error', note: 'Das Lesen wurde unterbrochen. Füge die Datei noch einmal hinzu.' } : { ...i, status: 'done' })),
         edits: { cards: d.cards ?? [], dropped: d.dropped ?? [], name: d.name ?? '' },
@@ -74,8 +77,8 @@ function loadDraft(subject: string, id?: string): { items: Item[]; edits: Edits 
 }
 function saveDraft(subject: string, id: string | undefined, items: readonly Item[], edits: Edits) {
   try {
-    if (items.length) sessionStorage.setItem(DRAFT, JSON.stringify({ subject, id, items: items.map(({ id, name, source, text, unsure, doubt, pictures, key, page, status }) => ({ id, name, source, text, unsure, doubt, pictures, key, page, ...(status === 'done' ? {} : { lost: true as const }) })), ...edits } satisfies Draft));
-    else sessionStorage.removeItem(DRAFT);
+    if (items.length) sessionStorage.setItem(draftKey(id), JSON.stringify({ subject, id, items: items.map(({ id, name, source, text, unsure, doubt, pictures, key, page, status }) => ({ id, name, source, text, unsure, doubt, pictures, key, page, ...(status === 'done' ? {} : { lost: true as const }) })), ...edits } satisfies Draft));
+    else sessionStorage.removeItem(draftKey(id));
   } catch {
     /* voll oder gesperrt: dann ohne */
   }
@@ -104,10 +107,13 @@ const dullName = (n: string) => !n || /^(?:img|image|bild|foto|photo|scan|pxl|ds
 /** „Seite 3 und Seite 5“ – mehr als drei werden gezählt */
 const listed = (names: readonly string[]) => (names.length > 3 ? `${names.slice(0, 2).join(', ')} und ${num(names.length - 2)} weitere` : names.join(names.length === 2 ? ' und ' : ', '));
 
-export function Upload({ subject, id, step }: { subject: SubjectId; id?: string; step?: 'check' }) {
+export function Upload({ subject: start, id, step }: { subject: SubjectId; id?: string; step?: 'check' }) {
+  const fitting = MATERIAL_SUBJECTS.includes(start) ? start : 'geschichte';
+  const [subject, setSubject] = useState(fitting);
+  useEffect(() => setSubject(fitting), [fitting]);
   const s = subjectOf(subject);
   const existing = findMaterial(id);
-  const [draft] = useState(() => loadDraft(subject, id));
+  const [draft] = useState(() => loadDraft(id));
   const [items, setItems] = useState<Item[]>(draft.items);
   const [open, setOpen] = useState<string | null>(null);
   const [crop, setCrop] = useState<{ id: string; photo: Photo; quad: Quad } | null>(null);
@@ -115,6 +121,7 @@ export function Upload({ subject, id, step }: { subject: SubjectId; id?: string;
   const [typing, setTyping] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [drop, setDrop] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const models = useOcrModels();
   const list = useRef(items);
   const busy = useRef(false);
@@ -285,7 +292,7 @@ export function Upload({ subject, id, step }: { subject: SubjectId; id?: string;
   const edits = useRef<Edits>(draft.edits);
   const [name, setName] = useState(draft.edits.name);
   const keep = () => saveDraft(subject, id, list.current, edits.current);
-  useEffect(keep, [items]);
+  useEffect(keep, [items, subject]);
   const change = (next: Card[], dropped?: string) => {
     setCards(next);
     edits.current = { ...edits.current, cards: next.filter((c) => c.edited || c.kind === 'eigene' || !c.on), dropped: dropped ? [...edits.current.dropped, dropped] : edits.current.dropped };
@@ -300,7 +307,7 @@ export function Upload({ subject, id, step }: { subject: SubjectId; id?: string;
       setCards(keepEdits(edits.current.cards, fresh, new Set(edits.current.dropped)));
     }, 30);
     return () => clearTimeout(t);
-  }, [all]);
+  }, [all, subject]);
   const gaps = a && pages ? gapsOf(a.troubles, pages) : [];
   const kinds = useMemo(() => {
     const n = new Map<CardKind, number>();
@@ -311,22 +318,21 @@ export function Upload({ subject, id, step }: { subject: SubjectId; id?: string;
   const words = done.reduce((n, i) => n + (i.text.match(/\S+/g)?.length ?? 0), 0);
 
   const [sure, setSure] = useState(false);
+  const saved = useRef(false);
   const finish = () => {
-    if (!all || !pages || !cards) return;
-    setSure(false);
-    put(() => []);
-    edits.current = NO_EDITS;
-    keep();
+    if (!all || !pages || !cards || saved.current) return;
+    saved.current = true;
+    saveDraft(subject, id, [], NO_EDITS);
     if (existing) {
       updateMaterial(existing.id, { pages: all, cards: [...existing.cards, ...cards], topics: topicsOf(all) });
       setChoice({ subject, materials: { ...getState().profile.choice.materials, [subject]: existing.id } });
       toast(`${plural(cards.length, 'neue Frage', 'neue Fragen')} gespeichert`);
-      go({ name: 'material', id: existing.id }, true);
+      finishWith(upload, { name: 'material', id: existing.id });
       return;
     }
     const m = createMaterial(name.trim() || titleOf(pages), subject, pages, cards, topicsOf(pages));
     toast(`„${m.name}“ gespeichert`);
-    go({ name: 'material', id: m.id }, true);
+    finishWith(upload, { name: 'material', id: m.id });
   };
   const upload = { name: 'upload' as const, subject, ...(id ? { id } : {}) };
   const checking = step === 'check';
@@ -398,7 +404,7 @@ export function Upload({ subject, id, step }: { subject: SubjectId; id?: string;
     );
 
   return (
-    <Screen title={existing ? 'Seiten hinzufügen' : 'Material hochladen'} back={() => back(existing ? { name: 'material', id: existing.id } : { name: 'learn', subject })} backLabel={existing ? 'Fragen' : s.name} class={items.length ? 'has-bar' : undefined}>
+    <Screen title={existing ? 'Seiten hinzufügen' : 'Material hochladen'} {...(existing ? wayBack({ name: 'material', id: existing.id }) : wayBack({ name: 'learn', subject }, 'learn', { name: 'home' }))} class={items.length ? 'has-bar' : undefined}>
       <div
         class={`upload${drop ? ' over' : ''}`}
         onDragOver={(e) => {
@@ -412,10 +418,20 @@ export function Upload({ subject, id, step }: { subject: SubjectId; id?: string;
           void add([...(e.dataTransfer?.files ?? [])]);
         }}
       >
-        <p class="subtitle">{existing ? `Neue Seiten für „${existing.name}“.` : `Buchseiten, Arbeitsblätter oder eigene Notizen für ${s.name}. Aus dem Text entstehen Fragen, die du vor dem Start prüfen kannst.`}</p>
-        <div class="add-grid upload-grid">
+        <p class="subtitle">{existing ? `Neue Seiten für „${existing.name}“.` : `Buchseiten, Arbeitsblätter oder eigene Notizen für ${s.name}. Aus dem Text entstehen Fragen, die du vor dem Speichern prüfen kannst.`}</p>
+        {!existing && (
+          <SubjectChips
+            subjects={MATERIAL_SUBJECTS}
+            value={subject}
+            onChange={(x) => {
+              setSubject(x);
+              rename({ name: 'upload', subject: x });
+            }}
+          />
+        )}
+        <div class={`add-grid upload-grid${existing ? '' : ' section-gap-sm'}`}>
           <FileButton label="Fotografieren" accept="image/*" camera onFiles={add} icon={<IconCamera />} />
-          <FileButton label="Bilder oder PDF" accept="image/*,application/pdf,.pdf,text/plain,.txt,.md" onFiles={add} icon={<IconUpload />} />
+          <FileButton label="Bild, PDF oder Text" accept="image/*,application/pdf,.pdf,text/plain,.txt,.md" onFiles={add} icon={<IconUpload />} />
           <button onClick={() => setTyping('')}>
             <IconText />
             Text einfügen
@@ -464,6 +480,13 @@ export function Upload({ subject, id, step }: { subject: SubjectId; id?: string;
                 </button>
               ))}
             </div>
+            {items.length > 1 && (
+              <div class="cards-head">
+                <button class="link" onClick={() => setClearing(true)}>
+                  Alle Seiten entfernen
+                </button>
+              </div>
+            )}
             {missing.length > 0 && (
               <div class="notice notice-error" role="status">
                 <IconInfo />
@@ -542,6 +565,21 @@ export function Upload({ subject, id, step }: { subject: SubjectId; id?: string;
           </button>
         </div>
       )}
+
+      <Confirm
+        open={clearing}
+        title="Alle Seiten entfernen?"
+        text="Der gelesene Text und deine Änderungen daran gehen verloren. Gespeichertes Material bleibt, wie es ist."
+        confirm="Entfernen"
+        danger
+        onConfirm={() => {
+          setClearing(false);
+          edits.current = NO_EDITS;
+          setName('');
+          remove(items.map((i) => i.id));
+        }}
+        onClose={() => setClearing(false)}
+      />
 
       <Sheet open={!!current} onClose={() => setOpen(null)} title={current ? label(current) : ''}>
         {current && <PageSheet key={`${current.id}-${current.status}`} item={current} onText={(t) => correct(current, t)} onClose={() => setOpen(null)} onRemove={() => (setOpen(null), remove([current.id]))} onCrop={() => void startCrop(current)} onAgain={() => again([current.id])} onReplace={(f) => (patch(current.id, { file: f, quad: undefined, key: undefined, thumb: undefined }), again([current.id]))} />}

@@ -12,6 +12,7 @@
 //              über einen Link
 //   lernen     Foto und PDF hochladen, echte Texterkennung, Fragen prüfen und ändern, Lauf damit, alles auch ohne Netz
 //   hochladen  Weg von der Datei zum Speichern: Kodierungen, ungeeignete, doppelte und große Dateien, Vorschau
+//   wege       Rückwege, Fachwahl, lange Aufstellungen, Ergebnisse, Sprungmarken in den Einstellungen
 //   erkennung  schwierige Seiten: quer, schief, verschattet, zwei Spalten, gemischte und gedrehte PDF-Seiten, leere Seite
 //   vokabeln   anlegen/ändern/löschen, Foto-Import mit echter Texterkennung, Einstellungen, Figuren freischalten und
 //              wechseln, Start ohne Netz, neue Version, Wechsel auf https://
@@ -45,7 +46,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'modi', 'lernen', 'erkennung', 'hochladen', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel', 'pruefung', 'muendlich', 'fehler', 'spielwelt', 'karten', 'uebergang'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'erkennung', 'hochladen', 'wege', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel', 'pruefung', 'muendlich', 'fehler', 'spielwelt', 'karten', 'uebergang'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 

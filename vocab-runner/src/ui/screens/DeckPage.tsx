@@ -35,7 +35,7 @@ import { Confirm, Screen, Sheet, Switch, num, toast } from '../kit';
 import { ago, useDeck } from '../karten/daten';
 import { CardForm, CardRow, StatusBar, cardCount, type Draft } from '../karten/Teile';
 import { canPlay } from '../quiz-provider';
-import { back, go } from '../router';
+import { backTo, go, wayBack } from '../router';
 import { SubjectTile } from '../symbole';
 import { DeckSheet } from './Cards';
 
@@ -61,7 +61,7 @@ export function DeckPage({ id }: { id: string }) {
 
   if (!deck)
     return (
-      <Screen title={deck === undefined ? 'Stapel' : 'Stapel nicht gefunden'} back={() => back({ name: 'cards' })} backLabel="Karten" class="tone-karten">
+      <Screen title={deck === undefined ? 'Stapel' : 'Stapel nicht gefunden'} {...wayBack({ name: 'cards' }, 'material', 'map')} class="tone-karten">
         <div class="empty" role="status">
           <p>{deck === undefined ? 'Karten werden geholt …' : 'Vielleicht wurde er gelöscht.'}</p>
         </div>
@@ -105,8 +105,7 @@ export function DeckPage({ id }: { id: string }) {
   return (
     <Screen
       title={deck.name}
-      back={() => back({ name: 'cards' })}
-      backLabel="Karten"
+      {...wayBack({ name: 'cards' }, 'material', 'map')}
       right={
         own ? (
           <button class="nav-btn" onClick={() => setSettings(true)}>
@@ -297,7 +296,7 @@ export function DeckPage({ id }: { id: string }) {
             onClose={() => setRemoving(false)}
             onConfirm={() => {
               const gone = deleteDeck(own.id);
-              back({ name: 'cards' });
+              backTo({ name: 'cards' }, 'map');
               if (gone) toast('Stapel gelöscht', { label: 'Widerrufen', run: () => restoreDeck(gone) }, 6000);
             }}
           />

@@ -552,7 +552,7 @@ export function ExamReport({ exam, complete, s, extras, onAgain, onDone }: Props
   return (
     <div class="summary exam">
       <div class="summary-head">
-        <span class="summary-eyebrow">{complete ? `${extras.plan.test ? testLength(extras.plan.test).name : 'Prüfung'} · ${subject(exam.subject).name}` : 'Abgebrochen – ohne Wertung'}</span>
+        <span class="summary-eyebrow">{complete ? `${extras.plan.test ? testLength(extras.plan.test).name : 'Test'} · ${subject(exam.subject).name}` : 'Abgebrochen – ohne Wertung'}</span>
         <div class={`grade g${exam.grade}`}>
           <b>{exam.grade}</b>
           <span>{GRADE_NAMES[exam.grade]}</span>

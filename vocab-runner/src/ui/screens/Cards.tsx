@@ -9,7 +9,7 @@ import { IconPlus, IconSearch } from '../icons';
 import { Screen, Segmented, Sheet, num } from '../kit';
 import { useDecks } from '../karten/daten';
 import { DeckTile, StatusBar, cardCount } from '../karten/Teile';
-import { backTo, go } from '../router';
+import { go, wayBack } from '../router';
 import { SubjectTile } from '../symbole';
 
 export function Cards() {
@@ -33,8 +33,7 @@ export function Cards() {
   return (
     <Screen
       title="Lernkarten"
-      back={() => backTo({ name: 'learn' }, { name: 'home' })}
-      backLabel="Zurück"
+      {...wayBack({ name: 'learn' }, 'learn', { name: 'home' }, { name: 'trophies' })}
       right={
         <button class="nav-btn" onClick={() => setAdding(true)} aria-label="Neuer Stapel">
           <IconPlus />

@@ -42,7 +42,7 @@ import { fileName, saveFile } from '../datei';
 import { IconBack, IconBulb, IconCards, IconCheck, IconChevron, IconDownload, IconFile, IconFocus, IconInfo, IconPencil, IconPhoto, IconPlay, IconPlus, IconSwap, IconText, IconTrash, IconUndo } from '../icons';
 import { Confirm, Segmented, Sheet, num, plural, toast } from '../kit';
 import { Flaeche, type Handle } from '../mindmap/Flaeche';
-import { back, go } from '../router';
+import { back, backTo, go, wayBack } from '../router';
 import { DeckForm } from './Cards';
 
 type Open = null | 'knoten' | 'neu' | 'mehr' | 'lernen' | 'name' | 'loeschen';
@@ -177,10 +177,11 @@ function Editor({ m, setM }: { m: MindMap; setM: (m: MindMap) => void }) {
     setM(cur.current);
   };
 
+  const up = wayBack({ name: 'maps' }, 'material', 'deck');
   return (
     <div class="screen mm-seite">
       <header class="mm-kopf">
-        <button class="mm-rund" onClick={() => back({ name: 'maps' })} aria-label="Zurück zu Mindmaps">
+        <button class="mm-rund" onClick={up.back} aria-label={`Zurück zu ${up.backLabel}`}>
           <IconBack />
         </button>
         <h1>
@@ -329,7 +330,7 @@ function Editor({ m, setM }: { m: MindMap; setM: (m: MindMap) => void }) {
         danger
         onConfirm={() => {
           const gone = deleteMap(m.id);
-          back({ name: 'maps' });
+          backTo({ name: 'maps' }, 'material');
           if (gone) toast('Mindmap gelöscht', { label: 'Widerrufen', run: () => restoreMap(gone) });
         }}
         onClose={() => setOpen(null)}

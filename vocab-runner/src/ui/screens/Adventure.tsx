@@ -9,7 +9,7 @@ import { Screen, Sheet } from '../kit';
 import { PlacePicture, type PlaceImage } from '../parts/Orte';
 import { fixRoute, useContent } from '../parts/Start';
 import { Stars } from '../play/Auswertung';
-import { back, go } from '../router';
+import { go, wayBack } from '../router';
 import { ModeTile, SubjectTile } from '../symbole';
 import type { EngineState } from './Home';
 
@@ -37,7 +37,7 @@ export function Adventure({ engineState }: { engineState: EngineState }) {
   const playable = engineState === 'ready';
 
   return (
-    <Screen title="Abenteuer" back={() => back({ name: 'home' })} backLabel="Start">
+    <Screen title="Abenteuer" {...wayBack({ name: 'home' }, { name: 'collection' }, { name: 'modes' })}>
       <div class="adventure-head">
         <span class="star-count">
           <IconStar />

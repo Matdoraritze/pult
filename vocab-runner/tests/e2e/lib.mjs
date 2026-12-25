@@ -75,7 +75,10 @@ export async function check(name, fn) {
     console.log(`  ✓ ${name}${note ? `  (${note})` : ''}  ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   } catch (err) {
     results.push({ name, ok: false, err });
-    console.log(`  ✗ ${name}\n      ${String(err.message || err).split('\n')[0]}`);
+    // Dazu, worauf gewartet wurde und wo im Test
+    const text = String(err.stack || err);
+    const more = [text.match(/waiting for [^\n]+|[^\n]*intercepts pointer events/)?.[0], text.match(/teile\/\w+\.mjs:\d+/)?.[0]].filter(Boolean).join(' · ');
+    console.log(`  ✗ ${name}\n      ${String(err.message || err).split('\n')[0]}${more ? `\n      ${more}` : ''}`);
     if (current) await current.screenshot({ path: join(OUT, `FEHLER-${name.replace(/[^a-z0-9äöüß]+/gi, '-')}.png`) }).catch(() => {});
   }
 }

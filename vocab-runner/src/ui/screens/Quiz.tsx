@@ -144,7 +144,7 @@ function Round({ own, engine, onAgain }: { own: boolean; engine: Engine | null; 
     setCard(c);
     top.current?.closest('.screen')?.scrollTo({ top: 0 });
   };
-  const leave = () => (own ? backTo({ name: 'mistakes' }, { name: 'exams' }) : backTo({ name: 'exams' }, { name: 'home' }, { name: 'learn' }, { name: 'learn', subject: content.subject }));
+  const leave = () => (own ? backTo({ name: 'mistakes' }, { name: 'exams' }) : backTo({ name: 'exams' }, { name: 'home' }, 'learn', 'material'));
 
   // Tasten 1 bis 3 wählen, Eingabe geht weiter (der Knopf hat dann den Fokus)
   useEffect(() => {

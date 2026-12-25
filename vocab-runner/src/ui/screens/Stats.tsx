@@ -1,4 +1,4 @@
-// Fortschritt: Level, Entwicklung über die Zeit, Themen mit Übungsbedarf, Prüfungen, Bestenliste und Zahlen.
+// Fortschritt: erst das Lernen (Level, Entwicklung, Übungsbedarf, Fehler, Fächer, Prüfungen), dann das Spiel (Bestenliste, Serie, Zahlen).
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { characterById } from '../../game/characters';
 import { softHyphens } from '../../game/view/silben';
@@ -23,6 +23,7 @@ import { Confirm, Screen, Segmented, num, plural } from '../kit';
 import { Avatar } from '../parts/Avatar';
 import { GoalMark } from '../parts/Lernziel';
 import { LevelRing } from '../parts/Level';
+import { isRunnerTest } from '../../vocab/types';
 import { go } from '../router';
 import { SubjectTile } from '../symbole';
 
@@ -310,7 +311,7 @@ function Exams() {
   if (!exams.length) return null;
   return (
     <>
-      <h2 class="section-title">Tests im Runner</h2>
+      <h2 class="section-title">Prüfungen und Tests</h2>
       <div class="group">
         {(all ? exams : exams.slice(0, 3)).map((e) => (
           <div class="row" key={e.at}>
@@ -319,7 +320,7 @@ function Exams() {
             </span>
             <span class="row-main">
               <span class="row-title">{e.title}</span>
-              <span class="row-sub">{`${day(e.at)} · ${e.correct} von ${e.total} richtig`}</span>
+              <span class="row-sub">{`${isRunnerTest(e) ? 'Test im Lauf' : 'Prüfung'} · ${day(e.at)} · ${e.correct} von ${e.total} richtig`}</span>
             </span>
           </div>
         ))}
@@ -399,6 +400,26 @@ export function Stats() {
       <h2 class="section-title">Das lohnt sich zu üben</h2>
       <WeakTopics />
 
+      <h2 class="section-title">Häufige Fehler</h2>
+      {often.length ? (
+        <div class="group">
+          {often.map((m) => (
+            <div class="row" key={m.key}>
+              <span class="row-main">
+                <span class="row-title">{m.prompt}</span>
+                <span class="row-sub">{m.answer}</span>
+              </span>
+              <span class="row-value tabular">{m.count}×</span>
+            </div>
+          ))}
+          <button class="row board-more" onClick={() => go({ name: 'mistakes' })}>
+            Zur Fehlerliste
+          </button>
+        </div>
+      ) : (
+        <p class="section-note">Gerade keine offenen Fehler.</p>
+      )}
+
       <h2 class="section-title">Fächer und Lernziele</h2>
       <SubjectList />
       {goals.length > 0 && (
@@ -444,7 +465,7 @@ export function Stats() {
         <StreakGates best={profile.bestStreak} />
       </div>
 
-      <h2 class="section-title">Spiele</h2>
+      <h2 class="section-title">Der Runner in Zahlen</h2>
       <div class="group">
         <Row label="Runden gespielt" value={num(profile.gamesPlayed)} />
         <Row label="Weitester Lauf" value={distance(profile.bestDistance)} />
@@ -459,26 +480,6 @@ export function Stats() {
         <Row label="Vom Schild gerettet" value={`${num(profile.shieldSaves)}×`} />
         <Row label="Münzen gesammelt" value={num(profile.coinsCollected)} />
       </div>
-
-      <h2 class="section-title">Häufige Fehler</h2>
-      {often.length ? (
-        <div class="group">
-          {often.map((m) => (
-            <div class="row" key={m.key}>
-              <span class="row-main">
-                <span class="row-title">{m.prompt}</span>
-                <span class="row-sub">{m.answer}</span>
-              </span>
-              <span class="row-value tabular">{m.count}×</span>
-            </div>
-          ))}
-          <button class="row board-more" onClick={() => go({ name: 'mistakes' })}>
-            Zur Fehlerliste
-          </button>
-        </div>
-      ) : (
-        <p class="section-note">Gerade keine offenen Fehler.</p>
-      )}
 
       <button class="btn btn-danger btn-block section-gap" onClick={() => setConfirm(true)} disabled={!profile.gamesPlayed && !answered && !book.length}>
         Statistik zurücksetzen

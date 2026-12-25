@@ -11,7 +11,7 @@ import { IconCheck, IconChevron, IconInfo, IconPlay, IconShare, IconX } from '..
 import { Screen, Segmented, num, toast } from '../kit';
 import { useContent, fixRoute } from '../parts/Start';
 import { question } from '../play/Auswertung';
-import { back, go } from '../router';
+import { back, go, wayBack } from '../router';
 import { ModeTile, SubjectTile } from '../symbole';
 import type { EngineState } from './Home';
 
@@ -58,7 +58,7 @@ export function DuelScreen({ code, engineState }: { code?: string; engineState: 
   const ready = engineState === 'ready';
 
   return (
-    <Screen title="Duell" back={() => back({ name: 'home' })} backLabel="Start">
+    <Screen title="Duell" {...wayBack({ name: 'home' }, { name: 'modes' }, 'learn', 'material')}>
       {broken ? (
         <div class="material-hero">
           <IconInfo />

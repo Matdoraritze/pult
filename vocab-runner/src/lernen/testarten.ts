@@ -10,8 +10,8 @@ export type TestLevel = 'leicht' | 'mittel' | 'schwer' | 'gemischt';
 export const TEST_LENGTHS: readonly { id: TestLength; name: string; short: string; text: string }[] = [
   { id: 'kurz', name: 'Kurzer Test', short: 'Kurz', text: 'Das Wichtigste aus möglichst vielen Themen.' },
   { id: 'normal', name: 'Normaler Test', short: 'Normal', text: 'Alle Themen, so lang wie ein üblicher Test.' },
-  { id: 'lang', name: 'Umfangreicher Test', short: 'Umfangreich', text: 'Möglichst jeder gefundene Inhalt einmal.' },
-  { id: 'simulation', name: 'Prüfungssimulation', short: 'Prüfung', text: 'Wie eine Klassenarbeit: von leicht nach schwer, schwere Fragen zählen mehr Punkte, Note nach Punkten.' },
+  { id: 'lang', name: 'Umfangreicher Test', short: 'Lang', text: 'Möglichst jeder gefundene Inhalt einmal.' },
+  { id: 'simulation', name: 'Prüfungssimulation', short: 'Simulation', text: 'Wie eine Klassenarbeit: von leicht nach schwer, schwere Fragen zählen mehr Punkte, Note nach Punkten.' },
 ];
 export const testLength = (id: TestLength) => TEST_LENGTHS.find((t) => t.id === id)!;
 export const TEST_LEVELS: readonly { id: TestLevel; name: string }[] = [

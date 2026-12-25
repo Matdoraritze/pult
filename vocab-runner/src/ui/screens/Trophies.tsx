@@ -10,7 +10,7 @@ import { Screen, Sheet, num } from '../kit';
 import { Trophaee } from '../parts/Trophaee';
 import nische from '../parts/trophaeen/raum/nische.webp?url&no-inline';
 import regal from '../parts/trophaeen/raum/regal.webp?url&no-inline';
-import { backTo, go, type Route } from '../router';
+import { go, wayBack, type Route } from '../router';
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -55,7 +55,7 @@ export function Trophies() {
   const next = nextTrophies(profile, prog);
 
   return (
-    <Screen title="Trophäen" back={() => backTo({ name: 'collection' }, { name: 'home' }, { name: 'stats' })} backLabel="Zurück" class="saal">
+    <Screen title="Trophäen" {...wayBack({ name: 'collection' }, { name: 'home' }, { name: 'stats' })} class="saal">
       <div class="saal-nische" aria-hidden="true">
         <img src={nische} alt="" width={1920} height={1200} draggable={false} decoding="async" />
       </div>

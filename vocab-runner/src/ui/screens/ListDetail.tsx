@@ -11,7 +11,7 @@ import { IconCamera, IconKeyboard, IconPhoto, IconPlay, IconSearch, IconSwap, Ic
 import { Confirm, Screen, Segmented, Sheet, num, plural, toast } from '../kit';
 import { setPendingImage } from '../import-handoff';
 import { canPlay } from '../quiz-provider';
-import { back, go } from '../router';
+import { go, wayBack } from '../router';
 import { LanguageSelect } from './Lists';
 
 const PAGE = 200;
@@ -32,7 +32,7 @@ export function ListDetail(props: { id: string }) {
 
   if (!list) {
     return (
-      <Screen title="Liste" back={() => back({ name: 'lists' })} backLabel="Listen">
+      <Screen title="Liste" {...wayBack({ name: 'lists' }, 'learn', { name: 'home' })}>
         <div class="empty">
           <h3>Liste nicht gefunden</h3>
           <p>Vielleicht wurde sie gelöscht.</p>
@@ -63,8 +63,7 @@ export function ListDetail(props: { id: string }) {
   return (
     <Screen
       title={list.name}
-      back={() => back({ name: 'lists' })}
-      backLabel="Listen"
+      {...wayBack({ name: 'lists' }, 'learn', { name: 'home' })}
       right={
         <button class="nav-btn" onClick={() => setSettings(true)}>
           Bearbeiten

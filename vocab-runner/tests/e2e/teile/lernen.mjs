@@ -190,7 +190,7 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Test aus dem Material: Länge und Stufe wählbar, Auswertung mit Themen und Fundstelle', async () => {
-    await page.locator('.test-options').getByRole('button', { name: 'Prüfung', exact: true }).click();
+    await page.locator('.test-options').getByRole('button', { name: 'Simulation', exact: true }).click();
     const text = await page.locator('.test-info').textContent();
     const n = +/(\d+) Fragen/.exec(text)[1];
     await page.getByRole('button', { name: 'Test starten' }).first().click();
