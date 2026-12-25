@@ -18,6 +18,10 @@ const latin = (s) => Buffer.from(s, 'latin1');
 const utf16 = (s) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, 'utf16le')]);
 const txt = (name, buffer) => ({ name, mimeType: 'text/plain', buffer: Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer) });
 
+// Dieselbe kleine PDF zweimal verschlüsselt: einmal nur mit Passwort zu öffnen, einmal nur gegen Kopieren und Drucken gesperrt
+const LOCKED = 'JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFsgMyAwIFIgXQovQ291bnQgMQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDIgMCBSCi9NZWRpYUJveCBbIDAgMCA1OTUgODQyIF0KL0NvbnRlbnRzIDQgMCBSCi9SZXNvdXJjZXMgPDwKL0ZvbnQgPDwKL0YxIDUgMCBSCj4+Cj4+Cj4+CmVuZG9iago0IDAgb2JqCjw8Ci9MZW5ndGggMjkyCj4+CnN0cmVhbQpZYMTJzlkU5f+izjozJARleciDQqtMHnT0RyQzamOPnnlcna/jbDivickQ65O7Dn28vV8Mgb4rgPXP6XkyFNrRctGqlvCzQRiDhmEbcKShdpcyTMOyuEN5K29cJbi63eE0Ze7NJVfM7hsVuLzr6KNfWa4A1B8S3NW2yDpfDEkf5BOrc3iuiZryqTWFPeBWhpIMIXn0pKYBWVhV25c0VT7Xh1LYtJXMEH3g7jXnwCUxnBA3C94imI/HCFiaaMU7DWskQJ+F9b5dEsWczvb3Om4B+2tGsn6kY9AGkmp3846oDDFH1WbyuHyWAzjPzF3bzPH1d/4Dy7U/INw9sQyE1qdlxWPel11/Xhye8LR2cC25Se0oG7274Z82qyz/n+v8EGll79wICmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKPj4KZW5kb2JqCjYgMCBvYmoKPDwKL1YgMgovUiAzCi9MZW5ndGggMTI4Ci9QIDAKL0ZpbHRlciAvU3RhbmRhcmQKL08gPDBiOWI3ZmEyMzcyM2YzMDk3YmFhYzlhOGJkNjViMTA3YmNkYmY3NTMxZTdiYTc3Yjk1YWRmNWQ4ZDQ1NTU1ZWI+Ci9VIDw1NWM0NzVhZjY3NTQ1Y2RkM2RlZDNkNTZjNDFjNDA3NjI4YmY0ZTVlNGU3NThhNDE2NDAwNGU1NmZmZmEwMTA4Pgo+PgplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMyAwMDAwMCBuIAowMDAwMDAwMjUxIDAwMDAwIG4gCjAwMDAwMDA1OTQgMDAwMDAgbiAKMDAwMDAwMDY2NCAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDcKL1Jvb3QgMSAwIFIKL0lEIFsgPDYxNjEzODM2MzczNjMxMzQ2NDYyMzYzMTMzMzkzNDMzMzU2MzM0MzI2NjYzNjEzNzM5MzYzNjMzMzgzMjMzMzY+IDw2MTYxMzgzNjM3MzYzMTM0NjQ2MjM2MzEzMzM5MzQzMzM1NjMzNDMyNjY2MzYxMzczOTM2MzYzMzM4MzIzMzM2PiBdCi9FbmNyeXB0IDYgMCBSCj4+CnN0YXJ0eHJlZgo4NzAKJSVFT0YK';
+const NO_COPY = 'JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFsgMyAwIFIgXQovQ291bnQgMQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDIgMCBSCi9NZWRpYUJveCBbIDAgMCA1OTUgODQyIF0KL0NvbnRlbnRzIDQgMCBSCi9SZXNvdXJjZXMgPDwKL0ZvbnQgPDwKL0YxIDUgMCBSCj4+Cj4+Cj4+CmVuZG9iago0IDAgb2JqCjw8Ci9MZW5ndGggMjkyCj4+CnN0cmVhbQq9PFgVdBvdQXwdg1qE3uX4tAILMXlknw+yn9o8gZTPfR67Cz883SUlSa2LDrSCdXNzMmDeH4NccuWqcPBLP8CydKTgTg9nOJCgqc6IKZdSVr9lKmsbHOwjEyIeP1trAK1EKTsYfIhdDB2AUm6tMQMn0ks97t7y5+IPb2kMZx/HcxLdxwlgk+BlHKfgBeKyo33fhqUHRwu7cKgPh60FLTpuawo4ZAqCw8rkBXb00vv9XsAnBm/oQLfiaZgs62X3j5tckOwwReImQUGx8pty4f6+MC6xvTFoGRsWnW/MsxdYFdMKandW6+eyt5QnpVW3Ir3e4fCAlcECExHwgoUOOIciri37hR2rlqrgo0RPsFC0NxVz/Jq3U111WqLwoQ7WIl2srcFdCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKPj4KZW5kb2JqCjYgMCBvYmoKPDwKL1YgMgovUiAzCi9MZW5ndGggMTI4Ci9QIDAKL0ZpbHRlciAvU3RhbmRhcmQKL08gPDQ0NDE1OTk5MTAzYjUxZjc1MWY0Yzk4YmM4ZGVkNDBmZGNhMzA4MWZjZjFiYjdkNWJhMTc4YzRlOGU4NjEzOWQ+Ci9VIDxjNTczYWZmOGQxMjQ0Mzc4OTE1MmQ1YTBjOGU1ODUzMDI4YmY0ZTVlNGU3NThhNDE2NDAwNGU1NmZmZmEwMTA4Pgo+PgplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMyAwMDAwMCBuIAowMDAwMDAwMjUxIDAwMDAwIG4gCjAwMDAwMDA1OTQgMDAwMDAgbiAKMDAwMDAwMDY2NCAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDcKL1Jvb3QgMSAwIFIKL0lEIFsgPDYxNjEzODM2MzczNjMxMzQ2NDYyMzYzMTMzMzkzNDMzMzU2MzM0MzI2NjYzNjEzNzM5MzYzNjMzMzgzMjMzMzY+IDw2MTYxMzgzNjM3MzYzMTM0NjQ2MjM2MzEzMzM5MzQzMzM1NjMzNDMyNjY2MzYxMzczOTM2MzYzMzM4MzIzMzM2PiBdCi9FbmNyeXB0IDYgMCBSCj4+CnN0YXJ0eHJlZgo4NzAKJSVFT0YK';
+
 export default async function ({ browser, BASE }) {
   const phone = await browser.newContext({ ...PHONE, deviceScaleFactor: 1 });
   const page = await phone.newPage();
@@ -73,15 +77,27 @@ export default async function ({ browser, BASE }) {
       { name: 'Referat.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('PK\u0003\u0004abc') },
       { name: 'Kaputt.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(900, 7) },
       { name: 'Halb.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<') },
+      { name: 'Geheim.pdf', mimeType: 'application/pdf', buffer: Buffer.from(LOCKED, 'base64') },
       { name: 'Ton.mp3', mimeType: 'audio/mpeg', buffer: Buffer.alloc(500, 3) },
       txt('Programm.txt', Buffer.from(Array.from({ length: 600 }, (_, i) => i % 23))),
       txt('Auge Kopie.txt', AUGE),
     ]);
-    await until(async () => (await page.locator('.problem').count()) === 7, 15000, async () => `Hinweise: ${await errors()}`);
+    await until(async () => (await page.locator('.problem').count()) === 8, 15000, async () => `Hinweise: ${await errors()}`);
     const t = await errors();
-    for (const [name, hint] of [['Leer.txt', /leer/], ['Referat.docx', /als PDF/], ['Kaputt.pdf', /beschädigt/], ['Halb.pdf', /nicht öffnen/], ['Ton.mp3', /Bilder, PDF- und Textdateien/], ['Programm.txt', /keine Textdatei/], ['Auge Kopie.txt', /schon in der Liste/]]) assert(t.includes(name) && hint.test(t), `${name}: ${t}`);
+    for (const [name, hint] of [['Leer.txt', /leer/], ['Referat.docx', /als PDF/], ['Kaputt.pdf', /beschädigt/], ['Halb.pdf', /nicht öffnen/], ['Geheim.pdf', /Passwort geschützt/], ['Ton.mp3', /Bilder, PDF- und Textdateien/], ['Programm.txt', /keine Textdatei/], ['Auge Kopie.txt', /schon in der Liste/]]) assert(t.includes(name) && hint.test(t), `${name}: ${t}`);
     assert((await rows.count()) === before, 'gute Seiten verloren');
     await shotSettled(page, '45-hochladen-hinweise');
+  });
+
+  await check('PDF mit Kopierschutz, aber ohne Passwort: lässt sich lesen', async () => {
+    await start('#/hochladen/bio');
+    await upload.setInputFiles([{ name: 'Lunge.pdf', mimeType: 'application/pdf', buffer: Buffer.from(NO_COPY, 'base64') }]);
+    await ready(1);
+    assert(/Lunge ist das Organ.*winzige Blaeschen/s.test(await textOf(0)), await textOf(0));
+    // Zurück zu den Seiten von vorhin
+    await start('#/hochladen/bio');
+    await upload.setInputFiles([txt('Auge.txt', AUGE), txt('Boden Windows.txt', latin(BODEN)), txt('Boden Editor.txt', utf16(BODEN.replace('Der Boden', 'Der Waldboden').replace(/Boden ist .*?\. /, '')))]);
+    await ready(3);
   });
 
   await check('Vorschau: ändern, löschen, ergänzen, benennen – gespeichert ist noch nichts, auch nicht nach dem Neuladen', async () => {

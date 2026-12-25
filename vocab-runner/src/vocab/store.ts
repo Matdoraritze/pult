@@ -1113,6 +1113,29 @@ function joinProfiles(base: Profile, other: Profile): Profile {
   };
 }
 
+const pairKey = (e: VocabEntry) => `${e.term.toLowerCase()}\u0000${e.translation.toLowerCase()}`;
+
+/** Dieselbe Liste aus zwei Ständen: Die neuere Fassung gilt. Wörter und Lernstände von diesem Gerät gehen dabei nicht verloren. */
+function joinLists(mine: VocabList, theirs: VocabList): VocabList {
+  const newer = theirs.updatedAt > mine.updatedAt;
+  const [base, other] = newer ? [theirs, mine] : [mine, theirs];
+  const known = new Map(other.entries.map((e) => [e.id, e.stats]));
+  const entries = base.entries.map((e) => {
+    const st = known.get(e.id);
+    return st && st.seen > (e.stats?.seen ?? 0) ? { ...e, stats: st } : e;
+  });
+  const ids = new Set(entries.map((e) => e.id));
+  const pairs = new Set(entries.map(pairKey));
+  return { ...base, entries: newer ? [...entries, ...mine.entries.filter((e) => !ids.has(e.id) && !pairs.has(pairKey(e)))] : entries };
+}
+
+/** Dasselbe Material aus zwei Ständen: Selbst geschriebene und geänderte Fragen von diesem Gerät bleiben, wenn die neuere Fassung sie nicht kennt. */
+function joinMaterials(mine: Material, theirs: Material): Material {
+  const ids = new Set(theirs.cards.map((c) => c.id));
+  const own = mine.cards.filter((c) => !ids.has(c.id) && (c.kind === 'eigene' || c.edited));
+  return own.length ? { ...theirs, cards: [...theirs.cards, ...own.map(({ page: _p, ...c }) => c)] } : theirs;
+}
+
 /**
  * Listen werden zusammengeführt (neuere Fassung gewinnt; eine unberührte Liste wird immer ersetzt), ebenso der Spielstand.
  */
@@ -1133,9 +1156,12 @@ export function importBackup(text: string): { lists: number; materials: number }
     if (i < 0) {
       lists.push(l);
       n++;
-    } else if (l.updatedAt > lists[i].updatedAt || pristine(lists[i])) {
+    } else if (pristine(lists[i])) {
       lists[i] = l;
       n++;
+    } else {
+      if (l.updatedAt > lists[i].updatedAt) n++;
+      lists[i] = joinLists(lists[i], l);
     }
   }
   const materials = [...state.materials];
@@ -1146,7 +1172,7 @@ export function importBackup(text: string): { lists: number; materials: number }
     const i = materials.findIndex((x) => x.id === m.id);
     if (i >= 0 && materials[i].updatedAt >= m.updatedAt) continue;
     if (i < 0) materials.push(m);
-    else materials[i] = m;
+    else materials[i] = joinMaterials(materials[i], m);
     arrived.push(m);
   }
   const tasks = { ...state.tasks };

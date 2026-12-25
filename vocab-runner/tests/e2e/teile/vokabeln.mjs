@@ -1,7 +1,7 @@
 // Handy: Vokabeln verwalten, Foto-Import, Einstellungen, Figuren, Start ohne Netz, neue Version, Wechsel auf https://.
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { DIST, MIME, MOVE, PAGE_HTML, PAGE_PAIRS, PHONE, SUB, assert, check, clearTrack, focus, info, offlineReady, record, recorded, shot, shotSettled, sleep, until, watch } from '../lib.mjs';
+import { DIST, MIME, MOVE, PAGE_HTML, PAGE_PAIRS, PHONE, SUB, assert, check, clearTrack, focus, info, offlineReady, record, recorded, shot, shotSettled, sleep, stored, until, watch } from '../lib.mjs';
 
 export default async function ({ browser, server, BASE }) {
   const phone = await browser.newContext(PHONE);
@@ -92,6 +92,21 @@ export default async function ({ browser, server, BASE }) {
     await page.goto(`${BASE}#/listen/sample-en-de`);
     await until(async () => (await count()) === n, 10000, 'Vokabeln verloren');
     await shotSettled(page, '09-liste');
+  });
+
+  await check('„Mit dieser Liste spielen“ fragt aus der Liste, auch wenn ein anderes Fach gewählt war', async () => {
+    await page.goto(`${BASE}#/lernen`);
+    await page.locator('#app').getByRole('button', { name: /^Geografie/ }).first().click();
+    await page.goto(`${BASE}#/listen/sample-en-de`);
+    await page.locator('#app').getByRole('button', { name: 'Mit dieser Liste spielen' }).click();
+    const asked = () => page.evaluate(() => window.__engine.sim?.plan?.gates.find((g) => g.question)?.question.prompt);
+    await until(asked, 30000, 'keine Frage');
+    const { entries } = await stored(page, 'list:sample-en-de');
+    const word = await asked();
+    assert(entries.some((e) => e.term === word || e.translation === word), `Frage aus einem anderen Fach: „${word}“`);
+    await page.goto(`${BASE}#/`);
+    await page.waitForSelector('.play-btn:not([disabled])', { timeout: 30000 });
+    return word;
   });
 
   await check('Figuren: freischalten, wechseln, nach Neuladen noch gewählt', async () => {

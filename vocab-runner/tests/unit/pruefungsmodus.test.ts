@@ -403,6 +403,10 @@ describe('Ablauf einer Prüfung', () => {
     expect(getState().profile.exams).toHaveLength(1);
     // Die unsichere Antwort steht zum Üben an
     expect(mistakes.get().items.map((m) => m.prompt)).toEqual([a.items[1].prompt]);
+    // Noch einmal dasselbe antippen oder zwischen „teilweise“ und „unsicher“ wechseln: Es bleibt ein Fehler
+    review(done.id, a.items[1].id, { self: 'unsicher' });
+    review(done.id, a.items[1].id, { self: 'teilweise' });
+    expect(mistakes.get().items[0].count).toBe(1);
   });
 
   it('ein neuer Versuch lässt das erste Ergebnis unverändert', async () => {

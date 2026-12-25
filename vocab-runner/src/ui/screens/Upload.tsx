@@ -7,6 +7,7 @@ import { keepEdits, makeCards, renewCards, topicsOf } from '../../lernen/fragen'
 import { hash, titleOf } from '../../lernen/gliederung';
 import { KIND_NAMES, MATERIAL_SUBJECTS, playable, type Card, type CardKind, type Page } from '../../lernen/material';
 import type { SubjectId } from '../../lernen/typen';
+import { hardlyText } from '../../ocr/ausrichtung';
 import { MAX_CHARS, decodeText, fingerprint, kindOf, sameText, splitText, tidyText } from '../../ocr/dateien';
 import { openPdf, type Pdf } from '../../ocr/pdf';
 import { openPhoto, scanPage, type Photo, type Quad, type ScanProgress } from '../../ocr/scan';
@@ -474,7 +475,7 @@ export function Upload({ subject: start, id, step }: { subject: SubjectId; id?: 
                       <span class={`row-sub ${i.text.trim() ? 'excerpt' : 'bad'}`}>{i.text.trim() ? i.text.replace(/\s+/g, ' ').slice(0, 150) : 'Kein Text gefunden'}</span>
                     )}
                     {twins.has(i.id) && <span class="page-unsure">{twins.get(i.id)}</span>}
-                    {i.status === 'done' && i.unsure > 0.12 && <span class="page-unsure">Teilweise schwer lesbar – bitte prüfen</span>}
+                    {i.status === 'done' && !!i.text.trim() && (hardlyText(i) || i.unsure > 0.12) && <span class="page-unsure">{hardlyText(i) ? 'Nur wenig Text erkannt' : 'Teilweise schwer lesbar'} – bitte prüfen</span>}
                   </span>
                   <IconChevron />
                 </button>
@@ -642,7 +643,7 @@ function PageSheet({ item, onText, onClose, onRemove, onCrop, onAgain, onReplace
   const latest = useRef({ text, onText });
   latest.current = { text, onText };
   const busy = item.status === 'read' || item.status === 'wait';
-  const poor = !busy && (item.status === 'error' || !item.text.trim() || item.unsure > 0.12);
+  const poor = !busy && (item.status === 'error' || !item.text.trim() || hardlyText(item) || item.unsure > 0.12);
   // Auch beim Wegwischen des Blatts bleibt der verbesserte Text
   useEffect(() => () => latest.current.onText(latest.current.text), []);
   useEffect(() => () => void (original && URL.revokeObjectURL(original)), [original]);

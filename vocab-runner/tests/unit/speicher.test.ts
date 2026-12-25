@@ -138,6 +138,38 @@ describe('Sicherung einspielen', () => {
     expect(p.highscores.map((h) => h.score)).toEqual([9001, 9000, 400, 300, 200, 100]);
   });
 
+  it('dieselbe Liste auf zwei Geräten erweitert: Die Wörter und Lernstände beider bleiben', async () => {
+    const l = createList('Unit 7');
+    addEntries(l.id, [{ term: 'tree', translation: 'Baum' }]);
+    const file = JSON.parse(exportBackup());
+    // Hier kommt „sea“ dazu, und „tree“ ist geübt; das andere Gerät hat später „sky“ ergänzt
+    addEntries(l.id, [{ term: 'sea', translation: 'Meer' }]);
+    const tree = findList(l.id)!.entries[0];
+    recordAnswer(answer({ listId: l.id, entryId: tree.id, asked: 'term' }));
+    const other = file.lists.find((x: { id: string }) => x.id === l.id);
+    other.updatedAt = Date.now() + 60_000;
+    other.entries.push({ id: 'anderes', term: 'sky', translation: 'Himmel', createdAt: 5 }, { id: 'doppelt', term: 'Sea', translation: 'meer', createdAt: 6 });
+    importBackup(JSON.stringify(file));
+    const { entries } = findList(l.id)!;
+    expect(entries.map((e) => e.term)).toEqual(['tree', 'sky', 'Sea']);
+    expect(entries[0].stats?.seen).toBe(1);
+    // Und mit einer älteren Datei bleibt hier alles, wie es ist
+    other.updatedAt = 1;
+    other.entries = [];
+    importBackup(JSON.stringify(file));
+    expect(findList(l.id)!.entries).toHaveLength(3);
+  });
+
+  it('eigene Fragen in einem Material bleiben, wenn die Datei eine neuere Fassung davon hat', () => {
+    const m = createMaterial('Boden', 'geo', [page], [card('1'), card('2'), card('3')], []);
+    const file = JSON.parse(exportBackup());
+    const other = file.materials.find((x: { id: string }) => x.id === m.id);
+    Object.assign(other, { updatedAt: Date.now() + 60_000, name: 'Der Boden', cards: other.cards.slice(1) });
+    importBackup(JSON.stringify(file));
+    expect(findMaterial(m.id)?.name).toBe('Der Boden');
+    expect(findMaterial(m.id)?.cards.map((c) => c.id)).toEqual(['2', '3', '1']);
+  });
+
   it('auch ein Stand mit weniger Runden trägt bei, zweimal einspielen ändert nichts mehr', async () => {
     const text = await backupOf(() => {
       finishRun(run(50, 1));

@@ -1,6 +1,6 @@
 // Dateien annehmen, Text entschlüsseln und gliedern, Doppeltes erkennen, Seiten aufrichten: alles vor der Fragenbildung.
 import { describe, expect, it } from 'vitest';
-import { poorlyRead, sureLetters, turnsFor } from '../../src/ocr/ausrichtung';
+import { hardlyText, onlySpecks, poorlyRead, shaky, sureLetters, turnsFor } from '../../src/ocr/ausrichtung';
 import { MAX_CHARS, decodeText, fingerprint, kindOf, repair, sameText, splitText, tidyText } from '../../src/ocr/dateien';
 import { letters, spaceOut } from '../../src/ocr/nachbessern';
 
@@ -142,5 +142,24 @@ describe('Quer fotografierte Seiten', () => {
     expect(poorlyRead([{ text: 'uoʇ sɐp', conf: 40 }], 75)).toBe(true);
     expect(poorlyRead([], 75)).toBe(true);
     expect(sureLetters([{ text: 'abc 12', conf: 80 }, { text: 'defg', conf: 20 }], 75)).toBe(3);
+  });
+});
+
+describe('Unscharfe Fotos', () => {
+  it('ein einziges schlecht gelesenes Wort macht die Zeile unsicher, ein Satzzeichen nicht', () => {
+    const line = (conf: number, ...words: [string, number][]) => ({ text: words.map((w) => w[0]).join(' '), conf, words: words.map(([text, conf]) => ({ text, conf })) });
+    expect(shaky(line(99, ['Die', 98], ['Republik', 97], ['Roms.', 88]), 75)).toBe(false);
+    expect(shaky(line(98, ['Die', 98], ['Repubk', 36], ['Roms', 99]), 75)).toBe(true);
+    expect(shaky(line(98, ['Die', 98], ['–', 20], ['Republik', 99]), 75)).toBe(false);
+    expect(shaky({ text: 'ohne Wörter', conf: 60 }, 75)).toBe(true);
+  });
+  it('Flecken sind kein Text, Formeln und kurze Überschriften schon', () => {
+    for (const t of ['E', '. ,', ' | \n 1 l', '']) expect(onlySpecks(t)).toBe(true);
+    for (const t of ['Zelle', '3 + 4 · 12 = 51, 7 : 2 = 3,5', 'Ei']) expect(onlySpecks(t)).toBe(false);
+  });
+  it('kaum Text zählt nur bei Fotos und Scans als Warnung', () => {
+    expect(hardlyText({ text: 'Das Römische Reich', source: 'foto' })).toBe(true);
+    expect(hardlyText({ text: 'Das Römische Reich', source: 'text' })).toBe(false);
+    expect(hardlyText({ text: 'Die Republik war die Staatsform Roms ab dem Jahr 509.', source: 'scan' })).toBe(false);
   });
 });

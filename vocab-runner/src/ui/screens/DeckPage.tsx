@@ -130,7 +130,7 @@ export function DeckPage({ id }: { id: string }) {
           <StatusBar t={t} />
           <div class="stand-zahlen" role="group" aria-label="Karten nach Stand filtern">
             {(['sicher', 'unsicher', 'wiederholen', 'neu'] as const).map((s) => (
-              <button key={s} class={s} aria-pressed={filter === s ? 'true' : 'false'} disabled={!t[s]} onClick={() => setFilter(filter === s ? 'alle' : s)}>
+              <button key={s} class={s} aria-pressed={filter === s ? 'true' : 'false'} disabled={!t[s] && filter !== s} onClick={() => setFilter(filter === s ? 'alle' : s)}>
                 <b>{num(t[s])}</b>
                 {STATUS_NAMES[s]}
               </button>

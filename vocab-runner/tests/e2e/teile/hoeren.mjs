@@ -219,7 +219,7 @@ export default async function ({ browser, BASE }) {
     const n = (await heard()).length;
     for (const [name, text, voice] of [['Französisch', 'la gare', 'Thomas'], ['Seltenes', 'quokkaphant', 'Samantha']]) {
       await page.goto(`${BASE}#/lernen`);
-      await page.getByRole('button', { name: new RegExp(name) }).click();
+      await page.locator('.split-main', { hasText: name }).click();
       await page.evaluate(() => (window.__said.length = 0));
       await page.getByRole('button', { name: /Hörprobe/ }).click();
       await until(async () => (await said()).length, 6000, `${name}: nichts vorgelesen`);
@@ -233,7 +233,7 @@ export default async function ({ browser, BASE }) {
     await page.goto(`${BASE}#/einstellungen`);
     await page.getByRole('switch', { name: 'Ton', exact: true }).uncheck();
     await page.goto(`${BASE}#/lernen`);
-    await page.getByRole('button', { name: /Starter/ }).click();
+    await page.locator('.split-main', { hasText: 'Starter' }).click();
     assert(!(await page.getByRole('button', { name: /Hörprobe/ }).count()), 'Hörprobe trotz ausgeschaltetem Ton');
     const n = (await heard()).length;
     await page.getByRole('button', { name: /Ton einschalten/ }).click();

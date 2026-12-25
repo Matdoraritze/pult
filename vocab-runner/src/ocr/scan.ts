@@ -3,7 +3,7 @@
 // Blatt finden, Perspektive entzerren, gerade drehen → PaddleOCR (PP-OCRv6), Ersatzweg Tesseract.
 import { tesseractLangs } from '../vocab/languages';
 import type { LangCode } from '../vocab/types';
-import { poorlyRead, sureLetters, turnsFor, type Turn } from './ausrichtung';
+import { onlySpecks, poorlyRead, shaky, sureLetters, turnsFor, type Turn } from './ausrichtung';
 import { detectBoard, loadPhoto, processBoard } from './handschrift/board-image.js';
 import { PADDLE_UNSURE_BELOW, readBoard } from './handschrift/board-ocr.js';
 import { straighten } from './handschrift/sheet-prep.js';
@@ -207,8 +207,10 @@ export interface PageResult {
 export async function scanPage(photo: Photo, o: ReadOptions = {}): Promise<PageResult> {
   const { lines, engine } = await readLines(photo, tesseractLangs('de', 'de'), o);
   const real = lines.filter((l) => /\p{L}{2}/u.test(l.text));
-  const low = real.filter((l) => l.conf < unsureBelow(engine));
-  return { text: spaceOut(letters(unhyphen(readingOrder(segmentsOf(lines, 1.6))))), unsure: real.length ? low.length / real.length : 0, doubt: low.map((l) => spaceOut(letters(l.text.trim()))), engine };
+  const low = real.filter((l) => shaky(l, unsureBelow(engine)));
+  const text = spaceOut(letters(unhyphen(readingOrder(segmentsOf(lines, 1.6)))));
+  // Ohne Text fehlt die Seite, und das steht dann auch da
+  return { text: onlySpecks(text) ? '' : text, unsure: real.length ? low.length / real.length : 0, doubt: low.map((l) => spaceOut(letters(l.text.trim()))), engine };
 }
 
 const aborted = () => Object.assign(new Error('abgebrochen'), { code: 'aborted' });

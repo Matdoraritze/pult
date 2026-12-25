@@ -4,7 +4,7 @@ import { softHyphens } from '../../game/view/silben';
 import { htmlLang, lang } from '../../vocab/languages';
 import { parseVocabText } from '../../vocab/parse';
 import { isMastered } from '../../vocab/srs';
-import { addEntries, deleteEntries, deleteList, restoreEntries, restoreList, setActiveList, swapListSides, updateEntry, updateList, useStore } from '../../vocab/store';
+import { addEntries, deleteEntries, deleteList, restoreEntries, restoreList, setActiveList, setChoice, swapListSides, updateEntry, updateList, useStore } from '../../vocab/store';
 import { fold } from '../../vocab/text';
 import type { LangCode, VocabEntry, VocabList } from '../../vocab/types';
 import { IconCamera, IconKeyboard, IconPhoto, IconPlay, IconSearch, IconSwap, IconTrash } from '../icons';
@@ -98,6 +98,7 @@ export function ListDetail(props: { id: string }) {
           disabled={!playable}
           onClick={() => {
             setActiveList(list.id);
+            setChoice({ subject: 'vokabeln' });
             go({ name: 'play' });
           }}
         >

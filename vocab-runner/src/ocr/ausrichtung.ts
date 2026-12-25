@@ -44,11 +44,24 @@ function stripes(at: (x: number, y: number) => number, w: number, h: number, mx:
 interface Line {
   text: string;
   conf: number;
+  words?: readonly { text: string; conf: number }[];
 }
 const letters = (s: string) => s.match(/\p{L}/gu)?.length ?? 0;
 
 /** So viele Buchstaben stehen in sicher gelesenen Zeilen */
 export const sureLetters = (lines: readonly Line[], unsureBelow: number) => lines.reduce((n, l) => n + (l.conf >= unsureBelow ? letters(l.text) : 0), 0);
+
+/**
+ * Muss man in dieser Zeile nachsehen? Ein einzelnes falsch gelesenes Wort geht im Mittel der Zeile unter. Scharf gedruckte Wörter
+ * erreichen über 80, auf unscharfen Fotos liegen die falschen meist unter 50.
+ */
+export const shaky = (l: Line, unsureBelow: number) => l.conf < unsureBelow || !!l.words?.some((w) => letters(w.text) >= 3 && w.conf < 50);
+
+/** Nur einzelne Zeichen: Flecken oder ein verwackeltes Bild, kein Text */
+export const onlySpecks = (text: string) => !/\p{L}{2}/u.test(text) && text.replace(/\s/g, '').length < 12;
+
+/** Auf Fotos und Scans steht selten so wenig: Vielleicht blieb der größte Teil der Seite ungelesen */
+export const hardlyText = (p: { text: string; source: string }) => (p.source === 'foto' || p.source === 'scan') && (p.text.match(/\p{L}{2,}/gu)?.length ?? 0) < 8;
 
 /** Kaum etwas Sicheres gelesen: Die Seite könnte falsch herum liegen */
 export function poorlyRead(lines: readonly Line[], unsureBelow: number): boolean {

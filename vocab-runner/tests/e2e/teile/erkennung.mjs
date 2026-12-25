@@ -53,6 +53,11 @@ export default async function ({ browser, BASE }) {
     links: await photo('Links.jpg', turned(270, ROEMER), 1414, 1000),
     kopf: await photo('Kopfüber.jpg', turned(180, ROEMER)),
     schief: await photo('Schief.jpg', `<div style="background:#5b4a3a;width:1300px;height:1700px;position:relative"><div style="position:absolute;left:150px;top:140px;background:#f6f2e6;transform:rotate(5deg)">${p(ROEMER)}</div><div style="position:absolute;inset:0;background:linear-gradient(115deg,#0000 35%,#0007 62%,#0003 85%)"></div></div>`, 1300, 1700),
+    // Leicht verwackelt, zu dunkel und flau – dann immer stärker, bis niemand es mehr lesen kann
+    unscharf: await photo('Unscharf.jpg', `<div style="filter:blur(1.3px) brightness(.55) contrast(.75)">${p(ROEMER)}</div>`),
+    verwackelt: await photo('Verwackelt.jpg', `<div style="filter:blur(2.2px)">${p(ROEMER)}</div>`),
+    kaum: await photo('Kaum.jpg', `<div style="filter:blur(5px)">${p(ROEMER)}</div>`),
+    unlesbar: await photo('Unlesbar.jpg', `<div style="filter:blur(9px)">${p(ROEMER)}</div>`),
     zwei: await photo('Zwei Spalten.jpg', p(ZWEI)),
     tabelle: await photo('Tabelle.jpg', p(TABELLE)),
     leer: await photo('Leer.jpg', p('')),
@@ -97,6 +102,19 @@ export default async function ({ browser, BASE }) {
       assert(!inOrder(t, ORDER), inOrder(t, ORDER));
       return note;
     });
+
+  await check('Unscharfe Fotos: leicht verwackelt gelesen, stärker mit Hinweis, ganz unlesbar als fehlend genannt', async () => {
+    const { note } = await compare(files.unscharf, ROEMER, 0.9);
+    await start();
+    await upload.setInputFiles([files.verwackelt, files.kaum, files.unlesbar]);
+    await settled(3, 150000);
+    const [some, few, none] = await rows.allTextContents();
+    assert(/Teilweise schwer lesbar/.test(some), some);
+    assert(/Nur wenig Text erkannt/.test(few), few);
+    assert(/Kein Text gefunden/.test(none), none);
+    assert(/„Unlesbar“ fehlt noch/.test((await page.locator('.notice-error').allTextContents()).join(' ')), 'unlesbare Seite nicht genannt');
+    return `leicht: ${note}`;
+  });
 
   await check('Zwei Spalten mit kleiner Schrift: erst die linke, dann die rechte Spalte', async () => {
     const { t, note } = await compare(files.zwei, ZWEI, 0.95);
