@@ -23,7 +23,8 @@ import { buildSail, buildSteamer } from './models/boats';
 import type { WorldId } from '../../modi/welten';
 import type { PropMaterials } from './props';
 import { Rain } from './regen';
-import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, register, shared } from './shading';
+import { BEND_GLSL, FOG_GLSL, LIGHT_GLSL, STIR_GLSL, register, shared } from './shading';
+import { Tauben } from './tauben';
 import { Kit } from './world/kit';
 import { WATER_Y } from './world/bridge';
 import type { ChunkInfo } from './world/sequence';
@@ -205,8 +206,9 @@ function motesMesh(count: number): Mesh<InstancedBufferGeometry, ShaderMaterial>
         blendDst: OneMinusSrcAlphaFactor,
         vertexShader: /* glsl */ `
 ${BEND_GLSL}
+${STIR_GLSL}
 uniform float uTime;
-uniform vec4 uTunnel;
+uniform vec4 uTunnel, uEcho;
 uniform vec2 uSnow;
 attribute vec4 iSeed;
 varying vec2 vQ;
@@ -228,6 +230,9 @@ void main() {
   vec3 q = mod(p - o, BOX);
   vec3 w = o + q;
   // an den Rändern des Würfels aus- und einblenden
+  // Stöße wirbeln auf, der Magnet zieht heran, im Schub treibt alles nach hinten
+  vec3 stir = stirAt(w);
+  w += vec3(stir.x * 1.5, min(1.2, stir.y * 1.1), stir.z * 1.5) * (0.6 + 0.6 * iSeed.x);
   vF = smoothstep(0.0, 4.0, q.x) * smoothstep(BOX.x, BOX.x - 4.0, q.x) * smoothstep(0.0, 7.0, q.z) * smoothstep(BOX.z, BOX.z - 5.0, q.z) * smoothstep(0.0, 0.4, q.y) * smoothstep(BOX.y, BOX.y - 1.5, q.y);
   vec2 a = min(uTunnel.xz - w.z, w.z - uTunnel.yw);
   float td = max(a.x, a.y);
@@ -238,7 +243,7 @@ void main() {
   vP = bendWorld(w);
   vec4 e = viewMatrix * vec4(vP, 1.0);
   // Glühwürmchen: jedes blinkt in seinem eigenen Takt
-  vGlow = uWild * (1.0 - vLeaf) * step(0.55, iSeed.x) * smoothstep(0.1, 0.9, sin(uTime * (0.8 + iSeed.y * 1.6) + iSeed.z * 40.0)) * smoothstep(5.5, 1.5, q.y);
+  vGlow = (1.0 + 0.8 * uEcho.x + uEcho.y) * uWild * (1.0 - vLeaf) * step(0.55 - 0.4 * uEcho.x, iSeed.x) * smoothstep(0.1, 0.9, sin(uTime * (0.8 + iSeed.y * 1.6) + iSeed.z * 40.0)) * smoothstep(5.5, 1.5, q.y);
   float r = iSeed.z * 6.28 + uTime * (1.2 + iSeed.x * 2.0);
   vec2 c = vec2(cos(r), sin(r));
   vec2 k = position.xy * vec2(1.0, mix(1.0, 0.25 + 0.75 * abs(cos(r * 1.3 + iSeed.y * 6.0)), vLeaf));
@@ -391,6 +396,7 @@ function butterflies(count: number): Mesh<InstancedBufferGeometry, ShaderMateria
         vertexShader: /* glsl */ `
 ${BEND_GLSL}
 ${FOG_GLSL}
+${STIR_GLSL}
 uniform float uTime;
 attribute vec4 iSeed;
 varying vec2 vQ;
@@ -404,6 +410,9 @@ void main() {
   float o = cameraPosition.z - LEN + 6.0;
   vec3 w = vec3(side * (4.7 + fract(iSeed.z * 2.0) * 3.6), 0.9 + 1.5 * iSeed.y, o + mod(z0 - o, LEN));
   w += vec3(sin(t * 1.3) * 0.7 + sin(t * 3.1) * 0.2, 0.35 * sin(t * 2.3) + 0.12 * sin(t * 7.0), cos(t * 1.1) * 0.8);
+  // ein Stoß hebt sie an und trägt sie vom Weg weg
+  vec3 stir = stirAt(w);
+  w += vec3(side * min(1.2, abs(stir.x) * 1.4), min(1.4, stir.y * 1.6), stir.z * 0.7);
   vec2 dir = normalize(vec2(cos(t * 1.3) * 0.9 + 0.01, -sin(t * 1.1) * 0.9));
   float flap = sin(uTime * (13.0 + iSeed.x * 5.0) + iSeed.y * 20.0) * 0.5 + 0.35;
   float size = 0.12 + 0.07 * iSeed.x;
@@ -525,6 +534,8 @@ const SKY = { near: 62, depth: 120 };
 export interface AmbientInput {
   dt: number;
   cam: Vector3;
+  /** Stelle der Figur (absolute Meter) */
+  s: number;
   dark: boolean;
   /** 0 Tag … 1 Nacht */
   night: number;
@@ -551,6 +562,8 @@ export class Ambient {
   private boats: Batch[];
   private balloons: Batch[];
   private lanterns = skyLanterns(30);
+  /** Trupps am Wegrand, die auffliegen, wenn die Figur kommt */
+  readonly birds = new Tauben();
   private time = 0;
 
   constructor(mats: PropMaterials, motes = 130) {
@@ -568,12 +581,13 @@ export class Ambient {
       return new Batch([[k.g.build(), mats.solid]], 1);
     });
     this.flies.visible = false;
-    this.group.add(this.lanterns, ...this.balloons.flatMap((b) => b.meshes), this.flock.mesh, this.motes, this.flakes, ...this.rain.meshes, this.flies, ...this.boats.flatMap((b) => b.meshes));
+    this.group.add(this.lanterns, ...this.balloons.flatMap((b) => b.meshes), this.flock.mesh, this.birds.mesh, this.motes, this.flakes, ...this.rain.meshes, this.flies, ...this.boats.flatMap((b) => b.meshes));
   }
 
   setWorld(world: WorldId) {
     this.jungle = world === 'tempel';
     wild.value = this.jungle ? 1 : 0;
+    this.birds.jungle = this.jungle;
   }
 
   /** Schneefall an oder aus; amount: Menge an Teilchen je Grafikstufe (0–1). */
@@ -590,6 +604,8 @@ export class Ambient {
   update(p: AmbientInput) {
     this.time += p.dt;
     this.flock.update(p.dt, p.cam, p.dark);
+    // nachts und im Regen sitzen sie woanders
+    this.birds.update(p.dt, p.s, p.chunks, p.night < 0.6 && p.rain < 0.3);
     // nachts schlafen die Falter, dann leuchten die Glühwürmchen
     this.flies.visible = this.jungle && !p.dark && p.night < 0.5 && p.rain < 0.5;
     this.rain.update(p.dt, p.cam.z, p.rain);

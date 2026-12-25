@@ -31,6 +31,9 @@ const ROOM: Partial<Record<ZoneKind, number>> = { tunnel: 1.15, hoehle: 1.15, st
 /** Rauschen von Fluss und Wasserfällen */
 const WATER: Partial<Record<ZoneKind, number>> = { bridge: 0.45, hof: 0.15, pfad: 0.3, schlucht: 1, garten: 0.8, hoehle: 0.25 };
 
+/** Gegenden mit Bäumen und Ranken am Wegrand */
+const TREES: ReadonlySet<ZoneKind> = new Set<ZoneKind>(['city', 'park', 'hof', 'pfad', 'garten']);
+
 /** Ein Tunnel auf der Strecke: Einfahrt und Ausfahrt (absolute Meter) und seine laufende Nummer. */
 export interface TunnelSpan {
   entry: number;
@@ -324,6 +327,11 @@ export class World {
   /** Wie viel Wasser hört man bei s? */
   waterAt(s: number): number {
     return WATER[this.zoneAt(s)?.zone ?? 'city'] ?? 0;
+  }
+
+  /** Stehen bei s Bäume am Weg? */
+  hasTrees(s: number): boolean {
+    return TREES.has(this.zoneAt(s)?.zone ?? 'station');
   }
 
   /** Welche Zone liegt bei s? */

@@ -578,7 +578,8 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const total = rules.questions;
 
   return (
-    <div class={`play${news ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}${hud.hold ? ' holding' : ''}${intro === 'in' ? ' waiting' : ''}${q && !finish && isLongCard(q) ? ' long-card' : ''}`} aria-label="Spiel">
+    <div class={`play${news ? ' has-toast' : ''}${hud.powers.length ? ' has-powers' : ''}${hud.hold ? ' holding' : ''}${intro === 'in' ? ' waiting' : ''}${finish || outcome ? ' endet' : ''}${q && !finish && isLongCard(q) ? ' long-card' : ''}`} aria-label="Spiel">
+      <div class={`leinwand${intro === 'in' || finish || outcome ? ' zu' : ''}`} aria-hidden="true" />
       <div class="hud">
         <div class="hud-top">
           <div class="hud-score">
@@ -798,7 +799,7 @@ function NewsCard({ news }: { news: News }) {
       <div class="ach-toast" role="status">
         <Badge a={news.def} size={38} />
         <span class="ach-text">
-          <small>Erfolg freigeschaltet</small>
+          <small>Trophäe freigeschaltet</small>
           <b>{news.def.name}</b>
         </span>
         {news.def.reward > 0 && (

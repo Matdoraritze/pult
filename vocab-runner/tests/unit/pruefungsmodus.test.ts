@@ -14,7 +14,9 @@ import { poolOf } from '../../src/pruefung/vorrat';
 import { flushShelves } from '../../src/vocab/ablage';
 import { memoryKv, type KV } from '../../src/vocab/kv';
 import { sampleList } from '../../src/vocab/sample';
-import { exportBackup, flush, getState, importBackup, initStore } from '../../src/vocab/store';
+import { levelOf, levelReward } from '../../src/lernen/stand';
+import { ACHIEVEMENTS } from '../../src/vocab/achievements';
+import { exportBackup, flush, getState, importBackup, initStore, settleLearning } from '../../src/vocab/store';
 import { answerKey } from '../../src/vocab/text';
 
 const seeded = (n: number) => () => ((n = (n * 1664525 + 1013904223) % 4294967296), n / 4294967296);
@@ -344,6 +346,34 @@ describe('Ablauf einer Prüfung', () => {
     expect(r.topics.reduce((n, t) => n + t.max, 0)).toBe(r.max);
     expect(exams.get().running).toBeNull();
     expect(getState().profile.exams[0]).toMatchObject({ grade: 1, points: r.max, maxPoints: r.max, total: 6 });
+  });
+
+  it('Trophäen, Level und Münzen kommen gleich nach der Prüfung, genau einmal', async () => {
+    const a = await start();
+    for (const it of a.items) reply(it.id, best(it));
+    const { xp, coins } = getState().profile;
+    submit(false, 5000);
+    const p = getState().profile;
+    expect(Object.keys(p.achievements)).toEqual(expect.arrayContaining(['exam-1', 'exam-top']));
+    const reward = ACHIEVEMENTS.filter((t) => p.achievements[t.id]).reduce((n, t) => n + t.reward, 0);
+    let levels = 0;
+    for (let n = levelOf(xp) + 1; n <= levelOf(p.xp); n++) levels += levelReward(n);
+    expect(p.coins - coins).toBeGreaterThanOrEqual(reward + levels);
+    // nachträglich eingeschätzt oder neu geladen: nichts doppelt
+    const before = p.coins;
+    settleLearning(levelOf(p.xp));
+    await reload();
+    settleLearning(levelOf(getState().profile.xp));
+    expect(getState().profile.coins).toBe(before);
+  });
+
+  it('mit offenen Fragen kommt die Trophäe nach der Selbsteinschätzung', async () => {
+    const a = await start(['offen'], 0, 1);
+    reply(a.items[0].id, { text: 'Meine Antwort dazu' });
+    const done = submit()!;
+    expect(getState().profile.achievements['exam-1']).toBeUndefined();
+    review(done.id, a.items[0].id, { self: 'sicher' });
+    expect(getState().profile.achievements['exam-1']).toBeGreaterThan(0);
   });
 
   it('Zeit um: Es zählt, was beantwortet ist; Unbeantwortetes gibt null Punkte, gilt aber nicht als Fehler', async () => {

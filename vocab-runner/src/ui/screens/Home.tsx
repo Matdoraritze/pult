@@ -19,10 +19,12 @@ import { lang } from '../../vocab/languages';
 import { flush, useStore } from '../../vocab/store';
 import type { Profile, VocabList } from '../../vocab/types';
 import { Mark } from '../bilder';
-import { IconChevron, IconCube, IconExam, IconGear, IconInfo, IconPin, IconSpeak, IconUpload } from '../icons';
+import { useGlassDepth } from '../design/Kulisse';
+import { useOpenRound } from '../karten/daten';
+import { IconCards, IconChevron, IconCube, IconExam, IconGear, IconInfo, IconPin, IconSpeak, IconUpload } from '../icons';
 import { Sheet, num, plural } from '../kit';
-import { Areas } from '../parts/Kacheln';
-import { Runway, Steps } from '../parts/Ladebild';
+import { Areas, Tools } from '../parts/Kacheln';
+import { Steps } from '../parts/Ladebild';
 import { LevelRing } from '../parts/Level';
 import { WorldPicker } from '../parts/Orte';
 import { StreakGates } from '../parts/Serie';
@@ -56,6 +58,7 @@ export function Home(props: {
   const card = useRef<HTMLDivElement>(null);
   useStageSlot(props.engine, card, bar, page);
   const profile = useStore((s) => s.profile);
+  useGlassDepth(props.engine, props.engineState === 'ready', card, `${profile.choice.world} ${profile.settings.daytime} ${profile.settings.season}`);
   const listen = useStore((st) => st.profile.settings.listen);
   const damaged = useStore((st) => st.damaged.length > 0);
   const content = useContent();
@@ -134,7 +137,6 @@ export function Home(props: {
 
         {loading && (
           <div class="home-loading" role="status">
-            <Runway />
             <Steps done={props.loaded} />
           </div>
         )}
@@ -216,6 +218,8 @@ export function Home(props: {
       </section>
 
       <div class="home-page">
+        <h2 class="section-title">Karten und Mindmaps</h2>
+        <Tools />
         <h2 class="section-title">Prüfen und üben</h2>
         <Areas />
         <Continue profile={profile} />
@@ -242,8 +246,9 @@ function Today({ profile }: { profile: Profile }) {
 function Continue({ profile }: { profile: Profile }) {
   const exam = exams.use((b) => b.running);
   const talk = talks.use((b) => b.running);
+  const round = useOpenRound();
   const recent = recentTopics(profile.topics, topicName, 3);
-  if (!exam && !talk && !recent.length) return null;
+  if (!exam && !talk && !round && !recent.length) return null;
   const now = Date.now();
   const c = exam && counts(exam);
   return (
@@ -273,6 +278,20 @@ function Continue({ profile }: { profile: Profile }) {
               <span class="row-title">Mündlich: {talk.title}</span>
               <span class="row-sub">
                 Frage {talk.at + 1} von {talk.turns.length}
+              </span>
+            </span>
+            <span class="row-action">Fortsetzen</span>
+          </button>
+        )}
+        {round && (
+          <button class="row tone-karten" onClick={() => go({ name: 'study', id: round.id })}>
+            <span class="tile" style="--tile:var(--tone)">
+              <IconCards />
+            </span>
+            <span class="row-main">
+              <span class="row-title">Karten: {round.name}</span>
+              <span class="row-sub">
+                {round.done} von {round.total} Karten geschafft
               </span>
             </span>
             <span class="row-action">Fortsetzen</span>

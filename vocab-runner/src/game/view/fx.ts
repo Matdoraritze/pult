@@ -38,6 +38,10 @@ const LEAF = 9;
 const GOLD: RGB = [2.4, 1.5, 0.42];
 const WHITE: RGB = [2.2, 2.1, 1.9];
 const STONE: RGB = [0.62, 0.56, 0.48];
+const SAND: RGB = [0.66, 0.58, 0.36];
+const SNOWY: RGB = [0.86, 0.92, 1.0];
+const LEAVES: readonly RGB[] = [[0.3, 0.46, 0.1], [0.7, 0.42, 0.08]];
+const PETALS: readonly RGB[] = [[0.9, 0.3, 0.45], [0.26, 0.5, 0.1]];
 
 interface Emit {
   kind: number;
@@ -272,6 +276,37 @@ const rgb = (c: Color, k = 1): RGB => [c.r * k, c.g * k, c.b * k];
 export class Fx {
   readonly group = new Group();
   private p = new Particles(1200);
+  /** Was unter den Schuhen aufstiebt: Staub, Schnee oder – im Regen – Wasser */
+  private dust: RGB = STONE;
+  private wet = 0;
+
+  /** Boden unter der Figur: Schnee 0–1, Regen 0–1 (im Tunnel und in der Halle beides 0), Tempelstadt */
+  ground(snow: number, rain: number, jungle: boolean) {
+    this.dust = snow > 0.5 ? SNOWY : jungle ? SAND : STONE;
+    this.wet = snow > 0.5 ? 0 : rain;
+  }
+
+  /** Spritzer aus den Pfützen: kleine Tropfen im Bogen und ein Ring am Boden */
+  private splash(x: number, z: number, k: number) {
+    if (this.wet < 0.25) return;
+    this.p.emit(Math.round(9 * k), x, 0.08, z, { kind: SPARK, color: [0.62, 0.74, 0.86], size: 0.038, life: 0.42, v: [0, 2.5 * k, -4], spread: 2.3 * k, gravity: 10, drag: 0.6, jitter: 0.16 });
+    this.wave(x, 0.05, z, [0.3, 0.36, 0.42], 0.9 + 0.5 * k, 0.42, true);
+  }
+
+  /**
+   * Es rieselt aus den Bäumen am Wegrand: Blätter, im Winter Schnee. Alles entsteht neben der Strecke und fällt nach
+   * außen – über den Spuren und vor den Tafeln bleibt es frei.
+   */
+  rustle(z: number, k: number, snow: boolean, jungle: boolean) {
+    for (const side of [-1, 1])
+      for (let i = 0; i < 2; i++) {
+        const x = side * (5 + 1.1 * i);
+        const at = z - 7 - 9 * i;
+        if (snow) this.p.emit(Math.round(5 * k), x, 4.2, at, { kind: DUST, color: SNOWY, size: 0.3, life: 1.1, v: [side * 0.5, -0.8, -3], spread: 0.7, gravity: 2.2, drag: 1.2, jitter: 0.8 });
+        else
+          for (const color of jungle ? PETALS : LEAVES) this.p.emit(Math.round(2 * k), x, 3.9, at, { kind: LEAF, color, size: 0.12, life: 1.6, v: [side * 0.9, -0.3, -4], spread: 0.6, gravity: 1.6, drag: 1.1, jitter: 0.9 });
+      }
+  }
 
   constructor() {
     this.group.add(this.p.mesh);
@@ -309,26 +344,28 @@ export class Fx {
 
   /** Abdruck beim Absprung. */
   jump(x: number, z: number) {
-    this.p.emit(5, x, 0.1, z + 0.15, { kind: DUST, color: STONE, size: 0.2, life: 0.4, v: [0, 0.4, 2.2], spread: 0.9, drag: 3 });
+    this.splash(x, z, 0.7);
+    this.p.emit(5, x, 0.1, z + 0.15, { kind: DUST, color: this.dust, size: 0.2, life: 0.4, v: [0, 0.4, 2.2], spread: 0.9, drag: 3 });
   }
 
   land(x: number, z: number, strong = 1) {
-    const n = Math.round(7 * strong);
+    this.splash(x, z, strong);
+    const n = Math.round((this.dust === SNOWY ? 11 : 7) * strong);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
-      this.p.emit(1, x + Math.cos(a) * 0.2, 0.1, z + 0.1 + Math.sin(a) * 0.15, { kind: DUST, color: STONE, size: 0.24, life: 0.5, v: [Math.cos(a) * 2.1 * strong, 0.45, Math.sin(a) * 1.4 + 1.4], drag: 3.4, jitter: 0.04 }, true);
+      this.p.emit(1, x + Math.cos(a) * 0.2, 0.1, z + 0.1 + Math.sin(a) * 0.15, { kind: DUST, color: this.dust, size: 0.24, life: 0.5, v: [Math.cos(a) * 2.1 * strong, 0.45, Math.sin(a) * 1.4 + 1.4], drag: 3.4, jitter: 0.04 }, true);
     }
   }
 
   /** Rutschen: Staubfahne und ein paar Funken vom Boden. */
   slide(x: number, z: number, sparks = true) {
-    this.p.emit(2, x, 0.12, z + 0.45, { kind: DUST, color: STONE, size: 0.24, life: 0.45, v: [0, 0.55, 3], spread: 0.8, drag: 2.4 });
+    this.p.emit(2, x, 0.12, z + 0.45, { kind: DUST, color: this.dust, size: 0.24, life: 0.45, v: [0, 0.55, 3], spread: 0.8, drag: 2.4 });
     if (sparks) this.p.emit(2, x, 0.06, z + 0.3, { kind: SPARK, color: [2.6, 1.5, 0.5], size: 0.03, life: 0.3, v: [0, 1.1, 5], spread: 1.6, gravity: 8 });
   }
 
   /** Schrittstaub. */
   step(x: number, z: number, k = 1) {
-    this.p.emit(1, x, 0.07, z + 0.12, { kind: DUST, color: STONE, size: 0.13 * k, life: 0.34, v: [0, 0.35, 1.6], spread: 0.35, drag: 3, jitter: 0.03 });
+    this.p.emit(1, x, 0.07, z + 0.12, { kind: DUST, color: this.dust, size: 0.13 * k, life: 0.34, v: [0, 0.35, 1.6], spread: 0.35, drag: 3, jitter: 0.03 });
   }
 
   impact(x: number, y: number, z: number) {
@@ -515,7 +552,7 @@ export class Fx {
   /** Antritt aus dem Stand: Staub und Steinchen fliegen nach hinten weg. */
   dash(x: number, z: number, strong: boolean) {
     const k = strong ? 1 : 0.5;
-    this.p.emit(Math.round(16 * k), x, 0.1, z + 0.3, { kind: DUST, color: STONE, size: 0.42, life: 0.75, v: [0, 0.9 * k, 3.4 * k], spread: 1.5, drag: 2.2, jitter: 0.25 });
+    this.p.emit(Math.round(16 * k), x, 0.1, z + 0.3, { kind: DUST, color: this.dust, size: 0.42, life: 0.75, v: [0, 0.9 * k, 3.4 * k], spread: 1.5, drag: 2.2, jitter: 0.25 });
     if (!strong) return;
     this.p.emit(10, x, 0.12, z + 0.2, { kind: SPARK, color: GOLD, size: 0.05, life: 0.4, v: [0, 1.6, 5], spread: 2.2, gravity: 8, drag: 1.2, jitter: 0.15 });
   }

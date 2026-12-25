@@ -13,6 +13,7 @@ import { clamp, damp, elapsed, hashString, smoothstep } from './util';
 import { ZONE_OF, type Region } from '../modi/abenteuer';
 import type { WorldId } from '../modi/welten';
 import { Ambient } from './view/ambient';
+import { Echo, FORCE, POWER_FORCE, comboForce } from './view/echo';
 import { PowerAura } from './view/aura';
 import { ThinkRing } from './view/bedenk';
 import { BossShow } from './view/boss';
@@ -236,6 +237,8 @@ export class Engine {
   party: (streak: number) => boolean = () => true;
   partySound = true;
   readonly ambient: Ambient;
+  /** Antwort der Umgebung auf den Lauf: nur Bild, ohne Einfluss auf die Regeln */
+  readonly echo = new Echo();
   readonly treasure: TreasureItems;
   readonly boss: BossShow;
   readonly ghostFigure = new GhostFigure();
@@ -504,6 +507,11 @@ export class Engine {
     return next;
   }
 
+  /** Fertig, sobald kein Umbau der Spielwelt mehr aussteht */
+  settled(): Promise<unknown> {
+    return this.trip;
+  }
+
   private async move(world: WorldId, region: Region | null, clearSky: boolean): Promise<boolean> {
     if (world === this.world.theme && region === this.region && clearSky === this.clearSky) return true;
     if (world !== this.world.theme) {
@@ -559,6 +567,8 @@ export class Engine {
     this.feel = f;
     this.rig.calm = f.calm || !f.camera;
     this.fx.amount = this.stage.quality.particles * f.effects;
+    this.echo.amount = f.calm ? 0 : Math.min(1, f.effects);
+    this.ambient.birds.on = !f.calm;
     this.applySeason();
   }
 
@@ -620,6 +630,29 @@ export class Engine {
     };
   }
 
+  /** Das jetzige Bild ganz klein, in Bildpunkten (Licht hinter den Seiten, src/ui/design/Kulisse.tsx). null: gerade kein Bild */
+  picture(width = 72): { w: number; h: number; data: Uint8ClampedArray } | null {
+    if (this.lost || this.moving) return null;
+    const canvas = this.renderer.domElement;
+    if (canvas.width < 2 || canvas.height < 2) return null;
+    const h = Math.max(8, Math.min(160, Math.round((width * canvas.height) / canvas.width)));
+    const small = document.createElement('canvas');
+    small.width = width;
+    small.height = h;
+    const ctx = small.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    // Seiten liegen darüber: Tageszeit oder Wetter können sich seit dem letzten Bild geändert haben
+    if (!this.active) this.frame(0);
+    // ohne Figur, sonst steht ihr Schatten als grauer Fleck im Licht. Zeichnen und kopieren im selben Takt.
+    const { mesh } = this.character;
+    const seen = [mesh.visible, this.shadow.visible];
+    mesh.visible = this.shadow.visible = false;
+    this.stage.render(this.rig.cam);
+    [mesh.visible, this.shadow.visible] = seen;
+    ctx.drawImage(canvas, 0, 0, width, h);
+    return { w: width, h, data: ctx.getImageData(0, 0, width, h).data };
+  }
+
   private attractSim() {
     return new GameSim({ tempo: 'relaxed', interval: 10, seed: 7, quiz: null, obstacles: false });
   }
@@ -642,6 +675,7 @@ export class Engine {
     this.ghostFigure.hide();
     this.boss.stop();
     this.treasure.clear();
+    this.echo.reset();
     this.sfx.resume();
     this.sfx.setScene('menu');
   }
@@ -928,6 +962,10 @@ export class Engine {
     if (look.edge.w < 0.08 * this.rig.rush) look.edge.set(0.2, 0.05, 0.5, 0.08 * this.rig.rush);
     if (s.power.focus > 0 && look.edge.w < 0.07) look.edge.set(0.03, 0.3, 0.26, 0.07 * smoothstep(0, 0.8, s.power.focus));
     this.runPulse(sdt);
+    // Prüfung: Die Welt verrät nicht, ob die Antworten stimmen
+    this.echo.update(sdt, this.mode === 'attract' || s.rules.secret ? 0 : s.streak, this.mode === 'attract' ? 0 : s.power.boost > 0 ? 1 : 0);
+    const open = this.world.zoneAt(this.offset + P)?.zone === 'station' ? 0 : 1 - this.world.tunnelFactor(this.offset + P);
+    this.fx.ground(this.stage.snowing ? open : 0, this.stage.rain * open, this.world.theme === 'tempel');
     // Große Serie: Die Kamera fährt zurück, sobald die Zeit wieder anläuft
     if (s.momentK > 0.99) this.peak = true;
     if (!s.moment || (this.peak && s.momentK < 0.97)) this.rig.endMoment();
@@ -936,7 +974,7 @@ export class Engine {
     cam.updateMatrixWorld();
     this.world.keep = this.mode === 'attract' ? 130 : 30;
     this.world.update(absS, cam);
-    this.ambient.update({ dt: sdt, cam: cam.position, dark: this.world.isTunnel(-cam.position.z), night: this.stage.mood.lamps, rain: this.stage.rain, chunks: this.world.chunks });
+    this.ambient.update({ dt: sdt, cam: cam.position, s: absS, dark: this.world.isTunnel(-cam.position.z), night: this.stage.mood.lamps, rain: this.stage.rain, chunks: this.world.chunks });
 
     this.sfx.update(soundState(s, this.world.isTunnel(absS), this.stage.mood.lamps, dt, this.world.waterAt(absS), this.stage.rain));
     this.previewing = Math.max(0, this.previewing - dt);
@@ -1176,6 +1214,19 @@ export class Engine {
     U.uPulse.value.set(-p.s, p.k * p.rise * p.rise * (3 - 2 * p.rise), 15);
   }
 
+  /**
+   * Die Umgebung spürt die Figur: Ein Stoß läuft durch Laub, Staub und Flammen, und in seiner Nähe fliegen Vögel auf.
+   * @param shed so viel rieselt aus den Bäumen (0 = nichts)
+   */
+  private stir(force: number, shed = 0, ahead = 0) {
+    const s = this.sim;
+    const at = this.offset + s.P + ahead;
+    this.echo.stir(s.runner.x, -at, force);
+    if (this.feel.calm) return;
+    this.ambient.birds.scare(at, 10 + 12 * Math.abs(force));
+    if (shed && this.world.hasTrees(at)) this.fx.rustle(-s.P, shed, this.stage.snowing, this.world.theme === 'tempel');
+  }
+
   /** 10, 20, 30 … richtige Antworten in Folge: Kamerafahrt, goldene Zahl, Freudensprung. */
   private startMoment(m: StreakMoment) {
     const s = this.sim;
@@ -1186,6 +1237,8 @@ export class Engine {
     this.character.play(m.stage === 1 ? 'both' : m.stage === 2 ? 'leap' : 'spin');
     this.character.glow(...MOMENT_GLOW[m.stage], 1.3);
     this.sendPulse(...MOMENT_GLOW[m.stage], 2.6);
+    this.stir(FORCE.moment, 2);
+    this.echo.spark(1);
     this.ambient.startle(this.world.isTunnel(this.offset + s.P + 30));
     if (this.haptics) haptic([20, 40, 20, 40, 20, 40, 60]);
   }
@@ -1200,6 +1253,7 @@ export class Engine {
           this.props.pop(e.coin, s.runner.x, e.magnet);
           if (e.magnet) this.fx.coin(s.runner.x, s.runner.y + 1.0, -s.P - 0.3, true);
           else this.fx.coin(LANE_X[e.coin.lane], e.coin.y, -e.coin.s);
+          this.echo.spark(0.09);
           this.character.motion?.coin(e.magnet ? 0 : LANE_X[e.coin.lane] - s.runner.x);
           break;
         case 'power': {
@@ -1213,6 +1267,10 @@ export class Engine {
           if (p.kind === 'double') this.moments.double();
           this.character.play(p.kind);
           this.character.glow(...POWER_GLOW[p.kind], 1.1);
+          // die Welt nimmt die Farbe des Fundes auf
+          this.sendPulse(...POWER_GLOW[p.kind], 1.5);
+          this.stir(POWER_FORCE[p.kind], p.kind === 'boost' ? 2 : 1);
+          if (p.kind === 'double') this.echo.spark(1);
           this.rig.fovKick(0.6);
           if (this.haptics) haptic([14, 30, 14]);
           if (!this.powerKinds.includes(p.kind)) this.powerKinds.push(p.kind);
@@ -1225,6 +1283,7 @@ export class Engine {
           this.props.sink(e.cleared, s.P);
           this.fx.focus(s.runner.x, -s.P);
           this.sendPulse(0.15, 1.0, 0.8, 2.2);
+          this.stir(FORCE.focus, 1);
           this.character.play('both');
           this.character.glow(0.2, 1.0, 0.85, 1.1);
           this.rig.fovKick(1.1);
@@ -1249,6 +1308,7 @@ export class Engine {
         case 'shield-hit':
           this.fx.shieldBreak(s.runner.x, 1.0, -s.P - 0.6);
           this.powerAura.shatter();
+          this.stir(FORCE.shieldHit, 1);
           this.fx.puff(LANE_X[e.o.lane], 1.0, -Math.max(e.o.s, s.P + 1));
           this.rig.shake(0.22);
           if (this.haptics) haptic([20, 30, 40]);
@@ -1256,6 +1316,7 @@ export class Engine {
         case 'smash':
           this.fx.smash(LANE_X[e.o.lane], -Math.max(e.o.s, s.P), this.world.theme === 'tempel', s.speed, e.n);
           this.powerAura.strike();
+          this.stir(FORCE.smash);
           this.character.play('hammer');
           this.rig.shake(0.09);
           this.rig.fovKick(0.35);
@@ -1266,6 +1327,7 @@ export class Engine {
         case 'near':
           // Das Hindernis liegt auf der anderen Seite; beim Springen und Rutschen darunter bzw. darüber
           this.fx.near(s.runner.x, e.how === 'jump' ? s.runner.y + 0.1 : e.how === 'slide' ? 1.0 : 1.05, -s.P, -e.dir, s.speed, e.slow);
+          this.stir(FORCE.near);
           if (!e.slow) break;
           this.rig.dodge(e.dir);
           this.character.glow(0.6, 0.85, 1.0, 0.7);
@@ -1277,6 +1339,8 @@ export class Engine {
           this.emitHud();
           if (big || !party) break; // wird größer gefeiert – oder gar nicht (Einstellung)
           this.fx.combo(s.runner.x, -s.P, e.bonus.level);
+          this.stir(comboForce(e.bonus.level), Math.min(2, e.bonus.level * 0.6));
+          this.echo.spark(0.35 + 0.15 * e.bonus.level);
           if (e.bonus.level > 1) this.sendPulse(1.0, 0.62, 0.2, e.bonus.level > 2 ? 2.6 : 1.8);
           if (e.bonus.level > 3) this.ambient.startle(this.world.isTunnel(this.offset + s.P + 30));
           this.character.play(e.bonus.level > 3 ? 'leap' : e.bonus.level > 1 ? 'both' : 'fist');
@@ -1331,6 +1395,8 @@ export class Engine {
           this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big, s.speed);
           if (g.correct) {
             this.cheer = 1;
+            this.stir(FORCE.gate);
+            this.echo.spark(0.4);
             this.character.play('fist');
             this.character.glow(0.25, 1.0, 0.45, 0.8);
             this.rig.fovKick(1);
@@ -1405,6 +1471,7 @@ export class Engine {
           this.rig.endMoment();
           this.rig.shake(0.42);
           this.fx.impact(s.runner.x, 1.0, -s.P - 0.6);
+          this.stir(FORCE.crash, 1);
           if (this.haptics) haptic([50, 40, 80]);
           this.cb.onCrash?.(e.livesLeft);
           this.emitHud();
@@ -1422,13 +1489,16 @@ export class Engine {
           switch (e.e) {
             case 'jump':
               this.fx.jump(s.runner.x, -s.P);
+              this.stir(FORCE.jump);
               break;
             case 'land':
               this.fx.land(s.runner.x, -s.P, s.runner.fastFall ? 1.3 : 1);
               this.rig.land(s.runner.fastFall ? 1 : 0.6);
+              this.stir(s.runner.fastFall ? FORCE.fastLand : FORCE.land, s.runner.fastFall ? 1 : 0);
               break;
             case 'slide':
               this.fx.slide(s.runner.x, -s.P);
+              this.stir(FORCE.slide);
               break;
             case 'lane':
               if (!s.runner.airborne) this.fx.step(s.runner.x, -s.P, 1.7);
@@ -1562,6 +1632,8 @@ export class Engine {
       pixelRatio: this.renderer.getPixelRatio(),
       quality: this.stage.quality.name,
       frugal: this.stage.frugal,
+      echo: this.echo.state,
+      birds: this.ambient.birds.state,
       calls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
       clock: s.clock,

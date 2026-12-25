@@ -1,5 +1,7 @@
 // Fragen eines eigenen Materials ansehen, auswählen, ändern und ergänzen – vor dem Start.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { deckId } from '../../karten/karten';
+import { mapBook } from '../../mindmap/mindmap';
 import { subject as subjectOf } from '../../lernen/faecher';
 import { nearTwin, type TopicCover } from '../../lernen/abdeckung';
 import { MAX_ANSWER, moreFor, renewCards, topicsOf } from '../../lernen/fragen';
@@ -10,7 +12,7 @@ import { LEVEL_NAMES, type Level } from '../../lernen/typen';
 import { setPractice } from '../../modi/plan';
 import { deleteMaterial, getState, restoreMaterial, setChoice, updateMaterial, useStore } from '../../vocab/store';
 import { uid } from '../../vocab/text';
-import { IconCheck, IconChevron, IconFile, IconInfo, IconPencil, IconPlus, IconTrash } from '../icons';
+import { IconCards, IconCheck, IconChevron, IconFile, IconInfo, IconMap, IconPencil, IconPlus, IconTrash } from '../icons';
 import { Confirm, Screen, Segmented, Sheet, num, plural, toast } from '../kit';
 import { StartButton } from '../parts/Start';
 import { Gaps, TopicList, TopicSheet, gapsOf, useAnalysis } from '../parts/Stoff';
@@ -35,6 +37,8 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
   const mode = useStore((s) => s.profile.choice.mode);
   const a = useAnalysis(m?.pages);
   const list = useRef<HTMLHeadingElement>(null);
+  // Mindmap, die aus diesem Material entstanden ist – oder aus der diese Fragen stammen
+  const map = mapBook.use((b) => b.maps.find((x) => x.quiz === id || (x.origin?.kind === 'material' && x.origin.ref === id)));
 
   // Wer sein Material öffnet, will damit spielen
   useEffect(() => {
@@ -137,7 +141,7 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
         <p class="notice material-note">
           <IconInfo />
           <span>
-            Die Fragen entstehen nach festen Regeln aus deinem Text. Das klappt oft, aber nicht immer – überflieg sie kurz.
+            Die Fragen entstehen nach festen Regeln aus {m.pages.length ? 'deinem Text' : 'deiner Mindmap'}. Das klappt oft, aber nicht immer – überflieg sie kurz.
             {check > 0 && (
               <>
                 {' '}
@@ -169,6 +173,24 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
           <TopicList a={a} cards={m.cards} onPick={setTopic} />
         </>
       )}
+      <nav class="wege material-wege" aria-label="Ohne Spiel lernen">
+        <button class="kachel" onClick={() => go({ name: 'deck', id: deckId('material', m.id) })}>
+          <IconCards />
+          <span>
+            <b>Lernkarten</b>
+            <small>Aus diesen Fragen</small>
+          </span>
+        </button>
+        {(map || m.pages.some((p) => p.text.trim().length > 40)) && (
+          <button class="kachel" onClick={() => go(map ? { name: 'map', id: map.id } : { name: 'maps', new: true, from: deckId('material', m.id) })}>
+            <IconMap />
+            <span>
+              <b>Mindmap</b>
+              <small>{map ? 'Öffnen' : 'Daraus erstellen'}</small>
+            </span>
+          </button>
+        )}
+      </nav>
       {ready && (
         <>
           <h2 class="section-title">Test</h2>
@@ -240,7 +262,7 @@ export function MaterialPage({ id, engineState }: { id: string; engineState: Eng
         Eigene Frage
       </button>
 
-      <h2 class="section-title">Erkannter Text</h2>
+      <h2 class="section-title">{m.pages.length ? 'Erkannter Text' : 'Buchseiten'}</h2>
       <div class="group">
         {m.pages.map((p) => (
           <button class="row" key={p.id} onClick={() => setPage(p)}>

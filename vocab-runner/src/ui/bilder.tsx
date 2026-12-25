@@ -86,12 +86,45 @@ export const ArtRepeat = () =>
     <path d="m27 96 15 17 15-17" fill="none" stroke="#ff6a3d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />,
   ]);
 
+/** Lernkarten: ein Stapel im Bogen des Tors, die oberste dreht sich gerade um */
+export const ArtCards = () =>
+  art([
+    <path d={gate(26, 14, 84, 118)} fill="var(--tone)" opacity=".14" />,
+    <rect x="42" y="50" width="62" height="78" rx="10" fill="var(--tone)" opacity=".5" transform="rotate(-9 73 128)" />,
+    <rect x="48" y="46" width="62" height="78" rx="10" fill="var(--tone)" />,
+    <g class="art-lift">
+      <path d="M66 38a8 8 0 0 1 9-8l44 5.600a8 8 0 0 1 7 8l-1 62a8 8 0 0 1-8.6 8l-44-4.200a8 8 0 0 1-7.4-8Z" fill="#fff" />
+      <path d="M80 54l30 3.400M80 66l20 2.2" stroke="#10282b" stroke-opacity=".28" stroke-width="5" stroke-linecap="round" />
+      <path d="m82 87 7.5 8 14-15" fill="none" stroke="#ff6a3d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>,
+  ]);
+
+/** Mindmap: drei Spuren gehen vom Begriff in der Mitte aus */
+export const ArtMap = () =>
+  art([
+    <path d="M58 82C84 82 82 40 112 40M58 82h56M58 82c26 0 24 40 54 40" fill="none" stroke="var(--tone)" stroke-width="7" stroke-linecap="round" />,
+    <rect x="14" y="62" width="58" height="40" rx="20" fill="var(--tone)" />,
+    <path d="M30 82h26" stroke="#fff" stroke-width="6" stroke-linecap="round" />,
+    <g class="art-lift">
+      <rect x="104" y="24" width="50" height="30" rx="15" fill="#fff" />
+      <path d="M118 39h22" stroke="#ff6a3d" stroke-width="5" stroke-linecap="round" />
+    </g>,
+    <g>
+      <rect x="110" y="67" width="44" height="30" rx="15" fill="#fff" />
+      <path d="M124 82h16" stroke="#10282b" stroke-opacity=".35" stroke-width="5" stroke-linecap="round" />
+    </g>,
+    <g class="art-sink">
+      <rect x="104" y="108" width="50" height="24" rx="12" fill="#fff" />
+      <path d="M118 120h22" stroke="#10282b" stroke-opacity=".35" stroke-width="5" stroke-linecap="round" />
+    </g>,
+  ]);
+
 /** Leere Seite: offenes Tor, dahinter laufen die Spuren weiter */
 export const ArtGate = ({ children }: { children?: JSX.Element }) => (
   <svg class="art-gate" viewBox="0 0 120 104" width="120" height="104" aria-hidden="true">
     <path d={gate(14, 2, 92, 102)} fill="var(--tone)" />
     <path d={gate(30, 18, 60, 86)} fill="var(--tone-soft)" />
-    <path d={gate(30, 18, 60, 86)} fill="var(--bg-elev)" opacity=".55" />
+    <path d={gate(30, 18, 60, 86)} fill="var(--deckend)" opacity=".55" />
     <path d="M60 58 36 104h9Zm0 0 24 46h-9Zm0 0-5 46h10Z" fill="var(--tone)" opacity=".55" />
     {children}
   </svg>

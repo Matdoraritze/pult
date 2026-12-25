@@ -1,4 +1,4 @@
-// Sammlung: alles, was man sich erspielt – Figur, Laufspur, Welten, Schätze, Erfolge, Lernreise und Ghosts.
+// Sammlung: alles, was man sich erspielt – Figur, Laufspur, Welten, Schätze, Trophäen, Lernreise und Ghosts.
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { CHARACTERS, characterById } from '../../game/characters';
@@ -13,10 +13,10 @@ import { useStore } from '../../vocab/store';
 import { IconChevron, IconGhost, IconGlobe, IconPin } from '../icons';
 import { Screen, Sheet, num, plural } from '../kit';
 import { Avatar } from '../parts/Avatar';
-import { Badge } from '../parts/Badge';
 import { PlacePicture, WorldPicker } from '../parts/Orte';
 import { Treasure } from '../parts/Schatz';
 import { TrailIcon } from '../parts/Spur';
+import { Trophaee } from '../parts/Trophaee';
 import { go } from '../router';
 
 export function Collection() {
@@ -65,9 +65,11 @@ export function Collection() {
             <Treasure key={t.id} of={t} size={50} hidden={!p.treasures[t.id]} />
           ))}
         </Shelf>
-        <Shelf title="Erfolge" count={`${trophies.length} von ${ACHIEVEMENTS.length}`} label={`Erfolge – ${trophies.length} von ${ACHIEVEMENTS.length}`} onClick={() => go({ name: 'trophies' })}>
+        <Shelf title="Trophäen" count={`${trophies.length} von ${ACHIEVEMENTS.length}`} label={`Trophäen – ${trophies.length} von ${ACHIEVEMENTS.length}`} onClick={() => go({ name: 'trophies' })}>
           {badges.map((a) => (
-            <Badge key={a.id} a={a} locked={!p.achievements[a.id]} size={48} />
+            <span class="collect-trophy" key={a.id}>
+              <Trophaee a={a} locked={!p.achievements[a.id]} />
+            </span>
           ))}
         </Shelf>
       </div>

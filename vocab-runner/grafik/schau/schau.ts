@@ -397,10 +397,73 @@ function strecke(scene: Scene) {
   if (T.entry > -1e5 || T.exit < 1e5) U.uTunnel.value.set(T.entry > -1e5 ? T.entry : 1e6, T.exit < 1e5 ? T.exit : -1e6, -1e6, 1e6);
 }
 
-const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, strecke, modelle, figur, bewegung, portraet };
+/**
+ * Laufbilder für das Startbild: eine Figur vor durchsichtigem Grund (?was=laufbild&id=juna&frei=1). __pose(art, k) stellt
+ * sie auf den k-ten Teil eines Doppelschritts (lauf) oder eines Sprungs (sprung) und zeichnet neu.
+ */
+async function laufbild(scene: Scene) {
+  const d = await loadFigure(q.get('id') ?? 'juna');
+  const u = figureUniforms();
+  u.uMapC.value = d.color;
+  u.uMapN.value = d.relief;
+  u.uMapP.value = d.params;
+  if (d.head.eye) {
+    u.uEye.value.set(d.head.eye.iris, d.head.eye.pupil, 0, 0);
+    u.uIris.value.fromArray(d.head.eye.color);
+    u.uLid.value.fromArray(d.head.eye.lid);
+  }
+  u.uFill.value.setScalar(Number(q.get('fuell') ?? 0.3));
+  const rig = new Rig(d.head);
+  const m = new SkinnedMesh(d.geometry, figureMaterial(u));
+  m.add(rig.root);
+  m.skeleton = rig.skeleton;
+  m.bindMatrix.makeScale(d.head.scale, d.head.scale, d.head.scale).setPosition(...d.head.lo);
+  m.frustumCulled = false;
+  m.rotation.y = (Number(q.get('dreh') ?? -90) * Math.PI) / 180;
+  scene.add(m);
+  const speed = Number(q.get('tempo') ?? 11);
+  window.__pose = (kind, k) => {
+    // Jedes Bild entsteht aus demselben Ablauf, von vorn gerechnet: gleiche Zufallszahlen, gleiche Haltung
+    let seed = 1;
+    const random = Math.random;
+    Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const motion = new Motion(rig);
+    const runner = new Runner();
+    const h = 1 / 240;
+    let from = -1;
+    let left = -1;
+    let air = 0;
+    for (let t = 0; t < 8; t += h) {
+      if (kind === 'sprung' && t >= 1.3 && from < 0) {
+        runner.input('jump');
+        from = t;
+      }
+      runner.update(h);
+      if (runner.airborne) air = t - from;
+      motion.update({ dt: h, speed, moving: 1, x: 0, y: runner.y, vx: 0, vy: runner.vy, airborne: runner.airborne, airTime: runner.airTime, fastFall: false, sliding: false, slideLeft: 0, crashT: -1, over: false, relaxed: q.has('locker'), boost: 0 });
+      if (kind === 'lauf') {
+        if (t >= 1.2 && left < 0 && motion.phase % 1 < 0.02) left = motion.phase;
+        if (left >= 0 && motion.phase - left >= k) break;
+      } else if (from >= 0 && (t - from >= k * JUMP_TIME || (!runner.airborne && t - from > 0.1))) break;
+    }
+    Math.random = random;
+    return air;
+  };
+}
+const JUMP_TIME = Number(q.get('sprungzeit') ?? 0.62);
+
+const SCENES: Record<string, (s: Scene) => void | Promise<void>> = { probe, stadt, zone, strecke, modelle, figur, bewegung, portraet, laufbild };
+
+declare global {
+  interface Window {
+    __pose: (art: 'lauf' | 'sprung', k: number) => number;
+    __zeichne: (dz?: number) => void;
+  }
+}
 
 async function main() {
-  const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+  const frei = q.has('frei');
+  const renderer = new WebGLRenderer({ antialias: frei, alpha: frei, preserveDrawingBuffer: true });
   document.body.appendChild(renderer.domElement);
   const W = innerWidth;
   const H = innerHeight;
@@ -409,7 +472,7 @@ async function main() {
   renderer.setSize(W, H, false);
   renderer.info.autoReset = false;
   const low = q.get('stufe') === 'low';
-  const hdr = hdrSupported(renderer) && !low;
+  const hdr = hdrSupported(renderer) && !low && !frei;
   setFeatures({ shadow: low ? 0 : 5, normalMaps: !low, direct: !hdr, lite: low });
   const scene = new Scene();
   const welt = (q.get('welt') ?? 'stadt') as WorldId;
@@ -422,8 +485,11 @@ async function main() {
   await Promise.all([surf.fetch().then((x) => surf.upload(x)), sky.load(), loadLeaves(renderer, welt), document.fonts.load('700 40px "Inter Variable"')]);
   const signs = { value: signTexture() };
   mats = { solid: solidMaterial(), glass: glassMaterial(), leaf: leafMaterial(hdr), sign: signMaterial(signs), clear: clearMaterial(), water: waterMaterial() };
-  scene.add(sky.mesh);
-  const mood = moodsOf(welt)[Number(q.get('stimmung') ?? 0)];
+  if (!frei) scene.add(sky.mesh);
+  else renderer.setClearColor(0, 0);
+  const schnee = q.get('schnee') === '1' && welt === 'stadt';
+  const mood = moodsOf(welt, schnee)[Number(q.get('stimmung') ?? 0)];
+  U.uSnow.value.set(schnee ? 1 : 0, 0);
   U.uSunDir.value.copy(mood.sunDir);
   U.uSunSide.value.set(mood.sunDir.x, 0.25, mood.sunDir.z).normalize();
   U.uSunCol.value.copy(mood.sunCol);
@@ -432,17 +498,18 @@ async function main() {
   U.uAmbSun.value.copy(mood.ambSun);
   U.uFogA.value.copy(mood.fogA);
   U.uFogB.value.copy(mood.fogB);
-  U.uFogP.value.set(mood.fogStart, mood.fogDensity, 0.03, 1);
+  U.uFogP.value.set(mood.fogStart, mood.fogDensity * Number(q.get('nebel') ?? 1), 0.03, 1);
   U.uLamp.value.set(1, mood.lamps, mood.windows, mood.wet);
   sky.apply(mood, 0);
   sky.capture(renderer);
   await (SCENES[q.get('was') ?? 'probe'] ?? probe)(scene);
-  if (!['probe', 'portraet'].includes(q.get('was') ?? 'probe')) scene.add(horizonMesh(welt));
-  const cam = new PerspectiveCamera(Number(q.get('fov') ?? 64), W / H, 0.1, 1200);
+  if (q.get('horizont') !== '0' && !['probe', 'portraet', 'laufbild'].includes(q.get('was') ?? 'probe')) scene.add(horizonMesh(welt));
+  const cam = new PerspectiveCamera(Number(q.get('fov') ?? 64), W / H, Number(q.get('ab') ?? 0.1), 1200);
   cam.position.set(...vec(q.get('kam'), [0, 6, 9]));
   cam.lookAt(new Vector3(...vec(q.get('ziel'), [0, 1.4, -12])));
   cam.updateMatrixWorld();
   const licht = Number(q.get('licht') ?? 1);
+  if (q.has('rand')) mood.vignette = Number(q.get('rand'));
   const look = { ...defaultLook(), exposure: mood.exposure * licht, contrast: mood.contrast, saturation: mood.saturation, bloom: mood.bloom, vignette: mood.vignette };
   look.shadowTint = mood.shadowTint as Color;
   look.lightTint = mood.lightTint as Color;
@@ -457,8 +524,25 @@ async function main() {
   const fixed: Mesh[] = [];
   scene.traverse((o) => o instanceof Mesh && o.layers.isEnabled(CAST_FIXED) && fixed.push(o));
   shadow?.render(renderer, (_view, solid, leaves) => fixed.forEach((m) => (m.material === mats.leaf ? leaves : solid).push(m)), [scene], cam.position.z);
-  if (pipe) pipe.render(scene, cam, look);
-  else renderer.render(scene, cam);
+  if (frei) {
+    // ohne Nachbearbeitung stimmen die Materialien die Farben selbst ab
+    U.uGrade.value.set((look.contrast - 1) * 3, look.saturation, 0, 0);
+    U.uLo.value.copy(look.shadowTint);
+    U.uHi.value.copy(look.lightTint);
+    U.uEdge.value.set(0, 0, 0, 0);
+  }
+  const draw = () => {
+    scene.updateMatrixWorld();
+    if (pipe) pipe.render(scene, cam, look);
+    else renderer.render(scene, cam);
+  };
+  draw();
+  // Nachträglich verschieben und neu zeichnen (Bildstreifen, Laufbilder)
+  window.__zeichne = (dz = 0) => {
+    cam.position.z += dz;
+    cam.updateMatrixWorld();
+    draw();
+  };
   const gl = renderer.getContext();
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   console.log('Bild', Math.round(performance.now() - t0), 'ms', renderer.info.render.calls, 'Aufrufe', renderer.info.render.triangles, 'Dreiecke', 'GL-Fehler', gl.getError());

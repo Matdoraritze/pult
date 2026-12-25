@@ -2,6 +2,7 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { SUBJECTS } from '../lernen/faecher';
 import type { SubjectId } from '../lernen/typen';
+import { leave, remember, scrollFor } from './design/passage';
 
 /** Was gespielt wird: die Auswahl der Startseite, eine Etappe, ein Duell oder die eigenen Fehler */
 export type PlayWhat = { kind: 'mode' } | { kind: 'stage'; id: string } | { kind: 'duel' } | { kind: 'practice' };
@@ -25,6 +26,13 @@ export type Route =
   | { name: 'settings' }
   | { name: 'characters'; tab?: 'trails' }
   | { name: 'trophies' }
+  /** Lernkarten: alle Stapel, ein Stapel, Lernen damit */
+  | { name: 'cards' }
+  | { name: 'deck'; id: string }
+  | { name: 'study'; id: string }
+  /** Mindmaps: Übersicht (new: gleich mit „Neue Mindmap“), Editor */
+  | { name: 'maps'; new?: boolean; from?: string }
+  | { name: 'map'; id: string }
   | { name: 'collection' }
   | { name: 'exams' }
   | { name: 'exam'; step?: 'run' | 'result'; id?: string }
@@ -92,6 +100,12 @@ export function parse(hash: string): Route {
       return { name: 'characters', ...(parts[1] === 'spuren' ? { tab: 'trails' as const } : {}) };
     case 'erfolge':
       return { name: 'trophies' };
+    case 'karten':
+      if (parts[1] && parts[2] === 'lernen') return { name: 'study', id: parts[1] };
+      return parts[1] ? { name: 'deck', id: parts[1] } : { name: 'cards' };
+    case 'mindmaps':
+      if (parts[1] === 'neu') return { name: 'maps', new: true, ...(parts[2] ? { from: parts[2] } : {}) };
+      return parts[1] ? { name: 'map', id: parts[1] } : { name: 'maps' };
     case 'sammlung':
       return { name: 'collection' };
     case 'pruefen':
@@ -150,6 +164,16 @@ export function href(r: Route): string {
       return r.tab ? '#/figuren/spuren' : '#/figuren';
     case 'trophies':
       return '#/erfolge';
+    case 'cards':
+      return '#/karten';
+    case 'deck':
+      return `#/karten/${encodeURIComponent(r.id)}`;
+    case 'study':
+      return `#/karten/${encodeURIComponent(r.id)}/lernen`;
+    case 'maps':
+      return r.new ? `#/mindmaps/neu${r.from ? `/${encodeURIComponent(r.from)}` : ''}` : '#/mindmaps';
+    case 'map':
+      return `#/mindmaps/${encodeURIComponent(r.id)}`;
     case 'collection':
       return '#/sammlung';
     case 'exams':
@@ -166,22 +190,29 @@ export function href(r: Route): string {
 }
 
 const stack: string[] = [location.hash || '#/'];
+/** Zurück ist unterwegs: Ein zweites Tippen darf nicht noch eine Seite weiter zurückspringen */
+let returning = 0;
 
 export function go(r: Route, replace = false) {
   const h = href(r);
   if (h === (location.hash || '#/')) return;
   if (replace) {
+    const from = stack[stack.length - 1];
     history.replaceState(null, '', h);
     stack[stack.length - 1] = h;
+    leave(parse(from), r, from, false);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   } else location.hash = h;
 }
 
 /** Zur übergeordneten Seite: per Browser-Zurück, wenn wir von dort kamen – sonst direkt ersetzen. */
 export function back(parent: Route) {
+  if (performance.now() - returning < 600) return;
   const h = href(parent);
-  if (stack.length > 1 && stack[stack.length - 2] === h) history.back();
-  else go(parent, true);
+  if (stack.length > 1 && stack[stack.length - 2] === h) {
+    returning = performance.now();
+    history.back();
+  } else go(parent, true);
 }
 
 /** Seiten, die von mehreren Stellen aus erreichbar sind: zurück dorthin, woher man kam, sonst zur ersten. */
@@ -195,9 +226,16 @@ export function useRoute(): Route {
   // vor dem ersten Bild anmelden, damit kein Seitenwechsel verloren geht
   useLayoutEffect(() => {
     const on = () => {
+      returning = 0;
       const h = location.hash || '#/';
-      if (stack.length > 1 && stack[stack.length - 2] === h) stack.pop();
-      else if (stack[stack.length - 1] !== h) stack.push(h);
+      const from = stack[stack.length - 1];
+      if (from !== h) {
+        const isBack = stack.length > 1 && stack[stack.length - 2] === h;
+        leave(parse(from), parse(h), from, isBack);
+        remember(isBack ? scrollFor(h) : null);
+        if (isBack) stack.pop();
+        else stack.push(h);
+      }
       setR(parse(h));
     };
     addEventListener('hashchange', on);

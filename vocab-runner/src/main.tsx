@@ -3,13 +3,20 @@ import '@fontsource-variable/gabarito';
 import '@fontsource-variable/inter';
 import { render } from 'preact';
 import './ui/design.css';
+import './ui/design/tokens.css';
 import './ui/start.css';
 import './ui/teile.css';
 import './ui/styles.css';
 import './ui/plattform.css';
 import './ui/extras.css';
+import './ui/design/glas.css';
+import './ui/design/karten.css';
+import './ui/design/mindmap.css';
+import './ui/design/trophaeen.css';
+import './ui/design/bewegung.css';
 import { preferHttps } from './https';
 import { App } from './ui/App';
+import { watchTaps } from './ui/design/passage';
 import { bootDone } from './ui/parts/Ladebild';
 import { initStore } from './vocab/store';
 
@@ -30,6 +37,7 @@ function fatal(err: unknown) {
 // Schrift für die Tor-Beschriftungen (Canvas) vorab laden, damit sie nicht in der Ersatzschrift erscheinen
 void document.fonts?.load('700 64px "Inter Variable"').catch(() => {});
 
+watchTaps();
 initStore().then(preferHttps).catch(fatal);
 try {
   render(<App />, root);

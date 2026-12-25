@@ -161,8 +161,8 @@ Einzelne Wörter spricht die gemeinfreie Stimme en_GB-cori-high (Bryce Beattie, 
 Weltkarte der Lernreise (assets/Reise-*.js): Ländergrenzen und Seen aus Natural Earth, vereinfacht – gemeinfrei (Public Domain)
   https://www.naturalearthdata.com
 
-Spiel und Oberfläche: three.js, meshoptimizer, Preact und die Schrift Inter. Vollständige Texte:
-${full('three.js', 'three', 'LICENSE')}${full('meshoptimizer', 'meshoptimizer', 'LICENSE.md')}${full('Preact', 'preact', 'LICENSE')}${full('Inter', '@fontsource-variable', 'inter', 'LICENSE')}${full('PDF.js, PaddleOCR, Tesseract (Apache License 2.0)', 'pdfjs-dist', 'LICENSE')}`,
+Spiel und Oberfläche: three.js, meshoptimizer, Preact und die Schriften Inter und Gabarito. Vollständige Texte:
+${full('three.js', 'three', 'LICENSE')}${full('meshoptimizer', 'meshoptimizer', 'LICENSE.md')}${full('Preact', 'preact', 'LICENSE')}${full('Inter', '@fontsource-variable', 'inter', 'LICENSE')}${full('Gabarito', '@fontsource-variable', 'gabarito', 'LICENSE')}${full('PDF.js, PaddleOCR, Tesseract (Apache License 2.0)', 'pdfjs-dist', 'LICENSE')}`,
   );
 }
 

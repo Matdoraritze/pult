@@ -435,7 +435,7 @@
 @keyframes slide-in {
   from {
     opacity: 0;
-    transform: translateX(22px);
+    transform: translateX(16px);
   }
 }
 
@@ -881,7 +881,7 @@ textarea.desk-field.tall {
   height: 15px;
   border-radius: 50%;
   background: var(--sun);
-  box-shadow: 0 0 0 2.5px var(--bg-elev);
+  box-shadow: 0 0 0 2.5px var(--deckend);
 }
 
 .over-key {

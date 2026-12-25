@@ -2,26 +2,36 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Engine, LoadStep } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
+import { dropImages } from '../karten/karten';
 import { celebrated } from '../lernen/serie';
 import { speaker } from '../vocab/speech';
 import { prepareVoice, setVoiceOut, usesBuiltin } from '../vocab/vorlesen';
 import { getState, useStore, openWorlds } from '../vocab/store';
-import { useFeel } from './bewegung';
+import { isCalm, useCalm, useFeel } from './bewegung';
+import { hintOf, keepHint, showScene } from './startwelt';
+import { useGlass, useSheen } from './design/glanz';
+import { Kulisse } from './design/Kulisse';
+import { usePassage } from './design/passage';
 import { ToastHost } from './kit';
 import { href, useRoute } from './router';
 import { bootDone } from './parts/Ladebild';
 import { Dock, hasDock } from './parts/Dock';
+import { UnlockHost } from './parts/Freischaltung';
 import { later } from './parts/Nachladen';
 import { TravelRoute } from './parts/Reise';
 import { IceCube, useBigCube } from './parts/Wuerfel';
 import { Adventure } from './screens/Adventure';
+import { Cards } from './screens/Cards';
 import { Characters } from './screens/Characters';
 import { Collection } from './screens/Collection';
+import { DeckPage } from './screens/DeckPage';
 import { DuelScreen } from './screens/DuelScreen';
 import { ExamHub } from './screens/ExamHub';
 import { Ghosts } from './screens/Ghosts';
 import { Home, type EngineState } from './screens/Home';
 import { Learn } from './screens/Learn';
+import { MapEditor } from './screens/MapEditor';
+import { Maps, NewMap } from './screens/Maps';
 import { MaterialPage } from './screens/MaterialPage';
 import { Modes } from './screens/Modes';
 import { Import } from './screens/Import';
@@ -30,6 +40,7 @@ import { Lists } from './screens/Lists';
 import { Play } from './screens/Play';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
+import { Study } from './screens/Study';
 import { Treasures } from './screens/Treasures';
 import { Trophies } from './screens/Trophies';
 import { Upload } from './screens/Upload';
@@ -45,7 +56,7 @@ const Fehler = later<object>('Fehlerliste', { name: 'exams' }, () => import('./s
 const LATER = [Pruefung, Muendlich, Quiz, Fehler];
 
 /** Seiten ganz ohne 3D-Welt: Wer hier einsteigt, soll sofort tippen können und nicht auf eine Bühne warten, die niemand sieht */
-const CALM: ReadonlySet<string> = new Set(['exams', 'exam', 'oral', 'quiz', 'mistakes']);
+const CALM: ReadonlySet<string> = new Set(['exams', 'exam', 'oral', 'quiz', 'mistakes', 'cards', 'deck', 'study', 'maps', 'map']);
 
 declare global {
   interface Window {
@@ -58,7 +69,7 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const character = useStore((s) => s.profile.character);
   const world = useStore((s) => s.profile.choice.world);
-  const { sound, volume, music, graphics, daytime, season, listen, builtin, streak, streakSound } = useStore((s) => s.profile.settings);
+  const { sound, volume, music, graphics, daytime, season, listen, builtin, streak, streakSound, glass } = useStore((s) => s.profile.settings);
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('loading');
@@ -142,6 +153,9 @@ export function App() {
     engine.partySound = streakSound;
   }, [engine, streak, streakSound]);
   useFeel(engine);
+  useSheen(useCalm());
+  useGlass(glass, quality);
+  usePassage(`${ready} ${href(route)}`, isCalm);
   // iPhone und iPad lassen die Sprachausgabe erst nach einer Berührung zu – als solche gilt das Loslassen, nicht pointerup
   useEffect(() => {
     if (!listen) return;
@@ -166,6 +180,20 @@ export function App() {
   }, [engineState, build]);
 
   const onStage = route.name === 'home' || route.name === 'play' || route.name === 'characters';
+  // Startwelt: steht hinter der Oberfläche, bis die 3D-Welt eingeblendet ist – und bleibt oder kommt wieder, wenn es keine gibt
+  const profile = useStore((s) => s.profile);
+  const hint = JSON.stringify(hintOf(profile));
+  useEffect(() => {
+    if (ready) keepHint(JSON.parse(hint));
+  }, [ready, hint]);
+  // Bilder gelöschter Karten erst beim nächsten Öffnen aufräumen: Bis dahin lässt sich das Löschen widerrufen
+  useEffect(() => {
+    if (ready) dropImages();
+  }, [ready]);
+  const scenery = onStage && (engineState !== 'ready' || (graphicsLost && route.name !== 'play'));
+  useEffect(() => {
+    if (ready) return showScene(scenery, onStage ? 700 : 0);
+  }, [ready, scenery, onStage]);
   // Die große Eiswürfel-Ansicht verdeckt die Bühne ganz – dann muss sie auch nicht zeichnen
   const covered = useBigCube();
   useEffect(() => {
@@ -198,7 +226,8 @@ export function App() {
 
   return (
     <>
-      <div class="stage" ref={stage} hidden={!onStage} />
+      <div class={graphicsLost ? 'stage verloren' : 'stage'} ref={stage} hidden={!onStage} />
+      <Kulisse engine={engine} on={!onStage} ready={engineState === 'ready'} stamp={`${world} ${daytime} ${season}`} />
       {ready && route.name === 'home' && <Home engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} onCover={setScrolled} />}
       {ready && route.name === 'play' && <Play key={href(route)} what={route.what ?? { kind: 'mode' }} engine={engine} engineState={engineState} loaded={loaded} graphicsLost={graphicsLost} />}
       {ready && route.name === 'learn' && <Learn subject={route.subject} engineState={engineState} />}
@@ -217,6 +246,11 @@ export function App() {
       {ready && route.name === 'settings' && <Settings engine={engine} quality={quality} />}
       {ready && route.name === 'characters' && <Characters key={route.tab ?? 'figures'} engine={engine} tab={route.tab} />}
       {ready && route.name === 'trophies' && <Trophies />}
+      {ready && route.name === 'cards' && <Cards />}
+      {ready && route.name === 'deck' && <DeckPage key={route.id} id={route.id} />}
+      {ready && route.name === 'study' && <Study key={route.id} id={route.id} />}
+      {ready && route.name === 'maps' && (route.new ? <NewMap key={route.from ?? 'neu'} from={route.from} /> : <Maps />)}
+      {ready && route.name === 'map' && <MapEditor key={route.id} id={route.id} />}
       {ready && route.name === 'collection' && <Collection />}
       {ready && route.name === 'exams' && <ExamHub />}
       {ready && route.name === 'exam' && <Pruefung.Page key={href(route)} step={route.step} id={route.id} />}
@@ -225,6 +259,8 @@ export function App() {
       {ready && route.name === 'mistakes' && <Fehler.Page />}
       {ready && hasDock(route) && <Dock route={route} />}
       {ready && <IceCube engine={engine} place={route.name === 'play' ? 'spiel' : route.name === 'home' || route.name === 'characters' ? 'buehne' : 'seite'} />}
+      {/* Im Raum selbst enthüllt sich eine neue Trophäe an ihrem Platz, in einer Prüfung stört nichts */}
+      <UnlockHost quiet={route.name === 'play' || route.name === 'trophies' || ((route.name === 'exam' || route.name === 'oral') && route.step === 'run')} />
       <ToastHost />
     </>
   );

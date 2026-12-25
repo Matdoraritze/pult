@@ -160,6 +160,7 @@ function cleanSettings(s: Partial<Settings> | undefined): Settings {
     camera: m.camera !== false,
     dodge: m.dodge !== false,
     effects: oneOf(m.effects, ['full', 'less'], d.effects),
+    glass: oneOf(m.glass, ['auto', 'full', 'light'], d.glass),
     streak: oneOf(m.streak, ['alle', 'grosse', 'aus'], d.streak),
     streakSound: m.streakSound !== false,
   };
@@ -208,7 +209,7 @@ function cleanTopics(v: unknown): Record<string, TopicStats> {
 const cleanDays = (v: unknown): DayStats[] =>
   (Array.isArray(v) ? (v as (Partial<DayStats> | null)[]) : [])
     .filter((d): d is Partial<DayStats> => !!d && /^\d{4}-\d\d-\d\d$/.test(String(d.day)))
-    .map((d) => ({ day: String(d.day), correct: num0(d.correct), wrong: num0(d.wrong), xp: num0(d.xp), runs: num0(d.runs) }))
+    .map((d) => ({ day: String(d.day), correct: num0(d.correct), wrong: num0(d.wrong), xp: num0(d.xp), runs: num0(d.runs), ...(num0(d.cards) ? { cards: num0(d.cards) } : {}) }))
     .sort((a, b) => (a.day < b.day ? -1 : 1));
 
 const cleanExams = (v: unknown): ExamResult[] =>
@@ -260,6 +261,10 @@ function mergeProfile(p: Partial<Profile> | undefined): Profile {
     fixed: num0(p.fixed),
     hard: num0(p.hard),
     focusRuns: num0(p.focusRuns),
+    cards: num0(p.cards),
+    maps: num0(p.maps),
+    records: num0(p.records),
+    trophiesSeen: num0(p.trophiesSeen),
     trails,
     trail: oneOf(p.trail, trails, 'keine'),
     runs: cleanRuns(p.runs),
@@ -603,6 +608,37 @@ export function recordAnswer(rec: AnswerRecord): number {
   return xp;
 }
 
+/**
+ * Lernkarte eingeschätzt (src/karten): setzt den Lernstand einer Vokabel oder Aufgabe, ohne sie als beantwortete Frage zu
+ * zählen – dafür gibt es weder Münzen noch Erfahrung. Mit dem alten Stand aufgerufen macht es die Einschätzung rückgängig.
+ */
+export function setKnown(target: { listId?: string; id: string }, stats: WordStats | undefined) {
+  if (target.listId) {
+    const l = findList(target.listId);
+    if (l) replaceList({ ...l, entries: l.entries.map((e) => (e.id === target.id ? { ...e, stats } : e)) });
+    return;
+  }
+  const { [target.id]: _old, ...rest } = state.tasks;
+  commit({ tasks: stats ? { ...rest, [target.id]: stats } : rest }, ['tasks']);
+}
+
+/** Eingeschätzte Lernkarten zählen (−1: zurückgenommen) – ein paar davon machen einen Tag zum Lerntag */
+export function noteCards(by: number, at = Date.now()) {
+  const p = state.profile;
+  commit({ profile: { ...p, cards: Math.max(0, p.cards + by), days: addToDay(p.days, at, { cards: by }) } }, ['profile']);
+}
+
+/** Eine Mindmap ist entstanden */
+export function noteMap() {
+  commit({ profile: { ...state.profile, maps: state.profile.maps + 1 } }, ['profile']);
+  grantAchievements();
+}
+
+/** Der Trophäenraum war offen: Ab jetzt gelten alle Trophäen als gesehen */
+export function trophiesSeen(at = Date.now()) {
+  commit({ profile: { ...state.profile, trophiesSeen: at } }, ['profile']);
+}
+
 /** Zu Beginn einer Runde aufrufen: Die Serie für die Erfahrungspunkte beginnt neu. */
 export function startAnswers() {
   answerStreak = 0;
@@ -751,6 +787,8 @@ export function finishRun(run: Omit<RunSummary, 'newHighscore' | 'unlocked' | 'r
         shieldSaves: p.shieldSaves + (run.shieldSaves ?? 0),
         combos: p.combos + (run.combos ?? 0),
         focusRuns: p.focusRuns + (run.focusRuns ?? 0),
+        // Ein Rekord ist erst einer, wenn es schon einen Wert zu übertreffen gab
+        records: p.records + (newHighscore && p.highscore > 0 ? 1 : 0),
         days: addToDay(p.days, at, { runs: 1, xp: stay }),
         runs: run.correct + run.wrong ? [...p.runs, { at, mode, subject: run.subject ?? 'vokabeln', correct: run.correct, wrong: run.wrong }].slice(-MAX_RUNS) : p.runs,
         modes: p.modes.includes(mode) ? p.modes : [...p.modes, mode],
@@ -879,6 +917,8 @@ export function resetStats() {
         subjects: p.subjects,
         trails: p.trails,
         trail: p.trail,
+        maps: p.maps,
+        trophiesSeen: p.trophiesSeen,
       },
       tasks: {},
       lists: state.lists.map((l) => ({ ...l, entries: l.entries.map(({ stats: _s, ...e }) => e) })),
@@ -951,7 +991,9 @@ export function importBackup(text: string): { lists: number; materials: number }
   for (const [id, st] of Object.entries(cleanTasks(data.tasks))) if (st.seen > (tasks[id]?.seen ?? 0)) tasks[id] = st;
   let profile = state.profile;
   const imported = data.profile ? mergeProfile(data.profile) : null;
-  if (imported && imported.gamesPlayed > profile.gamesPlayed) profile = { ...imported, settings: profile.settings };
+  // Mehr Runden gewinnen; ohne Unterschied zählt, wer mehr mit Karten und Mindmaps gelernt hat
+  const more = imported && (imported.gamesPlayed - profile.gamesPlayed || imported.cards + imported.maps - profile.cards - profile.maps);
+  if (imported && more! > 0) profile = { ...imported, settings: profile.settings };
   if (!profile.activeListId || !lists.some((l) => l.id === profile.activeListId)) profile = { ...profile, activeListId: lists[0]?.id ?? null };
   commit({ lists, materials, tasks, profile }, ['index', 'profile', 'materials', 'tasks', ...incoming.map((l) => `list:${l.id}`), ...arrived.map((m) => `material:${m.id}`)]);
   importShelves(data.extras);

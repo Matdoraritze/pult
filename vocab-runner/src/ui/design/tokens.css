@@ -1,0 +1,91 @@
+/* Glas: Material, Licht und Zeiten der Oberfläche. Farben, Schriften und Abstände kommen aus design.css; hier wird aus ihren
+   Flächen Glas. Weil jede Karte dort --bg-elev, --edge und --shadow benutzt, bekommt jede Seite denselben Schliff.
+   Leitgedanke: Hinter allem liegt das Licht der Spielwelt (Kulisse), davor stehen geschliffene Glasflächen. */
+
+:root {
+  /* Füllung: je tiefer eine Fläche liegt, desto dichter */
+  --glas: rgba(255, 255, 255, 0.62);
+  --glas-innen: rgba(255, 255, 255, 0.56);
+  --glas-stark: rgba(255, 255, 255, 0.78);
+  --glas-blatt: rgba(243, 248, 246, 0.8);
+  --glas-blatt-dicht: #f6faf8;
+  /* deckende Fassung von --bg-elev für Ränder und Zeichen auf Zeichen: Glas ließe sie verschwinden */
+  --deckend: #fff;
+  --glas-leiste: rgba(248, 251, 250, 0.7);
+  --schleier: rgba(237, 242, 240, 0.74);
+
+  /* Schliff: Licht von links oben, Gegenlicht von rechts unten, darunter ein weicher Schatten */
+  --schliff: inset 0.5px 1px 0 rgba(255, 255, 255, 0.95), inset -0.5px -1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+  --saum: 0 0 0 0.5px rgba(var(--ink-rgb), 0.1);
+  --mulde: inset 0 1px 2px rgba(var(--ink-rgb), 0.1), inset 0 -0.5px 0 rgba(255, 255, 255, 0.7);
+  --edge: rgba(var(--ink-rgb), 0.05);
+  --shadow: var(--schliff), 0 1px 2px rgba(var(--ink-rgb), 0.05), 0 10px 26px -10px rgba(var(--ink-rgb), 0.22);
+  --shadow-lg: var(--schliff), 0 2px 6px rgba(var(--ink-rgb), 0.06), 0 28px 64px -18px rgba(var(--ink-rgb), 0.42);
+  --glanz: rgba(255, 255, 255, 0.75);
+  /* farbiges Glas: Hauptknöpfe, Bereichskarten, Kacheln */
+  --schliff-farbe: inset 0.5px 1.5px 0.5px rgba(255, 255, 255, 0.5), inset -0.5px -1px 0.5px rgba(255, 255, 255, 0.22), inset 0 0 20px rgba(255, 255, 255, 0.12);
+
+  /* Unschärfe nur dort, wo sich dahinter etwas bewegt: blur(26px) saturate(1.7), kleine Flächen blur(14px) saturate(1.6).
+     Sie steht ausgeschrieben in den Regeln, weil Safari vor 18 dort keine Variablen annimmt. */
+
+  /* Bewegung: eine Kurve fürs Kommen, eine Feder fürs Einrasten, drei Dauern */
+  --kommt: cubic-bezier(0.22, 0.9, 0.24, 1);
+  --feder: cubic-bezier(0.34, 1.32, 0.5, 1);
+  --kurz: 0.18s;
+  --mittel: 0.32s;
+  --lang: 0.46s;
+}
+
+/* Zwei Bereiche mehr, jeder mit eigenem Ton */
+.tone-karten {
+  --tone: #b4345f;
+  --tone-deep: #862243;
+  --tone-soft: #f8e2ea;
+  --tone-ink: #a02650;
+  --on-tone: #fff;
+}
+
+.tone-mindmap {
+  --tone: #2b62ad;
+  --tone-deep: #1c467f;
+  --tone-soft: #dde9f8;
+  --tone-ink: #24569a;
+  --on-tone: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Glas hellt den Grund auf: Nebenschrift eine Stufe heller, damit sie überall 4,5 : 1 behält */
+    --text-2: #b6c8c8;
+    --glas: rgba(190, 226, 226, 0.085);
+    --glas-innen: rgba(190, 226, 226, 0.08);
+    --glas-stark: rgba(200, 232, 232, 0.15);
+    --glas-blatt: rgba(18, 38, 41, 0.78);
+    --glas-blatt-dicht: #122629;
+    --deckend: #14282b;
+    --glas-leiste: rgba(18, 38, 41, 0.72);
+    --schleier: rgba(11, 23, 25, 0.68);
+    --schliff: inset 0.5px 1px 0 rgba(255, 255, 255, 0.2), inset -0.5px -1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 0.5px rgba(255, 255, 255, 0.07);
+    --saum: 0 0 0 0.5px rgba(0, 0, 0, 0.35);
+    --mulde: inset 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+    --edge: rgba(0, 0, 0, 0.18);
+    --shadow: var(--schliff), 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 32px -14px rgba(0, 0, 0, 0.6);
+    --shadow-lg: var(--schliff), 0 2px 6px rgba(0, 0, 0, 0.25), 0 30px 80px -18px rgba(0, 0, 0, 0.8);
+    --glanz: rgba(255, 255, 255, 0.12);
+    --schliff-farbe: inset 0.5px 1px 0 rgba(255, 255, 255, 0.34), inset -0.5px -1px 0 rgba(255, 255, 255, 0.12), inset 0 0 20px rgba(255, 255, 255, 0.06);
+  }
+
+  .tone-karten {
+    --tone: #b93d67;
+    --tone-deep: #84274a;
+    --tone-soft: rgba(232, 96, 142, 0.18);
+    --tone-ink: #ff9dbc;
+  }
+
+  .tone-mindmap {
+    --tone: #3a70bd;
+    --tone-deep: #254f8c;
+    --tone-soft: rgba(92, 150, 232, 0.18);
+    --tone-ink: #9cc3ff;
+  }
+}

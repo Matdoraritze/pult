@@ -33,7 +33,7 @@ export function Screen(props: {
       <div class="screen-inner">
         <nav class={`nav${scrolled || !large ? ' scrolled' : ''}`}>
           {props.back ? (
-            <button class="nav-btn" onClick={props.back} aria-label={`Zurück zu ${props.backLabel ?? 'vorher'}`}>
+            <button class="nav-btn" onClick={props.back} aria-label={props.backLabel && props.backLabel !== 'Zurück' ? `Zurück zu ${props.backLabel}` : 'Zurück'}>
               <IconBack />
               <span>{props.backLabel ?? 'Zurück'}</span>
             </button>

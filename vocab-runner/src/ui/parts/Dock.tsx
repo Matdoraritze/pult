@@ -31,6 +31,7 @@ export function Dock({ route }: { route: Route }) {
       <span class="dock-brand">
         <Mark />
       </span>
+      <i class="dock-linse" style={`--i:${AREAS.findIndex((a) => a.id === route.name)}`} aria-hidden="true" />
       {AREAS.map(({ id, name, icon: Icon, route: to }) => {
         const n = id === 'exams' ? due : 0;
         const news = id === 'collection' && canUnlock;

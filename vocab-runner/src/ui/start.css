@@ -517,35 +517,6 @@
   }
 }
 
-.home-loading {
-  display: grid;
-  flex: 1;
-  place-content: center;
-  justify-items: center;
-  min-height: 0;
-  color: var(--ink);
-}
-
-@media (prefers-color-scheme: dark) {
-  .home-loading {
-    color: var(--mist);
-  }
-}
-
-@media (max-aspect-ratio: 5/4) and (max-height: 700px) {
-  .home-loading .lauf {
-    margin: -14px 0;
-    transform: scale(0.7);
-  }
-}
-
-@media (min-aspect-ratio: 5/4) {
-  .home-loading {
-    position: fixed;
-    inset: 0 0 0 clamp(calc(var(--rail) + 330px), 50vw, calc(var(--rail) + 620px));
-  }
-}
-
 /* ------------------------------------------------------------------ Einstiegskarten der Lernbereiche */
 
 .areas {
@@ -597,7 +568,7 @@
   margin-top: 6px;
   font-size: 14px;
   line-height: 1.35;
-  opacity: 0.86;
+  opacity: 0.94;
 }
 
 .area .art {
@@ -717,7 +688,8 @@
   }
 
   .area.low .art {
-    height: 66px;
+    right: -22px;
+    height: 54px;
   }
 }
 

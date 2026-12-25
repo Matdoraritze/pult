@@ -163,14 +163,22 @@
 }
 
 .chip-btn {
-  height: 32px;
-  padding: 0 12px;
+  position: relative;
+  height: 36px;
+  padding: 0 14px;
   border-radius: 999px;
   background: var(--bg-fill);
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
   transition: transform 0.18s var(--ease);
+}
+
+/* größere Tippfläche, ohne dass der Knopf größer aussieht */
+.chip-btn::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
 }
 
 .chip-btn:active {
@@ -213,6 +221,10 @@
 
 .char-card.shown {
   box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.char-card.shown .char-price {
+  color: var(--text);
 }
 
 .char-avatar {
@@ -262,7 +274,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--bg-elev);
+  box-shadow: 0 0 0 2px var(--deckend);
 }
 
 .char-active {
@@ -272,7 +284,7 @@
 
 .char-lock {
   background: var(--text);
-  color: var(--bg-elev);
+  color: var(--deckend);
 }
 
 .char-active svg,
@@ -309,7 +321,7 @@
   font-weight: 600;
 }
 
-/* ------------------------------------------------------------------ Erfolge */
+/* ------------------------------------------------------------------ Schätze und Etappen */
 
 .trophy-summary {
   display: grid;
@@ -337,82 +349,9 @@
   color: var(--text-2);
 }
 
-.trophy-coins {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 17px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.trophy-coins small {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-
 .trophy-bar {
   grid-column: span 2;
   margin-top: 10px;
-}
-
-.trophy-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.trophy {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 16px 10px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-elev);
-  text-align: center;
-  transition: transform 0.18s var(--ease);
-  box-shadow: var(--card);
-}
-
-.trophy:active {
-  transform: scale(0.97);
-}
-
-.trophy .badge-medal {
-  margin-bottom: 6px;
-}
-
-.trophy-name {
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-.trophy-desc {
-  min-height: 2.5em;
-  font-size: 13.5px;
-  line-height: 1.25;
-  color: var(--text-2);
-}
-
-.trophy.locked .trophy-name {
-  color: var(--text-2);
-}
-
-.trophy-meta {
-  margin-top: 4px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--green-ink);
-}
-
-.trophy-progress {
-  width: 100%;
-  margin-top: 8px;
-  padding: 0 8px;
 }
 
 .mini-bar {
@@ -449,29 +388,6 @@
 .trophy-detail p {
   margin: 0;
   color: var(--text-2);
-}
-
-.trophy-state {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--bg-fill);
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.trophy-state svg {
-  width: 15px;
-  height: 15px;
-}
-
-.trophy-state.ok {
-  background: rgba(52, 199, 89, 0.14);
-  color: var(--green-ink);
 }
 
 .trophy-reward {

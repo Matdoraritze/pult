@@ -4,6 +4,7 @@ import { subject as subjectDef } from '../../lernen/faecher';
 import type { SubjectId } from '../../lernen/typen';
 import { setChoice, useStore } from '../../vocab/store';
 import { Screen } from '../kit';
+import { Tools } from '../parts/Kacheln';
 import { StartBar } from '../parts/Start';
 import { ListChoice, SubjectGrid, Topics } from '../parts/Wahl';
 import type { EngineState } from './Home';
@@ -29,6 +30,8 @@ export function Learn({ subject, engineState }: { subject?: SubjectId; engineSta
         <p class="subtitle">{s.tagline}</p>
         {current === 'vokabeln' ? <ListChoice /> : <Topics id={current} />}
       </div>
+      <h2 class="section-title">Karten und Mindmaps</h2>
+      <Tools />
       <StartBar quiz loading={engineState === 'loading'} disabled={engineState === 'failed' || engineState === 'broken'} />
     </Screen>
   );

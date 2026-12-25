@@ -1,13 +1,16 @@
-// Große Einstiegskarten der Lernbereiche: Prüfung, mündliche Prüfung, Quiz und Fehlerliste. Start und „Prüfen“ zeigen dieselben.
+// Große Einstiegskarten der Lernbereiche: Prüfung, mündliche Prüfung, Quiz und Fehlerliste (Start und „Prüfen“),
+// Lernkarten und Mindmaps (Start und „Lernen“).
 import type { JSX } from 'preact';
+import { mapBook } from '../../mindmap/mindmap';
 import { dueMistakes, mistakes, openMistakes } from '../../lernen/fehler';
 import { exams } from '../../pruefung/versuch';
 import { talks } from '../../pruefung/muendlich';
-import { ArtExam, ArtOral, ArtQuiz, ArtRepeat } from '../bilder';
+import { ArtCards, ArtExam, ArtMap, ArtOral, ArtQuiz, ArtRepeat } from '../bilder';
+import { useOpenRound } from '../karten/daten';
 import { plural } from '../kit';
 import { go } from '../router';
 
-export function AreaCard(p: { tone: 'pruefung' | 'muendlich' | 'quiz' | 'fehler'; title: string; text: string; art: JSX.Element; badge?: string; low?: boolean; onClick: () => void }) {
+export function AreaCard(p: { tone: 'pruefung' | 'muendlich' | 'quiz' | 'fehler' | 'karten' | 'mindmap'; title: string; text: string; art: JSX.Element; badge?: string; low?: boolean; onClick: () => void }) {
   return (
     <button class={`area tone-${p.tone}${p.low ? ' low' : ''}`} onClick={p.onClick}>
       <span class="area-text">
@@ -17,6 +20,18 @@ export function AreaCard(p: { tone: 'pruefung' | 'muendlich' | 'quiz' | 'fehler'
       {p.art}
       {p.badge && <span class="area-badge">{p.badge}</span>}
     </button>
+  );
+}
+
+/** Lernen ohne Lauf und ohne Note */
+export function Tools() {
+  const round = useOpenRound();
+  const maps = mapBook.use((b) => b.maps.length);
+  return (
+    <div class="areas tools">
+      <AreaCard low tone="karten" title="Lernkarten" text={round ? `Weiter: ${round.done} von ${round.total}` : 'Zum Umdrehen'} art={<ArtCards />} onClick={() => go({ name: 'cards' })} />
+      <AreaCard low tone="mindmap" title="Mindmaps" text={maps ? plural(maps, 'Mindmap', 'Mindmaps') : 'Zum Überblicken'} art={<ArtMap />} onClick={() => go({ name: 'maps' })} />
+    </div>
   );
 }
 

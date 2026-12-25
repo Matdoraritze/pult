@@ -3,8 +3,9 @@
 // eigenen Eintrag.
 import { shelf } from '../vocab/ablage';
 import { uid } from '../vocab/text';
-import { recordAnswer, startAnswers, addExam } from '../vocab/store';
+import { addExam, getState, recordAnswer, settleLearning, startAnswers } from '../vocab/store';
 import { noteOpen, setOrigin } from '../lernen/fehler';
+import { levelOf } from '../lernen/stand';
 import type { AnswerRecord } from '../vocab/types';
 import type { SubjectId } from '../lernen/typen';
 import type { TestLevel } from '../lernen/testarten';
@@ -176,8 +177,11 @@ export function submit(timeUp = false, now = Date.now()): Attempt | null {
   if (!a) return null;
   const done: Attempt = { ...a, endedAt: now, ...(timeUp ? { timeUp: true, used: a.limit } : {}), key: gradeKey.get() };
   exams.set({ ...exams.get(), running: null, done: newest([done, ...exams.get().done]) });
+  const level = levelOf(getState().profile.xp);
   book(done);
   settle(done.id);
+  // Level, Welten, Laufspuren und Trophäen gleich gutschreiben, nicht erst nach dem nächsten Lauf
+  settleLearning(level);
   return find(done.id);
 }
 
@@ -205,6 +209,7 @@ export function review(id: string, item: string, change: Pick<Reply, 'self' | 'a
     noteOpen({ id: p.id, subject: a.subject, topic: it.topic, prompt: it.prompt, model: it.model, terms: it.terms, level: it.level, ...(p.where ? { where: p.where } : {}) }, r.text ?? '', change.self === 'sicher', 'pruefung');
   }
   settle(id);
+  settleLearning(levelOf(getState().profile.xp));
 }
 
 // ---------------------------------------------------------------- Auswertung

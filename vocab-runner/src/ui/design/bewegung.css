@@ -1,0 +1,185 @@
+/* Übergänge: Die Seiten bewegt passage.ts. Hier stehen das Abbild der alten Seite, Blätter und die Übergänge im Lauf. */
+
+.abgang {
+  z-index: 3;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  will-change: opacity, transform;
+}
+
+.abgang,
+.abgang *,
+.abgang *::before,
+.abgang *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.abgang * {
+  pointer-events: none !important;
+}
+
+/* Ein verblassendes Abbild sieht nicht mehr, was hinter ihm liegt: statt Unschärfe die dichte Fläche */
+.abgang :is(.home-card, .home-page, .chars-panel) {
+  background: var(--glas-blatt-dicht);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .abgang.home {
+    background: var(--glas-blatt-dicht);
+  }
+
+  .abgang.home::before {
+    display: none;
+  }
+
+  .abgang .home-page {
+    background: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Lauf: Anzeigen kommen vom Rand herein */
+
+.play .hud-top,
+.play .hud-bottom {
+  transition: transform 0.5s var(--kommt), opacity 0.4s;
+}
+
+.play .hud-top {
+  animation: hud-oben 0.6s 0.08s var(--kommt) backwards;
+}
+
+.play .hud-bottom {
+  animation: hud-unten 0.6s 0.14s var(--kommt) backwards;
+}
+
+@keyframes hud-oben {
+  from {
+    opacity: 0;
+    transform: translateY(-46px);
+  }
+}
+
+@keyframes hud-unten {
+  from {
+    opacity: 0;
+    transform: translateY(46px);
+  }
+}
+
+/* Ziel oder Sturz: Anzeigen treten zurück, die Szene gehört der Figur */
+.play.endet .hud-top {
+  opacity: 0;
+  transform: translateY(-46px);
+}
+
+.play.endet .hud-bottom {
+  opacity: 0;
+  transform: translateY(46px);
+}
+
+/* Schmale Schatten oben und unten rahmen Beginn und Ende wie eine Kinoleinwand; sie liegen unter allen Karten */
+.leinwand {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.leinwand::before,
+.leinwand::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 22%;
+  opacity: 0;
+  transition: opacity 0.6s var(--ease);
+}
+
+/* Beim Start geht der Rahmen auf */
+.leinwand:not(.zu)::before,
+.leinwand:not(.zu)::after {
+  animation: rahmen-auf 1.2s var(--ease) backwards;
+}
+
+@keyframes rahmen-auf {
+  from {
+    opacity: 1;
+  }
+}
+
+.leinwand::before {
+  top: 0;
+  background: linear-gradient(to bottom, rgba(8, 10, 16, 0.62), rgba(8, 10, 16, 0));
+}
+
+.leinwand::after {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(8, 10, 16, 0.62), rgba(8, 10, 16, 0));
+}
+
+.leinwand.zu::before,
+.leinwand.zu::after {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------------ Blätter: gehen schneller, als sie kommen */
+
+.sheet {
+  animation: sheet-in var(--lang) var(--kommt) backwards;
+}
+
+@media (min-width: 700px) {
+  .sheet {
+    animation: pop-in 0.4s var(--kommt) backwards;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-46%) scale(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kulisse,
+  .kulisse.on {
+    transform: none;
+    transition: opacity 0.15s linear, visibility 0s;
+  }
+
+  .play :is(.hud-top, .hud-bottom),
+  .home-top,
+  .chars-top,
+  .home-card,
+  .chars-panel {
+    animation-name: fade-in;
+    animation-duration: 0.15s;
+  }
+
+  .play.endet :is(.hud-top, .hud-bottom) {
+    transform: none;
+  }
+
+  .leinwand::before,
+  .leinwand::after {
+    transition: none;
+  }
+}
+
+:root[data-motion='less'] :is(.kulisse, .kulisse.on) {
+  transform: none;
+  transition: opacity 0.15s linear, visibility 0s;
+}
+
+:root[data-motion='less'] :is(.play .hud-top, .play .hud-bottom, .home-top, .chars-top, .home-card, .chars-panel) {
+  animation-name: fade-in;
+  animation-duration: 0.15s;
+}
+
+:root[data-motion='less'] .play.endet :is(.hud-top, .hud-bottom) {
+  transform: none;
+}

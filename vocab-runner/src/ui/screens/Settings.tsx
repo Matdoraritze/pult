@@ -6,10 +6,11 @@ import type { Engine } from '../../game/engine';
 import type { QualityName } from '../../game/view/quality';
 import { lang } from '../../vocab/languages';
 import { activeList, backupBeforeUpdate, damagedData, dismissDamage, exportBackup, flush, importBackup, updateSettings, useStore } from '../../vocab/store';
-import type { Direction, Graphics, MotionChoice, Settings as Values, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
+import type { Direction, GlassChoice, Graphics, MotionChoice, Settings as Values, Tempo, ThinkTime, Daytime, Season } from '../../vocab/types';
 import { BONUS, MILESTONES, STREAK_SHOWS } from '../../lernen/serie';
 import { gradeKey } from '../../pruefung/schluessel';
 import { useCalm } from '../bewegung';
+import { saveFile } from '../datei';
 import { IconChevron, IconClock, IconDownload, IconInfo, IconSound, IconSoundLow, IconUpload } from '../icons';
 import { Screen, Segmented, Slider, Stepper, Switch, toast } from '../kit';
 import { KeySheet, percentText } from '../parts/Schluessel';
@@ -193,6 +194,23 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
           : 'Niedrig spart Akku und läuft auf älteren Geräten flüssiger. Hoch zeigt weiche Schatten, Reliefs und Sonnenstrahlen.'}
       </p>
 
+      <div class="group section-gap-sm">
+        <div class="row row-stack">
+          <span class="row-title">Glasflächen</span>
+          <Segmented<GlassChoice>
+            label="Glasflächen"
+            value={settings.glass}
+            onChange={(v) => updateSettings({ glass: v })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'full', label: 'Klar' },
+              { value: 'light', label: 'Dicht' },
+            ]}
+          />
+        </div>
+      </div>
+      <p class="section-note">Klares Glas zeigt die Spielwelt unscharf durch Karten und Leisten. Dichtes Glas spart Rechenzeit und hebt Texte stärker ab. „Auto“ nimmt es auf schwächeren Geräten und wenn du Transparenz am Gerät reduziert hast.</p>
+
       <MotionSettings settings={settings} />
 
       <OcrSection />
@@ -221,7 +239,7 @@ export function Settings({ engine, quality }: { engine: Engine | null; quality: 
         <OldData />
       </div>
       <p class="section-note">
-        Alles bleibt in diesem Browser – kein Konto, kein Server. In der Sicherung stecken Listen, Material, Fortschritt, Fehlerliste, Prüfungen, Notenschlüssel, Ghosts und Lernreisen. Damit ziehst du auch auf ein anderes Gerät um. Importieren ergänzt nur und löscht nichts.
+        Alles bleibt in diesem Browser – kein Konto, kein Server. In der Sicherung stecken Listen, Material, Lernkarten, Mindmaps, Fortschritt, Fehlerliste, Prüfungen, Notenschlüssel, Ghosts und Lernreisen. Damit ziehst du auch auf ein anderes Gerät um. Importieren ergänzt nur und löscht nichts.
       </p>
 
       <h2 class="section-title">Über</h2>
@@ -390,17 +408,7 @@ async function download() {
   save(exportBackup(), 'vocab-runner-sicherung');
 }
 
-function save(text: string, name: string) {
-  const blob = new Blob([text], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
+const save = (text: string, name: string) => saveFile(new Blob([text], { type: 'application/json' }), `${name}-${new Date().toISOString().slice(0, 10)}.json`);
 
 async function upload(e: Event) {
   const input = e.currentTarget as HTMLInputElement;
