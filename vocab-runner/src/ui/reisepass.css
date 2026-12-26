@@ -1,0 +1,233 @@
+/* Reisepass: Umschlag in Petrol, darunter Papierseiten mit Sicherheitsmuster und schräg gesetzten Stempeln */
+.pass-screen {
+  --blue-ink: var(--blue);
+  --violet-ink: var(--violet);
+}
+
+.pass-cover {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 22px 22px 18px;
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-s) var(--radius-s);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.13), transparent 55%) var(--petrol);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+}
+
+.pass-cover > svg {
+  width: 46px;
+  height: 46px;
+  color: var(--sun);
+}
+
+.pass-cover h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+}
+
+.pass-cover dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  grid-column: 1 / -1;
+  margin: 12px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.pass-cover dl div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.pass-cover dt {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.pass-cover dd {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-pages {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.pass-page {
+  position: relative;
+  padding: 22px 16px 30px;
+  border-radius: var(--radius-s);
+  background:
+    repeating-radial-gradient(circle at 18% 12%, transparent 0 11px, var(--pass-line, rgba(14, 90, 97, 0.055)) 11px 12px),
+    repeating-radial-gradient(circle at 86% 92%, transparent 0 13px, var(--pass-line, rgba(14, 90, 97, 0.055)) 13px 14px),
+    var(--bg-elev);
+  box-shadow: var(--card);
+}
+
+.pass-page:last-child {
+  border-radius: var(--radius-s) var(--radius-s) var(--radius-lg) var(--radius-lg);
+}
+
+.pass-page ol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pass-number {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-stamp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 124px;
+  padding: 16px 16px 14px;
+  color: var(--ink);
+  text-align: center;
+  transform: translateY(var(--shift)) rotate(var(--turn));
+  animation: pass-stamp 0.42s calc(0.12s + var(--i) * 0.07s) var(--spring) both;
+}
+
+.pass-stamp > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pass-stamp > svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6px;
+  vector-effect: non-scaling-stroke;
+}
+
+.pass-stamp > svg .inner {
+  stroke-width: 1px;
+  transform: scale(0.945, 0.92);
+  transform-origin: center;
+}
+
+.pass-stamp small {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.pass-stamp b {
+  max-width: 100%;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 750;
+  line-height: 1.1;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.pass-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-date svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pass-topic {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 560;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.pass-free button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  min-height: 124px;
+  padding: 14px 10px;
+  border: 2px dashed var(--bg-fill-strong);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.pass-free button b {
+  color: var(--text);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.pass-free button:active {
+  background: var(--bg-fill);
+}
+
+.pass-free svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 2px;
+}
+
+@keyframes pass-stamp {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--shift)) rotate(var(--turn)) scale(1.5);
+  }
+}
+
+@media (min-width: 720px) {
+  .pass-page ol {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .pass-screen {
+    --violet-ink: #b7a7f5;
+    --pass-line: rgba(170, 220, 220, 0.05);
+  }
+}

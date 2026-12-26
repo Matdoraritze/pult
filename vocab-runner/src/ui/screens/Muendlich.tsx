@@ -15,6 +15,7 @@ import { IconCheck, IconInfo, IconMic, IconTrash, IconX } from '../icons';
 import { Confirm, Screen, Segmented, Sheet, plural, toast } from '../kit';
 import { Compare, SelfButtons } from '../parts/Selbst';
 import { fixRoute, useContent } from '../parts/Start';
+import { ShowPassage } from '../parts/Textstelle';
 import { ContentRow } from '../parts/Wahl';
 import { SubjectTile } from '../symbole';
 import { back, go, wayBack } from '../router';
@@ -267,6 +268,7 @@ function Frage({ t }: { t: Talk }) {
             <>
               <Compare text={turn.text} model={turn.q.model} points={turn.q.points} terms={turn.q.terms} />
               {turn.q.where && <p class="section-note">Steht in deinem Material: {turn.q.where}</p>}
+              <ShowPassage of={{ entryId: turn.q.id, topic: turn.q.topic }} />
               <h2 class="section-title">Wie sicher warst du?</h2>
               <SelfButtons value={turn.self} onPick={judge} />
             </>

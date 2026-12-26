@@ -4,7 +4,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { highlight } from '../../lernen/begriffe';
 import type { Asked, Explanation } from '../../lernen/erklaeren';
 import { explainerFor, placeKey, type Explainer, type Place } from '../../lernen/wissen';
+import type { Origin } from '../../lernen/textstelle';
 import { IconBulb, IconInfo, IconPin } from '../icons';
+import { ShowPassage } from './Textstelle';
 
 /** Text mit hervorgehobenen Schlüsselbegriffen */
 export const Marked = ({ text, terms }: { text: string; terms: readonly string[] }) => (
@@ -27,7 +29,7 @@ export function useExplainer(places: readonly Place[]): Explainer | null {
   return fn?.run ?? null;
 }
 
-export function ExplainText({ e, chosen = true }: { e: Explanation; chosen?: boolean }) {
+export function ExplainText({ e, chosen = true, of }: { e: Explanation; chosen?: boolean; of?: Origin }) {
   const [simple, setSimple] = useState(false);
   return (
     <div class="explain">
@@ -72,11 +74,12 @@ export function ExplainText({ e, chosen = true }: { e: Explanation; chosen?: boo
           <span>Steht in deinem Material: {e.where}</span>
         </p>
       )}
+      {of && <ShowPassage of={of} />}
     </div>
   );
 }
 
 export function Explain({ asked, place, run, chosen }: { asked: Asked; place: Place; run: Explainer | null; chosen?: boolean }) {
   const e = run?.(asked, place);
-  return e ? <ExplainText e={e} chosen={chosen} /> : null;
+  return e ? <ExplainText e={e} chosen={chosen} of={{ entryId: asked.entryId, topic: place.topic, source: asked.source, explain: asked.explain }} /> : null;
 }

@@ -7,7 +7,7 @@ import { LIVES, streakMoment, type ComboBonus, type EffectKind, type StreakMomen
 import type { Engine, HudState, LoadStep, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
 import type { QuestionMeta } from '../../lernen/quelle';
-import { topicName } from '../../lernen/runde';
+import { learnedAs, topicName } from '../../lernen/runde';
 import { goalsBetween, levelOf, type GoalDef } from '../../lernen/stand';
 import { restHint } from '../../lernen/pause';
 import { starsFor } from '../../modi/abenteuer';
@@ -249,7 +249,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     });
     if (exam?.complete) addExam(exam.result);
     // Lernreise: Jede Runde mit mindestens einer Antwort zählt mit ihrer Spielzeit
-    const trip = records.length ? addLearning(r.durationSec, 'runde', p.content.title) : null;
+    const trip = records.length ? addLearning(r.durationSec, 'runde', learnedAs(p.content)) : null;
     const { topics, trails } = getState().profile;
     // auch, was erst mit dem Ende der Runde dazukam
     for (const t of TRAILS) if (trails.includes(t.id) && !cur.trailsBefore.includes(t.id) && !cur.trails.includes(t)) cur.trails.push(t);

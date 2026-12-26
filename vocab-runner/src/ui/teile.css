@@ -284,6 +284,57 @@ mark {
   height: 19px;
 }
 
+.explain-toggle + .explain-gap,
+.explain-gap + .explain-toggle {
+  margin-top: -6px;
+}
+
+/* Textstelle: die Seite des Materials mit dem markierten Satz */
+.passage-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0 0 12px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+.passage-place b {
+  color: var(--text);
+}
+
+.passage {
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  box-shadow: var(--card);
+  font-size: 16.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.passage-sheet .explain-gap {
+  margin: 0 0 12px;
+}
+
+.passage mark {
+  scroll-margin: 30vh 0;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: passage-found 0.9s 0.35s var(--ease) both;
+}
+
+/* Der Marker fährt einmal über den Satz */
+@keyframes passage-found {
+  from {
+    background-color: transparent;
+  }
+  45% {
+    background-color: var(--sun);
+  }
+}
+
 .explain-gap {
   display: flex;
   gap: 9px;

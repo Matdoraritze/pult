@@ -11,6 +11,7 @@ import { IconAgain, IconTrash } from '../icons';
 import { Confirm, Screen, plural, toast } from '../kit';
 import { Explain, useExplainer } from '../parts/Erklaerung';
 import { Marked } from '../parts/Erklaerung';
+import { ShowPassage } from '../parts/Textstelle';
 import { practise } from '../lernseiten';
 import { go, wayBack } from '../router';
 
@@ -154,6 +155,7 @@ function Entry({ m, now, run, onPractise, onDrop }: { m: Mistake; now: number; r
             </div>
           </dl>
           {!m.open && <Explain run={run} place={placeOf(m)} asked={{ caption: m.caption, prompt: m.prompt, correctAnswer: m.answer, chosen: m.chosen, options: [m.answer, ...m.wrong], explain: m.explain, source: m.source, where: m.where, entryId: m.entryId, asked: m.asked }} chosen={!!m.chosen} />}
+          {m.open && <ShowPassage of={{ entryId: m.entryId, topic: m.topic }} />}
           <p class="section-note">Kam aus: {ORIGIN_NAMES[m.from]}</p>
           <div class="draft-actions">
             <button class="btn btn-secondary btn-sm" onClick={onPractise}>

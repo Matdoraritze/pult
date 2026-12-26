@@ -16,7 +16,9 @@ import {
   closeClock,
   endTrip,
   newTrip,
+  mainTopic,
   nextStop,
+  passStamps,
   placeAlong,
   setDraft,
   span,
@@ -275,5 +277,42 @@ describe('Lernreise im Speicher', () => {
     expect(closeClock(25, 'Buch')).toMatchObject({ sec: 1500 });
     expect(travel.get().trip!.units[0]).toMatchObject({ kind: 'uhr', what: 'Buch', sec: 1500 });
     expect(travel.get().clock).toBeNull();
+  });
+
+  it('Reisepass: Stempel mit Ankunftstag und meistgelerntem Thema, nur für erreichte Ziele', async () => {
+    startTrip(asPlace(berlin), asPlace(newYork), 60, 30);
+    addLearning(900, 'runde', 'Weimar');
+    expect(passStamps(travel.get())).toEqual([]);
+    addLearning(600, 'runde', 'Zellen');
+    addLearning(1200, 'runde', 'Zellen');
+    expect(passStamps(travel.get())).toEqual([]);
+    addLearning(3000, 'uhr', 'Alle Themen');
+    // angekommen: der Stempel ist da, bevor die Reise beendet wird, und danach derselbe
+    const [first, ...none] = passStamps(travel.get());
+    expect(none).toEqual([]);
+    expect(first).toMatchObject({ name: 'New York', city: 'us-new-york', country: 'US', topic: 'Zellen', at: travel.get().trip!.stops.at(-1)!.at });
+    endTrip();
+    expect(passStamps(travel.get())).toEqual([first]);
+    // abgebrochene Reisen bekommen keinen
+    startTrip(asPlace(newYork), asPlace(berlin), 60, 30);
+    addLearning(900, 'runde', 'Weimar');
+    endTrip();
+    expect(travel.get().past).toHaveLength(2);
+    expect(passStamps(travel.get())).toEqual([first]);
+    await reload();
+    expect(passStamps(travel.get())).toEqual([first]);
+  });
+
+  it('Reisepass: Reisen aus früheren Fassungen behalten ihren Stempel, nur ohne Thema', () => {
+    const old = { id: 'r1', from: 'Berlin', to: 'Kairo', km: 2890, total: 14400, done: 14400, days: 6, startedAt: 1, endedAt: 99 };
+    travel.set({ ...travel.get(), trip: null, past: [old] });
+    expect(passStamps(travel.get())).toEqual([{ id: 'r1', name: 'Kairo', city: undefined, country: undefined, topic: undefined, at: 99, sec: 14400, km: 2890 }]);
+  });
+
+  it('nennt „Alle Themen“ nur, wenn nichts Genaueres bekannt ist', () => {
+    const u = (what: string, sec: number) => ({ at: 1, sec, kind: 'runde' as const, what });
+    expect(mainTopic([u('Alle Themen', 900), u('Biologie', 60)])).toBe('Biologie');
+    expect(mainTopic([u('Alle Themen', 900), u('', 60)])).toBe('Alle Themen');
+    expect(mainTopic([u('', 60)])).toBeUndefined();
   });
 });

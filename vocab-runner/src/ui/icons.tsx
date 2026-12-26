@@ -169,6 +169,7 @@ export const IconChest = (p: P) =>
 export const IconKey = (p: P) =>
   base([<circle cx="8" cy="12" r="4.2" fill="none" stroke-width="2.4" />, <path d="M12.2 12H21M18 12v3.2M14.9 12v2.4" stroke-width="2.4" />], p);
 export const IconGlobe = (p: P) => base([<circle cx="12" cy="12" r="8.5" />, <path d="M3.5 12h17" />, <path d="M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5Z" />], p);
+export const IconPassport = (p: P) => base([<path d="M7 3.5h9A1.5 1.5 0 0 1 17.5 5v14a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" />, <circle cx="11.5" cy="10.3" r="3.3" />, <path d="M8.2 10.3h6.6M9 17h5" />], p);
 export const IconCube = (p: P) => base([<path d="M12 3.2 19.5 7.4v9.2L12 20.8l-7.5-4.2V7.4L12 3.2Z" />, <path d="M4.8 7.6 12 11.6l7.2-4M12 11.6v8.8" />], p);
 export const IconClock = (p: P) => base([<circle cx="12" cy="12.5" r="8" />, <path d="M12 8v4.5l3 1.8" />], p);
 export const IconShare = (p: P) => base([<path d="M12 14.5V4" />, <path d="m8 7.5 4-4 4 4" />, <path d="M7 11H5.5c-.6 0-1 .4-1 1v7.5c0 .6.4 1 1 1h13c.6 0 1-.4 1-1V12c0-.6-.4-1-1-1H17" />], p);

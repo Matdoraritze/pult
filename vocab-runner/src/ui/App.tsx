@@ -53,7 +53,9 @@ const Pruefung = later<{ step?: 'run' | 'result'; id?: string }>('Prüfung', { n
 const Muendlich = later<{ step?: 'run' | 'result'; id?: string }>('Mündlich', { name: 'exams' }, () => import('./screens/Muendlich'), 'tone-muendlich');
 const Quiz = later<{ from?: 'mistakes'; engine: Engine | null }>('Quiz', { name: 'exams' }, () => import('./screens/Quiz'), 'tone-quiz');
 const Fehler = later<object>('Fehlerliste', { name: 'exams' }, () => import('./screens/Fehler'), 'tone-fehler');
-const LATER = [Pruefung, Muendlich, Quiz, Fehler];
+const Reisepass = later<object>('Reisepass', { name: 'collection' }, () => import('./screens/Reisepass'));
+const Stadt = later<{ engineState: EngineState }>('Wissensstadt', { name: 'collection' }, () => import('./screens/Wissensstadt'));
+const LATER = [Pruefung, Muendlich, Quiz, Fehler, Reisepass, Stadt];
 
 /** Seiten ganz ohne 3D-Welt: Wer hier einsteigt, soll sofort tippen können und nicht auf eine Bühne warten, die niemand sieht */
 const CALM: ReadonlySet<string> = new Set(['exams', 'exam', 'oral', 'quiz', 'mistakes', 'cards', 'deck', 'study', 'maps', 'map']);
@@ -234,6 +236,7 @@ export function App() {
       {ready && route.name === 'modes' && <Modes engineState={engineState} />}
       {ready && route.name === 'ghosts' && <Ghosts engineState={engineState} />}
       {ready && route.name === 'travel' && <TravelRoute engineState={engineState} />}
+      {ready && route.name === 'passport' && <Reisepass.Page />}
       {ready && route.name === 'adventure' && <Adventure engineState={engineState} />}
       {ready && route.name === 'duel' && <DuelScreen code={route.code} engineState={engineState} />}
       {ready && route.name === 'treasures' && <Treasures />}

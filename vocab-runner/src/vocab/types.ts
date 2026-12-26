@@ -140,6 +140,9 @@ export interface AnswerRecord {
   options?: string[];
 }
 
+/** So viele Runden merkt sich der Spielstand */
+export const MAX_RUNS = 30;
+
 /** Kurznotiz zu einer gespielten Runde (für die Entwicklung) */
 export interface RunNote {
   at: number;

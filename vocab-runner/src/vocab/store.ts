@@ -19,7 +19,7 @@ import { openKv, type KV } from './kv';
 import { sampleList } from './sample';
 import { applyAnswer } from './srs';
 import { tidy, uid } from './text';
-import { DEFAULT_CHOICE, DEFAULT_SETTINGS, defaultProfile } from './types';
+import { DEFAULT_CHOICE, DEFAULT_SETTINGS, MAX_RUNS, defaultProfile } from './types';
 import type { AnswerRecord, Choice, ExamResult, HighscoreEntry, LangCode, ModeResult, Profile, RunNote, RunSummary, Settings, VocabEntry, VocabList, WordStats } from './types';
 
 export interface State {
@@ -42,7 +42,6 @@ const MAX_TEXT = 160;
 const MAX_MISTAKES = 150;
 const MAX_HIGHSCORES = 10;
 const MAX_EXAMS = 30;
-const MAX_RUNS = 30;
 /** Mehr Aufgaben behält der Lernstand nicht (die am längsten nicht gesehenen fallen heraus). */
 const MAX_TASKS = 3000;
 

@@ -341,7 +341,7 @@ function Details({ it, m, r, run, place, onAccept, onSelf }: Parameters<typeof R
                 </button>
               </div>
             )}
-            {!(many && ok) && <Explain run={run} place={place} chosen={!ok} asked={{ ...x, correctAnswer: x.answer, chosen: ok ? x.answer : said[i] }} />}
+            {!(many && ok) && <Explain run={run} place={place} chosen={!ok} asked={{ ...x, entryId: x.id, correctAnswer: x.answer, chosen: ok ? x.answer : said[i] }} />}
           </div>
         );
       })}
@@ -354,6 +354,6 @@ const PartNote = ({ part, said, run, place }: { part: Item['parts'][number]; sai
     <p class="part-label">
       {part.prompt}: <b>{part.answer}</b>
     </p>
-    <Explain run={run} place={place} chosen={!!said && said !== LEFT_OUT} asked={{ ...part, correctAnswer: part.answer, chosen: said }} />
+    <Explain run={run} place={place} chosen={!!said && said !== LEFT_OUT} asked={{ ...part, entryId: part.id, correctAnswer: part.answer, chosen: said }} />
   </div>
 );

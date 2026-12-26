@@ -23,6 +23,7 @@ import { Confirm, Screen, Segmented, num, plural } from '../kit';
 import { noQuestions } from '../parts/Nachladen';
 import { Avatar } from '../parts/Avatar';
 import { GoalMark } from '../parts/Lernziel';
+import { WeekCard } from '../parts/Rueckblick';
 import { LevelRing } from '../parts/Level';
 import { isRunnerTest } from '../../vocab/types';
 import { go } from '../router';
@@ -398,6 +399,7 @@ export function Stats() {
 
       <h2 class="section-title">Entwicklung</h2>
       <Development />
+      <WeekCard />
 
       <h2 class="section-title">Das lohnt sich zu üben</h2>
       <WeakTopics />

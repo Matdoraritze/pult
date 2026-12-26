@@ -34,6 +34,8 @@ const DEPTH: Record<Route['name'], number> = {
   treasures: 2,
   trophies: 2,
   travel: 2,
+  town: 2,
+  passport: 3,
   adventure: 2,
   duel: 2,
   ghosts: 3,
