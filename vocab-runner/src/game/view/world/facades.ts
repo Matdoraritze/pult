@@ -90,8 +90,10 @@ const plainWindow = part((k: Kit, h: Hole, s: WindowStyle) => {
     const t = 0.13;
     g.quad([x - t, y - t, 0.03], [x, y - t, 0.03], [x, Y + t, 0.03], [x - t, Y + t, 0.03]);
     g.quad([X, y - t, 0.03], [X + t, y - t, 0.03], [X + t, Y + t, 0.03], [X, Y + t, 0.03]);
-    if (s.lintel && s.lintel !== 'keine') g.box(x - t, Y, 0, X + t, Y + 0.28, 0.1, 'kblr');
-    if (s.sill !== false) g.box(x - t, y - 0.12, 0, X + t, y, 0.09, 'kblr');
+    // weit oben sieht man von der Straße aus auf die Unterseite
+    const hide = y > 11 ? 'klr' : 'kblr';
+    if (s.lintel && s.lintel !== 'keine') g.box(x - t, Y, 0, X + t, Y + 0.28, 0.1, hide);
+    if (s.sill !== false) g.box(x - t, y - 0.12, 0, X + t, y, 0.09, hide);
   }
   if (s.shutter === undefined) return;
   g.use('holz', { tint: s.shutter });
@@ -467,6 +469,8 @@ export interface AltbauOptions {
   depth?: number;
   /** Wandbild auf freien Seitenwänden */
   mural?: SignName;
+  /** Ab diesem Obergeschoss genügen schlichte Fenster (hohe Häuser: So weit oben kommt keine Kamera hin) */
+  fine?: number;
 }
 
 /** Gründerzeithaus: Ladenzone, Stuckfassade mit Gesimsen, Erker, Balkone, Mansarddach mit Gauben. */
@@ -573,8 +577,12 @@ export const altbau = part((k: Kit, W: number, o: AltbauOptions): number => {
       ]);
     }
   g.use(layer, { tint: o.tint });
-  wall(k, 0, W, HG + 0.1, H, upper);
-  for (const [h, s] of styles) windowUnit(k, h, s);
+  // schlichte Fenster liegen auf der Wand: Für sie bleibt sie zu, sonst blitzte neben der Scheibe ein Spalt
+  wall(k, 0, W, HG + 0.1, H, o.fine === undefined ? upper : styles.filter(([, , f]) => f < o.fine!).map(([h]) => h));
+  for (const [h, s, f] of styles) {
+    if (o.fine !== undefined && f >= o.fine) k.simple(() => windowUnit(k, h, s));
+    else windowUnit(k, h, s);
+  }
   for (const [f, i] of o.balconies ?? []) balcony(k, ax(i) - 1.0, ax(i) + 1.0, HG + f * HF + 0.12, trim);
   if (o.oriel !== undefined) oriel(k, ax(o.oriel), HG + 0.12, o.floors - 1, HF, o, trim);
   // Eckquader
@@ -646,6 +654,7 @@ export const altbau = part((k: Kit, W: number, o: AltbauOptions): number => {
     window: { wall: layer, wallTint: o.tint, frame: 0xf7f3ea, sash: o.sash ?? 'kreuz', trim, lintel: 'gesims', curtain: 0xf0e8da },
     flue: true,
     mural: o.mural,
+    ...(o.fine === undefined ? {} : { fineTo: HG + o.fine * HF }),
   });
   return H + 3;
 });
@@ -809,6 +818,8 @@ interface SideStyle {
   /** Kaminzug aus Klinker */
   flue?: boolean;
   mural?: SignName;
+  /** Ab dieser Höhe (m) genügen schlichte Fenster */
+  fineTo?: number;
 }
 
 /** Fensterachsen der Seitenwand, gemessen von der Straße aus (m) */
@@ -833,8 +844,11 @@ const sides = part((k: Kit, W: number, o: SideStyle) => {
       for (const d of SIDE_AXES) if (d + 1.4 < D && (free || d < 6)) holes.push({ x: at(d, 1), y: HG + f * HF + 0.9, w: 1, h: 1.6 });
     const detail = free && !k.plain;
     g.use(layer, { tint });
-    wall(k, 0, D, 0, H, detail ? holes : []);
-    for (const h of holes) (detail ? windowUnit : plainWindow)(k, h, o.window);
+    const cut = (h: Hole) => o.fineTo === undefined || h.y <= o.fineTo;
+    wall(k, 0, D, 0, H, detail ? holes.filter(cut) : []);
+    for (const h of holes)
+      if (detail && !cut(h)) k.simple(() => windowUnit(k, h, o.window));
+      else (detail ? windowUnit : plainWindow)(k, h, o.window);
     if (art) {
       // Wandbild über zwei Geschosse, gerahmt von einer schmalen Leiste
       const h = 2 * HF - 0.75;
@@ -872,6 +886,8 @@ export interface LoftOptions {
   steel?: number;
   tank?: boolean;
   depth?: number;
+  /** Ab diesem Obergeschoss genügen schlichte Fenster (hohe Häuser) */
+  fine?: number;
 }
 
 /** Backstein-Speicher: Pfeiler, große Stahlfenster, Klinkerbögen, Wassertank. */
@@ -894,10 +910,13 @@ export const loft = part((k: Kit, W: number, o: LoftOptions): number => {
     holes.push({ x: b * bw + pw / 2 + 0.05, y: 0, w: bw - pw - 0.1, h: 3.45 });
   }
   g.use('ziegel', brick);
-  wall(k, 0, W, 0, H + 0.6, holes);
+  const cut = (h: Hole) => o.fine === undefined || h.y < HG + o.fine * HF;
+  wall(k, 0, W, 0, H + 0.6, holes.filter(cut));
   for (const h of holes) {
     if (h.y === 0) continue;
-    windowUnit(k, h, { wall: 'ziegel', wallTint: brick.tint, frame: steel, sash: 'gitter', kind: 'buero', depth: 0.24, curtain: 0xe6e0d4, sill: true, trim: undefined });
+    const style: WindowStyle = { wall: 'ziegel', wallTint: brick.tint, frame: steel, sash: 'gitter', kind: 'buero', depth: 0.24, curtain: 0xe6e0d4, sill: true, trim: undefined };
+    if (cut(h)) windowUnit(k, h, style);
+    else k.simple(() => windowUnit(k, h, style));
     // Bogen aus hochkant gestellten Klinkern, Kämpfersteine
     const n = k.far ? 4 : 7;
     const yb = h.y + h.h;
@@ -951,7 +970,7 @@ export const loft = part((k: Kit, W: number, o: LoftOptions): number => {
   g.box(0, H + 0.52, -0.3, W, H + 1.15, out + 0.14, '', 0.7);
   g.use('quader', { tint: 0xe6dac6 }).box(-0.04, H + 1.15, -0.36, W + 0.04, H + 1.27, out + 0.22, '', 0.8);
   g.use('kies', { tint: 0xaaa296 }).quad([0, H + 0.62, -0.3], [W, H + 0.62, -0.3], [W, H + 0.62, -D], [0, H + 0.62, -D]);
-  sides(k, W, { H: H + 0.62, D, HG, HF, floors: o.floors, trim: 0xe6dac6, window: { wall: 'ziegel', wallTint: brick.tint, frame: steel, sash: 'gitter', kind: 'buero', curtain: 0xe6e0d4, trim: 0xe6dac6, lintel: 'flach' } });
+  sides(k, W, { H: H + 0.62, D, HG, HF, floors: o.floors, trim: 0xe6dac6, window: { wall: 'ziegel', wallTint: brick.tint, frame: steel, sash: 'gitter', kind: 'buero', curtain: 0xe6e0d4, trim: 0xe6dac6, lintel: 'flach' }, ...(o.fine === undefined ? {} : { fineTo: HG + o.fine * HF }) });
   if (o.tank) waterTank(k, W * k.r(0.3, 0.7), H + 0.6, -4.2);
   else {
     // Sheddach mit Oberlicht

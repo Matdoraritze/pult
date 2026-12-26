@@ -58,7 +58,8 @@ export function ListDetail(props: { id: string }) {
   };
   const refresh = () => {
     const questions = wordPractice(list, pale);
-    if (!questions.length) return;
+    // selten: gleiches Wort mehrfach eingetragen, dann bleiben keine zwei falschen Antworten übrig
+    if (!questions.length) return toast('Für diese Wörter fehlen hier passende falsche Antworten. Ergänze ein paar Vokabeln.');
     choose();
     setPractice(contentOf(getState().profile.choice), questions, 'Verblasste Wörter');
     go({ name: 'play', what: { kind: 'practice' } });

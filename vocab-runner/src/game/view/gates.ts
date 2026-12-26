@@ -28,6 +28,7 @@ import { buildGate, buildPanels } from './models/gate';
 import { buildTempleGate, buildTemplePanels } from './models/tempel';
 import { BEND_GLSL, BIAS_GLSL, LIGHT_GLSL, register, shared, solidMaterial } from './shading';
 import { CAST_MOVING } from './shadows';
+import { boardTiles, type BoardPlace, type BoardPrint, type Tile } from './wortmuenzen';
 import { Kit } from './world/kit';
 
 export const BOARD_W = 2.42;
@@ -329,6 +330,8 @@ class Board {
   lang?: string;
   /** Zeitpunkt, zu dem der Text erschienen ist. */
   turnedAt = -1;
+  /** So steht der Text gerade auf der Tafel (für die Wort-Tore). */
+  private print: BoardPrint | null = null;
 
   constructor(private font: string, geo: PlaneGeometry, anisotropy: number, bias: Uniform, fade: Uniform, private idle: CanvasTexture) {
     const [g, canvas] = boardCanvas();
@@ -343,6 +346,8 @@ class Board {
 
   showIdle() {
     this.u.uMap.value = this.idle;
+    this.mesh.visible = true;
+    this.print = null;
     this.u.uDim.value = 1;
     this.u.uSel.value = 0;
     (this.u.uFlash.value as Vector3).set(0, 0, 0);
@@ -399,10 +404,30 @@ class Board {
       }
       g.stroke();
     }
+    this.print = { lines: fit.lines, size: fit.size, sx: fit.sx, cx, y0, lh, mark: mark ? { w: PAD_X + markW, x: PAD_X + 50, r: 56 } : null };
     // Großbuchstaben sind gut 70 % der Schriftgröße hoch
     this.cap = ((fit.size * 0.72) / CH) * BOARD_H;
     this.tex.needsUpdate = true;
   }
+
+  /** Die Tafel in Kacheln, je Buchstabe eine. Danach ist sie selbst verschwunden. */
+  shatter(): Tile[] {
+    if (!this.print) return [];
+    const { print, ctx } = this;
+    ctx.font = `800 ${print.size}px ${this.font}`;
+    const tiles = boardTiles((t) => ctx.measureText(t).width, print, CW, CH);
+    if (tiles.length) this.mesh.visible = false;
+    return tiles;
+  }
+}
+
+/** Zerlegte Tafel: ihr Bild, die Kacheln darauf und wo sie hing */
+export interface Shards {
+  map: Texture;
+  tiles: Tile[];
+  w: number;
+  h: number;
+  place: BoardPlace;
 }
 
 interface Instance {
@@ -439,6 +464,8 @@ interface Instance {
 export class Gates {
   readonly group = new Group();
   private pool: Instance[] = [];
+  /** Rückspulen: Dieses durchlaufene Tor steht noch einmal da (0–1), und die richtige Tafel leuchtet. */
+  replay: { gate: GateSlot | null; k: number } = { gate: null, k: 0 };
   private time = 0;
   private real = 0;
   private frameGeo: BufferGeometry;
@@ -591,6 +618,16 @@ export class Gates {
     });
   }
 
+  /** Wort-Tor: Die gewählte Tafel zerfällt in ihre Buchstaben (nach resolve aufrufen). */
+  shatter(g: GateSlot): Shards | null {
+    const inst = this.find(g);
+    const b = inst?.boards[g.chosen];
+    const tiles = b?.shatter();
+    if (!inst || !b || !tiles?.length) return null;
+    const { k } = inst;
+    return { map: b.tex, tiles, w: CW, h: CH, place: { x: LANE_X[g.chosen] * k, y: BOARD_BOTTOM + (BOARD_H / 2) * k, z: -g.s + 0.012 * k, unit: (BOARD_W / CW) * k, bias: inst.bias.value } };
+  }
+
   /** Großbuchstabenhöhe der kleinsten Schrift auf den Tafeln eines Tores (Meter, ohne Vergrößerung). */
   private cap(inst: Instance) {
     return Math.min(...inst.boards.map((b) => b.cap));
@@ -639,7 +676,8 @@ export class Gates {
       // sollen sie nicht groß im Bild hängen, dann gehört der Blick der Lernkarte und der Figur)
       const near = smoothstep(3.2, 8.2, depth);
       const passed = inst.resolvedReal >= 0 ? 1 - smoothstep(inst.quick ? 0.06 : 0.3, inst.quick ? 0.3 : 0.75, this.real - inst.resolvedReal) : 1;
-      const fade = Math.min(near, passed);
+      const again = this.replay.gate === g ? this.replay.k : 0;
+      const fade = Math.min(near, Math.max(passed, again));
       // Leuchttafeln haben keinen Dunst: ganz hinten sanft einblenden statt aufploppen
       const far = 1 - smoothstep(VIEW_AHEAD - 45, VIEW_AHEAD - 5, depth);
       inst.group.visible = fade > 0.005;
@@ -674,6 +712,7 @@ export class Gates {
         inst.boards[i].u.uSel.value = s * 0.9;
         ck.setComponent(i, open ? 0.35 + 0.65 * s : 0);
         if (since >= 0) (inst.boards[i].u.uFlash.value as Vector3).multiplyScalar(Math.exp(-3 * realDt));
+        if (again > 0 && i === g.question?.correctIndex) (inst.boards[i].u.uFlash.value as Vector3).set(0.35, 1.5, 0.65).multiplyScalar(again * (0.8 + 0.45 * Math.sin(since * 9)));
       }
       inst.chevrons.visible = open;
     }

@@ -90,10 +90,15 @@ export function LoadScreen({ done, text, onBack }: { done?: readonly LoadStep[];
 export function useHold(active: boolean, after = 350, least = 700): boolean {
   const [shown, setShown] = useState(false);
   const since = useRef(0);
+  // Aufgeräumt wird erst nach dem Zeichnen. Wird die Uhr genau dazwischen fällig, gilt sie nicht mehr: Sonst verschwände die
+  // eben fertige Seite noch einmal hinter dem Ladebild.
+  const latest = useRef(active);
+  latest.current = active;
   useEffect(() => {
     if (active === shown) return;
     const wait = active ? after : Math.max(0, since.current + least - performance.now());
     const t = setTimeout(() => {
+      if (latest.current !== active) return;
       if (active) since.current = performance.now();
       setShown(active);
     }, wait);

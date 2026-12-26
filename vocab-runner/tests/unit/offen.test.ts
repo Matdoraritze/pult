@@ -4,9 +4,9 @@
 import { Matrix4 } from 'three';
 import { expect, it } from 'vitest';
 import { CameraRig } from '../../src/game/view/camera';
-import { baseOf, keyOf } from '../../src/game/view/world/names';
+import { baseOf, keyOf, townKey } from '../../src/game/view/world/names';
 import { buildKit } from '../../src/game/view/world/parts';
-import { VARIANTS, ZoneSequence, kindsOf } from '../../src/game/view/world/sequence';
+import { VARIANTS, ZoneSequence, kindsOf, type ChunkInfo } from '../../src/game/view/world/sequence';
 
 /** Länge eines Abschnitts, Wechsel auf die genaue Fassung in der niedrigen Stufe, Sichtweite (m) */
 const L = 24;
@@ -104,10 +104,19 @@ it.each(['stadt', 'tempel'] as const)('%s: kein Bauteil steht offen, überall is
   rig.attract = rig.attractTarget = 0;
   const route = new ZoneSequence(1, world);
   route.calm = false; // sonst kommen keine Tunnel vor
-  const chunks: ReturnType<ZoneSequence['next']>[] = [];
-  const more = () => chunks.push(route.next(chunks.length * L));
+  const chunks: ChunkInfo[] = [];
+  // jeder dritte Abschnitt am Startplatz gehört der Wissensstadt (siehe World.settle)
+  const plans = ['070.171.272.373', '470.571.030.140', '010.120.-.360', '-.420.-.-'];
+  let home = 0;
+  const more = () => {
+    const c = route.next(chunks.length * L);
+    const mine = (c.kind === 'city' || c.kind === 'hof') && home++ % 3 === 2;
+    const v = Math.floor(home / 3) % plans.length;
+    chunks.push(mine ? { ...c, kind: world === 'stadt' ? 'viertel' : 'tempelviertel', variant: v, mirror: false, block: { plan: plans[v], plates: [] } } : c);
+  };
+  const body = (c: ChunkInfo, far: boolean) => (c.block ? townKey(c.kind, c.block.plan, far) : keyOf(c.kind, c.variant, far));
   while (chunks.length < 9) more();
-  const all = kindsOf(world).reduce((n, k) => n + VARIANTS[k], 0);
+  const all = kindsOf(world).reduce((n, k) => n + VARIANTS[k], 0) + plans.length;
   const seen = new Set<string>();
   let sum = 0;
   let views = 0;
@@ -131,7 +140,7 @@ it.each(['stadt', 'tempel'] as const)('%s: kein Bauteil steht offen, überall is
         if (c.s0 + L < eye || c.s0 > eye + VIEW) continue;
         const far = Math.max(c.s0 - eye, eye - c.s0 - L) > NEAR;
         const base = baseOf(c.kind);
-        for (const net of nets(keyOf(c.kind, c.variant, far))) draw(m, net, c.s0, c.mirror);
+        for (const net of nets(body(c, far))) draw(m, net, c.s0, c.mirror);
         if (base) for (const net of nets(keyOf(base, 0, far))) draw(m, net, c.s0, false);
       }
       const spots = new Map<number, number>();

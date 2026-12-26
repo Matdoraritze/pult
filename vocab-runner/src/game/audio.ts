@@ -638,6 +638,11 @@ export class Sfx {
     d.note('marimba', 'C4', { gain: 0.55, at: d.now + 0.16, room: 0.15 });
   }
 
+  /** Rückspulen nach einem Fehler: Das Band läuft zurück */
+  rewind() {
+    this.d?.play('spool', { gain: 0.8, room: 0.12 });
+  }
+
   /** Combo: kurzer Lauf nach oben, je Stufe reicher */
   combo(level: 1 | 2 | 3 | 4) {
     const d = this.d;

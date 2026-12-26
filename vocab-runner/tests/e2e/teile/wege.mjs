@@ -24,7 +24,8 @@ export default async function ({ browser, BASE }) {
   const open = async (options) => {
     const context = await browser.newContext(options);
     const page = await context.newPage();
-    page.setDefaultTimeout(8000);
+    // ohne Grafikkarte und mit mehreren Browsern zugleich dauert ein Klick während eines Seitenwechsels bis zu 12 s
+    page.setDefaultTimeout(30000);
     watch(page, problems);
     focus(page);
     return { context, page };

@@ -4,6 +4,7 @@ import { PHONE, assert, check, cutText, focus, shotSettled, sleep, until, watch 
 const ROUTES = [
   '', '#/lernen', '#/pruefen', '#/statistik', '#/sammlung', '#/karten', '#/mindmaps', '#/mindmaps/neu', '#/erfolge', '#/figuren', '#/schaetze',
   '#/pruefung', '#/muendlich', '#/quiz', '#/fehler', '#/modus', '#/reise', '#/abenteuer', '#/ghost', '#/listen', '#/listen/sample-en-de', '#/hochladen/chemie', '#/einstellungen',
+  '#/stadt', '#/reisepass',
 ];
 
 export default async function ({ browser, BASE }) {
@@ -234,6 +235,36 @@ export default async function ({ browser, BASE }) {
     await Promise.all(['light', 'dark'].flatMap((c) => [sweep(c, ROUTES.slice(0, half)), sweep(c, ROUTES.slice(half))]));
     assert(!bad.length, `${bad.length}: ${[...new Set(bad)].slice(0, 12).join(' ;; ')}`);
     return `${ROUTES.length} Seiten × ${SIZES.length} Größen × hell/dunkel`;
+  });
+
+  await check('Nachgeladene Seiten: Steht eine da, verschwindet sie nicht noch einmal hinter dem Ladebild', async () => {
+    for (const [hash, part] of [['#/reisepass', '.pass-cover'], ['#/pruefung', '.start-bar']]) {
+      const { context, page } = await open();
+      await page.addInitScript((part) => {
+        // Der ungünstigste Augenblick: Die Uhr des Ladebilds (300 ms) wird fällig, wenn die Seite gerade gezeichnet ist
+        const due = new Map();
+        const [set, clear] = [window.setTimeout.bind(window), window.clearTimeout.bind(window)];
+        let id = 1e9;
+        window.setTimeout = (f, ms, ...a) => (ms === 300 ? (due.set(++id, f), id) : set(f, ms, ...a));
+        window.clearTimeout = (id) => (due.delete(id), clear(id));
+        window.__steps = [];
+        new MutationObserver(() => {
+          const there = !!document.querySelector(`#app ${part}`);
+          if (there === (window.__steps.at(-1) === 'da')) return;
+          window.__steps.push(there ? 'da' : 'weg');
+          if (window.__steps.length > 1) return;
+          window.__due = due.size;
+          for (const [id, f] of [...due]) (due.delete(id), f());
+        }).observe(document, { childList: true, subtree: true });
+      }, part);
+      await page.goto(`${BASE}?grafik=low${hash}`);
+      await page.waitForFunction(() => window.__steps.length, null, { timeout: 60000 });
+      await sleep(1500);
+      const [steps, due] = await page.evaluate(() => [window.__steps.join(', '), window.__due]);
+      assert(due > 0, `${hash}: Uhr des Ladebilds nicht gefunden`);
+      assert(steps === 'da', `${hash}: ${steps}`);
+      await context.close();
+    }
   });
 
   await check('Keine Fehler im Browser', async () => {

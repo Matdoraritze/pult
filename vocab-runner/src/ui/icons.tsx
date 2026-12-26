@@ -32,6 +32,8 @@ export const IconSoundOff = (p: P) => base([speaker, <path d="m15.8 9.6 4.8 4.8M
 export const IconMusic = (p: P) =>
   base([<path d="M9 17.6V6.9c0-.5.3-.9.8-1l8-1.9c.6-.1 1.2.3 1.2 1v10.4" />, <path d="M9 9.7 19 7.4" />, <ellipse cx="6.6" cy="17.7" rx="2.5" ry="2.1" fill="currentColor" />, <ellipse cx="16.6" cy="15.5" rx="2.5" ry="2.1" fill="currentColor" />], p);
 export const IconPause = (p: P) => base([<rect x="6" y="4.5" width="4" height="15" rx="1.4" />, <rect x="14" y="4.5" width="4" height="15" rx="1.4" />], p, true);
+/** Vorspulen; mit der Klasse „left“ zurück */
+export const IconSpool = (p: P) => base(<path d="M3.5 6.6v10.8c0 .8.9 1.3 1.6.8l6.4-4.6v3.8c0 .8.9 1.3 1.6.8l7.6-5.4c.6-.4.6-1.2 0-1.6l-7.6-5.4c-.7-.5-1.6 0-1.6.8v3.8L5.1 5.8c-.7-.5-1.6 0-1.6.8Z" />, p, true);
 export const IconBook = (p: P) =>
   base(
     [
@@ -169,6 +171,7 @@ export const IconChest = (p: P) =>
 export const IconKey = (p: P) =>
   base([<circle cx="8" cy="12" r="4.2" fill="none" stroke-width="2.4" />, <path d="M12.2 12H21M18 12v3.2M14.9 12v2.4" stroke-width="2.4" />], p);
 export const IconGlobe = (p: P) => base([<circle cx="12" cy="12" r="8.5" />, <path d="M3.5 12h17" />, <path d="M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5Z" />], p);
+export const IconTown = (p: P) => base([<path d="M3.5 20.5h17M5 20.5v-9l3.5-3 3.5 3v9M12 20.5v-15h7v15" />, <path d="M15.5 9h.01M15.5 12.5h.01M15.5 16h.01M8.5 14h.01M8.5 17h.01" />], p);
 export const IconPassport = (p: P) => base([<path d="M7 3.5h9A1.5 1.5 0 0 1 17.5 5v14a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" />, <circle cx="11.5" cy="10.3" r="3.3" />, <path d="M8.2 10.3h6.6M9 17h5" />], p);
 export const IconCube = (p: P) => base([<path d="M12 3.2 19.5 7.4v9.2L12 20.8l-7.5-4.2V7.4L12 3.2Z" />, <path d="M4.8 7.6 12 11.6l7.2-4M12 11.6v8.8" />], p);
 export const IconClock = (p: P) => base([<circle cx="12" cy="12.5" r="8" />, <path d="M12 8v4.5l3 1.8" />], p);

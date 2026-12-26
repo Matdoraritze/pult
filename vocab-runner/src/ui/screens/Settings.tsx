@@ -381,6 +381,13 @@ function MotionSettings({ settings }: { settings: Values }) {
           </span>
           <Switch id="set-dodge" label="Zeitlupe beim Ausweichen" checked={settings.dodge && !calm} disabled={calm} onChange={(v) => updateSettings({ dodge: v })} />
         </label>
+        <label class="row" for="set-rewind">
+          <span class="row-main">
+            <span class="row-title">Zurückspulen nach Fehlern</span>
+            <span class="row-sub wrap">Zeigt kurz noch einmal die Tore mit der Lösung</span>
+          </span>
+          <Switch id="set-rewind" label="Zurückspulen nach Fehlern" checked={settings.rewind && !calm} disabled={calm} onChange={(v) => updateSettings({ rewind: v })} />
+        </label>
         <div class="row row-stack">
           <span class="row-title">Splitter, Funken und Staub</span>
           <Segmented<Values['effects']>

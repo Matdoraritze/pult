@@ -160,9 +160,12 @@ function sound(g: BufferGeometry, name: string) {
   return { lo, hi, tris: idx.count / 3, front: good / all };
 }
 
+/** Wissensstadt: jede Bauart in voller Höhe, alle Höhen gemischt, ein einzelnes Haus und lauter freie Grundstücke */
+const TOWN = [...[0, 1, 2, 3, 4, 5].map((s) => [0, 1, 2, 3].map((v) => `${s}7${v}`).join('.')), '010.121.232.343', '414.525.036.147', '220.-.-.-', '-.-.-.-'].flatMap((p) => ['viertel', 'tempelviertel'].flatMap((k) => ['f', 'n'].map((lod) => `${k}:${p}:${lod}`)));
+
 describe('Weltabschnitte', () => {
   const near = new Map<string, number>();
-  it.each(allKeys())('%s', (key) => {
+  it.each([...allKeys(), ...TOWN])('%s', (key) => {
     const kit = buildKit(key);
     const far = key.endsWith(':f');
     let tris = 0;
@@ -199,7 +202,7 @@ describe('Einfache und genaue Fassung zeigen dasselbe', () => {
     expect(lonely(f, n, size), 'gibt es nur in der einfachen Fassung').toBeLessThan(0.001);
     expect(colorGap(n, f, size), 'Farben weichen ab').toBeLessThan(gap);
   };
-  it.each(allKeys().filter((k) => k.endsWith(':n')))('Abschnitt %s', (key) => compare(buildKit(key), buildKit(`${key.slice(0, -1)}f`), 1));
+  it.each([...allKeys(), ...TOWN].filter((k) => k.endsWith(':n')))('Abschnitt %s', (key) => compare(buildKit(key), buildKit(`${key.slice(0, -1)}f`), 1));
   // Bei den beiden kleinen fallen schon die weggelassenen Rückseiten der Riemen und Bretter ins Gewicht.
   it.each([
     ['Absperrung', buildBarrier, 0.03],

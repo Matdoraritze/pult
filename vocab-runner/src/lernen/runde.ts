@@ -93,6 +93,19 @@ export function topicName(id: string): { name: string; sub: string; subject: Sub
   return t ? { name: t.name, sub: subjectDef(id.split('.')[0] as SubjectId).name, subject: id.split('.')[0] as SubjectId } : null;
 }
 
+/** Name am Haus eines Themas (Wissensstadt): Bei Fragen ohne Abschnitt sagt „Begriffe“ allein zu wenig, dort steht das Material vorn. */
+export function houseName(id: string): ReturnType<typeof topicName> {
+  const t = topicName(id);
+  return t && parseMaterialTopic(id)?.kind ? { ...t, name: t.sub, sub: t.name } : t;
+}
+
+/** Gehört dieses Thema zu dem, was auf der Startseite ausgewählt ist? */
+export function inChoice(id: string, c: Content): boolean {
+  if (c.list) return id === `liste.${c.list.id}`;
+  if (c.material) return parseMaterialTopic(id)?.id === c.material.id;
+  return c.topics.length ? c.topics.includes(id) : id.startsWith(`${c.subject}.`);
+}
+
 /** Name eines Themas für Auswertungen – auch, wenn es die Liste oder das Material nicht mehr gibt. */
 export const topicLabel = (id: string): string => topicName(id)?.name ?? (id.endsWith('.fachbegriffe') ? 'Fachbegriffe' : 'Früheres Thema');
 

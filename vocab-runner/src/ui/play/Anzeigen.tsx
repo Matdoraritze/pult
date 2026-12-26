@@ -1,7 +1,8 @@
 // Anzeigen im Spiel: Combo, Lebenskraft des Wächters, Titelkarte vor dem Start und Ergebnisruf am Ziel.
 import type { HudState } from '../../game/engine';
+import type { RewindPhase } from '../../game/view/rueckspulen';
 import type { Plan } from '../../modi/plan';
-import { IconFlame, IconFocus, IconGhost } from '../icons';
+import { IconFlame, IconFocus, IconGhost, IconPause, IconSpool } from '../icons';
 import { num } from '../kit';
 import { MODE_COLORS, ModeTile } from '../symbole';
 
@@ -120,3 +121,13 @@ export function BossBar({ name, left, hit }: { name: string; left: number; hit: 
 
 /** „1:05“ */
 export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+/** Rückspulen nach einem Fehler: Bildzeilen wie auf einem Videoband und das Zeichen der Taste, die gerade „gedrückt“ ist */
+export function Tape({ phase }: { phase: RewindPhase }) {
+  return (
+    <div class={`tape ${phase}`} aria-hidden="true">
+      <i class="tape-band" />
+      <span class="tape-key">{phase === 'hold' ? <IconPause /> : <IconSpool class={phase === 'back' ? 'left' : ''} />}</span>
+    </div>
+  );
+}

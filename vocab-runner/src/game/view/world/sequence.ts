@@ -2,6 +2,7 @@
 // Brücke, Park. Tempelstadt: Tempelhof, Dschungelpfad, Schlucht, Wassergärten, Kristallhöhle.
 import type { WorldId } from '../../../modi/welten';
 import { makeRng, pick, range, type Rng } from '../../util';
+import type { TownBlock } from './bauplan';
 
 export type ChunkKind =
   | 'city'
@@ -29,7 +30,10 @@ export type ChunkKind =
   | 'gartenOut'
   | 'hoehleIn'
   | 'hoehle'
-  | 'hoehleOut';
+  | 'hoehleOut'
+  // Wissensstadt: Häuser der gelernten Themen, siehe World.setTown
+  | 'viertel'
+  | 'tempelviertel';
 
 export type ZoneKind = 'city' | 'station' | 'tunnel' | 'bridge' | 'park' | 'hof' | 'pfad' | 'schlucht' | 'garten' | 'hoehle';
 
@@ -60,6 +64,8 @@ export const VARIANTS: Record<ChunkKind, number> = {
   hoehleIn: 1,
   hoehle: 3,
   hoehleOut: 1,
+  viertel: 1,
+  tempelviertel: 1,
 };
 
 /** Eine Zone: ihre Abschnitte (Anfang, Mitte, Ende – oder nur Mitte) und wie viele Mittelstücke sie bekommt */
@@ -106,6 +112,8 @@ export interface ChunkInfo {
   zone: ZoneKind;
   variant: number;
   mirror: boolean;
+  /** Häuser, die hier stehen (nur Wissensstadt) */
+  block?: TownBlock;
 }
 
 /** Erzeugt eine endlose, abwechslungsreiche Folge von Abschnitten. */

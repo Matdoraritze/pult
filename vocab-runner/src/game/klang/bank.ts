@@ -272,6 +272,19 @@ const SOUNDS = {
       }),
     -34,
   ],
+  spool: [
+    () =>
+      mono(0.6, (b) => {
+        // Rückspulen: Rauschen mit steigender Tonhöhe und das Zwitschern eines schnellen Bandes
+        const r = makeRng(151);
+        noise(b, 0, 0.56, 0.7, r, { kind: 'band', f: (u) => 900 + 2300 * u, q: 1.6, env: swell(0.4, 1.8) });
+        for (let i = 0; i < 9; i++) {
+          const u = i / 9;
+          partial(b, 0.03 + u * 0.44, 520 + 760 * u + 160 * r(), 0.16 * Math.sin(Math.PI * (0.12 + 0.8 * u)), 0.07, { to: 700 + 900 * u, glide: 0.03, attack: 0.006 });
+        }
+      }),
+    -31,
+  ],
   shimmer: [
     () => {
       const s = stereo(1.5);

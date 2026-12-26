@@ -108,8 +108,8 @@
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  min-height: 124px;
-  padding: 16px 16px 14px;
+  min-height: 128px;
+  padding: 16px 16px 18px;
   color: var(--ink);
   text-align: center;
   transform: translateY(var(--shift)) rotate(var(--turn));
@@ -169,7 +169,7 @@
 
 .pass-topic {
   display: -webkit-box;
-  max-width: 100%;
+  max-width: 92%;
   overflow: hidden;
   font-size: 12.5px;
   font-weight: 560;
@@ -227,7 +227,14 @@
 
 @media (prefers-color-scheme: dark) {
   .pass-screen {
-    --violet-ink: #b7a7f5;
     --pass-line: rgba(170, 220, 220, 0.05);
+  }
+
+  /* hellere Tinte: Die kleinen Zeilen bleiben auch auf den lichten Stellen des Glases lesbar */
+  .pass-stamp {
+    --accent: #ffa98a;
+    --blue-ink: #7fd0d6;
+    --violet-ink: #c9bdfb;
+    --red-ink: #ffa6aa;
   }
 }

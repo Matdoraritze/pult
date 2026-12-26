@@ -100,10 +100,9 @@ export class ChunkFactory {
     if (p) return p;
     if (!this.asked.has(key)) {
       const i = this.queue.indexOf(key);
-      if (i > 0) {
-        this.queue.splice(i, 1);
-        this.queue.unshift(key);
-      }
+      if (i > 0) this.queue.splice(i, 1);
+      // Häuser der Wissensstadt stehen in keiner Liste, sie werden erst auf Zuruf gebaut
+      if (i) this.queue.unshift(key);
       this.pump();
     }
     return null;
@@ -116,6 +115,19 @@ export class ChunkFactory {
     for (const k of [...missing].reverse()) this.get(k);
     if (!missing.length) return Promise.resolve();
     return new Promise((done, fail) => this.waiters.push({ keys: missing, done, fail }));
+  }
+
+  /** Netze freigeben, die niemand mehr zeigt */
+  forget(gone: (key: string) => boolean) {
+    this.queue = this.queue.filter((k) => !gone(k));
+    for (const [key, set] of this.store) {
+      if (!gone(key)) continue;
+      const i = this.fresh.indexOf(set);
+      if (i >= 0) this.fresh.splice(i, 1);
+      for (const g of Object.values(set)) g.dispose();
+      this.store.delete(key);
+      this.asked.delete(key);
+    }
   }
 
   get done() {

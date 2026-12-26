@@ -6,6 +6,7 @@ import { TRAILS, type TrailDef, type TrailId } from '../../game/spuren';
 import { LIVES, streakMoment, type ComboBonus, type EffectKind, type StreakMoment } from '../../game/config';
 import type { Engine, HudState, LoadStep, RunResult } from '../../game/engine';
 import type { GateSlot } from '../../game/quiz';
+import type { RewindPhase } from '../../game/view/rueckspulen';
 import type { QuestionMeta } from '../../lernen/quelle';
 import { learnedAs, topicName } from '../../lernen/runde';
 import { goalsBetween, levelOf, type GoalDef } from '../../lernen/stand';
@@ -25,7 +26,7 @@ import { addExam, finishRun, getState, grantAchievements, grantTrails, updateSet
 import type { ExamResult, ModeResult, Profile, RunSummary } from '../../vocab/types';
 import { IconArrow, IconBoost, IconCheck, IconChest, IconClock, IconDouble, IconFlame, IconFocus, IconHammer, IconInfo, IconKey, IconMagnet, IconMusic, IconPause, IconShieldFill, IconSound, IconSoundOff } from '../icons';
 import { Sheet, num } from '../kit';
-import { BossBar, Combo, GhostPill, Intro, clock, type Toast } from '../play/Anzeigen';
+import { BossBar, Combo, GhostPill, Intro, Tape, clock, type Toast } from '../play/Anzeigen';
 import { ExamReport, Summary, type RaceExtras, type RunExtras } from '../play/Auswertung';
 import { isLongCard, QuestionCard, Think, type Hearing, type QView } from '../play/Karte';
 import { Badge } from '../parts/Badge';
@@ -84,6 +85,8 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [hint, setHint] = useState<null | 'in' | 'out'>(null);
   const [vignette, setVignette] = useState<{ kind: 'good' | 'bad'; on: boolean }>({ kind: 'good', on: false });
+  /** Nach einem Fehler läuft das Bild zurück (Phase) – die Spielwelt gibt den Takt vor */
+  const [rewind, setRewind] = useState<RewindPhase | null>(null);
   const [floats, setFloats] = useState<{ id: number; text: string }[]>([]);
   const [life, setLife] = useState<{ id: number; text: string } | null>(null);
   const [fresh, setFresh] = useState<Partial<Record<EffectKind, { id: number; first: boolean }>>>({});
@@ -365,6 +368,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
     setFresh({});
     setBanner(null);
     setLost(null);
+    setRewind(null);
     setNews(null);
     setHit(null);
     setPenalty(0);
@@ -449,6 +453,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
         checkAchievements();
       },
       onComeback: (streak) => say(`Serie gerettet: wieder ${streak} in Folge`, 2000),
+      onRewind: setRewind,
       onComboLost: (streak) => {
         const id = nextId();
         setLost({ id, data: streak });
@@ -731,6 +736,7 @@ export function Play(props: { what: PlayWhat; engine: Engine | null; engineState
       {intro && plan?.intro && <Intro plan={plan} out={intro === 'out'} />}
 
       <div class={`vignette ${vignette.kind}${vignette.on ? ' on' : ''}`} />
+      {rewind && !finish && !outcome && <Tape phase={rewind} />}
       {floats.map((f) => (
         <div class={`float-score${rules.goal || rules.seconds ? '' : ' fly'}`} key={f.id}>
           {f.text}

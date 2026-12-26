@@ -17,7 +17,7 @@ const date = (at: number) => new Date(at).toLocaleDateString('de-DE', { day: '2-
 const FRAMES = [
   'M12 4H108Q116 4 116 12V68Q116 76 108 76H12Q4 76 4 68V12Q4 4 12 4Z',
   'M4 76V38Q4 4 60 4T116 38V76Z',
-  'M60 4C92 4 116 20 116 40S92 76 60 76 4 60 4 40 28 4 60 4Z',
+  'M60 4C104 4 116 14 116 40S104 76 60 76 4 66 4 40 16 4 60 4Z',
   'M22 4H98L116 22V58L98 76H22L4 58V22Z',
 ] as const;
 const INKS = ['var(--accent)', 'var(--blue-ink)', 'var(--green-ink)', 'var(--violet-ink)', 'var(--red-ink)'] as const;

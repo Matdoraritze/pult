@@ -102,7 +102,7 @@ export default async function ({ browser, BASE }) {
   });
 
   await check('Menüs: kein Text abgeschnitten, keine Seite zu breit', async () => {
-    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge', '#/modus', '#/abenteuer', '#/duell', '#/schaetze', '#/lernen', '#/lernen/mathe', '#/lernen/geschichte', '#/lernen/chemie', '#/hochladen/geschichte', '#/ghost', '#/reise', '#/sammlung', '#/pruefen', '#/pruefung', '#/muendlich', '#/quiz', '#/fehler'];
+    const pages = ['#/', '#/listen', '#/listen/sample-en-de', '#/scan/sample-en-de', '#/statistik', '#/einstellungen', '#/figuren', '#/erfolge', '#/modus', '#/abenteuer', '#/duell', '#/schaetze', '#/lernen', '#/lernen/mathe', '#/lernen/geschichte', '#/lernen/chemie', '#/hochladen/geschichte', '#/ghost', '#/reise', '#/sammlung', '#/pruefen', '#/pruefung', '#/muendlich', '#/quiz', '#/fehler', '#/stadt', '#/reisepass'];
     for (const [w, h] of [[320, 568], [375, 667], [844, 390]]) {
       for (const route of pages) {
         await page.goto(BASE + route);

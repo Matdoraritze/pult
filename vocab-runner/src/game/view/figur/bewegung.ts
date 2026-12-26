@@ -47,6 +47,8 @@ export interface MotionInput {
   boost: number;
   /** steht nachdenkend vor den Toren */
   wait?: boolean;
+  /** Rückspulen: Die Beine laufen rückwärts */
+  reverse?: boolean;
 }
 
 /** Quer zur Strecke: Mitten der drei Tore, die beim Nachdenken angeschaut werden, und ihr Abstand (m) */
@@ -717,8 +719,10 @@ export class Motion {
     if (this.state === 'run') {
       const hz = (this.hz = (p.relaxed ? 1.5 : 1.42 + p.speed * 0.078 + 0.25 * p.boost) * Math.max(0.2, p.moving));
       const before = this.phase;
-      this.phase += hz * dt;
-      if (Math.floor(this.phase) !== Math.floor(before)) this.step = 2;
+      this.phase += p.reverse ? -hz * dt : hz * dt;
+      // rückwärts setzt kein Schritt auf (kein Staub, kein Ton)
+      if (p.reverse) this.step = 0;
+      else if (Math.floor(this.phase) !== Math.floor(before)) this.step = 2;
       else if (Math.floor(this.phase + 0.5) !== Math.floor(before + 0.5)) this.step = 1;
       if (this.phase > 1000) this.phase -= 1000;
     }

@@ -86,6 +86,8 @@ export interface Settings {
   camera: boolean;
   /** kurze Zeitlupe, wenn ein Ausweichen knapp gelingt */
   dodge: boolean;
+  /** nach einem Fehler läuft das Bild kurz zurück und zeigt die Lösung */
+  rewind: boolean;
   /** Splitter, Funken und Staub: volle oder halbe Menge */
   effects: 'full' | 'less';
   /** Glasflächen der Oberfläche: nach Gerät, immer mit Unschärfe oder dichter und ohne */
@@ -322,6 +324,7 @@ export const DEFAULT_SETTINGS: Settings = {
   motion: 'auto',
   camera: true,
   dodge: true,
+  rewind: true,
   effects: 'full',
   glass: 'auto',
   streak: 'alle',

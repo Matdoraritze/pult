@@ -216,7 +216,7 @@ export async function drawWeek(w: Week, character: string): Promise<HTMLCanvasEl
   const [hw, gap] = [108, 26];
   const left = (WIDTH - 7 * hw - 6 * gap) / 2;
   const most = Math.max(...w.days.map((d) => d.correct));
-  const tallest = 340;
+  const tallest = 316;
   g.textAlign = 'center';
   w.days.forEach((d, i) => {
     const x = left + i * (hw + gap);

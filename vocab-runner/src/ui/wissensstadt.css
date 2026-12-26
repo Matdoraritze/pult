@@ -1,0 +1,130 @@
+/* Wissensstadt: Straße am Abend, dieselben Farben wie die Karte des Wochenrückblicks */
+.town {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  /* drei Reihen ferner Dächer, dahinter Sonne und Abendhimmel */
+  background:
+    linear-gradient(90deg, rgba(14, 90, 97, 0.34) 0 88%, transparent 88%) 0 calc(100% - 62px) / 74px 66px repeat-x,
+    linear-gradient(90deg, transparent 0 14%, rgba(14, 90, 97, 0.3) 14% 82%, transparent 82%) 22px calc(100% - 62px) / 137px 92px repeat-x,
+    linear-gradient(90deg, transparent 0 40%, rgba(14, 90, 97, 0.26) 40% 66%, transparent 66%) 0 calc(100% - 62px) / 211px 118px repeat-x,
+    radial-gradient(circle at 76% 74%, #ffdc94 0 34px, rgba(255, 214, 138, 0.5) 35px, rgba(255, 214, 138, 0) 170px),
+    linear-gradient(#0a3b43, #0e5a61 45%, #3d8f8b 72%, #f3b77f 92%);
+  box-shadow: var(--shadow-lg);
+}
+
+.town-street {
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.town-street::-webkit-scrollbar {
+  display: none;
+}
+
+.town-street ol {
+  display: flex;
+  align-items: flex-end;
+  width: max-content;
+  min-width: 100%;
+  min-height: 300px;
+  margin: 0;
+  padding: 24px 14px 0;
+  list-style: none;
+  background: linear-gradient(transparent calc(100% - 62px), #0a2a2f calc(100% - 62px));
+}
+
+.town-street li {
+  flex: none;
+  width: 98px;
+}
+
+.town-house {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  border-radius: var(--radius-s);
+}
+
+.town-drawing {
+  overflow: visible;
+  transform-origin: bottom;
+  animation: town-rise 0.55s calc(var(--i, 0) * 0.05s) var(--spring) both;
+}
+
+.town-wall {
+  fill: var(--wall);
+}
+
+.town-shade {
+  fill: rgba(0, 0, 0, 0.14);
+}
+
+.town-ledge {
+  fill: rgba(255, 255, 255, 0.34);
+}
+
+.town-drawing .lit {
+  fill: #ffd98a;
+}
+
+.town-drawing .dark {
+  fill: rgba(0, 0, 0, 0.3);
+}
+
+.town-door {
+  fill: #0a2a2f;
+}
+
+.town-name {
+  display: -webkit-box;
+  width: 100%;
+  height: 62px;
+  padding: 9px 4px 0;
+  overflow: hidden;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.town-name i {
+  margin-right: 5px;
+  color: #ffd98a;
+  font-style: normal;
+}
+
+/* gewähltes Haus: heller Sockel, wie der Balken unter einem gewählten Reiter */
+.town-house[aria-pressed='true'] .town-name {
+  box-shadow: inset 0 3px 0 #ffd98a;
+}
+
+.town-house:active .town-drawing {
+  filter: brightness(1.12);
+}
+
+.town-free .town-drawing path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.82);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+  stroke-linecap: round;
+}
+
+.town + .group {
+  margin-top: var(--gap-3);
+}
+
+@keyframes town-rise {
+  from {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+}

@@ -47,7 +47,7 @@ import { chromium } from 'playwright';
 import { DIST, OUT, SUB, pageHelpers, results, serve } from './lib.mjs';
 
 /** Die langen Teile zuerst, dann passen die kurzen am Ende dazwischen. */
-const PARTS = ['belohnung', 'modi', 'lernen', 'erkennung', 'hochladen', 'wege', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel', 'pruefung', 'muendlich', 'fehler', 'spielwelt', 'karten', 'uebergang', 'ausfall'];
+const PARTS = ['belohnung', 'modi', 'lernen', 'erkennung', 'hochladen', 'wege', 'welt', 'vokabeln', 'tunnel', 'steuerung', 'groessen', 'klang', 'bild', 'desktop', 'hoeren', 'winter', 'ghost', 'reise', 'wuerfel', 'pruefung', 'muendlich', 'fehler', 'spielwelt', 'karten', 'uebergang', 'ausfall', 'stadt', 'tore', 'andenken'];
 
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 

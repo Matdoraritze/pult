@@ -178,6 +178,7 @@ function cleanSettings(s: Partial<Settings> | undefined): Settings {
     motion: oneOf(m.motion, ['auto', 'less'], d.motion),
     camera: m.camera !== false,
     dodge: m.dodge !== false,
+    rewind: m.rewind !== false,
     effects: oneOf(m.effects, ['full', 'less'], d.effects),
     glass: oneOf(m.glass, ['auto', 'full', 'light'], d.glass),
     streak: oneOf(m.streak, ['alle', 'grosse', 'aus'], d.streak),
