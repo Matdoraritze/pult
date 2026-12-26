@@ -1,0 +1,7 @@
+User-Agent: *
+Allow: /
+Disallow: /app/edit/
+Disallow: /app/present/
+Disallow: /app/new/
+
+Sitemap: https://xn--deineprsentation-1nb.org/sitemap.xml

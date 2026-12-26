@@ -1,0 +1,1 @@
+var e=null,t=t=>void(e=t),n=()=>e;export{n,t};
