@@ -80,6 +80,8 @@ export default async function ({ browser, BASE, server }) {
 
   await check('Zwei Tabs: Was im einen gelernt wird, überschreibt der andere nicht', async () => {
     const { ctx, page } = await fresh();
+    // Solange der zweite Tab seine 3D-Welt ohne Grafikkarte aufbaut, wartet der erste hier bis zu 26 s auf einen Klick
+    page.setDefaultTimeout(60000);
     await page.goto(`${BASE}#/listen`);
     await page.locator('#app .screen').waitFor({ timeout: 60000 });
     const second = await ctx.newPage();

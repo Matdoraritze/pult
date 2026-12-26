@@ -31,9 +31,10 @@ export default async function ({ browser, BASE }) {
     const s = await page.evaluate(() => {
       const w = document.getElementById('startwelt');
       const r = w.getBoundingClientRect();
-      return { full: r.width >= innerWidth && r.height >= innerHeight, shown: getComputedStyle(w).visibility === 'visible' && !w.hidden, images: performance.getEntriesByType('resource').filter((e) => /\/start\//.test(e.name)).map((e) => `${e.name.split('/').pop()} (${e.initiatorType})`), busy: document.querySelector('.home .steps, .home [role=status]')?.textContent ?? '' };
+      return { full: r.width >= innerWidth && r.height >= innerHeight, shown: getComputedStyle(w).visibility === 'visible' && !w.hidden, images: [...new Set(performance.getEntriesByType('resource').filter((e) => /\/start\//.test(e.name)).map((e) => e.name.split('/').pop()))], busy: document.querySelector('.home .steps, .home [role=status]')?.textContent ?? '' };
     });
     assert(s.full && s.shown, 'Szene fehlt');
+    // verschiedene Bilder: page.route schaltet den Zwischenspeicher ab, dann holt sich die CSS-Fläche dasselbe Bild manchmal noch einmal
     assert(s.images.length <= 2, `${s.images.length} Bilder geladen statt höchstens zwei: ${s.images.join(', ')}`);
     await shotSettled(page, 'startwelt');
     go();
@@ -84,6 +85,8 @@ export default async function ({ browser, BASE }) {
           }
           ghosts = Math.max(ghosts, document.querySelectorAll('.abgang').length);
         }
+        // Unter Last dauert ein einziges Bild hier manchmal länger als der ganze Übergang: kurz nachwarten, dann muss es weg sein
+        for (let i = 0; i < 20 && document.querySelector('.abgang'); i++) await new Promise((ok) => setTimeout(ok, 100));
         const left = document.querySelectorAll('.abgang').length;
         if (empty) out.push(`${h}: ${empty} leere Bilder`);
         if (ghosts > 1) out.push(`${h}: ${ghosts} Abbilder zugleich`);
