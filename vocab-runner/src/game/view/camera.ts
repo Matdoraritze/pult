@@ -14,6 +14,8 @@ export interface StageSlot {
 
 /** Platz, den die Figur im Menü braucht (Meter, mit etwas Luft), und die Höhe ihrer Mitte. */
 const FIGURE = { h: 2.05, w: 1.5, mid: 0.93 };
+/** Halbe Breite der laufenden Figur (m) */
+const FIGURE_HALF = 0.42;
 /** Höchstens so groß (Anteil der Bildhöhe) steht sie im Menü. */
 const MAX_SHARE = 0.72;
 /** Kamerafahrt bei großen Serien: Öffnungswinkel, sichtbare halbe Höhe an der Figur (m), Schwenk je Stufe (Grad) */
@@ -38,6 +40,8 @@ export class CameraRig {
   private lookY = 1.25;
   private x = 0;
   private xV = 0;
+  /** So weit darf die Figur beim Rückspulen neben der Kamera laufen (m), sonst ragt sie aus dem Bild */
+  private reach = 9;
   private y = 0;
   private yV = 0;
   /** 1 = Figur rutscht */
@@ -132,6 +136,7 @@ export class CameraRig {
       this.back *= k;
       this.height *= Math.sqrt(k);
     }
+    this.reach = 0.88 * tanH * Math.hypot(this.back, this.height) * 0.93 - FIGURE_HALF;
     this.cam.aspect = aspect;
     this.cam.fov += this.fovBase - before; // laufende Kamerabewegung behalten, sonst zuckt das Bild
     this.cam.updateProjectionMatrix();
@@ -140,6 +145,12 @@ export class CameraRig {
   /** Überlegungsphase: Abstand der Kamera zu den Tafeln */
   private thinkFar(gateAhead: number) {
     return Math.max(THINK_VIEW.width / (2 * Math.tan((this.thinkFov * Math.PI) / 360) * this.cam.aspect), gateAhead + lerp(5.4, 6.8, this.wide));
+  }
+
+  /** Rückspulen: So weit vor den Toren steht die Figur, wenn alle drei Tafeln das Bild füllen (m). */
+  get beforeBoards() {
+    const tan = Math.tan((this.fovBase * Math.PI) / 360) * this.cam.aspect;
+    return clamp((THINK_VIEW.width / 2) / tan - this.back, 5.5, 11);
   }
 
   /** Linke Kante der Tafeln, wenn die Figur davor steht (Anteil der Bildbreite) */
@@ -194,13 +205,16 @@ export class CameraRig {
   /**
    * @param sliding Figur rutscht
    * @param near    knappes Ausweichen läuft (0–1, von der Zeitlupe vorgegeben)
+   * @param keep    beim Rückspulen: Lage der Figur. Die Kamera steht dann mittiger (px) und die Figur wechselt die Spur im
+   *                Zeitraffer – sie soll trotzdem ganz im Bild bleiben
    */
-  update(dt: number, px: number, py: number, s: number, speedFrac: number, crashed: boolean, sliding = false, near = 0) {
+  update(dt: number, px: number, py: number, s: number, speedFrac: number, crashed: boolean, sliding = false, near = 0, keep?: number) {
     this.attract = damp(this.attract, this.attractTarget, this.attractTarget > this.attract ? 3 : 2.2, dt);
     this.showcase = damp(this.showcase, this.showcaseTarget, 3.2, dt);
     // bei schnellen (doppelten) Spurwechseln zügiger mitgehen: Die Figur bleibt auch im schmalen Hochformat ganz im Bild
     // und mit weichem An- und Auslauf statt mit einem Ruck
     [this.x, this.xV] = smoothDamp(this.x, px * 0.72, this.xV, lerp(0.17, 0.055, smoothstep(0.8, 1.7, Math.abs(px - this.x))), dt);
+    if (keep !== undefined) this.x = clamp(this.x, keep - this.reach, keep + this.reach);
     this.roll = damp(this.roll, this.calm ? 0 : clamp(-this.xV * 0.0036, -0.024, 0.024), 11, dt);
     this.dipT += dt;
     const dip = this.dipK * 0.17 * Math.sin(Math.min(Math.PI * 2, this.dipT * 13)) * Math.exp(-this.dipT * 6.5);

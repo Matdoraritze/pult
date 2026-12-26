@@ -121,6 +121,8 @@ Gibt der Stoff nicht genug her, wird die Runde kürzer. Erfunden wird nichts.
   Pausen kosten nichts. Effekte und Töne lassen sich in den Einstellungen abschalten, die Punkte ändern sich dadurch nicht.
 - **Erklärungen nach Fehlern:** warum die Lösung stimmt, was es mit der eigenen Wahl auf sich hat, eine Merkhilfe und, wo möglich,
   eine einfachere Fassung. Alles stammt aus dem vorhandenen Stoff. Reicht er nicht, steht das da.
+- **Textstelle zeigen:** Bei Fragen aus eigenem Material öffnet ein Knopf nach dem Fehler den Text an der Stelle, aus der die Frage
+  stammt, mit markiertem Satz. Findet sich die Stelle nicht (etwa bei selbst geschriebenen Fragen), fehlt der Knopf.
 - **Fehlerliste:** sammelt Falsches aus Runner, Quiz und Prüfungen. Eine Frage kommt nach und nach wieder und gilt als gelernt, wenn
   sie an drei verschiedenen Tagen richtig war. Einträge lassen sich ansehen, gezielt üben und entfernen.
 
@@ -187,6 +189,12 @@ Gibt der Stoff nicht genug her, wird die Runde kürzer. Erfunden wird nichts.
 - **Zeitlupe:** Bei 10, 20 und 30 richtigen Antworten in Folge läuft das Spiel einen Moment langsamer: Die Kamera geht
   nah heran, die Zahl erscheint in Gold, und die Figur springt vor Freude. Jede Stufe ist größer als die vorige.
   Steuern lässt sich dabei wie sonst.
+- **Wort-Tore:** Ist die Antwort richtig, zerfällt die Tafel in ihre Buchstaben. Sie werden zu Münzen und fliegen der Figur
+  zu. Das ist nur Bild: Punkte und Münzen bleiben, wie sie sind.
+- **Rückspulen:** Nach einem Fehler läuft das Bild kurz zurück wie ein Videoband und bleibt vor den Toren stehen, bis die richtige
+  Tafel gelesen ist. Der Lauf selbst geht in der Zeitlupe weiter, es kostet also nichts. Abschalten lässt es sich unter
+  **Einstellungen → Zurückspulen nach Fehlern**. Im Test und mit „Bewegung reduzieren“ gibt es weder Wort-Tore noch Rückspulen,
+  beim Wächter nur die Wort-Tore.
 - **Knapp ausgewichen:** Gelingt ein Ausweichen im letzten Moment, wird das Spiel für einen Wimpernschlag langsamer, und
   es gibt Bonuspunkte. Höchstens alle acht Sekunden, damit es etwas Besonderes bleibt.
 - **Kamera:** Sie geht bei Sprung, Rutschen, Spurwechsel und Turbo mit. Tore und Hindernisse bleiben immer im Bild.
@@ -209,6 +217,8 @@ Karte und legt die Lernzeit fest. Vorgeschlagen wird die echte Flugzeit.
   ansehen.
 - Globus und flache Karte lassen sich drehen, verschieben und zoomen, auch mit Tastatur. Antippen zeigt Land, Ortszeit und
   Wissenswertes.
+- **Reisepass** (unter **Sammlung**): Jedes erreichte Ziel bringt einen Stempel mit Datum und dem Thema, das unterwegs am meisten
+  geübt wurde. Reisen, die vor Version 7.2 zu Ende waren, bekommen ihren Stempel auch, nur ohne Thema.
 - Alle Karten liegen in der App. Es werden keine Kartendienste benutzt.
 
 ### Eiswürfel-Timer
@@ -250,6 +260,13 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 - **Level:** Erfahrungspunkte gibt es für jede Antwort, mehr für schwere Fragen, für Umgelerntes (früher falsch, jetzt
   richtig) und fürs Dranbleiben ab zehn Fragen in einer Runde.
 - **Lernziele je Thema:** Geübt, Sicher, Gemeistert. Die Bedingung und was noch fehlt steht dabei. Erreichte Ziele bleiben.
+- **Wissensstadt** (unter **Sammlung** und **Fortschritt**): Jedes geübte Thema ist ein Haus mit ein bis sieben Stockwerken. Es wächst
+  mit der Sicherheit und mit der Zahl der Antworten, und es schrumpft, wenn die Antworten schlechter werden. Die Seite zeigt,
+  wie viele richtige Antworten bis zum nächsten Stockwerk ungefähr fehlen.
+  - Bis zu 24 dieser Häuser stehen auch an der Laufstrecke, mit dem Namen des Themas am Haus. Im Test fehlen die
+    Schilder, damit sie nichts verraten. An Hindernissen und Weg ändert sich nichts.
+- **Wochenrückblick** (unter **Fortschritt**): fasst sieben Tage zusammen: Lerntage, Antworten, Höhepunkte. Das Bild lässt sich
+  sichern oder über das Teilen-Menü des Geräts weitergeben. Es entsteht auf dem Gerät. Ohne Lerntag gibt es keinen Rückblick.
 - **Laufspuren:** Blätterwirbel, Funken, Goldspur, Sternenstaub und Lichtband. Sie kosten nichts, man verdient sie sich mit
   Lernzielen, Umgelerntem, schweren Fragen und Serien.
 - **Figuren:** acht Läuferinnen und Läufer mit eigenem Aussehen. Juna ist von Anfang an dabei, die anderen
@@ -280,6 +297,8 @@ Der Würfel oben auf der Startseite stellt einen Timer. Entweder wird die Dauer 
 
 - Listen anlegen und Sprachen wählen. Vokabeln ansehen, bearbeiten und Seiten tauschen. Gelöschte Vokabeln und Listen lassen sich
   widerrufen, samt Lernstand.
+- **Verblassende Wörter:** Lange nicht geübte Vokabeln vergilben in der Liste, unsichere ab 3 Tagen, sichere erst ab 35. Nach der
+  nächsten Übung sind sie wieder frisch. „Auffrischen“ übt genau diese Wörter. Der Lernstand ändert sich dadurch nicht.
 - Vokabeln eintippen, eine pro Zeile („Apple – Apfel“, „apple = Apfel“, Tab oder Punktlinie als Trenner).
 - Foto aufnehmen oder Bilder hochladen.
 - **Texterkennung:** übernommen aus dem Handschrift-Repository, siehe `src/ocr/handschrift/HERKUNFT.md`. Sie
@@ -354,11 +373,12 @@ Der Browser-Test spielt die App wirklich durch:
 - Vokabeln verwalten und Foto-Import mit echter Texterkennung
 - Lernkarten drehen, bewerten und schreiben; Mindmap aus Text, mit Fingern bearbeiten, sichern, drucken, daraus Karten und Fragen
 - Reaktionen der Spielwelt: gleicher Lauf mit und ohne, nichts über der Strecke, Grafikspeicher bleibt gleich
+- Wissensstadt an der Strecke und als Seite, Wort-Tore, Rückspulen, Textstelle, verblassende Wörter, Reisepass und Wochenrückblick
 - Startwelt, Fehlerwege, Seitenwechsel ohne leeres Bild, reduzierte Bewegung, Ersatz ohne Unschärfe
 - Speicherung, Start ohne Netz, neue Version, Desktop- und Dunkelansicht
 
 Mit `--monat=0` läuft alles im verschneiten Januar statt im Juni, mit `--wetter=regen` alles im Regen.
-Er besteht aus sechsundzwanzig unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
+Er besteht aus neunundzwanzig unabhängigen Teilen, von denen bis zu drei gleichzeitig laufen (`tests/e2e/run.mjs`).
 Bildschirmfotos landen in `test-results/e2e/`. Ergebnisse und offene Punkte stehen in [QA.md](QA.md).
 
 ## Veröffentlichung (GitHub Pages)

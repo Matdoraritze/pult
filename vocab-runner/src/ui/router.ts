@@ -14,6 +14,8 @@ export type Route =
   | { name: 'modes' }
   | { name: 'ghosts' }
   | { name: 'travel' }
+  | { name: 'passport' }
+  | { name: 'town' }
   | { name: 'adventure' }
   | { name: 'duel'; code?: string }
   | { name: 'treasures' }
@@ -79,6 +81,10 @@ export function parse(hash: string): Route {
       return { name: 'ghosts' };
     case 'reise':
       return { name: 'travel' };
+    case 'reisepass':
+      return { name: 'passport' };
+    case 'stadt':
+      return { name: 'town' };
     case 'abenteuer':
       return { name: 'adventure' };
     case 'duell':
@@ -141,6 +147,10 @@ export function href(r: Route): string {
       return '#/ghost';
     case 'travel':
       return '#/reise';
+    case 'passport':
+      return '#/reisepass';
+    case 'town':
+      return '#/stadt';
     case 'adventure':
       return '#/abenteuer';
     case 'duel':
@@ -255,6 +265,7 @@ const SHORT: Partial<Record<Route['name'], string>> = {
   deck: 'Stapel',
   map: 'Mindmap',
   adventure: 'Abenteuer',
+  travel: 'Lernreise',
 };
 /** Eine bestimmte Seite oder jede Seite dieser Art, egal mit welchem Fach oder welcher Kennung */
 type Parent = Route | 'learn' | 'material' | 'deck' | 'map';

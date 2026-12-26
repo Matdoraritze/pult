@@ -11,6 +11,7 @@ import {
   endTrip,
   mapShown,
   nextStop,
+  passStamps,
   placeAlong,
   setDraft,
   span,
@@ -24,9 +25,10 @@ import {
 } from '../../reise/reise';
 import type { WorldView } from '../../reise/weltbild';
 import { subject } from '../../lernen/faecher';
+import { learnedAs } from '../../lernen/runde';
 import { dayKey } from '../../lernen/stand';
 import { isCalm, useCalm } from '../bewegung';
-import { IconArrow, IconCheck, IconChevron, IconPause, IconPencil, IconPlay, IconSwap } from '../icons';
+import { IconArrow, IconCheck, IconChevron, IconPassport, IconPause, IconPencil, IconPlay, IconSwap } from '../icons';
 import { Confirm, Screen, Segmented, Sheet, num, plural, toast } from '../kit';
 import { StartButton, useContent } from '../parts/Start';
 import { LearnClock } from '../reise/Uhr';
@@ -208,11 +210,32 @@ function Planner() {
               </button>
             </>
           )}
+          <PassLink />
           <PastTrips past={past} />
         </div>
       </div>
       <CitySearch open={search !== null} title={search === 'from' ? 'Start wählen' : 'Ziel wählen'} onPick={(c) => choose(search!, c)} onClose={() => setSearch(null)} />
     </>
+  );
+}
+
+/** Weg zum Reisepass, sobald darin ein Stempel ist */
+function PassLink() {
+  const n = travel.use((b) => passStamps(b).length);
+  if (!n) return null;
+  return (
+    <div class="group section-gap">
+      <button class="row" onClick={() => go({ name: 'passport' })}>
+        <span class="tile" style="--tile:var(--petrol)">
+          <IconPassport />
+        </span>
+        <span class="row-main">
+          <span class="row-title">Reisepass</span>
+          <span class="row-sub">{plural(n, 'Stempel', 'Stempel')}</span>
+        </span>
+        <IconChevron />
+      </button>
+    </div>
   );
 }
 
@@ -400,11 +423,12 @@ function Journey({ trip, engineState }: { trip: Trip; engineState: EngineState }
             </button>
             <div class="stack">
               <StartButton loading={engineState === 'loading'} disabled={engineState === 'failed' || engineState === 'broken'} />
-              <LearnClock what={content.title} onBooked={booked} disabled={trip.paused} />
+              <LearnClock what={learnedAs(content)} onBooked={booked} disabled={trip.paused} />
             </div>
             <p class="section-note">Jede Runde zählt mit ihrer Spielzeit, in jedem Fach und Modus.</p>
           </>
         )}
+        <PassLink />
         <Log trip={trip} />
       </div>
       <Adjust open={edit} trip={trip} onClose={() => setEdit(false)} />

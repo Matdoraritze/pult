@@ -27,6 +27,8 @@ import { moodFor, snowFor } from './view/moods';
 import { FocusPath } from './view/fokus';
 import { U } from './view/shading';
 import type { TrailId } from './spuren';
+import { LetterCoins } from './view/wortmuenzen';
+import { Rewind, type Look, type RewindPhase } from './view/rueckspulen';
 import { MomentShow } from './view/moment';
 import { PowerItems } from './view/powerups';
 import { Props, contactGeometry, contactMaterial, propMaterials } from './view/props';
@@ -34,6 +36,7 @@ import { TreasureItems } from './view/schatz';
 import { Stage } from './view/stage';
 import { FRAME_GOAL, FRAME_LIMIT, Governor, autoQuality, below, learn, startRatio, type GraphicsSetting, type QualityName } from './view/quality';
 import { World } from './view/world';
+import type { TownBlock } from './view/world/bauplan';
 import type { RunProgress } from '../vocab/achievements';
 import type { Daytime, Season, Tempo } from '../vocab/types';
 
@@ -120,6 +123,8 @@ export interface EngineCallbacks {
   onComeback?(streak: number): void;
   /** Combo-Stufe erreicht. moment: große Serie (10, 20, 30 …), sie wird mit einer Zeitlupe gefeiert. */
   onCombo?(bonus: ComboBonus, moment: StreakMoment | null): void;
+  /** Das Bild spult nach einem Fehler zurück, hält an und holt wieder auf (null = vorbei). Der Lauf geht dabei weiter. */
+  onRewind?(phase: RewindPhase | null): void;
   /** Falsche Antwort hat eine Combo beendet. */
   onComboLost?(streak: number): void;
   /** Die Figur steht vor den Toren (true) bzw. läuft weiter. */
@@ -168,6 +173,8 @@ export interface Feel {
   camera: boolean;
   /** Zeitlupe bei knappem Ausweichen */
   dodge: boolean;
+  /** Nach einem Fehler läuft das Bild kurz zurück und zeigt die Lösung */
+  rewind: boolean;
   /** Anteil der Teilchen (0–1) */
   effects: number;
 }
@@ -233,6 +240,11 @@ export class Engine {
   readonly thinkRing = new ThinkRing();
   readonly halos = new Halos(140);
   readonly moments: MomentShow;
+  /** Wort-Tore: Buchstaben der richtigen Tafel, die als Münzen einfliegen */
+  readonly words: LetterCoins;
+  /** Rückspulen nach einem Fehler: nur Bild, ohne Einfluss auf die Regeln */
+  private readonly rewind = new Rewind();
+  private rewindPhase: RewindPhase | null = null;
   /** Einstellung: Wird diese Serie gefeiert, und ist es zu hören? */
   party: (streak: number) => boolean = () => true;
   partySound = true;
@@ -278,7 +290,7 @@ export class Engine {
   /** Lichtwelle entlang der Strecke: Weg der Front (m), Stärke und Anschwellen (0–1) */
   private pulse = { s: 0, k: 0, rise: 0 };
   private fxT = 0;
-  private feel: Feel = { calm: false, camera: true, dodge: true, effects: 1 };
+  private feel: Feel = { calm: false, camera: true, dodge: true, rewind: true, effects: 1 };
   private ghost: GhostPlayer | null = null;
   /** Rennzeit beim letzten Bild (treibt den Ghost an) */
   private raceT = 0;
@@ -342,6 +354,7 @@ export class Engine {
     this.focusPath = new FocusPath(this.halos);
     this.moments = new MomentShow(this.fx, this.halos);
     this.moments.onBurst = (side) => this.sfx.firework(side);
+    this.words = new LetterCoins(this.halos);
     this.ambient = new Ambient(mats);
     this.ambient.setWorld(world);
     this.sfx.setWorld(world);
@@ -353,7 +366,7 @@ export class Engine {
     this.shadow = new Mesh(contactGeometry(), contactMaterial());
     this.shadow.renderOrder = 1;
     this.shadow.frustumCulled = false;
-    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.focusPath.group, this.ghostFigure.group, this.treasure.group, this.boss.group, this.moments.group, this.fx.group, this.halos.mesh);
+    this.simRoot.add(this.character.mesh, this.shadow, this.props.group, this.gates.group, this.thinkRing.mesh, this.powerItems.group, this.powerAura.group, this.focusPath.group, this.ghostFigure.group, this.treasure.group, this.boss.group, this.moments.group, this.words.mesh, this.fx.group, this.halos.mesh);
     this.scene.add(this.world.root, this.simRoot, this.ambient.group);
     this.stage.casters = this.world.casters;
     this.stage.movers = [this.simRoot];
@@ -405,7 +418,7 @@ export class Engine {
       if (o instanceof SkinnedMesh) o.skeleton.dispose();
     });
     for (const set of this.world.factory.sets()) for (const g of Object.values(set)) g.dispose();
-    for (const t of this.gates.textures()) t.dispose();
+    for (const t of [...this.gates.textures(), this.world.plates.map.value]) t.dispose();
     this.stage.dispose();
   }
 
@@ -459,6 +472,7 @@ export class Engine {
    */
   private upload() {
     for (const t of this.gates.textures()) this.renderer.initTexture(t);
+    this.words.prime(this.gates.textures()[0]);
     const back: (() => void)[] = [];
     const tiny = new Matrix4().makeScale(1e-4, 1e-4, 1e-4);
     this.scene.traverse((o) => {
@@ -560,6 +574,14 @@ export class Engine {
       this.world.uploadAll();
       this.upload();
     }
+  }
+
+  private town: readonly TownBlock[] = [];
+
+  /** Wissensstadt: Häuser der gelernten Themen. Während eines Laufs bleibt die Strecke, wie sie ist. */
+  setTown(blocks: readonly TownBlock[]) {
+    this.town = blocks;
+    if (this.mode === 'attract') this.world.setTown(blocks);
   }
 
   /** Bewegung und Effekte aus den Einstellungen – wirkt sofort. */
@@ -665,7 +687,10 @@ export class Engine {
     // Die Uhr kann seit dem letzten Lauf weitergegangen sein
     this.applyDaytime();
     this.sim = this.attractSim();
+    this.world.setTown(this.town);
+    this.world.hidePlates(false);
     this.hidden.clear();
+    this.clearShows();
     this.mode = 'attract';
     this.rig.attractTarget = 1;
     this.rig.cardSide = 0;
@@ -687,7 +712,10 @@ export class Engine {
     // nahtlos aus der aktuellen Position weiterlaufen
     this.offset += this.sim.P;
     this.world.calm = false;
+    this.world.setTown(this.town);
+    this.world.hidePlates(!!o.rules?.secret);
     this.clearGates();
+    this.clearShows();
     this.moments.stop();
     this.rig.endMoment();
     const lane = this.nearLane();
@@ -722,6 +750,34 @@ export class Engine {
     let best = 1;
     for (let i = 0; i < 3; i++) if (Math.abs(LANE_X[i] - x) < Math.abs(LANE_X[best] - x)) best = i;
     return best;
+  }
+
+  /** Wort-Tore und Rückspulen einer früheren Runde abräumen */
+  private clearShows() {
+    this.words.stop();
+    this.rewind.clear();
+    this.gates.replay = { gate: null, k: 0 };
+    this.tellRewind(null);
+  }
+
+  private tellRewind(phase: RewindPhase | null) {
+    if (phase === this.rewindPhase) return;
+    this.rewindPhase = phase;
+    if (phase === 'back') this.sfx.rewind();
+    this.cb.onRewind?.(phase);
+  }
+
+  /** Was gerade zu sehen ist: die Gegenwart (null) oder eine Stelle davor */
+  private filmed(dt: number, sdt: number): Look | null {
+    const s = this.sim;
+    if (this.mode === 'paused' || this.mode === 'quit') dt = sdt = 0;
+    if (this.mode === 'run' && s.state === 'running') this.rewind.record(s.runner, s.P);
+    else if (s.state !== 'running') this.rewind.stop();
+    const { runner: r } = s;
+    const film = this.rewind.update(dt, sdt, { P: s.P, x: r.x, y: r.y, vx: r.vx, vy: r.vy, airborne: r.airborne, airTime: r.airTime, fastFall: r.fastFall, sliding: r.sliding, slideLeft: r.slideLeft }, s.speed);
+    this.gates.replay.k = film?.show ?? 0;
+    this.tellRewind(film?.phase ?? null);
+    return film;
   }
 
   private clearGates() {
@@ -887,16 +943,19 @@ export class Engine {
       s.events.length = 0;
     }
     const sdt = this.mode === 'paused' || this.mode === 'quit' ? 0 : dt * s.timeScale;
-    const r = s.runner;
-    const P = s.P;
+    // Nach einem Fehler läuft das Bild kurz zurück: Gezeichnet wird dann eine Stelle davor, der Lauf selbst geht weiter
+    const film = this.filmed(dt, sdt);
+    const r = film ?? s.runner;
+    const P = film?.P ?? s.P;
 
     this.simRoot.position.z = -this.offset;
     this.character.mesh.position.set(r.x, r.y, -P);
     // Vor den Toren stehend: Ein Spurwechsel ist ein kurzer Lauf zur Seite
     const waiting = !!s.hold;
-    const pace = waiting ? Math.min(12, Math.abs(r.vx) * 1.1) : s.speed;
+    const pace = film?.speed ?? (waiting ? Math.min(12, Math.abs(r.vx) * 1.1) : s.speed);
     this.character.update({
-      dt: sdt,
+      dt: film?.dt ?? sdt,
+      reverse: film?.reverse,
       speed: pace,
       moving: s.state === 'over' && !s.won ? 0 : clamp(pace / 6, 0, 1),
       wait: waiting,
@@ -919,7 +978,7 @@ export class Engine {
     // Antwort: Freude leuchtet nach, ein Fehler nimmt der Welt kurz die Farbe
     this.cheer = Math.max(0, this.cheer - sdt / 0.95);
     this.gloom = Math.max(0, this.gloom - sdt / 0.8);
-    this.stage.drain = 0.4 * smoothstep(0, 0.6, this.gloom) * smoothstep(1, 0.86, this.gloom);
+    this.stage.drain = Math.max(0.4 * smoothstep(0, 0.6, this.gloom) * smoothstep(1, 0.86, this.gloom), 0.55 * (film?.film ?? 0));
     const golden = this.mode === 'run' && s.streak >= 30;
     this.character.shine = damp(this.character.shine, golden ? 1 : 0, 3, sdt);
     // Freudensprung: alles, was an der Figur hängt, geht mit
@@ -941,20 +1000,21 @@ export class Engine {
     this.focusPath.update(sdt, r.x, up, -P, this.mode === 'attract' || s.state !== 'running' ? 0 : s.power.focus);
     this.treasure.update(sdt, P, s.spawner.keys, s.chests, { x: r.x, y: up });
     if (this.boss.active) this.boss.update({ dt: this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, x: r.x, y: up, P, gate: s.plan.gates.some((g) => g.state === 'asked'), think: this.rig.think, health: s.bossMax ? s.bossHp / s.bossMax : 0 });
-    this.trailFx(sdt);
+    this.trailFx(film ? 0 : sdt);
+    this.words.update(sdt, r.x, up, -P);
     const look = this.stage.look;
     look.edge.w = 0;
     const live = this.mode === 'paused' || this.mode === 'quit' ? 0 : dt;
     this.moments.update({ dt: live, x: r.x, y: up, z: -P, cam: this.rig.cam, root: this.simRoot.position.z, sky: !this.world.isTunnel(this.offset + P + 38), night: this.stage.mood.lamps, clear: this.rig.headroom }, look.edge);
     this.halos.end();
     this.gates.update(sdt, P, P - this.rig.followDistance, this.mode === 'paused' || this.mode === 'quit' ? 0 : dt, r.x, this.rig.think);
-    this.fx.update(sdt);
+    this.fx.update(film?.fx ?? sdt);
     this.thinkRing.update(this.mode === 'paused' ? 0 : dt, r.x, -P, this.mode === 'run' && s.hold ? s.hold.left / s.think : null);
 
     const absS = this.offset + P;
     const speedFrac = clamp((s.speed - TEMPO.normal.v0) / (TEMPO.normal.vmax - TEMPO.normal.v0), 0, 1);
     if (this.mode !== 'paused') {
-      this.rig.focusTarget = this.readFocus();
+      this.rig.focusTarget = film ? 0 : this.readFocus();
       this.frameGates();
     }
     // Boost: weiter Blick, Schleier zum Bildrand hin und ein Hauch Violett
@@ -969,7 +1029,8 @@ export class Engine {
     // Große Serie: Die Kamera fährt zurück, sobald die Zeit wieder anläuft
     if (s.momentK > 0.99) this.peak = true;
     if (!s.moment || (this.peak && s.momentK < 0.97)) this.rig.endMoment();
-    this.rig.update(dt, r.x, r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed', r.sliding && this.mode === 'run', s.nearK);
+    // Beim Standbild steht die Kamera fast mittig: Dann sind alle drei Tafeln und die Figur ganz im Bild
+    this.rig.update(dt, r.x * (1 - 0.83 * (film?.show ?? 0)), r.y, absS, this.mode === 'attract' ? 0 : speedFrac, s.state === 'crashed', r.sliding && this.mode === 'run', s.nearK, film?.x);
     const cam = this.rig.cam;
     cam.updateMatrixWorld();
     this.world.keep = this.mode === 'attract' ? 130 : 30;
@@ -1394,6 +1455,9 @@ export class Engine {
           this.gates.resolve(g, big);
           this.fx.gate(LANE_X[g.chosen], -g.s - 0.5, g.correct, big, s.speed);
           if (g.correct) {
+            // Wort-Tor: nicht bei der großen Feier (dort räumt das Tor rasch das Bild) und nicht bei ruhiger Bewegung
+            const shards = big || this.feel.calm ? null : this.gates.shatter(g);
+            if (shards) this.words.burst(shards.map, shards.tiles, shards.w, shards.h, shards.place);
             this.cheer = 1;
             this.stir(FORCE.gate);
             this.echo.spark(0.4);
@@ -1402,6 +1466,8 @@ export class Engine {
             this.rig.fovKick(1);
             if (this.haptics) haptic(18);
           } else {
+            // Beim Wächter folgt sofort sein Schlag, am Ende der Runde das Ergebnis: Dort wird nicht zurückgespult
+            if (this.feel.rewind && !this.feel.calm && this.mode === 'run' && s.state === 'running' && !s.bossMax && this.rewind.start(g.s, this.rig.beforeBoards)) this.gates.replay = { gate: g, k: 0 };
             this.gloom = 1;
             this.character.play('wrong');
             this.rig.shake(0.12);
@@ -1626,6 +1692,9 @@ export class Engine {
       smashed: s.smashed,
       timeScale: s.timeScale,
       near: s.nearK,
+      /** Bild gerade zurückgespult: Phase und Stelle, die zu sehen ist */
+      rewind: this.rewindPhase && { phase: this.rewindPhase, P: -this.character.mesh.position.z },
+      letters: this.words.flying,
       seed: this.runSeed,
       ghost: this.ghost && { P: this.ghost.P, x: this.ghost.runner.x, t: this.ghost.t, done: this.ghost.done, visible: this.ghostFigure.group.visible },
       character: this.character.lookId,

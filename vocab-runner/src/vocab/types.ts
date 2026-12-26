@@ -86,6 +86,8 @@ export interface Settings {
   camera: boolean;
   /** kurze Zeitlupe, wenn ein Ausweichen knapp gelingt */
   dodge: boolean;
+  /** nach einem Fehler läuft das Bild kurz zurück und zeigt die Lösung */
+  rewind: boolean;
   /** Splitter, Funken und Staub: volle oder halbe Menge */
   effects: 'full' | 'less';
   /** Glasflächen der Oberfläche: nach Gerät, immer mit Unschärfe oder dichter und ohne */
@@ -139,6 +141,9 @@ export interface AnswerRecord {
   /** falsche Antworten: was sonst noch zur Wahl stand (damit die Frage später noch einmal kommen kann) */
   options?: string[];
 }
+
+/** So viele Runden merkt sich der Spielstand */
+export const MAX_RUNS = 30;
 
 /** Kurznotiz zu einer gespielten Runde (für die Entwicklung) */
 export interface RunNote {
@@ -319,6 +324,7 @@ export const DEFAULT_SETTINGS: Settings = {
   motion: 'auto',
   camera: true,
   dodge: true,
+  rewind: true,
   effects: 'full',
   glass: 'auto',
   streak: 'alle',

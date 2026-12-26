@@ -9,8 +9,10 @@ import { solidMaterial } from './shading';
 import { CAST_FIXED, type Casters } from './shadows';
 import { ChunkFactory, type PartSet } from './world/factory';
 import { horizonGeometry, horizonMesh } from './world/horizon';
-import { HALL_FROM, HALL_TO, baseOf, keyOf, type PartName } from './world/names';
-import { VARIANTS, ZoneSequence, isCave, type ChunkInfo, type ChunkKind, type ZoneKind } from './world/sequence';
+import { HALL_FROM, HALL_TO, baseOf, isTownKey, keyOf, townKey, type PartName } from './world/names';
+import type { TownBlock } from './world/bauplan';
+import { TownPlates } from './schilder';
+import { VARIANTS, ZONES_OF, ZoneSequence, isCave, type ChunkInfo, type ChunkKind, type ZoneKind } from './world/sequence';
 import { signTexture } from './world/signs';
 import { EXIT_OPEN, PORTAL_FACE } from './world/tunnel';
 
@@ -27,6 +29,12 @@ const SHADOW_REACH = 125;
 
 /** Platz für wachsende Antworttafeln, siehe signRoom (sonst 1,6) */
 const ROOM: Partial<Record<ZoneKind, number>> = { tunnel: 1.15, hoehle: 1.15, station: 1.18, bridge: 1.4 };
+
+/** Netz eines Abschnitts */
+const bodyKey = (i: ChunkInfo, far: boolean) => (i.block ? townKey(i.kind, i.block.plan, far) : keyOf(i.kind, i.variant, far));
+
+/** Am Startplatz stehen die ersten Häuser der Wissensstadt kurz vor der Figur, nicht schon hinter ihr */
+const TOWN_START = 8;
 
 /** Rauschen von Fluss und Wasserfällen */
 const WATER: Partial<Record<ZoneKind, number>> = { bridge: 0.45, hof: 0.15, pfad: 0.3, schlucht: 1, garten: 0.8, hoehle: 0.25 };
@@ -46,14 +54,19 @@ class ChunkView {
   readonly group = new Group();
   readonly base: Mesh[] = [];
   readonly body: Mesh[] = [];
+  /** Straßenschilder der Wissensstadt */
+  readonly plates: Mesh;
   info!: ChunkInfo;
   /** gezeigte Fassung: true = fern, null = noch nichts */
   far: boolean | null = null;
   baseFar: boolean | null = null;
   seen = true;
 
-  constructor(mats: Record<PartName, ShaderMaterial>) {
+  constructor(mats: Record<PartName, ShaderMaterial>, plate: ShaderMaterial) {
     this.group.matrixAutoUpdate = false;
+    this.plates = new Mesh(EMPTY, plate);
+    this.plates.matrixAutoUpdate = this.plates.frustumCulled = this.plates.visible = false;
+    this.group.add(this.plates);
     for (const list of [this.base, this.body])
       PARTS.forEach((p, i) => {
         const m = new Mesh(undefined, mats[p]);
@@ -84,6 +97,7 @@ class ChunkView {
   hide() {
     for (const m of this.base) m.visible = false;
     for (const m of this.body) m.visible = false;
+    this.plates.visible = false;
     this.far = null;
     this.baseFar = null;
   }
@@ -91,7 +105,12 @@ class ChunkView {
   show(on: boolean) {
     if (on === this.seen) return;
     this.seen = on;
-    for (const list of [this.base, this.body]) for (const m of list) on ? m.layers.enable(0) : m.layers.disable(0);
+    for (const list of [this.base, this.body, [this.plates]]) for (const m of list) on ? m.layers.enable(0) : m.layers.disable(0);
+  }
+
+  /** Netze loslassen, bevor sie freigegeben werden */
+  bare() {
+    for (const m of [...this.base, ...this.body, this.plates]) m.geometry = EMPTY;
   }
 }
 
@@ -111,6 +130,15 @@ export class World {
   changed = true;
   /** Bildbogen aller Schilder (auch für Züge und Hindernisse) */
   readonly signs = { value: signTexture() };
+  /** Straßenschilder der Wissensstadt */
+  readonly plates = new TownPlates();
+  private town: readonly TownBlock[] = [];
+  /** nächster Abschnitt der Wissensstadt, Zahl der Abschnitte am Stück im Stadtgebiet und wie viele davon Häuser tragen */
+  private turn = 0;
+  private home = 0;
+  private shown = 0;
+  private atStart = true;
+  private secret = false;
   private mats: Record<PartName, ShaderMaterial>;
   private live: ChunkView[] = [];
   private free: ChunkView[] = [];
@@ -145,7 +173,8 @@ export class World {
   setTheme(theme: WorldId, favor: ZoneKind | null = null, clearSky = false) {
     for (const v of this.live) this.release(v);
     this.live.length = this.chunks.length = this.tunnels.length = 0;
-    this.tunnelCount = 0;
+    this.tunnelCount = this.turn = this.home = this.shown = 0;
+    this.atStart = true;
     this.seq = new ZoneSequence(this.seed, theme, clearSky);
     this.seq.calm = this.quiet;
     this.seq.favor = favor;
@@ -155,11 +184,46 @@ export class World {
     const old = this.factory;
     this.warm.clear();
     // Die Netze hängen noch an den abgelegten Abschnitten – erst austauschen, dann freigeben
-    for (const v of this.free) for (const m of [...v.base, ...v.body]) m.geometry = EMPTY;
+    for (const v of this.free) v.bare();
     old.dispose();
     this.factory = new ChunkFactory(theme);
     this.horizon.geometry.dispose();
     this.horizon.geometry = horizonGeometry(theme);
+  }
+
+  /**
+   * Wissensstadt: die Häuser der gelernten Themen (leer: keine). Sie stehen ab dem nächsten neuen Abschnitt am Weg –
+   * was schon steht, bleibt stehen, sonst wüchse vor den Augen des Läufers ein Haus.
+   */
+  setTown(blocks: readonly TownBlock[]) {
+    if (blocks === this.town) return;
+    const same = blocks.length === this.town.length && blocks.every((b, i) => b.plan === this.town[i].plan && b.plates.every((p, q) => p?.title === this.town[i].plates[q]?.title && p?.sub === this.town[i].plates[q]?.sub));
+    if (same) return;
+    this.town = blocks;
+    this.turn = 0;
+    // Schilder, die noch am Weg stehen, zeigen in den neuen Bildbogen
+    const old = new Map<TownBlock, TownBlock>();
+    for (const { info } of this.live) if (info.block && !blocks.includes(info.block)) old.set(info.block, info.block);
+    this.plates.set([...blocks, ...old.values()]);
+    for (const v of this.live) if (v.info.block && v.far !== null) v.plates.geometry = this.plates.net(v.info.block) ?? EMPTY;
+    this.sweep();
+  }
+
+  /** Prüfung: Schilder bleiben leer – ein Themenname könnte eine Antwort verraten */
+  hidePlates(on: boolean) {
+    this.secret = on;
+    for (const v of this.live) v.plates.visible = !on && !!v.info.block && v.far !== null;
+  }
+
+  /** Häuser und Schilder freigeben, die nirgends mehr stehen und nicht mehr gebraucht werden */
+  private sweep() {
+    const keep = new Set(this.town);
+    for (const { info } of this.live) if (info.block) keep.add(info.block);
+    const plans = new Set([...keep].map((b) => b.plan));
+    this.warm.clear();
+    for (const v of this.free) v.bare();
+    this.factory.forget((key) => isTownKey(key) && !plans.has(key.split(':')[1]));
+    this.plates.drop(keep);
   }
 
   /** Alles, was am Anfang im Bild ist, bauen lassen (der Rest folgt im Hintergrund). */
@@ -171,7 +235,7 @@ export class World {
       const far = Math.max(i.s0 - playerS, playerS - i.s0 - L) > this.near;
       const b = baseOf(i.kind);
       if (b) keys.push(keyOf(b, 0, far));
-      keys.push(keyOf(i.kind, i.variant, far));
+      keys.push(bodyKey(i, far));
     }
     await this.factory.ready([...new Set(keys)]);
   }
@@ -191,6 +255,14 @@ export class World {
         this.warm.add(m);
       }
     }
+    // Schilderbogen ebenso: Sein Bild soll nicht erst mitten im Lauf hochgeladen werden
+    const first = this.plates.stale ? this.town.map((b) => this.plates.net(b)).find((g) => !!g) : undefined;
+    this.plates.stale = false;
+    if (!first) return;
+    const m = new Mesh(first, this.plates.material);
+    m.frustumCulled = false;
+    m.scale.setScalar(0.0001);
+    this.warm.add(m);
   }
 
   /** Alles Fertige auf einmal hochladen (Start, wiederhergestellte Grafik). */
@@ -198,6 +270,7 @@ export class World {
     if (again) {
       this.factory.fresh.length = 0;
       this.factory.fresh.push(...this.factory.sets());
+      this.plates.stale = true;
     }
     this.upload(Infinity);
   }
@@ -224,8 +297,12 @@ export class World {
       // Fassung wählen; die nahe erst zeigen, wenn sie fertig ist
       const wantFar = Math.max(i.s0 - camS, camS - i.s0 - L) > this.near;
       if (v.far !== wantFar) {
-        const set = this.factory.get(keyOf(i.kind, i.variant, wantFar));
+        const set = this.factory.get(bodyKey(i, wantFar));
         if (set) {
+          if (i.block && v.far === null) {
+            v.plates.geometry = this.plates.net(i.block) ?? EMPTY;
+            v.plates.visible = !this.secret;
+          }
           // Fassungswechsel ändern den Schatten kaum, die nächste Karte bringt sie mit
           if (v.far === null && Math.abs(i.s0 - camS) < SHADOW_REACH) this.changed = true;
           v.fill(v.body, set, i.mirror);
@@ -279,8 +356,8 @@ export class World {
 
   /** Den nächsten Abschnitt an die Strecke anbauen. */
   private append() {
-    const info = this.seq.next(this.nextS);
-    const v = this.free.pop() ?? new ChunkView(this.mats);
+    const info = this.settle(this.seq.next(this.nextS));
+    const v = this.free.pop() ?? new ChunkView(this.mats, this.plates.material);
     v.info = info;
     v.group.position.set(0, 0, -info.s0);
     v.group.updateMatrix();
@@ -292,6 +369,20 @@ export class World {
     if ((info.kind === 'tunnelOut' || info.kind === 'hoehleOut') && this.tunnels.length) this.tunnels[this.tunnels.length - 1].exit = info.s0 + L - EXIT_OPEN;
     while (this.tunnels.length && this.tunnels[0].exit < this.nextS - VIEW_AHEAD - 3 * L) this.tunnels.shift();
     this.nextS += L;
+  }
+
+  /** Jeder dritte Abschnitt des Stadtgebiets (bzw. des Tempelhofs) gehört der Wissensstadt, in einer Gegend keiner doppelt. */
+  private settle(info: ChunkInfo): ChunkInfo {
+    if (info.zone !== ZONES_OF[this.theme][0]) {
+      this.home = this.shown = 0;
+      this.atStart = false;
+      return info;
+    }
+    const n = this.home++;
+    if (!this.town.length || this.shown >= this.town.length || (this.atStart ? n < TOWN_START || (n - TOWN_START) % 3 : n % 3 !== 1)) return info;
+    this.shown++;
+    const block = this.town[this.turn++ % this.town.length];
+    return { ...info, kind: this.theme === 'tempel' ? 'tempelviertel' : 'viertel', variant: 0, mirror: false, block };
   }
 
   private release(v: ChunkView) {
@@ -371,6 +462,7 @@ export class World {
 
   dispose() {
     this.factory.dispose();
+    this.plates.dispose();
     this.horizon.geometry.dispose();
     for (const m of new Set(Object.values(this.mats))) m.dispose();
   }

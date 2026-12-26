@@ -1,13 +1,18 @@
 // Eine Vokabelliste: ansehen, suchen, bearbeiten, löschen, hinzufügen (Foto, Bild, Tastatur).
+import type { CSSProperties } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { softHyphens } from '../../game/view/silben';
+import { contentOf, wordPractice } from '../../lernen/runde';
+import { setPractice } from '../../modi/plan';
 import { htmlLang, lang } from '../../vocab/languages';
 import { parseVocabText } from '../../vocab/parse';
 import { isMastered } from '../../vocab/srs';
-import { addEntries, deleteEntries, deleteList, restoreEntries, restoreList, setActiveList, setChoice, swapListSides, updateEntry, updateList, useStore } from '../../vocab/store';
+import { addEntries, deleteEntries, deleteList, getState, restoreEntries, restoreList, setActiveList, setChoice, swapListSides, updateEntry, updateList, useStore } from '../../vocab/store';
 import { fold } from '../../vocab/text';
 import type { LangCode, VocabEntry, VocabList } from '../../vocab/types';
-import { IconCamera, IconKeyboard, IconPhoto, IconPlay, IconSearch, IconSwap, IconTrash } from '../icons';
+import { agoText, faded, fading } from '../../vocab/verblassen';
+import { isCalm } from '../bewegung';
+import { IconAgain, IconCamera, IconKeyboard, IconPhoto, IconPlay, IconSearch, IconSwap, IconTrash } from '../icons';
 import { Confirm, Screen, Segmented, Sheet, num, plural, toast } from '../kit';
 import { setPendingImage } from '../import-handoff';
 import { canPlay } from '../quiz-provider';
@@ -41,9 +46,24 @@ export function ListDetail(props: { id: string }) {
     );
   }
 
+  const now = Date.now();
+  const pale = faded(list.entries, now);
   const mastered = list.entries.filter(isMastered).length;
   const playable = canPlay(list);
   const src = lang(list.sourceLang), tgt = lang(list.targetLang);
+
+  const choose = () => {
+    setActiveList(list.id);
+    setChoice({ subject: 'vokabeln' });
+  };
+  const refresh = () => {
+    const questions = wordPractice(list, pale);
+    // selten: gleiches Wort mehrfach eingetragen, dann bleiben keine zwei falschen Antworten übrig
+    if (!questions.length) return toast('Für diese Wörter fehlen hier passende falsche Antworten. Ergänze ein paar Vokabeln.');
+    choose();
+    setPractice(contentOf(getState().profile.choice), questions, 'Verblasste Wörter');
+    go({ name: 'play', what: { kind: 'practice' } });
+  };
 
   const pickImage = (e: Event) => {
     const input = e.currentTarget as HTMLInputElement;
@@ -97,8 +117,7 @@ export function ListDetail(props: { id: string }) {
           class="btn btn-primary btn-block section-gap"
           disabled={!playable}
           onClick={() => {
-            setActiveList(list.id);
-            setChoice({ subject: 'vokabeln' });
+            choose();
             go({ name: 'play' });
           }}
         >
@@ -113,6 +132,19 @@ export function ListDetail(props: { id: string }) {
           <h2 class="section-title">
             Vokabeln <span class="count">{num(list.entries.length)}</span>
           </h2>
+          {pale.length > 0 && (
+            <div class="pale-note">
+              <p>
+                {pale.length === 1 ? 'Ein Wort verblasst, weil du es' : `${num(pale.length)} Wörter verblassen, weil du sie`} lange nicht geübt hast.
+              </p>
+              {playable && (
+                <button class="btn btn-secondary btn-sm" onClick={refresh}>
+                  <IconAgain />
+                  Auffrischen
+                </button>
+              )}
+            </div>
+          )}
           {list.entries.length > 8 && (
             <div class="search">
               <IconSearch />
@@ -132,7 +164,7 @@ export function ListDetail(props: { id: string }) {
           {shown.length ? (
             <div class="group">
               {shown.slice(0, limit).map((e) => (
-                <EntryRow key={e.id} e={e} list={list} onClick={() => setEditing(e)} />
+                <EntryRow key={e.id} e={e} list={list} now={now} onClick={() => setEditing(e)} />
               ))}
             </div>
           ) : (
@@ -158,10 +190,28 @@ export function ListDetail(props: { id: string }) {
   );
 }
 
-function EntryRow({ e, list, onClick }: { e: VocabEntry; list: VocabList; onClick: () => void }) {
+/** Wie verblichen jedes Wort zuletzt zu sehen war: Wer nach dem Üben zurückkommt, sieht es wieder frisch werden. */
+const lastSeen = new Map<string, number>();
+
+function useFade(id: string, fade: number): { shown: number; refreshed: boolean } {
+  const [start] = useState(() => (isCalm() ? fade : Math.max(fade, lastSeen.get(id) ?? 0)));
+  const [shown, setShown] = useState(start);
+  useEffect(() => {
+    lastSeen.set(id, fade);
+    if (shown === fade) return;
+    // erst wenn die Seite steht, sonst ist es vorbei, bevor man hinsieht
+    const t = setTimeout(() => setShown(fade), 600);
+    return () => clearTimeout(t);
+  }, [id, fade]);
+  return { shown, refreshed: start > shown };
+}
+
+function EntryRow({ e, list, now, onClick }: { e: VocabEntry; list: VocabList; now: number; onClick: () => void }) {
   const box = e.stats?.box ?? 0;
+  const fade = fading(e.stats, now);
+  const { shown, refreshed } = useFade(e.id, fade);
   return (
-    <button class="row entry-row" onClick={onClick}>
+    <button class={`row entry-row${shown > 0 || refreshed ? ' pale' : ''}${refreshed ? ' refreshed' : ''}`} style={{ '--fade': shown.toFixed(3) } as CSSProperties} onClick={onClick}>
       <span class="row-main">
         <span class="row-title" lang={htmlLang(list.sourceLang)}>
           {softHyphens(e.term, list.sourceLang)}
@@ -169,6 +219,7 @@ function EntryRow({ e, list, onClick }: { e: VocabEntry; list: VocabList; onClic
         <span class="row-sub" lang={htmlLang(list.targetLang)}>
           {softHyphens(e.translation, list.targetLang)}
         </span>
+        {fade > 0 && <span class="sr-only">Verblasst, zuletzt geübt {agoText(e.stats!.lastSeen, now)}</span>}
       </span>
       <span class="box-dots" aria-label={e.stats ? `Lernstand ${box} von 5` : 'Noch nicht abgefragt'} title={e.stats ? `Lernstand ${box} von 5` : 'Noch nicht abgefragt'}>
         {[1, 2, 3, 4, 5].map((i) => (
@@ -215,6 +266,7 @@ function EntryForm(props: { list: VocabList; entry: VocabEntry; onClose: () => v
       {st && st.seen > 0 && (
         <p class="section-note">
           {num(st.seen)}-mal gefragt · {num(st.correct)} richtig · {num(st.wrong)} falsch
+          {st.lastSeen > 0 && ` · zuletzt ${agoText(st.lastSeen, Date.now())}`}
         </p>
       )}
       <button class="btn btn-primary btn-block section-gap" type="submit" disabled={!term.trim() || !translation.trim()}>

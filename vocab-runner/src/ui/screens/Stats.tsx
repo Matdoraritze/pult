@@ -18,11 +18,12 @@ import { clearMistakes, mistakes } from '../../lernen/fehler';
 import { clearTalks } from '../../pruefung/muendlich';
 import { clearExams } from '../../pruefung/versuch';
 import { StreakGates } from '../parts/Serie';
-import { IconChevron, IconTrophy } from '../icons';
+import { IconChevron, IconTown, IconTrophy } from '../icons';
 import { Confirm, Screen, Segmented, num, plural } from '../kit';
 import { noQuestions } from '../parts/Nachladen';
 import { Avatar } from '../parts/Avatar';
 import { GoalMark } from '../parts/Lernziel';
+import { WeekCard } from '../parts/Rueckblick';
 import { LevelRing } from '../parts/Level';
 import { isRunnerTest } from '../../vocab/types';
 import { go } from '../router';
@@ -45,7 +46,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /** Genau dieses Thema üben; bei eigenem Material nur die Fragen aus dem Abschnitt. */
-const practise = async (id: string) => {
+export const practise = async (id: string) => {
   if (!chooseTopic(id)) return;
   if (parseMaterialTopic(id)?.section) {
     const content = contentOf(getState().profile.choice);
@@ -398,6 +399,7 @@ export function Stats() {
 
       <h2 class="section-title">Entwicklung</h2>
       <Development />
+      <WeekCard />
 
       <h2 class="section-title">Das lohnt sich zu üben</h2>
       <WeakTopics />
@@ -424,6 +426,20 @@ export function Stats() {
 
       <h2 class="section-title">Fächer und Lernziele</h2>
       <SubjectList />
+      {goals.length > 0 && (
+        <div class="group section-gap">
+          <button class="row" onClick={() => go({ name: 'town' })}>
+            <span class="tile" style="--tile:#c9760f">
+              <IconTown />
+            </span>
+            <span class="row-main">
+              <span class="row-title">Wissensstadt</span>
+              <span class="row-sub">Deine Themen als Häuser: je sicherer, desto höher</span>
+            </span>
+            <IconChevron />
+          </button>
+        </div>
+      )}
       {goals.length > 0 && (
         <p class="section-note">
           {safe ? `${plural(safe, 'Thema', 'Themen')} mindestens „Sicher“. ` : ''}

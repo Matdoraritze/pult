@@ -5,12 +5,13 @@ import { CHARACTERS, characterById } from '../../game/characters';
 import { TRAILS, trailById } from '../../game/spuren';
 import { totalStars, STAGES } from '../../modi/abenteuer';
 import { ghostBook } from '../../modi/geister';
+import { houseName } from '../../lernen/runde';
 import { TREASURES } from '../../modi/schaetze';
 import { WORLDS, worldDef } from '../../modi/welten';
-import { travel } from '../../reise/reise';
+import { passStamps, travel } from '../../reise/reise';
 import { ACHIEVEMENTS } from '../../vocab/achievements';
 import { useStore } from '../../vocab/store';
-import { IconChevron, IconGhost, IconGlobe, IconPin } from '../icons';
+import { IconChevron, IconGhost, IconGlobe, IconPassport, IconPin, IconTown } from '../icons';
 import { Screen, Sheet, num, plural } from '../kit';
 import { Avatar } from '../parts/Avatar';
 import { PlacePicture, WorldPicker } from '../parts/Orte';
@@ -23,7 +24,9 @@ export function Collection() {
   const p = useStore((s) => s.profile);
   const [worlds, setWorlds] = useState(false);
   const trip = travel.use((b) => b.trip);
+  const stamps = travel.use((b) => passStamps(b).length);
   const ghosts = ghostBook.use((b) => b.ghosts.length);
+  const houses = Object.entries(p.topics).filter(([id, t]) => t.seen && houseName(id)).length;
   const figure = characterById(p.character);
   const trail = trailById(p.trail);
   const world = worldDef(p.choice.world);
@@ -107,6 +110,26 @@ export function Collection() {
           <span class="row-main">
             <span class="row-title">Lernreise</span>
             <span class="row-sub">{trip ? `Nach ${trip.to.name}, ${Math.floor((trip.done / trip.total) * 100)} % geschafft` : 'Mit richtigen Antworten um die Welt'}</span>
+          </span>
+          <IconChevron />
+        </button>
+        <button class="row" onClick={() => go({ name: 'passport' })}>
+          <span class="tile" style="--tile:var(--petrol)">
+            <IconPassport />
+          </span>
+          <span class="row-main">
+            <span class="row-title">Reisepass</span>
+            <span class="row-sub">{stamps ? `${plural(stamps, 'Stempel', 'Stempel')} von deinen Zielen` : 'Ein Stempel für jedes erreichte Ziel'}</span>
+          </span>
+          <IconChevron />
+        </button>
+        <button class="row" onClick={() => go({ name: 'town' })}>
+          <span class="tile" style="--tile:#c9760f">
+            <IconTown />
+          </span>
+          <span class="row-main">
+            <span class="row-title">Wissensstadt</span>
+            <span class="row-sub">{houses ? `${plural(houses, 'Haus', 'Häuser')} aus deinen Themen` : 'Jedes gelernte Thema wird ein Haus'}</span>
           </span>
           <IconChevron />
         </button>

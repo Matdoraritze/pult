@@ -424,6 +424,12 @@ export const putStored = (page, key, value) =>
     [key, value],
   );
 
+/** Eintrag ändern, während die App nicht läuft: Sonst schreibt sie beim Verlassen vielleicht ihren eigenen Stand darüber. */
+export async function changeStored(page, base, key, change) {
+  await page.goto(`${base}manifest.webmanifest`);
+  await putStored(page, key, change(await stored(page, key)));
+}
+
 /** Anfragen an fremde Adressen sammeln: Die App soll ohne sie auskommen. */
 export function watchHosts(page, problems) {
   page.on('request', (r) => {
@@ -470,7 +476,7 @@ export const cutText = (page, within = 'body') =>
   page.evaluate((within) => {
     const text = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     const cut = (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 3;
-    const list = [...document.querySelectorAll(`${within} *`)].filter((el) => el.offsetParent && text(el) && getComputedStyle(el).display !== 'inline' && getComputedStyle(el).overflow !== 'visible' && cut(el));
+    const list = [...document.querySelectorAll(`${within} *`)].filter((el) => el.offsetParent && !el.closest('.sr-only') && text(el) && getComputedStyle(el).display !== 'inline' && getComputedStyle(el).overflow !== 'visible' && cut(el));
     return { cut: list.map((el) => el.textContent.trim().slice(0, 50)), wide: Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.screen, .sheet')].map((el) => el.scrollWidth - el.clientWidth)) };
   }, within);
 /** Aktuelle Ansicht auf dem kleinsten Handy, einem üblichen und quer: Steht alles vollständig da? */

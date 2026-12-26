@@ -6,7 +6,7 @@ import { pickEntry } from '../vocab/srs';
 import { findList, recordAnswer } from '../vocab/store';
 import { answerKey, gateLabel } from '../vocab/text';
 import { recordOf, type QuestionMeta, type QuizSession } from '../lernen/quelle';
-import type { AnswerRecord, Direction, VocabList } from '../vocab/types';
+import type { AnswerRecord, Direction, VocabEntry, VocabList } from '../vocab/types';
 
 export type { QuestionMeta, QuizSession };
 
@@ -32,6 +32,29 @@ export function labelsFor(answers: string[]): string[] {
   const short = answers.map((a) => gateLabel(a));
   const keys = new Set(short.map(answerKey));
   return keys.size === answers.length ? short : answers.map((a) => a.trim());
+}
+
+/** Frage zu einem bestimmten Wort; null, wenn die Liste dafür keine passenden falschen Antworten hergibt */
+function questionFor(list: VocabList, entry: VocabEntry, asked: Asked, index: number, rng: () => number): Question | null {
+  const opts = buildOptions(entry, list.entries, asked, rng);
+  if (!opts) return null;
+  const prompt = asked === 'term' ? entry.term : entry.translation;
+  const meta: QuestionMeta = { subject: 'vokabeln', topic: `liste.${list.id}`, listId: list.id, entryId: entry.id, asked, index, full: opts.answers };
+  return {
+    caption: questionCaption(list.sourceLang, asked, prompt),
+    prompt,
+    answers: labelsFor(opts.answers),
+    correctIndex: opts.correctIndex,
+    lang: asked === 'term' ? list.targetLang : list.sourceLang,
+    promptLang: asked === 'term' ? list.sourceLang : list.targetLang,
+    meta,
+  };
+}
+
+/** Übungsfragen zu genau diesen Wörtern, in der eingestellten Richtung (gemischt: abwechselnd) */
+export function questionsFor(list: VocabList, entries: readonly VocabEntry[], direction: Direction, rng: () => number = Math.random): Question[] {
+  const sideOf = (i: number): Asked => (direction === 'forward' ? 'term' : direction === 'reverse' ? 'translation' : i % 2 ? 'translation' : 'term');
+  return entries.map((e, i) => questionFor(list, e, sideOf(i), i, rng)).filter((q): q is Question => !!q);
 }
 
 export function createQuizProvider(listId: string, direction: Direction, rng: () => number = Math.random): QuizSession {
@@ -61,25 +84,15 @@ export function createQuizProvider(listId: string, direction: Direction, rng: ()
         const pool = exclude.size ? list.entries.filter((e) => !exclude.has(e.id)) : list.entries;
         const entry = pickEntry(pool, { recent, wrongThisRun, questionIndex: index, rng });
         if (!entry) return null;
-        const opts = buildOptions(entry, list.entries, asked, rng);
-        if (!opts) {
+        const q = questionFor(list, entry, asked, index, rng);
+        if (!q) {
           exclude.add(entry.id);
           continue;
         }
-        const prompt = asked === 'term' ? entry.term : entry.translation;
-        const meta: QuestionMeta = { subject: 'vokabeln', topic: `liste.${listId}`, listId, entryId: entry.id, asked, index, full: opts.answers };
         recent.push(entry.id);
         if (recent.length > 12) recent.shift();
         index++;
-        return {
-          caption: questionCaption(list.sourceLang, asked, prompt),
-          prompt,
-          answers: labelsFor(opts.answers),
-          correctIndex: opts.correctIndex,
-          lang: asked === 'term' ? list.targetLang : list.sourceLang,
-          promptLang: asked === 'term' ? list.sourceLang : list.targetLang,
-          meta,
-        };
+        return q;
       }
       return null;
     },

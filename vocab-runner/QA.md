@@ -1,6 +1,6 @@
 # QA-Checkliste: Vocab Runner
 
-**Stand:** 25.12.2026, Version 7.1.0
+**Stand:** 26.12.2026, Version 7.2.0
 
 **Prüfumgebung:** Linux-Container mit Chromium (Playwright 1.63). WebGL läuft dort als Software-Grafik
 (SwiftShader). Echte Geräte standen nicht zur Verfügung.
@@ -15,9 +15,9 @@
 | Prüfung | Ergebnis |
 | --- | --- |
 | Typprüfung (`tsc`, strict) | bestanden |
-| Unit-Tests (`npm test`, 54 Dateien) | 871 von 871 bestanden |
-| Build (`npm run build`) | bestanden: JS beim Start 2,0 MB (655 kB gzip, 22 kB mehr als 7.0.0), CSS 184 kB (39 kB gzip); Lernkarten und Mindmaps sind darin enthalten; Prüfungen, Quiz, Fehlerliste, die Lernreise (162 kB, 84 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
-| Browser-Test (`npm run test:e2e`) | 198 Prüfungen in 26 Teilen auf zufälligen Strecken: 197 im Gesamtlauf bestanden. Eine Prüfung am Globus drückte die Eingabetaste, als das Wischen gerade über dem Atlantik ausgelaufen war, wo es nichts auszuwählen gibt. Der Test dreht jetzt mit den Pfeiltasten weiter bis zum nächsten Land; der ganze Teil bestand danach zweimal, einmal davon absichtlich vom offenen Meer aus |
+| Unit-Tests (`npm test`, 59 Dateien) | 979 von 979 bestanden |
+| Build (`npm run build`) | bestanden: JS beim Start 2,0 MB (677 kB gzip, 22 kB mehr als 7.1.0), CSS 187 kB (41 kB gzip); Lernkarten und Mindmaps sind darin enthalten; Prüfungen, Quiz, Fehlerliste, die Lernreise (162 kB, 84 kB gzip), PDF.js und die Aufgaben der Fächer laden erst bei Bedarf |
+| Browser-Test (`npm run test:e2e`) | 220 Prüfungen in 29 Teilen auf zufälligen Strecken: 218 im Gesamtlauf bestanden. Die beiden anderen lagen am Test: Er zählte dieselben zwei Bilder der Startwelt doppelt und gab einem Tab nur 20 s, während der zweite seine 3D-Welt ohne Grafikkarte aufbaute (7.1.0 braucht dort genauso lange). Nach der Anpassung bestanden beide Teile zweimal hintereinander, der App-Code blieb seit dem Gesamtlauf unverändert |
 
 ## Grafik
 
@@ -104,6 +104,10 @@ Version 7 gegen 6.0.0 (kleine Bildfläche, gleiche Strecke, abwechselnd gemessen
 1,10 ms in der hohen Stufe, ein Zeichenaufruf mehr. Die lebendige Welt kostet also praktisch nichts. Beim ersten Besuch (Prozessor auf
 ein Viertel gedrosselt, 10 Mbit/s, Dateien ungepackt) steht die Startwelt nach 1,4 s. Spielbereit ist 7.0.0 nach 10,0 bis 10,2 s,
 6.0.0 nach 9,8 s. Die Bilder der Startwelt sind rund 400 kB groß und kommen nur beim ersten Mal aus dem Netz.
+
+Version 7.2 gegen 7.1.0 (kleine Bildfläche, abwechselnd gemessen, 7.2 mit Häusern an der Strecke): 0,94 zu 0,97 ms je Bild in der hohen und
+0,80 zu 0,73 ms in der niedrigen Stufe, 74 zu 82 und 66 zu 64 Zeichenaufrufe. Das liegt im Rahmen der Messschwankung.
+Spielbereit ist 7.2 in Software-Grafik nach 5,3 statt 5,2 s (Niedrig) und 8,4 statt 8,0 s (Hoch): Zwei neue Zeichenprogramme kommen dazu.
 
 - [x] Der Grafikspeicher wächst beim Laufen nicht (e2e, zusätzlich über 2,5 km gemessen).
 - [x] Reicht die Leistung nicht, sinkt zuerst die Auflösung, dann entfallen Lichtschein und Lichtstrahlen, zuletzt gilt die
@@ -255,6 +259,8 @@ ein Viertel gedrosselt, 10 Mbit/s, Dateien ungepackt) steht die Startwelt nach 1
 - [x] Effekte abschalten: kein Meilenstein mehr, die Punkte bleiben gleich (e2e).
 - [x] Erklärung nach Fehlern: Lösung, Begründung, eigene Wahl, Merkhilfe. Fehlt die Begründung im Material, steht das da (Unit-Tests
   und e2e).
+- [x] Textstelle zeigen: Nach einem Fehler öffnet sich der Text des Materials, der Satz ist markiert und im Blick (e2e). Trennstriche und
+  Zeilenumbrüche stören nicht. Steht der Satz nicht mehr da, sagt die App das und rät nicht (Unit-Tests).
 - [x] Fehlerliste: üben, an drei verschiedenen Tagen richtig gilt als gelernt, Pausen kosten nichts, entfernen, rückgängig, leeren (e2e
   mit verschobener Uhr und Unit-Tests).
 
@@ -353,6 +359,25 @@ ein Viertel gedrosselt, 10 Mbit/s, Dateien ungepackt) steht die Startwelt nach 1
 - [x] Vögel bleiben neben der Strecke und sind weg, bevor die Figur dort ist (e2e).
 - [x] In der Prüfung verrät die Welt nicht, ob eine Antwort stimmt. „Bewegung reduzieren“ schaltet die Reaktionen ab (e2e).
 - [x] Im Lauf entstehen keine neuen Objekte und keine neuen Shader, auch nicht in der niedrigsten Grafikstufe (e2e).
+
+### Wort-Tore und Rückspulen
+
+- [x] Richtige Antwort: Die Tafel zerfällt in ihre Buchstaben, sie fliegen als Münzen zur Figur, danach ist alles weggeräumt. Punkte
+  und Münzen sind dieselben wie ohne (Unit-Tests und e2e).
+- [x] Falsche Antwort: Das Bild läuft zurück, hält vor den Toren an und holt wieder auf. Strecke, Zeit, Punkte und Münzen des Laufs
+  bleiben dieselben (Unit-Tests und e2e).
+- [x] Auch wenn die Figur dabei schnell die Spur wechselt, bleibt sie ganz im Bild: höchstens auf 90 % des Weges zum Rand (e2e, drei
+  Handygrößen).
+- [x] Pause mitten im Rückspulen hält auch das Bild an, danach geht es an derselben Stelle weiter (e2e).
+- [x] Abgeschaltet, mit „Bewegung reduzieren“ und im Test bleibt beides aus (e2e).
+- [x] Auf Bildschirmfotos angesehen: Handy hoch und quer, Computer, niedrige und hohe Grafikstufe.
+
+### Wissensstadt an der Strecke
+
+- [x] Mit und ohne Häuser ist es auf den Meter dieselbe Strecke (e2e).
+- [x] Alle Hausformen in beiden Welten haben gültige, geschlossene Netze und bleiben unter der Obergrenze an Dreiecken (Unit-Tests).
+- [x] Die Schilder tragen die Namen der Themen, im Test fehlen sie (e2e).
+- [x] Der Grafikspeicher wächst in einer langen Runde nicht weiter, höchstens 24 Häuser werden gebaut (e2e und Unit-Tests).
 
 ### Hammer und Kisten
 
@@ -465,12 +490,14 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
   freien Teil des Bildes, auch beim Springen. Alle Knöpfe sind erreichbar (e2e).
 - [x] Meldungen im Spiel verdecken weder einander noch die Figur, auch wenn alles gleichzeitig erscheint: vier
   Power-ups und Fokus-Modus, Serie, Erfolg und letztes Leben (e2e in fünf Größen, alle Spuren).
-- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 25 Seiten in drei Größen, Startseite in allen
+- [x] Auf keiner Menüseite ist Text abgeschnitten oder die Seite zu breit (e2e, 27 Seiten in drei Größen, Startseite in allen
   Spielmodi, dazu Lernreise unterwegs und am Ziel, Timer und Auswertung mit Ghost).
 - [x] Helle und dunkle Darstellung (e2e).
 - [x] Kontrast: Auf 23 Seiten hell und dunkel, mit vollem und leichtem Glas am fertigen Bild nachgemessen (je 812 Texte). Jeder Text hat
   mindestens 4,5 : 1 (große Schrift 3 : 1). Ausgenommen sind Text auf Bildern, gesperrte Knöpfe und Zeilen, die gerade unter eine
   Leiste rollen.
+- [x] Kontrast der neuen Seiten (Wissensstadt, Reisepass, Wochenrückblick, verblasste Wörter), hell und dunkel am fertigen Bild
+  nachgemessen: Jeder neue Text hat mindestens 4,5 : 1 (große Schrift 3 : 1).
 - [x] Rückwege: Von Material, Karten, Mindmap und Sammlung führt „Zurück“ dorthin, woher man kam, und der Knopf heißt so (e2e).
 - [x] Viele Listen, Materialien und Ergebnisse: gekürzt, nach Fach gefiltert und durchsuchbar, keins fehlt (e2e).
 
@@ -484,8 +511,16 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Ein Doppeltipp auf „Spielen“ startet genau einen Lauf (e2e).
 - [x] Startwelt: Die Szene steht vor der 3D-Welt da, lädt höchstens zwei Bilder und verschwindet danach. Lädt die 3D-Welt nicht oder
   nimmt das Gerät sie weg, bleibt die Szene, mit einem Knopf für den nächsten Versuch. Lernkarten gehen auch dann (e2e).
-- [x] 23 Seiten in fünf Größen, hell und dunkel: nichts abgeschnitten, nichts zu breit, jede Tippfläche mindestens 36 Punkte hoch
+- [x] 25 Seiten in fünf Größen, hell und dunkel: nichts abgeschnitten, nichts zu breit, jede Tippfläche mindestens 36 Punkte hoch
   (e2e).
+
+### Wissensstadt und Wochenrückblick
+
+- [x] Wissensstadt: ein Haus je geübtem Thema, 1 bis 7 Stockwerke nach Sicherheit und Zahl der Antworten. Nach falschen Antworten wird es
+  wieder kleiner. „Üben“ startet genau dieses Thema (Unit-Tests und e2e).
+- [x] Wochenrückblick: zählt nur, was mit Datum gespeichert ist, von Montag bis Sonntag, auch über Zeitumstellung und Jahreswechsel
+  (Unit-Tests). Das Bild ist 1080 × 1350 Punkte groß und lässt sich sichern (e2e). Ohne Lerntag gibt es keins.
+- [ ] Offen: das Teilen-Menü auf echten Handys. Die Testumgebung hat keins.
 
 ## Lernreise
 
@@ -499,6 +534,8 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Globus und Karte: Wischen, Aufziehen mit zwei Fingern, Maus, Mausrad, Pfeiltasten und Knöpfe (e2e).
 - [x] Nach dem ersten Besuch auch ohne Netz da. Fehlt die Karte, steht das dort, mit einem Knopf für den nächsten Versuch (e2e).
 - [x] Kein Kartendienst, keine Anfrage an fremde Adressen (e2e, jede Anfrage geprüft).
+- [x] Reisepass: Jedes erreichte Ziel hat genau einen Stempel mit Datum und dem Thema, das am längsten gelernt wurde. Reisen, die vor
+  7.2 zu Ende waren, zeigen statt des Themas die gelernte Zeit (Unit-Tests und e2e).
 
 ## Eiswürfel-Timer
 
@@ -523,6 +560,8 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
   (Unit-Tests).
 - [x] Bearbeiten, Löschen und Widerrufen (e2e). Seiten tauschen, Erkennen von Duplikaten und das Widerrufen einer gelöschten Liste
   samt Lernstand (Unit-Tests).
+- [x] Verblassende Wörter: vergilben je nach Lernstand nach 3 bis 35 Tagen, „Auffrischen“ fragt genau sie ab, danach sind sie wieder
+  frisch. Neue Wörter verblassen nicht, der Lernstand bleibt unberührt (Unit-Tests und e2e mit verschobener Uhr).
 - [x] „Mit dieser Liste spielen“ fragt aus dieser Liste, auch wenn vorher ein anderes Fach gewählt war (e2e).
 - [x] Die Sprachen der Liste sind wählbar. Der Fragetext passt zur Sprache und unterscheidet Wort und Ausdruck
   (Unit-Test).
@@ -549,6 +588,9 @@ Zum Vergleich: In Version 1 waren die Wörter auf 390 × 844 erst 0,8 s vorher l
 - [x] Umstieg von der veröffentlichten 7.0.0 auf 7.1.0 mit dort angelegtem Material, Quizantworten, Lernkarten, Vokabel, geänderter
   Einstellung und angefangener Prüfung: kein gespeicherter Wert hat sich geändert, das Material öffnet sich mit allen Fragen, die
   Prüfung läuft noch (mit beiden fertigen Versionen im Browser geprüft).
+- [x] Umstieg von der veröffentlichten 7.1.0 auf 7.2.0 mit dort angelegtem Material, Quizantworten, Lernkarten, Vokabel, geänderter
+  Einstellung und angefangener Prüfung: kein gespeicherter Wert hat sich geändert. Die Themen von dort stehen sofort als Häuser in der
+  Wissensstadt (mit beiden fertigen Versionen im Browser geprüft).
 - [x] Voller Speicher: Es steht sofort da, der offene Tab behält alles, und sobald wieder Platz ist, wird von selbst gespeichert
   (Unit-Tests und e2e).
 - [x] Zwei offene Tabs überschreiben sich nicht (Unit-Tests und e2e).
@@ -614,6 +656,17 @@ für Lernmaterial kam die Zusammensetzung zu Fließtext dazu.
 - [ ] Offen: die öffentliche Adresse selbst. Die Testumgebung darf `deinepräsentation.org` nicht aufrufen.
 - [ ] Offen: iPhone mit Safari. Wischen, Foto aufnehmen, zum Home-Bildschirm hinzufügen.
 - [ ] Offen: Android mit Chrome, dieselben Punkte.
+
+## In Version 7.2 gefundene und behobene Fehler
+
+- Eine nachgeladene Seite (Prüfung, Quiz, Fehlerliste) verschwand selten gleich nach dem Erscheinen noch einmal für 0,4 Sekunden hinter
+  dem Ladebild: Wurde sie genau fertig, als das Ladebild fällig war, galt dessen Uhr noch. Der Fehler steckte schon in 7.1.0 und ist dort
+  mit derselben Prüfung nachgestellt.
+
+Vor der Veröffentlichung aufgefallen und behoben:
+
+- Beim Rückspulen im Hochformat ragte die Figur bei schnellem Spurwechsel mit der Schulter aus dem Bild.
+- Einige Stempel und stark verblasste Wörter waren in der dunklen Darstellung etwas zu blass.
 
 ## In Version 7.1 gefundene und behobene Fehler
 

@@ -1,9 +1,9 @@
 // Fragen für eine Runde: verbindet Fach, Themen und eigenes Material mit dem Lernstand im Speicher.
 import { canSpeakLang } from '../vocab/speech';
 import type { Question } from '../game/quiz';
-import { canPlay, createQuizProvider } from '../ui/quiz-provider';
+import { canPlay, createQuizProvider, questionsFor } from '../ui/quiz-provider';
 import { findList, findMaterial, getState, recordAnswer, setActiveList, setChoice, startAnswers } from '../vocab/store';
-import type { AnswerRecord, Choice, VocabList, Direction } from '../vocab/types';
+import type { AnswerRecord, Choice, VocabEntry, VocabList, Direction } from '../vocab/types';
 import { loadTasks, subject as subjectDef, topicById } from './faecher';
 import { canPlayMaterial, KIND_NAMES, parseMaterialTopic, playable, topicOfCard, type Card, type Material } from './material';
 import { createPicker, recordOf, toQuestion, withRetry, type QuestionMeta, type QuizSession } from './quelle';
@@ -55,6 +55,10 @@ export interface Content {
   missing?: string;
 }
 
+/** Was im Reisetagebuch steht: „Alle Themen“ allein sagt nicht, welches Fach es war */
+export const learnedAs = (c: Content): string => (c.title === ALL_TOPICS ? subjectDef(c.subject).name : c.title);
+const ALL_TOPICS = 'Alle Themen';
+
 /** Inhalt aus der Auswahl der Startseite ermitteln. */
 export function contentOf(choice: Choice): Content {
   const s = subjectDef(choice.subject);
@@ -70,7 +74,7 @@ export function contentOf(choice: Choice): Content {
   if (!s.topics.length) return { subject: choice.subject, title: 'Eigenes Material', topics: [], ready: false, missing: 'Zuerst Seiten hinzufügen' };
   const topics = (choice.topics[choice.subject] ?? []).filter((id) => s.topics.some((t) => t.id === id));
   const all = !topics.length || topics.length === s.topics.length;
-  const title = all ? 'Alle Themen' : topics.map((id) => topicById(id)!.name).join(', ');
+  const title = all ? ALL_TOPICS : topics.map((id) => topicById(id)!.name).join(', ');
   return { subject: choice.subject, title, topics: all ? [] : topics, ready: true };
 }
 
@@ -87,6 +91,19 @@ export function topicName(id: string): { name: string; sub: string; subject: Sub
   }
   const t = topicById(id);
   return t ? { name: t.name, sub: subjectDef(id.split('.')[0] as SubjectId).name, subject: id.split('.')[0] as SubjectId } : null;
+}
+
+/** Name am Haus eines Themas (Wissensstadt): Bei Fragen ohne Abschnitt sagt „Begriffe“ allein zu wenig, dort steht das Material vorn. */
+export function houseName(id: string): ReturnType<typeof topicName> {
+  const t = topicName(id);
+  return t && parseMaterialTopic(id)?.kind ? { ...t, name: t.sub, sub: t.name } : t;
+}
+
+/** Gehört dieses Thema zu dem, was auf der Startseite ausgewählt ist? */
+export function inChoice(id: string, c: Content): boolean {
+  if (c.list) return id === `liste.${c.list.id}`;
+  if (c.material) return parseMaterialTopic(id)?.id === c.material.id;
+  return c.topics.length ? c.topics.includes(id) : id.startsWith(`${c.subject}.`);
 }
 
 /** Name eines Themas für Auswertungen – auch, wenn es die Liste oder das Material nicht mehr gibt. */
@@ -243,6 +260,9 @@ export function topicQuestions(m: Material, topics: readonly string[], max = 12,
   const list = shuffled(materialSources(m).filter((s) => topics.includes(s.topic)).flatMap((s) => [...s.tasks!]), rng).sort((a, b) => (tasks[a.id]?.box ?? 0) - (tasks[b.id]?.box ?? 0));
   return spread(list.slice(0, max).map((t, i) => toQuestion(t, m.subject, i, rng, tasks[t.id]?.confusions, boardLabels)), rng);
 }
+
+/** Übungsrunde zu bestimmten Wörtern einer Liste, zum Beispiel den verblassten */
+export const wordPractice = (list: VocabList, entries: readonly VocabEntry[], max = 12): Question[] => questionsFor(list, entries.slice(0, max), askDirection(list));
 
 export function shuffled<T>(list: readonly T[], rng: () => number): T[] {
   const a = [...list];

@@ -61,6 +61,23 @@ export interface PastTrip {
   days: number;
   startedAt: number;
   endedAt: number;
+  /** Für den Reisepass (ältere Reisen kennen das noch nicht): Ankunft, Kennung und Land des Ziels, meistgelerntes Thema */
+  arrivedAt?: number;
+  city?: string;
+  country?: string;
+  topic?: string;
+}
+
+/** Stempel im Reisepass: ein erreichtes Ziel */
+export interface PassStamp {
+  id: string;
+  name: string;
+  city?: string;
+  country?: string;
+  topic?: string;
+  at: number;
+  sec: number;
+  km: number;
 }
 
 export interface Clock {
@@ -100,6 +117,8 @@ const LEAST = 5;
 const n0 = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const array = <T>(v: unknown, f: (x: Partial<T>) => T | null): T[] => (Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? f(x) : null)).filter((x): x is T => x !== null) : []);
+
+const text = <K extends string>(key: K, v: unknown) => (typeof v === 'string' && v ? { [key]: v.slice(0, 80) } : {}) as { [k in K]?: string };
 
 function cleanPlace(v: unknown): Place | null {
   const p = v as Partial<Place> | null;
@@ -148,7 +167,7 @@ export const travel = shelf<TravelBook>({
       trip,
       past: array<PastTrip>(b.past, (p) =>
         typeof p.from === 'string' && typeof p.to === 'string'
-          ? { id: String(p.id || uid('r')), from: p.from, to: p.to, km: n0(p.km), total: n0(p.total), done: n0(p.done), days: n0(p.days), startedAt: n0(p.startedAt), endedAt: n0(p.endedAt) }
+          ? { id: String(p.id || uid('r')), from: p.from, to: p.to, km: n0(p.km), total: n0(p.total), done: n0(p.done), days: n0(p.days), startedAt: n0(p.startedAt), endedAt: n0(p.endedAt), ...(n0(p.arrivedAt) ? { arrivedAt: n0(p.arrivedAt) } : {}), ...text('city', p.city), ...text('country', p.country), ...text('topic', p.topic) }
           : null,
       ).slice(0, MAX_PAST),
       clock: trip ? clock : null,
@@ -268,8 +287,44 @@ export function mapShown(sec: number) {
 export function endTrip() {
   const { trip: t, past } = travel.get();
   if (!t) return;
-  const old: PastTrip = { id: t.id, from: t.from.name, to: t.to.name, km: t.km, total: t.total, done: t.done, days: Object.keys(t.days).length, startedAt: t.startedAt, endedAt: Date.now() };
+  const topic = mainTopic(t.units);
+  const old: PastTrip = {
+    id: t.id,
+    from: t.from.name,
+    to: t.to.name,
+    km: t.km,
+    total: t.total,
+    done: t.done,
+    days: Object.keys(t.days).length,
+    startedAt: t.startedAt,
+    endedAt: Date.now(),
+    ...(arrived(t) ? { arrivedAt: arrivalOf(t) } : {}),
+    ...(t.to.id ? { city: t.to.id } : {}),
+    ...(t.to.country ? { country: t.to.country } : {}),
+    ...(topic ? { topic } : {}),
+  };
   put({ trip: null, clock: null, past: t.done > 0 ? [old, ...past].slice(0, MAX_PAST) : past });
+}
+
+/** Worum es auf der Reise am längsten ging. „Alle Themen“ sagt wenig: Das zählt nur, wenn sonst nichts genannt ist. */
+export function mainTopic(units: readonly Unit[]): string | undefined {
+  const by = new Map<string, number>();
+  for (const u of units) if (u.what) by.set(u.what, (by.get(u.what) ?? 0) + u.sec);
+  const list = [...by].sort((a, b) => b[1] - a[1]).map(([what]) => what);
+  return list.find((w) => w !== 'Alle Themen') ?? list[0];
+}
+
+const arrivalOf = (t: Trip) => t.stops[t.stops.length - 1]?.at ?? t.units[0]?.at ?? t.startedAt;
+const reachedGoal = (p: PastTrip) => p.total > 0 && p.done >= p.total - 1;
+
+/** Alle Stempel, der erste zuoberst. Eine Reise zählt ab der Landung, auch wenn sie noch nicht beendet ist. */
+export function passStamps(b: Pick<TravelBook, 'trip' | 'past'>): PassStamp[] {
+  const out: PassStamp[] = b.past
+    .filter(reachedGoal)
+    .map((p) => ({ id: p.id, name: p.to, city: p.city, country: p.country, topic: p.topic, at: p.arrivedAt ?? p.endedAt, sec: p.done, km: p.km }));
+  const t = b.trip;
+  if (t && arrived(t)) out.push({ id: t.id, name: t.to.name, city: t.to.id, country: t.to.country, topic: mainTopic(t.units), at: arrivalOf(t), sec: t.done, km: t.km });
+  return out.sort((x, y) => x.at - y.at);
 }
 
 export interface Booked {

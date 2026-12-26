@@ -23,11 +23,17 @@ const BASES: Partial<Record<ChunkKind, BaseKind>> = {
   gartenIn: 'baseGarten',
   gartenOut: 'baseGarten',
   schlucht: 'baseSchlucht',
+  viertel: 'baseCity',
+  tempelviertel: 'baseHof',
 };
 export const baseOf = (kind: ChunkKind): BaseKind | null => BASES[kind] ?? null;
 
 /** Schlüssel eines Netzes: Art, Variante, Detailstufe (n = nah, f = fern). */
 export const keyOf = (kind: ChunkKind | BaseKind, variant: number, far: boolean) => `${kind}:${variant}:${far ? 'f' : 'n'}`;
+
+/** Schlüssel eines Abschnitts der Wissensstadt: Statt der Variante steht darin der Bauplan. */
+export const townKey = (kind: ChunkKind, plan: string, far: boolean) => `${kind}:${plan}:${far ? 'f' : 'n'}`;
+export const isTownKey = (key: string) => key.startsWith('viertel:') || key.startsWith('tempelviertel:');
 
 /** Alles, was es in einer Welt gibt – das Wichtigste (Startplatz, ferne Fassungen) zuerst. */
 export function allKeys(world: WorldId = 'stadt'): string[] {

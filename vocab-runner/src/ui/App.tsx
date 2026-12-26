@@ -1,9 +1,11 @@
 // App-Rahmen: eine 3D-Bühne für Start und Spiel (bleibt erhalten), darüber die Seiten.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Engine, LoadStep } from '../game/engine';
 import type { QualityName } from '../game/view/quality';
 import { dropImages } from '../karten/karten';
+import { contentOf, houseName, inChoice } from '../lernen/runde';
 import { celebrated } from '../lernen/serie';
+import { housesOf, townBlocks } from '../lernen/wissensstadt';
 import { speaker } from '../vocab/speech';
 import { prepareVoice, setVoiceOut, usesBuiltin } from '../vocab/vorlesen';
 import { getState, useStore, openWorlds } from '../vocab/store';
@@ -53,7 +55,9 @@ const Pruefung = later<{ step?: 'run' | 'result'; id?: string }>('Prüfung', { n
 const Muendlich = later<{ step?: 'run' | 'result'; id?: string }>('Mündlich', { name: 'exams' }, () => import('./screens/Muendlich'), 'tone-muendlich');
 const Quiz = later<{ from?: 'mistakes'; engine: Engine | null }>('Quiz', { name: 'exams' }, () => import('./screens/Quiz'), 'tone-quiz');
 const Fehler = later<object>('Fehlerliste', { name: 'exams' }, () => import('./screens/Fehler'), 'tone-fehler');
-const LATER = [Pruefung, Muendlich, Quiz, Fehler];
+const Reisepass = later<object>('Reisepass', { name: 'collection' }, () => import('./screens/Reisepass'));
+const Stadt = later<object>('Wissensstadt', { name: 'collection' }, () => import('./screens/Wissensstadt'));
+const LATER = [Pruefung, Muendlich, Quiz, Fehler, Reisepass, Stadt];
 
 /** Seiten ganz ohne 3D-Welt: Wer hier einsteigt, soll sofort tippen können und nicht auf eine Bühne warten, die niemand sieht */
 const CALM: ReadonlySet<string> = new Set(['exams', 'exam', 'oral', 'quiz', 'mistakes', 'cards', 'deck', 'study', 'maps', 'map']);
@@ -129,6 +133,18 @@ export function App() {
       e?.dispose();
     };
   }, [ready]);
+  // Wissensstadt: vor dem Aufbau der Welt, damit die ersten Häuser gleich mitgebaut werden
+  const topics = useStore((s) => s.profile.topics);
+  const choice = useStore((s) => s.profile.choice);
+  const lists = useStore((s) => s.lists);
+  const materials = useStore((s) => s.materials);
+  const activeList = useStore((s) => s.profile.activeListId);
+  const town = useMemo(() => {
+    if (!ready) return [];
+    const content = contentOf(choice);
+    return townBlocks(housesOf(topics, houseName), (h) => inChoice(h.id, content));
+  }, [ready, topics, choice, lists, materials, activeList]);
+  useEffect(() => engine?.setTown(town), [engine, town]);
   useEffect(() => {
     if (!engine) return;
     if (!build) return void engine.sfx.prepare(); // Quiz: Töne ja, Welt nein
@@ -234,6 +250,8 @@ export function App() {
       {ready && route.name === 'modes' && <Modes engineState={engineState} />}
       {ready && route.name === 'ghosts' && <Ghosts engineState={engineState} />}
       {ready && route.name === 'travel' && <TravelRoute engineState={engineState} />}
+      {ready && route.name === 'passport' && <Reisepass.Page />}
+      {ready && route.name === 'town' && <Stadt.Page />}
       {ready && route.name === 'adventure' && <Adventure engineState={engineState} />}
       {ready && route.name === 'duel' && <DuelScreen code={route.code} engineState={engineState} />}
       {ready && route.name === 'treasures' && <Treasures />}

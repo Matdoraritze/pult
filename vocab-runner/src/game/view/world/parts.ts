@@ -13,6 +13,7 @@ import { buildStation } from './station';
 import { L } from './street';
 import { buildHof, hofBase } from './tempel';
 import { buildTunnel } from './tunnel';
+import { buildTempelviertel, buildViertel } from './viertel';
 
 /** Unter diesen Abschnitten liegt Wasser */
 const OPEN_BELOW = new Set<ChunkKind | BaseKind>(['bridge', 'schlucht', 'baseSchlucht', 'baseGarten']);
@@ -31,7 +32,9 @@ function subsoil(k: Kit, kind: ChunkKind | BaseKind) {
 
 export function buildKit(key: string): Kit {
   const [kind, vs, lod] = key.split(':') as [ChunkKind | BaseKind, string, string];
-  const v = Number(vs);
+  // Wissensstadt: Dort steht der Bauplan. Gärten und Bäume hängen nur an der Bauart, nicht an der Höhe der Häuser
+  const town = kind === 'viertel' || kind === 'tempelviertel';
+  const v = town ? [...vs.replace(/(\d)\d/g, '$1')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) : Number(vs);
   const k = new Kit(1000 + v * 7919 + kind.length * 131 + kind.charCodeAt(0), lod === 'f');
   switch (kind) {
     case 'baseCity':
@@ -121,6 +124,12 @@ export function buildKit(key: string): Kit {
       break;
     case 'hoehleOut':
       buildHoehle(k, 'out', v);
+      break;
+    case 'viertel':
+      buildViertel(k, vs);
+      break;
+    case 'tempelviertel':
+      buildTempelviertel(k, vs);
       break;
   }
   subsoil(k, kind);

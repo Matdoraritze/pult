@@ -24,10 +24,10 @@ export function useCalm(): boolean {
 /** Hält Oberfläche (Attribut am Dokument) und Spielbühne auf dem Stand der Einstellungen. */
 export function useFeel(engine: Engine | null) {
   const calm = useCalm();
-  const { camera, dodge, effects } = useStore((s) => s.profile.settings);
+  const { camera, dodge, rewind, effects } = useStore((s) => s.profile.settings);
   useEffect(() => {
     if (calm) document.documentElement.dataset.motion = 'less';
     else delete document.documentElement.dataset.motion;
   }, [calm]);
-  useEffect(() => engine?.setFeel({ calm, camera, dodge, effects: effects === 'less' ? 0.4 : 1 }), [engine, calm, camera, dodge, effects]);
+  useEffect(() => engine?.setFeel({ calm, camera, dodge, rewind, effects: effects === 'less' ? 0.4 : 1 }), [engine, calm, camera, dodge, rewind, effects]);
 }
